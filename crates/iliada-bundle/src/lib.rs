@@ -33,3 +33,25 @@ pub use info::{Info, IsolationTier};
 pub use layout::{Bundle, BundleLayout};
 pub use permissions::{INFERRED_PURPOSE, PermissionRequest, Permissions};
 pub use provenance::{LibraryRecord, PackageRecord, PackageRole, Provenance, ResolutionStatus, SourceRecord};
+
+/// What an app's desktop entry is named before its id: `iliada-<id>.desktop`
+/// (iliada-appd exports it).
+pub const DESKTOP_ENTRY_PREFIX: &str = "iliada-";
+
+/// An app's desktop entry id: `iliada-<id>`. The dock, the app library and
+/// window switching find an app's name and icon by it, so a sandboxed app's
+/// windows carry it too (iliada-run gives it to the compositor).
+pub fn desktop_entry_id(app_id: &str) -> String {
+    format!("{DESKTOP_ENTRY_PREFIX}{app_id}")
+}
+
+#[cfg(test)]
+mod desktop_entry_tests {
+    #[test]
+    fn desktop_entry_id_is_the_exported_file_name() {
+        assert_eq!(
+            super::desktop_entry_id("org.debian.google-chrome-stable"),
+            "iliada-org.debian.google-chrome-stable"
+        );
+    }
+}
