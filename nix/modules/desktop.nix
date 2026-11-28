@@ -10,11 +10,46 @@ let
     root = ../..;
     fileset = lib.fileset.unions [ ../../Cargo.toml ../../Cargo.lock ../../crates ../../apps ];
   };
-  # The default wallpaper: Homer's wine-dark sea at dusk, Troy on its hill,
-  # the Achaean ships on the horizon (nix/branding/wallpaper).
+  # Iliada's wallpapers (nix/branding/wallpaper), one per style: the calm
+  # sea (Troy and the Achaean ships in an evening haze; the default), Ribbons
+  # (Classic), Dunes (Mac-like); and the original wine-dark sea at dusk.
+  # The COSMIC style uses COSMIC's own nebula.
   wallpaper = pkgs.runCommand "iliada-wallpaper" { nativeBuildInputs = [ pkgs.librsvg ]; } ''
     mkdir -p $out/share/backgrounds/iliada
-    rsvg-convert -w 3840 ${../branding/wallpaper/wine-dark-sea.svg} -o $out/share/backgrounds/iliada/wine-dark-sea.png
+    for w in calm-sea ribbons dunes wine-dark-sea; do
+      rsvg-convert -w 3840 ${../branding/wallpaper}/$w.svg -o $out/share/backgrounds/iliada/$w.png
+    done
+  '';
+  # Settings → Style's pictures: each style's wallpaper with a sketch of its
+  # layout (bar, dock or taskbar) and a window in its colours.
+  stylePreviews = pkgs.runCommand "iliada-style-previews" { nativeBuildInputs = [ pkgs.imagemagick ]; } ''
+    mkdir -p $out/share/iliada/styles
+    # preview <id> <wallpaper> <window> <accent> <layout: dock|taskbar>
+    preview() {
+      args=(-resize 480x270^ -gravity center -extent 480x270 -gravity northwest)
+      if [ "$5" = taskbar ]; then
+        args+=(-fill '#141414E0' -draw "rectangle 0,244 480,270")
+        for x in 196 216 236 256 276; do args+=(-fill '#FFFFFF60' -draw "roundrectangle $x,250 $((x+12)),262 3,3"); done
+        args+=(-fill "$4" -draw "roundrectangle 216,250 228,262 3,3")
+      else
+        args+=(-fill '#101010B0' -draw "rectangle 0,0 480,14")
+        args+=(-fill '#1C1C1CD8' -draw "roundrectangle 160,234 320,262 12,12")
+        for x in 176 200 224 248 272 296; do args+=(-fill '#FFFFFF60' -draw "roundrectangle $x,240 $((x+14)),256 4,4"); done
+        args+=(-fill "$4" -draw "roundrectangle 224,240 238,256 4,4")
+      fi
+      args+=(-fill "$3" -draw "roundrectangle 64,42 372,214 10,10")
+      args+=(-fill '#FFFFFF14' -draw "roundrectangle 72,64 160,206 6,6")
+      args+=(-fill "$4" -draw "roundrectangle 78,76 154,88 4,4")
+      for y in 96 112 128 144; do args+=(-fill '#FFFFFF40' -draw "roundrectangle 78,$y 140,$((y+6)) 3,3"); done
+      for y in 76 96 116 136 156 176; do args+=(-fill '#FFFFFF30' -draw "roundrectangle 172,$y 356,$((y+8)) 3,3"); done
+      args+=(-fill "$4" -draw "roundrectangle 300,190 356,204 6,6")
+      magick "$2" "''${args[@]}" $out/share/iliada/styles/$1.png
+    }
+    w=${wallpaper}/share/backgrounds/iliada
+    preview iliada $w/calm-sea.png '#1B1B1BF2' '#D6A257' dock
+    preview cosmic ${pkgs.cosmic-wallpapers}/share/backgrounds/cosmic/orion_nebula_nasa_heic0601a.jpg '#1B1B1BF2' '#63D0DF' dock
+    preview classic $w/ribbons.png '#202020F2' '#4CA0E0' taskbar
+    preview mac $w/dunes.png '#1E1E1ED0' '#0A84FF' dock
   '';
   themeIds = "com.system76.CosmicTheme.Dark com.system76.CosmicTheme.Light com.system76.CosmicTheme.Dark.Builder com.system76.CosmicTheme.Light.Builder";
   # COSMIC's apps under plain names, in English and Greek (left out when a
@@ -105,14 +140,14 @@ in
           };
         };
         # The login screen shows a picture of its own until someone has signed
-        # in once (it shows each person's wallpaper after that): the Iliad
-        # wallpaper instead of COSMIC's nebula, so a new install starts in
-        # the Iliad look.
+        # in once (it shows each person's wallpaper after that): Iliada's
+        # default wallpaper instead of COSMIC's nebula, so a new install
+        # starts in Iliada's look.
         cosmic-greeter = prev.cosmic-greeter.overrideAttrs (old: {
           postPatch = (old.postPatch or "") + ''
             # res/background.jpg in 1.11, .png upstream; the image is read by
             # its contents, so a PNG serves under either name.
-            ${final.librsvg}/bin/rsvg-convert -w 2560 ${../branding/wallpaper/wine-dark-sea.svg} -o iliada-login.png
+            ${final.librsvg}/bin/rsvg-convert -w 2560 ${../branding/wallpaper/calm-sea.svg} -o iliada-login.png
             for f in res/background.*; do cp iliada-login.png "$f"; done
             rm iliada-login.png
           '';
@@ -205,29 +240,24 @@ in
       # agora, Iliada Settings and the Setup Assistant.
       desktopApps
       wallpaper
+      stylePreviews
       # Iliada's desktop defaults (users can still change them): Applications
       # in the Files sidebar; agora in the dock; the Iliad look.
       # hiPrio: they replace COSMIC's own defaults for the same settings.
       (lib.hiPrio (pkgs.runCommand "iliada-cosmic-defaults" {
         nativeBuildInputs = [ pkgs.librsvg ];
       } ''
-        # The Iliad look: bronze on navy (dark), deep bronze on parchment
-        # (light), computed by COSMIC's own theme code (iliada-theme).
-        # Dark mode is the default (Mode/v1/is_dark).
-        ${desktopApps}/bin/iliada-theme $out/share
-        bg=$out/share/cosmic/com.system76.CosmicBackground/v1
-        mkdir -p $bg
-        cat > $bg/all <<EOF
-        (
-            output: "all",
-            source: Path("${wallpaper}/share/backgrounds/iliada/wine-dark-sea.png"),
-            filter_by_theme: false,
-            rotation_frequency: 3600,
-            filter_method: Lanczos,
-            scaling_mode: Zoom,
-            sampling_method: Alphanumeric,
-        )
-        EOF
+        # COSMIC's own defaults for the top bar and dock (nixpkgs installs
+        # only the cosmic-panel program, so without them the panel falls back
+        # to built-in settings and ignores Iliada's).
+        cp -r ${pkgs.cosmic-panel.src}/data/default_schema/. $out/share/cosmic/
+        chmod -R u+w $out/share/cosmic
+        # Iliada's style (iliada_settings::style): neutral greys with bronze
+        # as the accent, frosted glass on the bar, dock and menus, dark mode,
+        # the top bar and dock (the Notification Center at the right end of
+        # the bar, in place of COSMIC's clock in the middle), and the calm
+        # sea wallpaper. People pick other styles in Settings → Style.
+        ${desktopApps}/bin/iliada-theme $out/share ${wallpaper}/share/backgrounds
         files=$out/share/cosmic/com.system76.CosmicFiles/v1
         dock=$out/share/cosmic/com.system76.CosmicAppList/v1
         mkdir -p $files $dock
@@ -313,30 +343,8 @@ in
             (modifiers: [Super, Shift], key: "n"): Spawn("iliada dnd toggle"),
         }
         EOF
-        # The top bar: the Notification Center's button (the clock, and a
-        # bell, or a moon during Do Not Disturb) at the right end, in place
-        # of COSMIC's clock in the middle and its notifications applet.
-        bar=$out/share/cosmic/com.system76.CosmicPanel.Panel/v1
-        mkdir -p $bar
-        cat > $bar/plugins_wings <<'EOF'
-        Some((["com.system76.CosmicPanelWorkspacesButton", "com.system76.CosmicPanelAppButton"],["com.system76.CosmicAppletInputSources","com.system76.CosmicAppletA11y", "com.system76.CosmicAppletStatusArea", "com.system76.CosmicAppletTiling", "com.system76.CosmicAppletAudio", "com.system76.CosmicAppletBluetooth", "com.system76.CosmicAppletNetwork", "com.system76.CosmicAppletBattery", "com.system76.CosmicAppletPower", "org.iliada.NotificationCenterApplet"]))
-        EOF
-        echo 'Some([])' > $bar/plugins_center
         install -m644 ${../../apps/iliada-search-overlay/res/com.system76.CosmicLauncher.desktop} \
           $apps/com.system76.CosmicLauncher.desktop
-        # Frosted glass: windows, the panel and dock, their menus and the
-        # launcher are see-through with the desktop blurred behind them
-        # (COSMIC Settings → Appearance turns it off). Set for the theme and
-        # for the builder COSMIC regenerates the theme from, light and dark.
-        for theme in Dark Light Dark.Builder Light.Builder; do
-          for v in v1 v2; do
-            d=$out/share/cosmic/com.system76.CosmicTheme.$theme/$v
-            mkdir -p $d
-            for key in frosted_windows frosted_panel frosted_applets frosted_system_interface; do
-              echo true > $d/$key
-            done
-          done
-        done
       ''))
     ];
     # Dark mode by default for GTK apps that do not follow COSMIC yet.
@@ -361,13 +369,13 @@ in
       }
     ];
     # COSMIC's apps read the built-in fallback theme before the system
-    # defaults above, so each person gets Iliada's look (colours and frosted
+    # defaults above, so each person gets Iliada's style (colours and frosted
     # glass) in their own settings at login. A theme the person changed in
     # Appearance is theirs and stays; one still as Iliada left it follows
     # Iliada's (a newer Iliada can refresh its look). Dark mode is copied
     # only when they have no Mode setting yet, so a saved choice stays.
     systemd.user.services.iliada-look = {
-      description = "Iliada's look: the Iliad theme and frosted glass";
+      description = "Iliada's look: its style's theme and frosted glass";
       wantedBy = [ "default.target" ];
       path = [ pkgs.diffutils ];
       serviceConfig.Type = "oneshot";

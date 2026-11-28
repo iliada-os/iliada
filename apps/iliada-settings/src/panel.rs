@@ -6,6 +6,7 @@
 
 use crate::account::{self, Account};
 use crate::i18n::{LANGUAGE_NAMES, ago, describe, language_name, session_has_language};
+use crate::style::{self as looks, Style};
 use crate::{Progress, fl, open_url, run};
 use cosmic::Element;
 use cosmic::app::Task;
@@ -55,6 +56,7 @@ impl EmailForm {
 /// One of Iliada's settings pages.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Page {
+    Style,
     Account,
     Updates,
     Backup,
@@ -68,7 +70,8 @@ pub enum Page {
 }
 
 impl Page {
-    pub const ALL: [Page; 10] = [
+    pub const ALL: [Page; 11] = [
+        Page::Style,
         Page::Account,
         Page::Privacy,
         Page::Notifications,
@@ -85,6 +88,7 @@ impl Page {
     /// (`cosmic-settings iliada updates`), not one glued name.
     pub fn id(self) -> &'static str {
         match self {
+            Page::Style => "style",
             Page::Account => "account",
             Page::Updates => "updates",
             Page::Backup => "backup",
@@ -104,6 +108,7 @@ impl Page {
 
     pub fn title(self) -> String {
         match self {
+            Page::Style => fl!("page-style"),
             Page::Account => fl!("page-account"),
             Page::Updates => fl!("page-updates"),
             Page::Backup => fl!("page-backup"),
@@ -119,6 +124,7 @@ impl Page {
 
     pub fn description(self) -> String {
         match self {
+            Page::Style => fl!("page-style-desc"),
             Page::Account => fl!("page-account-desc"),
             Page::Updates => fl!("page-updates-desc"),
             Page::Backup => fl!("page-backup-desc"),
@@ -134,6 +140,7 @@ impl Page {
 
     pub fn icon(self) -> &'static str {
         match self {
+            Page::Style => "applications-graphics-symbolic",
             Page::Account => "avatar-default-symbolic",
             Page::Updates => "software-update-available-symbolic",
             Page::Backup => "document-save-symbolic",
@@ -257,6 +264,9 @@ pub enum Confirm {
 #[derive(Debug, Clone)]
 pub enum Message {
     Refresh,
+    /// Settings → Style: this style picked; change the wallpaper too or not.
+    StyleChoose(Style),
+    StyleWallpaper(bool),
     Account(account::Msg),
     Status(Result<Status, String>),
     Run(Request),
@@ -373,6 +383,10 @@ pub struct Panel {
     notify: iliada_notify::settings::Settings,
     dnd_from: String,
     dnd_to: String,
+    /// Settings → Style: the style this person chose, and whether choosing
+    /// one changes the wallpaper too.
+    style: Option<Style>,
+    style_wallpaper: bool,
 }
 
 fn load_status() -> Task<Message> {
@@ -1390,6 +1404,45 @@ impl Panel {
 
 impl Panel {
     /// The computer's language: English or Ελληνικά, each in its own words.
+    /// Settings → Style: Iliada's looks as pictures to pick from.
+    fn style_page(&self) -> Element<'_, Message> {
+        let spacing = cosmic::theme::spacing();
+        let cards = Style::ALL.into_iter().map(|style| {
+            let picture = widget::image(widget::image::Handle::from_path(format!(
+                "/run/current-system/sw/share/iliada/styles/{}.png",
+                style.id()
+            )))
+            .content_fit(cosmic::iced::ContentFit::Cover)
+            .width(Length::Fill)
+            .height(Length::Fixed(124.0));
+            let (name, desc) = style_names(style);
+            widget::column::with_capacity(3)
+                .push(
+                    widget::button::custom_image_button(picture, None)
+                        .class(widget::button::ButtonClass::Image)
+                        .selected(self.style == Some(style))
+                        .on_press(Message::StyleChoose(style))
+                        .padding(1),
+                )
+                .push(widget::text::body(name))
+                .push(widget::text::caption(desc))
+                .spacing(spacing.space_xxs)
+                .width(Length::Fixed(220.0))
+                .into()
+        });
+        let picker = widget::flex_row(cards.collect()).row_spacing(spacing.space_m).column_spacing(spacing.space_m);
+        let section = settings::section()
+            .title(fl!("page-style"))
+            .add(settings::item_row(vec![picker.into()]))
+            .add(
+                settings::item::builder(fl!("style-wallpaper"))
+                    .description(fl!("style-wallpaper-desc"))
+                    .toggler(self.style_wallpaper, Message::StyleWallpaper),
+            )
+            .add(info(fl!("style-mode-note"), None));
+        settings::view_column(vec![section.into()]).into()
+    }
+
     fn language(&self, s: &Status) -> Element<'_, Message> {
         let ok = self.can_change();
         let languages = &iliada_system::settings::LANGUAGES;
@@ -1428,6 +1481,16 @@ fn info<'a>(title: impl Into<String>, description: Option<String>) -> Element<'a
         col = col.push(widget::text::caption(d));
     }
     settings::item_row(vec![col.spacing(2).width(Length::Fill).into()]).into()
+}
+
+/// A style's name and one line about it, as Settings → Style shows them.
+fn style_names(style: Style) -> (String, String) {
+    match style {
+        Style::Iliada => (fl!("style-iliada"), fl!("style-iliada-desc")),
+        Style::Cosmic => (fl!("style-cosmic"), fl!("style-cosmic-desc")),
+        Style::Classic => (fl!("style-classic"), fl!("style-classic-desc")),
+        Style::Mac => (fl!("style-mac"), fl!("style-mac-desc")),
+    }
 }
 
 fn github_prefix(account: &str) -> String {
@@ -1476,6 +1539,8 @@ impl Panel {
             notify: Default::default(),
             dnd_from: String::new(),
             dnd_to: String::new(),
+            style: None,
+            style_wallpaper: true,
         }
     }
 
@@ -1498,6 +1563,12 @@ impl Panel {
         }
         if self.page() == Page::Account {
             return Task::batch([load_status(), self.account.refresh().map(account_action)]);
+        }
+        if self.page() == Page::Style {
+            let root = looks::user_config_root();
+            self.style = looks::current(&root);
+            // A wallpaper of the person's own stays unless they ask.
+            self.style_wallpaper = looks::wallpaper_is_from_a_style(&root);
         }
         if self.page() == Page::Notifications {
             self.load_notify();
@@ -1555,6 +1626,13 @@ impl Panel {
     pub fn update(&mut self, message: Message) -> Task<Message> {
         match message {
             Message::Refresh => return load_status(),
+            Message::StyleChoose(style) => {
+                match looks::apply(style, &looks::user_config_root(), self.style_wallpaper) {
+                    Ok(()) => self.style = Some(style),
+                    Err(e) => self.error = Some(fl!("style-failed", error = e.to_string())),
+                }
+            }
+            Message::StyleWallpaper(on) => self.style_wallpaper = on,
             Message::Account(account::Msg::Restore) => {
                 let from = self.account.latest().map(|m| m.computer.clone()).unwrap_or_default();
                 self.confirm = Some(Confirm::AccountRestore(from));
@@ -1988,7 +2066,7 @@ impl Panel {
                 if let Some(b) = self.banner() {
                     col = col.push(b);
                 }
-                if matches!(self.page(), Page::Account | Page::Notifications) {
+                if matches!(self.page(), Page::Style | Page::Account | Page::Notifications) {
                     // Each person's own: no administrator needed.
                 } else if !s.admin {
                     col = col.push(card(widget::text::body(fl!("admin-only")).into()));
@@ -1997,6 +2075,7 @@ impl Panel {
                         .push(card(widget::text::body(fl!("iliada-busy", what = crate::i18n::activity(busy))).into()));
                 }
                 col = col.push(match self.page() {
+                    Page::Style => self.style_page(),
                     Page::Account => self.account.view().map(Message::Account),
                     Page::Updates => self.updates(s),
                     Page::Backup => self.backup(s),
