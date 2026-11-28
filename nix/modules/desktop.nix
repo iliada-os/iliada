@@ -99,6 +99,12 @@ in
         cosmic-notifications = prev.cosmic-notifications.overrideAttrs (old: {
           patches = (old.patches or [ ]) ++ [ ../patches/cosmic-notifications-iliada.patch ];
         });
+        # A sandboxed app's window that does not name itself (Google Chrome's
+        # first dialog) gets its app's desktop entry id from the sandbox, so
+        # the dock shows the app's icon instead of a blank gear.
+        cosmic-comp = prev.cosmic-comp.overrideAttrs (old: {
+          patches = (old.patches or [ ]) ++ [ ../patches/cosmic-comp-sandbox-app-id.patch ];
+        });
         # One Settings app: COSMIC Settings shows Iliada's pages (account,
         # privacy, Homer, updates, backup…) among its own. Iliada's source
         # goes next to it (the pages are iliada_settings::panel), and the
