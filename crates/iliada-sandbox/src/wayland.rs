@@ -116,7 +116,10 @@ pub fn secure_display(host: &Path, dir: &Path, app_id: &str) -> Result<SecureDis
 
     let context = manager.create_listener(listener.as_fd(), close_read.as_fd(), &qh, ());
     context.set_sandbox_engine(SANDBOX_ENGINE.into());
-    context.set_app_id(app_id.into());
+    // The desktop entry id, so the compositor can name a window that does
+    // not name itself (Chrome's first dialog has no app id): the dock then
+    // shows the app's own icon instead of a blank one.
+    context.set_app_id(iliada_bundle::desktop_entry_id(app_id));
     context.set_instance_id(std::process::id().to_string());
     context.commit();
     context.destroy();
