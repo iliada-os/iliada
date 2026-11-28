@@ -1,0 +1,102 @@
+# Prepare a release: bump the version everywhere, date the changelog, and
+# open a pull request "Release <version>" against main. Merging that pull
+# request publishes the release (release-publish.yml). Never pushes to main.
+#
+# Run it from the Actions tab: Release prepare, Run workflow, enter a version.
+# GitHub Actions must be allowed to create pull requests (Settings, Actions,
+# General, Workflow permissions). Pull requests opened with GITHUB_TOKEN do
+# not start the Check workflow; run Check on the release branch from the
+# Actions tab before merging (docs/releasing.md).
+name: Release prepare
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "New version, MAJOR.MINOR.PATCH (higher than VERSION), for example 0.2.8"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: release-prepare
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  prepare:
+    if: github.repository == 'iliada-os/iliada'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check the version
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "::error::Not a version (MAJOR.MINOR.PATCH): $VERSION"
+            exit 1
+          fi
+
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: The release branch must not exist yet
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          if git ls-remote --exit-code --heads origin "release-$VERSION" > /dev/null; then
+            echo "::error::The branch release-$VERSION already exists. Delete it or choose another version."
+            exit 1
+          fi
+
+      - name: Bump the version and date the changelog
+        env:
+          VERSION: ${{ inputs.version }}
+        run: bash scripts/bump-version.sh "$VERSION"
+
+      - name: Commit and push the release branch
+        env:
+          VERSION: ${{ inputs.version }}
+          GIT_AUTHOR_NAME: Christoforos Seas
+          GIT_AUTHOR_EMAIL: christoforosseas@gmail.com
+          GIT_COMMITTER_NAME: Christoforos Seas
+          GIT_COMMITTER_EMAIL: christoforosseas@gmail.com
+        run: |
+          set -euo pipefail
+          git switch -c "release-$VERSION"
+          git add -A
+          git commit -m "Release $VERSION"
+          git push origin "release-$VERSION"
+
+      - name: Open the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          body=$RUNNER_TEMP/body.md
+          {
+            bash scripts/changelog-section.sh "$VERSION"
+            echo
+            echo "---"
+            echo
+            echo "Merging this pull request tags v$VERSION and publishes the release (Release publish, then Release)."
+            echo
+            echo "This pull request was opened by GitHub Actions, so the Check workflow did not start on its own."
+            echo "Run it before merging: Actions, Check, Run workflow, branch release-$VERSION."
+          } > "$body"
+          if ! gh pr create --base main --head "release-$VERSION" --title "Release $VERSION" --body-file "$body"; then
+            echo "::error::Could not open the pull request. Allow GitHub Actions to create pull requests (Settings, Actions, General, Workflow permissions), or open it by hand: https://github.com/$REPO/compare/main...release-$VERSION"
+            exit 1
+          fi
