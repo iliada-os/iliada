@@ -7,7 +7,7 @@
 mod i18n;
 
 use std::collections::BTreeMap;
-
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use cosmic::app::{Settings, Task};
@@ -135,7 +135,7 @@ impl App {
         let spacing = cosmic::theme::spacing();
         let icon: Element<_> = match self.icons.get(&app.id) {
             Some(h) => widget::icon::icon(h.clone()).size(56).into(),
-            None => widget::icon::from_name("application-x-executable").size(56).icon().into(),
+            None => icon_placeholder(),
         };
         let size = format!("{:.0}", app.local_archive().map_or(0, |a| a.size) as f64 / 1e6);
         let mut meta = fl!("size-mb", size = size);
@@ -197,12 +197,53 @@ fn makers() -> impl Iterator<Item = &'static translate::FromMaker> {
     translate::FROM_MAKER.iter().filter(|_| std::env::consts::ARCH == "x86_64")
 }
 
+/// A calm empty tile where an app's icon goes while it loads (not a generic
+/// icon, which reads as something else, like a settings gear).
+fn icon_placeholder<'a>() -> Element<'a, Message> {
+    widget::container(widget::Space::new())
+        .width(Length::Fixed(56.0))
+        .height(Length::Fixed(56.0))
+        .class(cosmic::theme::Container::Card)
+        .into()
+}
+
+/// Where agora keeps the app icons it downloaded, so they show at once the
+/// next time (`~/.cache/iliada/agora-icons`).
+fn icon_cache() -> Option<PathBuf> {
+    let base = std::env::var_os("XDG_CACHE_HOME")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache")))?;
+    Some(base.join("iliada/agora-icons"))
+}
+
+/// An app's icon in the cache: `<id>.svg` or `<id>.png`.
+fn cached_icon(dir: &Path, id: &str, svg: bool) -> PathBuf {
+    dir.join(format!("{id}.{}", if svg { "svg" } else { "png" }))
+}
+
+fn icon_handle(bytes: Vec<u8>, svg: bool) -> widget::icon::Handle {
+    if svg { widget::icon::from_svg_bytes(bytes) } else { widget::icon::from_raster_bytes(bytes) }
+}
+
+/// The icon inside an installed bundle.
+fn bundle_icon(path: &Path) -> Option<PathBuf> {
+    let bundle = iliada_bundle::Bundle::open(path).ok()?;
+    let icon = bundle.layout.contents().join(bundle.info.icon.as_ref()?);
+    icon.is_file().then_some(icon)
+}
+
 impl App {
     /// An app from its maker's own download (Google Chrome): Get builds it
     /// on this computer, then Open.
     fn maker_row<'a>(&'a self, m: &'static translate::FromMaker) -> Element<'a, Message> {
         let spacing = cosmic::theme::spacing();
-        let installed = self.installed.values().find(|i| i.name == m.name).map(|i| i.id.clone());
+        let installed = self.installed.values().find(|i| i.name == m.name);
+        // Its own icon once it is on this computer; until then, a browser.
+        let icon: Element<_> = match installed.and_then(|i| bundle_icon(&i.path)) {
+            Some(path) => widget::icon::icon(widget::icon::from_path(path)).size(56).into(),
+            None => widget::icon::from_name("web-browser").size(56).icon().into(),
+        };
+        let installed = installed.map(|i| i.id.clone());
         let action: Element<_> = match (self.status.get(m.url), installed) {
             (Some(Status::Working(what)), _) => widget::row::with_capacity(2)
                 .push(widget::progress_bar::circular::Circular::new().size(20.0))
@@ -221,7 +262,7 @@ impl App {
             .width(Length::Fill);
         let mut col = widget::column::with_capacity(2).push(
             widget::row::with_capacity(3)
-                .push(widget::icon::from_name("web-browser").size(56).icon())
+                .push(icon)
                 .push(text)
                 .push(action)
                 .spacing(spacing.space_m)
@@ -264,7 +305,7 @@ impl App {
             .width(Length::Fill);
         let mut col = widget::column::with_capacity(2).push(
             widget::row::with_capacity(3)
-                .push(widget::icon::from_name("application-x-executable").size(56).icon())
+                .push(widget::icon::from_name("package-x-generic").size(56).icon())
                 .push(text)
                 .push(action)
                 .spacing(spacing.space_m)
@@ -487,12 +528,30 @@ impl cosmic::Application for App {
             Message::Loaded(result) => {
                 let mut tasks = Vec::new();
                 if let Ok(catalog) = &result {
+                    let cache = icon_cache();
                     for app in &catalog.apps {
                         let Some(url) = app.icon.clone() else { continue };
                         let (id, svg) = (app.id.clone(), url.ends_with(".svg"));
+                        let file = cache.as_deref().map(|dir| cached_icon(dir, &id, svg));
+                        // The icon from last time, at once (if it is not shown yet).
+                        if !self.icons.contains_key(&id)
+                            && let Some(bytes) = file.as_deref().and_then(|f| std::fs::read(f).ok())
+                        {
+                            self.icons.insert(id.clone(), icon_handle(bytes, svg));
+                        }
+                        // Then the current one, kept for next time.
                         tasks.push(cosmic::task::future(async move {
                             let bytes =
                                 async { reqwest::get(&url).await.ok()?.bytes().await.ok().map(|b| b.to_vec()) }.await;
+                            if let (Some(bytes), Some(file)) = (&bytes, &file)
+                                && std::fs::read(file).ok().as_deref() != Some(bytes.as_slice())
+                            {
+                                let _ = file.parent().map(std::fs::create_dir_all);
+                                let tmp = file.with_extension("part");
+                                if std::fs::write(&tmp, bytes).is_ok() {
+                                    let _ = std::fs::rename(&tmp, file);
+                                }
+                            }
                             Message::Icon(id, bytes, svg)
                         }));
                     }
@@ -501,9 +560,7 @@ impl cosmic::Application for App {
                 return Task::batch(tasks);
             }
             Message::Icon(id, Some(bytes), svg) => {
-                let handle =
-                    if svg { widget::icon::from_svg_bytes(bytes) } else { widget::icon::from_raster_bytes(bytes) };
-                self.icons.insert(id, handle);
+                self.icons.insert(id, icon_handle(bytes, svg));
             }
             Message::Icon(_, None, _) => {}
             Message::Search(s) => self.search = s,

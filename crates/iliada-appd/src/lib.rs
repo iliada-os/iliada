@@ -19,9 +19,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
-use iliada_bundle::Bundle;
-
-const PREFIX: &str = "iliada-";
+use iliada_bundle::{Bundle, DESKTOP_ENTRY_PREFIX as PREFIX};
 
 /// Quote one argument for a desktop-entry `Exec` key (Desktop Entry spec,
 /// "The Exec key"): wrap in double quotes, backslash-escape `" ` $ \`, then
