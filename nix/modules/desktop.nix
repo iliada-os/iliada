@@ -250,6 +250,7 @@ in
         # COSMIC's own defaults for the top bar and dock (nixpkgs installs
         # only the cosmic-panel program, so without them the panel falls back
         # to built-in settings and ignores Iliada's).
+        mkdir -p $out/share/cosmic
         cp -r ${pkgs.cosmic-panel.src}/data/default_schema/. $out/share/cosmic/
         chmod -R u+w $out/share/cosmic
         # Iliada's style (iliada_settings::style): neutral greys with bronze
