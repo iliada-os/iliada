@@ -348,6 +348,8 @@ in
           $apps/com.system76.CosmicLauncher.desktop
       ''))
     ];
+    # Settings → Style's pictures (/run/current-system/sw/share/iliada/styles).
+    environment.pathsToLink = [ "/share/iliada" ];
     # Dark mode by default for GTK apps that do not follow COSMIC yet.
     # These files apply only when the person has no settings of their own.
     # Someone who picks Light in Appearance: COSMIC sets
