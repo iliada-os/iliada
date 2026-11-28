@@ -31,7 +31,7 @@ pub enum Style {
     /// Familiar from Windows: a taskbar at the bottom, a clear blue accent.
     Classic,
     /// Familiar from macOS: a top bar and a dock, a bright blue accent,
-    /// frosted glass on windows too.
+    /// and frosted glass.
     Mac,
 }
 
@@ -109,16 +109,18 @@ impl Style {
         })
     }
 
-    /// The window outline in the accent colour, and frosted glass (the
-    /// desktop blurred behind): on the bar, dock and their menus in all of
-    /// Iliada's own styles; on windows too only in the Mac-like one, since
-    /// see-through windows are harder to read.
+    /// The window outline in the accent colour. Frosted glass (the desktop
+    /// blurred behind the bar, dock, menus and windows) only in the Mac-like
+    /// style, whose look it is: solid surfaces are calmer, easier to read,
+    /// and draw cleanly on every graphics chip (the blur shows noise with
+    /// software rendering).
     fn finish(self, mut b: ThemeBuilder) -> ThemeBuilder {
+        let glass = self == Style::Mac;
         b.window_hint = b.accent;
-        b.frosted_panel = true;
-        b.frosted_applets = true;
-        b.frosted_system_interface = true;
-        b.frosted_windows = self == Style::Mac;
+        b.frosted_panel = glass;
+        b.frosted_applets = glass;
+        b.frosted_system_interface = glass;
+        b.frosted_windows = glass;
         b
     }
 
@@ -334,8 +336,9 @@ mod tests {
         }
         assert_eq!(Style::Cosmic.dark().build().accent_color(), ThemeBuilder::dark().build().accent_color());
         assert!(Style::Mac.light().build().accent_color().blue > 0.9);
-        assert!(Style::Iliada.dark().frosted_panel && !Style::Iliada.dark().frosted_windows);
-        assert!(Style::Mac.light().frosted_windows);
+        assert!(!Style::Iliada.dark().frosted_panel && !Style::Iliada.dark().frosted_windows);
+        assert!(!Style::Classic.light().frosted_panel);
+        assert!(Style::Mac.light().frosted_windows && Style::Mac.dark().frosted_panel);
     }
 
     #[test]

@@ -100,6 +100,9 @@ impl cosmic::Application for Applet {
             .padding([0, pad.0])
             .on_press_down(Message::Toggle)
             .class(cosmic::theme::Button::AppletIcon);
-        widget::tooltip(button, widget::text::body(tip), widget::tooltip::Position::Bottom).into()
+        // Sized to fit the bell and the time (an applet otherwise gets a
+        // square, icon-sized slot in the bar, which cuts the time off).
+        let tooltip = widget::tooltip(button, widget::text::body(tip), widget::tooltip::Position::Bottom);
+        self.core.applet.autosize_window(tooltip).into()
     }
 }

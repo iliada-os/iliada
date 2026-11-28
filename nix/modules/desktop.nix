@@ -254,7 +254,7 @@ in
         cp -r ${pkgs.cosmic-panel.src}/data/default_schema/. $out/share/cosmic/
         chmod -R u+w $out/share/cosmic
         # Iliada's style (iliada_settings::style): neutral greys with bronze
-        # as the accent, frosted glass on the bar, dock and menus, dark mode,
+        # as the accent, solid surfaces, dark mode,
         # the top bar and dock (the Notification Center at the right end of
         # the bar, in place of COSMIC's clock in the middle), and the calm
         # sea wallpaper. People pick other styles in Settings → Style.
@@ -378,7 +378,7 @@ in
     # Iliada's (a newer Iliada can refresh its look). Dark mode is copied
     # only when they have no Mode setting yet, so a saved choice stays.
     systemd.user.services.iliada-look = {
-      description = "Iliada's look: its style's theme and frosted glass";
+      description = "Iliada's look: its style's theme";
       wantedBy = [ "default.target" ];
       path = [ pkgs.diffutils ];
       serviceConfig.Type = "oneshot";

@@ -4,7 +4,7 @@
 
 - **Styles**: Settings → Desktop → **Style** offers whole looks in one
   choice: **Iliada** (the new default: calm neutral greys with bronze only
-  as the accent, frosted glass on the bar and dock, solid windows),
+  as the accent, solid bars and windows),
   **COSMIC** (as System76 makes it), **Classic** (a taskbar at the bottom,
   a blue accent) and **Mac-like** (a top bar and a dock, a bright blue
   accent, frosted windows). Each comes with its own wallpaper, which
