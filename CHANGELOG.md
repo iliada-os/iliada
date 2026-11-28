@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- **Styles**: Settings → Desktop → **Style** offers whole looks in one
+  choice: **Iliada** (the new default: calm neutral greys with bronze only
+  as the accent, frosted glass on the bar and dock, solid windows),
+  **COSMIC** (as System76 makes it), **Classic** (a taskbar at the bottom,
+  a blue accent) and **Mac-like** (a top bar and a dock, a bright blue
+  accent, frosted windows). Each comes with its own wallpaper, which
+  replaces yours only if you ask; light or dark stays your choice.
+  `iliada-theme --apply <style>` does the same from a terminal.
+- **Calmer default look**: no more navy tint on every surface or
+  see-through windows, and a new default wallpaper, the calm sea (the Iliad
+  scene in an evening haze). Computers that kept Iliada's look get the new
+  one with the update; a theme you changed yourself stays.
+- **Fixed**: the top bar showed COSMIC's stock layout (clock in the middle)
+  instead of Iliada's, because COSMIC's panel defaults were missing from
+  the system.
 - **Boot menu**: Iliada now starts with a boot menu in its own colours
   (GRUB). When Windows or another Linux is on the computer, the menu shows
   at every start so you can choose; when Iliada is alone it stays out of the

@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3840 2160" width="3840" height="2160">
+  <title>Dunes: soft hills of colour at dusk (Iliada's Mac-like style)</title>
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="2160" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#1B1F4B"/>
+      <stop offset="0.5" stop-color="#4B3A8C"/>
+      <stop offset="1" stop-color="#E58FA8"/>
+    </linearGradient>
+    <linearGradient id="h1" x1="0" y1="900" x2="0" y2="2160" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#F2A27E"/>
+      <stop offset="1" stop-color="#B9577F"/>
+    </linearGradient>
+    <linearGradient id="h2" x1="0" y1="1200" x2="0" y2="2160" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#7A57C9"/>
+      <stop offset="1" stop-color="#3A2A7A"/>
+    </linearGradient>
+    <linearGradient id="h3" x1="0" y1="1500" x2="0" y2="2160" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#3D6FE0"/>
+      <stop offset="1" stop-color="#1C2C6E"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="2500" cy="1150" r="1100" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFD9B8" stop-opacity="0.75"/>
+      <stop offset="1" stop-color="#FFD9B8" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="3840" height="2160" fill="url(#sky)"/>
+  <rect width="3840" height="2160" fill="url(#glow)"/>
+  <g>
+    <path d="M-200 1300 C 700 1050, 1400 1100, 2100 1250 S 3300 1100, 4040 1180 L 4040 2400 L -200 2400 Z" fill="url(#h1)"/>
+    <path d="M-200 1550 C 800 1350, 1500 1600, 2300 1480 S 3400 1450, 4040 1560 L 4040 2400 L -200 2400 Z" fill="url(#h2)"/>
+    <path d="M-200 1820 C 900 1680, 1700 1900, 2600 1760 S 3500 1780, 4040 1840 L 4040 2400 L -200 2400 Z" fill="url(#h3)"/>
+  </g>
+</svg>
