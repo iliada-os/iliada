@@ -1,7 +1,9 @@
 # Publish an Iliada version: binary cache, signed update, GitHub release.
-# Runs only when a v* tag is pushed to iliada-os/iliada (or from the Actions
-# tab, naming that tag). Pull requests never run this. Secrets are used only
-# in this workflow, never echoed, and the key files are deleted afterwards.
+# Runs when a v* tag is pushed to iliada-os/iliada, when Release publish
+# starts it after a release pull request is merged (docs/releasing.md), or
+# from the Actions tab, naming that tag. Pull requests never run this.
+# Secrets are used only in this workflow, never echoed, and the key files are
+# deleted afterwards.
 name: Release
 
 on:
@@ -10,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Existing version tag to publish (v0.2.7)"
+        description: "Existing version tag to publish, for example v0.2.8"
         required: true
         type: string
       iso:
@@ -160,9 +162,14 @@ jobs:
             [ -s "$f" ] || { echo "missing $f" >&2; exit 1; }
           done
           if gh release view "$TAG" >/dev/null 2>&1; then
+            # Made by Release publish (a draft, with the changelog notes):
+            # upload, then publish it now that installed systems can fetch it.
             gh release upload "$TAG" "${files[@]}" --clobber
+            gh release edit "$TAG" --draft=false
           else
-            gh release create "$TAG" --title "Iliada $VERSION" --notes "Iliada $VERSION" "${files[@]}"
+            notes=$RUNNER_TEMP/notes.md
+            bash scripts/changelog-section.sh "$VERSION" > "$notes" || echo "Iliada $VERSION" > "$notes"
+            gh release create "$TAG" --title "Iliada $VERSION" --notes-file "$notes" "${files[@]}"
           fi
 
       - name: Delete signing keys

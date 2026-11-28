@@ -1,0 +1,92 @@
+# Publish a release once its "Release <version>" pull request is merged:
+# tag v<version>, create the GitHub release (a draft, with the changelog
+# notes), and start the Release workflow (release.yml), which fills the
+# binary cache, signs the update, uploads it, builds the ISO and then
+# publishes the release.
+#
+# Runs on every push to main and does something only for a release: a head
+# commit starting with "Release " or a change to VERSION, whose tag does not
+# exist yet. Safe to run twice.
+#
+# A tag pushed with GITHUB_TOKEN does not start other workflows, so this
+# starts release.yml with workflow_dispatch, which GITHUB_TOKEN may do.
+name: Release publish
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write # the tag and the release
+  actions: write # start release.yml
+
+concurrency:
+  group: release-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'iliada-os/iliada'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+
+      - name: Is this a release?
+        id: release
+        env:
+          MESSAGE: ${{ github.event.head_commit.message }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          version=$(tr -d '[:space:]' < VERSION)
+          release=false
+          case "$MESSAGE" in
+            "Release "*) release=true ;;
+          esac
+          if [ "$release" = false ] && git cat-file -e "$BEFORE^{commit}" 2> /dev/null &&
+            ! git diff --quiet "$BEFORE" HEAD VERSION; then
+            release=true
+          fi
+          if [ "$release" = false ]; then
+            echo "Not a release commit; nothing to do."
+          elif git ls-remote --exit-code --tags origin "refs/tags/v$version" > /dev/null; then
+            echo "v$version is already tagged; nothing to do."
+            release=false
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "publish=$release" >> "$GITHUB_OUTPUT"
+
+      - name: Tag v${{ steps.release.outputs.version }}
+        if: steps.release.outputs.publish == 'true'
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+          GIT_COMMITTER_NAME: Christoforos Seas
+          GIT_COMMITTER_EMAIL: christoforosseas@gmail.com
+        run: |
+          set -euo pipefail
+          git tag -a "v$VERSION" -m "Iliada $VERSION" "$GITHUB_SHA"
+          git push origin "v$VERSION"
+
+      - name: Create the release (a draft until its files are uploaded)
+        if: steps.release.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          set -euo pipefail
+          notes=$RUNNER_TEMP/notes.md
+          bash scripts/changelog-section.sh "$VERSION" > "$notes" || echo "Iliada $VERSION" > "$notes"
+          gh release create "v$VERSION" --verify-tag --draft --title "Iliada $VERSION" --notes-file "$notes"
+
+      - name: Start the Release workflow
+        if: steps.release.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          set -euo pipefail
+          gh workflow run release.yml --ref "v$VERSION" -f tag="v$VERSION" -f iso=true
+          echo "Started release.yml for v$VERSION: https://github.com/${{ github.repository }}/actions/workflows/release.yml"

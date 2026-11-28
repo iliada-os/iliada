@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **One-click releases**: Actions, Release prepare, enter a version. It
+  sets the version in every file (`scripts/bump-version.sh`), dates the
+  changelog and opens a "Release <version>" pull request. Merging it tags
+  the version, creates the GitHub release with the changelog notes and
+  starts the Release workflow. See docs/releasing.md.
 - **Styles**: Settings → Desktop → **Style** offers whole looks in one
   choice: **Iliada** (the new default: calm neutral greys with bronze only
   as the accent, solid bars and windows),
