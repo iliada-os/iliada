@@ -220,13 +220,19 @@ fn wallpaper_entry(path: &Path) -> String {
 }
 
 /// Write `value` to `<root>/<id>/v<version>/<key>` the way cosmic-config
-/// does: a temporary file renamed into place.
+/// does (with the atomicwrites crate): written in a `.atomicwrite…`
+/// subfolder, then moved into place. Programs watching the settings (the
+/// panel, the wallpaper) see that move as the new value; they skip
+/// `.atomicwrite` files, and ignore a rename within the same folder.
 fn write_key(root: &Path, id: &str, version: u64, key: &str, value: &str) -> Result<()> {
     let dir = root.join(id).join(format!("v{version}"));
-    std::fs::create_dir_all(&dir)?;
-    let tmp = dir.join(format!(".{key}.iliada-tmp"));
+    let tmp_dir = dir.join(format!(".atomicwrite-iliada-{}", std::process::id()));
+    std::fs::create_dir_all(&tmp_dir)?;
+    let tmp = tmp_dir.join(key);
     std::fs::write(&tmp, value)?;
-    std::fs::rename(&tmp, dir.join(key))?;
+    let moved = std::fs::rename(&tmp, dir.join(key));
+    let _ = std::fs::remove_dir(&tmp_dir);
+    moved?;
     Ok(())
 }
 
