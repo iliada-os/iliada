@@ -86,7 +86,7 @@ index b77f643..9cf46ca 100644
  
                  #[cfg(feature = "page-accessibility")]
 diff --git a/cosmic-settings/src/main.rs b/cosmic-settings/src/main.rs
-index faf1a8f..b58601c 100644
+index faf1a8f..b683296 100644
 --- a/cosmic-settings/src/main.rs
 +++ b/cosmic-settings/src/main.rs
 @@ -160,6 +160,9 @@ pub enum PageCommands {
@@ -94,20 +94,33 @@ index faf1a8f..b58601c 100644
      #[cfg(feature = "page-workspaces")]
      Workspaces,
 +    /// One of Iliada's pages: updates, privacy, homer, backup, account,
-+    /// services, tools, about, language
++    /// services, tools, about, language, style
 +    Iliada { page: String },
  }
  
  impl FromStr for PageCommands {
+diff --git a/cosmic-settings/src/pages/desktop/mod.rs b/cosmic-settings/src/pages/desktop/mod.rs
+index 0f7282f..5672e33 100644
+--- a/cosmic-settings/src/pages/desktop/mod.rs
++++ b/cosmic-settings/src/pages/desktop/mod.rs
+@@ -35,6 +35,8 @@ impl page::AutoBind<crate::pages::Message> for Page {
+     fn sub_pages(
+         mut page: page::Insert<crate::pages::Message>,
+     ) -> page::Insert<crate::pages::Message> {
++        // Iliada: Style (a whole look in one choice) before COSMIC's own pages.
++        page = page.sub_page::<crate::pages::iliada::Style>();
+         page = page.sub_page::<wallpaper::Page>();
+         page = page.sub_page::<appearance::Page>();
+ 
 diff --git a/cosmic-settings/src/pages/iliada.rs b/cosmic-settings/src/pages/iliada.rs
 new file mode 100644
-index 0000000..8f65271
+index 0000000..336eb51
 --- /dev/null
 +++ b/cosmic-settings/src/pages/iliada.rs
-@@ -0,0 +1,101 @@
+@@ -0,0 +1,103 @@
 +// Iliada's settings pages (the Iliada account, privacy, notifications, Homer, updates,
-+// backup, services, command-line tools, about, and the language under Time &
-+// Language) among COSMIC's own, so the computer has one Settings app. Each page shows Iliada's panel
++// backup, services, command-line tools, about, the language under Time &
++// Language, and Style under Desktop) among COSMIC's own, so the computer has one Settings app. Each page shows Iliada's panel
 +// (iliada_settings::panel) for that page.
 +
 +use cosmic::Task;
@@ -182,6 +195,7 @@ index 0000000..8f65271
 +iliada_page!(Tools, IliadaPage::Tools);
 +iliada_page!(About, IliadaPage::About);
 +iliada_page!(Language, IliadaPage::Language);
++iliada_page!(Style, IliadaPage::Style);
 +
 +/// A message for one of Iliada's pages.
 +pub fn update(
@@ -200,6 +214,7 @@ index 0000000..8f65271
 +        IliadaPage::Tools => pages.page_mut::<Tools>().map(|p| &mut p.panel),
 +        IliadaPage::About => pages.page_mut::<About>().map(|p| &mut p.panel),
 +        IliadaPage::Language => pages.page_mut::<Language>().map(|p| &mut p.panel),
++        IliadaPage::Style => pages.page_mut::<Style>().map(|p| &mut p.panel),
 +    };
 +    match panel {
 +        Some(panel) => wrap_app(page, panel.update(message)),

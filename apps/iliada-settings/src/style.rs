@@ -1,0 +1,393 @@
+//! Iliada's styles: whole looks a person picks in Settings → Style. A style
+//! is the look only: colours and frosted glass (light and dark), the top bar
+//! and dock layout, and a wallpaper. Behaviour (what the maximise button
+//! does, gestures, shortcuts) are separate settings.
+//!
+//! Themes are written with COSMIC's own theme code, the way Settings →
+//! Appearance does; the panel and wallpaper settings are written as the RON
+//! files cosmic-config itself writes, in place (atomically), so the running
+//! desktop picks every change up at once.
+
+use std::path::{Path, PathBuf};
+
+use cosmic::cosmic_config::{Config, CosmicConfigEntry};
+use cosmic::cosmic_theme::palette::{Srgb, Srgba};
+use cosmic::cosmic_theme::{
+    DARK_THEME_BUILDER_ID, DARK_THEME_ID, LIGHT_THEME_BUILDER_ID, LIGHT_THEME_ID, THEME_MODE_ID, Theme, ThemeBuilder,
+    ThemeMode,
+};
+
+/// Where Iliada installs its wallpapers (through /run/current-system, so a
+/// saved path survives updates).
+pub const WALLPAPERS: &str = "/run/current-system/sw/share/backgrounds";
+
+/// One of Iliada's looks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Style {
+    /// Calm neutral greys with Iliada's bronze as the accent (the default).
+    Iliada,
+    /// COSMIC as System76 ships it.
+    Cosmic,
+    /// Familiar from Windows: a taskbar at the bottom, a clear blue accent.
+    Classic,
+    /// Familiar from macOS: a top bar and a dock, a bright blue accent,
+    /// frosted glass on windows too.
+    Mac,
+}
+
+/// The top bar's applets at its right end, in every style.
+const STATUS_APPLETS: &[&str] = &[
+    "com.system76.CosmicAppletInputSources",
+    "com.system76.CosmicAppletA11y",
+    "com.system76.CosmicAppletStatusArea",
+    "com.system76.CosmicAppletTiling",
+    "com.system76.CosmicAppletAudio",
+    "com.system76.CosmicAppletBluetooth",
+    "com.system76.CosmicAppletNetwork",
+    "com.system76.CosmicAppletBattery",
+    "com.system76.CosmicAppletPower",
+    "org.iliada.NotificationCenterApplet",
+];
+
+/// COSMIC's dock: Search, workspaces, the app library, apps, minimised windows.
+const DOCK: &[&str] = &[
+    "com.system76.CosmicPanelLauncherButton",
+    "com.system76.CosmicPanelWorkspacesButton",
+    "com.system76.CosmicPanelAppButton",
+    "com.system76.CosmicAppList",
+    "com.system76.CosmicAppletMinimize",
+];
+
+/// Where the panels go and what is in them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Layout {
+    /// Panels in use: "Panel" (the bar) and "Dock".
+    pub entries: Vec<&'static str>,
+    /// "Top" or "Bottom".
+    pub bar_anchor: &'static str,
+    /// COSMIC's panel size: XS, S, M, L, XL.
+    pub bar_size: &'static str,
+    pub bar_start: Vec<&'static str>,
+    pub bar_center: Vec<&'static str>,
+    pub bar_end: Vec<&'static str>,
+    pub dock: Vec<&'static str>,
+}
+
+impl Style {
+    pub const ALL: [Style; 4] = [Style::Iliada, Style::Cosmic, Style::Classic, Style::Mac];
+
+    pub fn id(self) -> &'static str {
+        match self {
+            Style::Iliada => "iliada",
+            Style::Cosmic => "cosmic",
+            Style::Classic => "classic",
+            Style::Mac => "mac",
+        }
+    }
+
+    pub fn from_id(id: &str) -> Option<Style> {
+        Style::ALL.into_iter().find(|s| s.id() == id)
+    }
+
+    pub fn dark(self) -> ThemeBuilder {
+        let b = ThemeBuilder::dark();
+        self.finish(match self {
+            Style::Iliada => b.accent(rgb(0xD6A257)),
+            Style::Cosmic => return b,
+            Style::Classic => b.accent(rgb(0x4CA0E0)).bg_color(rgba(0x202020)),
+            Style::Mac => b.accent(rgb(0x0A84FF)).bg_color(rgba(0x1E1E1E)),
+        })
+    }
+
+    pub fn light(self) -> ThemeBuilder {
+        let b = ThemeBuilder::light();
+        self.finish(match self {
+            Style::Iliada => b.accent(rgb(0x9A5F1C)),
+            Style::Cosmic => return b,
+            Style::Classic => b.accent(rgb(0x0067C0)).bg_color(rgba(0xF3F3F3)),
+            Style::Mac => b.accent(rgb(0x007AFF)).bg_color(rgba(0xECECEC)),
+        })
+    }
+
+    /// The window outline in the accent colour, and frosted glass (the
+    /// desktop blurred behind): on the bar, dock and their menus in all of
+    /// Iliada's own styles; on windows too only in the Mac-like one, since
+    /// see-through windows are harder to read.
+    fn finish(self, mut b: ThemeBuilder) -> ThemeBuilder {
+        b.window_hint = b.accent;
+        b.frosted_panel = true;
+        b.frosted_applets = true;
+        b.frosted_system_interface = true;
+        b.frosted_windows = self == Style::Mac;
+        b
+    }
+
+    pub fn layout(self) -> Layout {
+        let iliada = Layout {
+            entries: vec!["Panel", "Dock"],
+            bar_anchor: "Top",
+            bar_size: "XS",
+            bar_start: vec!["com.system76.CosmicPanelWorkspacesButton", "com.system76.CosmicPanelAppButton"],
+            bar_center: vec![],
+            bar_end: STATUS_APPLETS.to_vec(),
+            dock: DOCK.to_vec(),
+        };
+        match self {
+            Style::Iliada | Style::Cosmic => iliada,
+            // One taskbar: the app library, Search and the apps in the middle
+            // (where Windows has them), status and the clock at the right.
+            Style::Classic => Layout {
+                entries: vec!["Panel"],
+                bar_anchor: "Bottom",
+                bar_size: "M",
+                bar_start: vec![],
+                bar_center: vec![
+                    "com.system76.CosmicPanelAppButton",
+                    "com.system76.CosmicPanelLauncherButton",
+                    "com.system76.CosmicAppList",
+                ],
+                bar_end: STATUS_APPLETS.to_vec(),
+                dock: DOCK.to_vec(),
+            },
+            // Search in the bar (by the clock); the dock holds the app library
+            // and the apps.
+            Style::Mac => Layout {
+                bar_start: vec!["com.system76.CosmicPanelWorkspacesButton"],
+                bar_end: std::iter::once("com.system76.CosmicPanelLauncherButton")
+                    .chain(STATUS_APPLETS.iter().copied())
+                    .collect(),
+                dock: vec![
+                    "com.system76.CosmicPanelAppButton",
+                    "com.system76.CosmicAppList",
+                    "com.system76.CosmicAppletMinimize",
+                ],
+                ..iliada
+            },
+        }
+    }
+
+    /// The style's wallpaper, under [`WALLPAPERS`].
+    pub fn wallpaper(self) -> &'static str {
+        match self {
+            Style::Iliada => "iliada/calm-sea.png",
+            Style::Cosmic => "cosmic/orion_nebula_nasa_heic0601a.jpg",
+            Style::Classic => "iliada/ribbons.png",
+            Style::Mac => "iliada/dunes.png",
+        }
+    }
+}
+
+fn rgb(hex: u32) -> Srgb {
+    let c = |shift: u32| ((hex >> shift) & 0xff) as f32 / 255.0;
+    Srgb::new(c(16), c(8), c(0))
+}
+
+fn rgba(hex: u32) -> Srgba {
+    let c = rgb(hex);
+    Srgba::new(c.red, c.green, c.blue, 1.0)
+}
+
+type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+
+/// A RON list of strings: `["a", "b"]`.
+fn ron_list(items: &[&str]) -> String {
+    format!("[{}]", items.iter().map(|s| format!("{s:?}")).collect::<Vec<_>>().join(", "))
+}
+
+/// The files a layout consists of: (config id, version, key, RON value).
+fn layout_files(l: &Layout) -> Vec<(&'static str, u64, &'static str, String)> {
+    vec![
+        ("com.system76.CosmicPanel", 1, "entries", ron_list(&l.entries)),
+        ("com.system76.CosmicPanel.Panel", 1, "anchor", l.bar_anchor.to_owned()),
+        ("com.system76.CosmicPanel.Panel", 1, "size", l.bar_size.to_owned()),
+        (
+            "com.system76.CosmicPanel.Panel",
+            1,
+            "plugins_wings",
+            format!("Some(({}, {}))", ron_list(&l.bar_start), ron_list(&l.bar_end)),
+        ),
+        ("com.system76.CosmicPanel.Panel", 1, "plugins_center", format!("Some({})", ron_list(&l.bar_center))),
+        ("com.system76.CosmicPanel.Dock", 1, "plugins_center", format!("Some({})", ron_list(&l.dock))),
+    ]
+}
+
+/// COSMIC's wallpaper entry for every screen, showing `path`.
+fn wallpaper_entry(path: &Path) -> String {
+    format!(
+        "(\n    output: \"all\",\n    source: Path({:?}),\n    filter_by_theme: false,\n    rotation_frequency: 3600,\n    filter_method: Lanczos,\n    scaling_mode: Zoom,\n    sampling_method: Alphanumeric,\n)\n",
+        path.to_string_lossy()
+    )
+}
+
+/// Write `value` to `<root>/<id>/v<version>/<key>` the way cosmic-config
+/// does: a temporary file renamed into place.
+fn write_key(root: &Path, id: &str, version: u64, key: &str, value: &str) -> Result<()> {
+    let dir = root.join(id).join(format!("v{version}"));
+    std::fs::create_dir_all(&dir)?;
+    let tmp = dir.join(format!(".{key}.iliada-tmp"));
+    std::fs::write(&tmp, value)?;
+    std::fs::rename(&tmp, dir.join(key))?;
+    Ok(())
+}
+
+fn write_themes(style: Style, root: &Path) -> Result<()> {
+    for (builder, builder_id, theme_id) in
+        [(style.dark(), DARK_THEME_BUILDER_ID, DARK_THEME_ID), (style.light(), LIGHT_THEME_BUILDER_ID, LIGHT_THEME_ID)]
+    {
+        builder.write_entry(&Config::with_custom_path(builder_id, ThemeBuilder::VERSION, root.to_owned())?)?;
+        builder.build().write_entry(&Config::with_custom_path(theme_id, Theme::VERSION, root.to_owned())?)?;
+    }
+    Ok(())
+}
+
+/// Dark mode, and it does not follow sunrise and sunset.
+pub fn default_mode() -> ThemeMode {
+    ThemeMode { is_dark: true, auto_switch: false }
+}
+
+/// Iliada's system defaults (built into the system): the default style,
+/// dark mode, and the default wallpaper, under `<dir>/cosmic`.
+/// `wallpapers` is where the wallpapers are at build time.
+pub fn write_defaults(dir: &Path, wallpapers: &Path) -> Result<()> {
+    let root = dir.join("cosmic");
+    write_themes(Style::Iliada, dir)?;
+    default_mode().write_entry(&Config::with_custom_path(THEME_MODE_ID, ThemeMode::VERSION, dir.to_owned())?)?;
+    for (id, version, key, value) in layout_files(&Style::Iliada.layout()) {
+        write_key(&root, id, version, key, &value)?;
+    }
+    let wallpaper = wallpaper_entry(&wallpapers.join(Style::Iliada.wallpaper()));
+    write_key(&root, "com.system76.CosmicBackground", 1, "all", &wallpaper)
+}
+
+/// This person's COSMIC settings folder (`~/.config/cosmic`).
+pub fn user_config_root() -> PathBuf {
+    std::env::var_os("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))
+        .unwrap_or_else(|| PathBuf::from(".config"))
+        .join("cosmic")
+}
+
+/// The style this person chose, if any (written by [`apply`]).
+pub fn current(root: &Path) -> Option<Style> {
+    let raw = std::fs::read_to_string(root.join("org.iliada.Style/v1/style")).ok()?;
+    Style::from_id(raw.trim().trim_matches('"'))
+}
+
+/// Whether this person's wallpaper is one of Iliada's style wallpapers (or
+/// the system default): only then does picking a style change it.
+pub fn wallpaper_is_from_a_style(root: &Path) -> bool {
+    let Ok(entry) = std::fs::read_to_string(root.join("com.system76.CosmicBackground/v1/all")) else {
+        return true; // still the system default
+    };
+    let ours = Style::ALL.iter().map(|s| s.wallpaper()).chain(["iliada/wine-dark-sea.png"]);
+    ours.into_iter().any(|w| entry.contains(w)) || entry.contains("/nix/store/")
+}
+
+/// Apply `style` to this person's desktop (under `root`, normally
+/// [`user_config_root`]): theme, glass, layout, and the wallpaper when
+/// `wallpaper` is true. Light or dark stays as the person has it.
+pub fn apply(style: Style, root: &Path, wallpaper: bool) -> Result<()> {
+    let config_dir = root.parent().unwrap_or(root).to_owned();
+    write_themes(style, &config_dir)?;
+    for (id, version, key, value) in layout_files(&style.layout()) {
+        write_key(root, id, version, key, &value)?;
+    }
+    if wallpaper {
+        let entry = wallpaper_entry(&Path::new(WALLPAPERS).join(style.wallpaper()));
+        write_key(root, "com.system76.CosmicBackground", 1, "all", &entry)?;
+    }
+    write_key(root, "org.iliada.Style", 1, "style", &format!("{:?}", style.id()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("iliada-style-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        d
+    }
+
+    #[test]
+    fn iliada_is_bronze_on_neutral_grey() {
+        let t = Style::Iliada.dark().build();
+        let a = t.accent_color();
+        assert!(a.red > a.green && a.green > a.blue, "bronze: red > green > blue, got {a:?}");
+        let bg = t.bg_color();
+        assert!((bg.blue - bg.red).abs() < 0.03, "a neutral background, got {bg:?}");
+        assert!(!Style::Iliada.light().build().is_dark);
+        assert!(default_mode().is_dark && !default_mode().auto_switch);
+    }
+
+    #[test]
+    fn styles_have_ids_cosmic_is_stock_and_glass_is_per_style() {
+        for s in Style::ALL {
+            assert_eq!(Style::from_id(s.id()), Some(s));
+        }
+        assert_eq!(Style::Cosmic.dark().build().accent_color(), ThemeBuilder::dark().build().accent_color());
+        assert!(Style::Mac.light().build().accent_color().blue > 0.9);
+        assert!(Style::Iliada.dark().frosted_panel && !Style::Iliada.dark().frosted_windows);
+        assert!(Style::Mac.light().frosted_windows);
+    }
+
+    #[test]
+    fn classic_is_one_taskbar_at_the_bottom() {
+        let l = Style::Classic.layout();
+        assert_eq!(l.entries, ["Panel"]);
+        assert_eq!(l.bar_anchor, "Bottom");
+        assert!(l.bar_center.contains(&"com.system76.CosmicAppList"));
+        assert!(l.bar_end.contains(&"org.iliada.NotificationCenterApplet"));
+        assert_eq!(Style::Mac.layout().entries, ["Panel", "Dock"]);
+    }
+
+    #[test]
+    fn layout_files_are_cosmic_ron() {
+        let files = layout_files(&Style::Classic.layout());
+        let get = |key: &str| files.iter().find(|f| f.2 == key).unwrap().3.clone();
+        assert_eq!(get("entries"), r#"["Panel"]"#);
+        assert!(get("plugins_wings").starts_with("Some(([], [\"com.system76.CosmicAppletInputSources\""));
+        assert!(get("plugins_center").starts_with("Some([\"com.system76.CosmicPanelAppButton\""));
+    }
+
+    #[test]
+    fn apply_writes_theme_layout_wallpaper_and_choice() {
+        let config = temp("apply");
+        let root = config.join("cosmic");
+        apply(Style::Classic, &root, true).unwrap();
+        let accent = std::fs::read_to_string(root.join("com.system76.CosmicTheme.Dark/v2/accent")).unwrap();
+        assert!(accent.contains("#4CA0E0"), "{accent}");
+        assert_eq!(std::fs::read_to_string(root.join("com.system76.CosmicPanel.Panel/v1/anchor")).unwrap(), "Bottom");
+        let bg = std::fs::read_to_string(root.join("com.system76.CosmicBackground/v1/all")).unwrap();
+        assert!(bg.contains("iliada/ribbons.png"), "{bg}");
+        assert_eq!(current(&root), Some(Style::Classic));
+        assert!(wallpaper_is_from_a_style(&root));
+        std::fs::remove_dir_all(&config).unwrap();
+    }
+
+    #[test]
+    fn a_personal_wallpaper_is_recognised() {
+        let config = temp("own");
+        let root = config.join("cosmic");
+        assert!(wallpaper_is_from_a_style(&root), "no setting yet: the system default");
+        write_key(&root, "com.system76.CosmicBackground", 1, "all", &wallpaper_entry(Path::new("/home/a/me.jpg")))
+            .unwrap();
+        assert!(!wallpaper_is_from_a_style(&root));
+        std::fs::remove_dir_all(&config).unwrap();
+    }
+
+    #[test]
+    fn defaults_hold_the_default_style_and_wallpaper() {
+        let dir = temp("defaults");
+        write_defaults(&dir, Path::new("/nix/store/x-wallpapers/share/backgrounds")).unwrap();
+        let root = dir.join("cosmic");
+        assert!(root.join("com.system76.CosmicTheme.Light.Builder/v2/bg_color").exists());
+        let is_dark = std::fs::read_to_string(root.join("com.system76.CosmicTheme.Mode/v1/is_dark")).unwrap();
+        assert_eq!(is_dark.trim(), "true");
+        let bg = std::fs::read_to_string(root.join("com.system76.CosmicBackground/v1/all")).unwrap();
+        assert!(bg.contains("/nix/store/x-wallpapers/share/backgrounds/iliada/calm-sea.png"), "{bg}");
+        assert!(root.join("com.system76.CosmicPanel/v1/entries").exists());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+}

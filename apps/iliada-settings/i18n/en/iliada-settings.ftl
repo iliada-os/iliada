@@ -87,6 +87,20 @@ page-about = About Iliada
 page-about-desc = Version and hardware report
 page-language = Language
 page-language-desc = Iliada's language and keyboard layouts
+page-style = Style
+page-style-desc = A whole look in one choice: colours, layout and wallpaper
+style-iliada = Iliada
+style-iliada-desc = Calm greys with a touch of bronze
+style-cosmic = COSMIC
+style-cosmic-desc = COSMIC as System76 makes it
+style-classic = Classic
+style-classic-desc = A taskbar at the bottom, like Windows
+style-mac = Mac-like
+style-mac-desc = A top bar and a dock, like a Mac
+style-wallpaper = Change the wallpaper too
+style-wallpaper-desc = Each style comes with a wallpaper. A picture of your own stays unless you turn this on.
+style-mode-note = Light or dark stays as you set it in Appearance.
+style-failed = The style could not be applied: { $error }
 
 ## Permissions
 cap-camera = Camera

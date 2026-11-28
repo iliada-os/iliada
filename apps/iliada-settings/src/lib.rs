@@ -4,6 +4,7 @@
 pub mod account;
 pub mod i18n;
 pub mod panel;
+pub mod style;
 
 use futures_util::Stream;
 use iliada_system::client;
