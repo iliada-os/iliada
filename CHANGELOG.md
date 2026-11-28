@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.8 (2026-11-28)
+
 - **One-click releases**: Actions, Release prepare, enter a version. It
   sets the version in every file (`scripts/bump-version.sh`), dates the
   changelog and opens a "Release <version>" pull request. Merging it tags
