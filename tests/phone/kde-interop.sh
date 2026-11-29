@@ -31,20 +31,24 @@ printf 'output * resolution 800x600\n' > $W/sway.conf
 start_sway() { # <name>
   WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 LIBSEAT_BACKEND=noop \
     sway -c $W/sway.conf > $W/sway-$1.log 2>&1 &
+  PIDS="$PIDS $!"
   for i in $(seq 1 50); do sleep 0.2; [ -S $XDG_RUNTIME_DIR/$2 ] && return 0; done
   echo "sway $1 did not start"; tail -5 $W/sway-$1.log; return 1
 }
+PIDS=""
 start_sway kde wayland-1 || exit 1
 start_sway iliada wayland-2 || exit 1
 echo "== two desktops up"
 # Iliada's phone link on wayland-2.
 mkdir -p $W/ours
-( WAYLAND_DISPLAY=wayland-2 XDG_DATA_HOME=$W/ours HOME=$W/ours RUST_LOG=info,iliada_phone=debug $OURS > $W/ours.log 2>&1 & )
+WAYLAND_DISPLAY=wayland-2 XDG_DATA_HOME=$W/ours HOME=$W/ours RUST_LOG=info,iliada_phone=debug $OURS > $W/ours.log 2>&1 &
+PIDS="$PIDS $!"
 # KDE Connect on wayland-1, with its own D-Bus session.
 cat > $W/kde.sh <<'KDE'
 export QT_LOGGING_RULES="kdeconnect.*.debug=true" WAYLAND_DISPLAY=wayland-1 QT_QPA_PLATFORM=wayland HOME=$W/kde XDG_CONFIG_HOME=$W/kde/.config XDG_DATA_HOME=$W/kde/.local/share
 mkdir -p $HOME
 kdeconnectd > $W/kde.log 2>&1 &
+KDC_PID=$!
 sleep 15
 echo "== KDE sees:"; kdeconnect-cli -l 2>&1 | head -5
 OURID=$(kdeconnect-cli -l --id-only 2>/dev/null | head -1); echo "our id seen by KDE: $OURID"
@@ -72,11 +76,37 @@ wl-copy "copied on the KDE desktop"; sleep 3
 echo "ours pastes: $(WAYLAND_DISPLAY=wayland-2 wl-paste 2>&1)"
 WAYLAND_DISPLAY=wayland-2 wl-copy "copied on the Iliada desktop"; sleep 3
 echo "KDE pastes: $(wl-paste 2>&1)"
+# Now the other way: Iliada unpairs, then asks to pair, and KDE accepts.
+cat > $W/call.py <<'PY'
+import socket, os, json, sys
+def call(req):
+    s = socket.socket(socket.AF_UNIX); s.connect(os.environ["XDG_RUNTIME_DIR"] + "/iliada-phone.sock")
+    s.sendall((json.dumps(req) + "\n").encode()); return json.loads(s.recv(65536).decode())
+op = sys.argv[1]
+if op == "status":
+    print(call({"op": "status"}))
+else:
+    for d in call({"op": "status"})["status"]["devices"]:
+        print(op, d["name"], call({"op": op, "device": d["id"]}))
+PY
+python3 $W/call.py unpair; sleep 3
+echo "KDE paired after our unpair: $(busctl --user get-property org.kde.kdeconnect $P org.kde.kdeconnect.device isPaired 2>&1)"
+python3 $W/call.py pair; sleep 3
+echo "KDE code (Iliada asked): $(busctl --user get-property org.kde.kdeconnect $P org.kde.kdeconnect.device verificationKey 2>&1)"
+echo "ours waiting: $(python3 $W/call.py status)"
+busctl --user call org.kde.kdeconnect $P org.kde.kdeconnect.device acceptPairing 2>&1; sleep 3
+echo "KDE paired again: $(busctl --user get-property org.kde.kdeconnect $P org.kde.kdeconnect.device isPaired 2>&1)"
+echo "ours after: $(python3 $W/call.py status)"
+wl-copy "second copy on KDE"; sleep 3
+echo "ours pastes: $(WAYLAND_DISPLAY=wayland-2 wl-paste 2>&1)"
+kill $KDC_PID
 KDE
-W=$W timeout 120 dbus-run-session -- bash $W/kde.sh
+W=$W timeout 180 dbus-run-session -- bash $W/kde.sh
 echo "== logs (ours)"; tail -25 $W/ours.log
 echo "== logs (KDE)"; grep -v -i "wayland\|qt.qpa" $W/kde.log | tail -40
-pkill -x kdeconnectd; pkill -f "$OURS"; pkill -f "sway -c $W"
+# By process id: the namespace shares the process list with the rest of the
+# computer, so killing by name could hit other programs (or this script).
+kill $PIDS 2>/dev/null
 INNER
 unshare -rn bash "$INNER_SH" > "$RESULT" 2>&1 < /dev/null
 rm -f "$INNER_SH"
