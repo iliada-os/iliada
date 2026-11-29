@@ -10,6 +10,17 @@
   they appear immediately next time, and shows a calm empty tile instead
   of a gear while one loads. Google Chrome shows its own icon once it is
   installed.
+- **Phone link**: copy on your phone and paste on the computer, or the
+  other way round. Install the free KDE Connect app on your phone (Android
+  or iPhone), join the same Wi-Fi, and pair it in Settings → **Phone**: both
+  show the same code, you check it and accept. A phone asking to pair shows
+  a notification. Copies a password manager marks as secret are never
+  sent, and apps left out of clipboard history are left out here too. Works
+  with KDE Connect's own apps and computers; the connection is checked more
+  strictly than in the library it started from.
+- **Fixed**: clipboard history (Super+V) stopped recording after the first
+  copy, and never started when it started before the desktop.
+
 ## 0.2.8 (2026-11-28)
 
 - **One-click releases**: Actions, Release prepare, enter a version. It
