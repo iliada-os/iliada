@@ -111,9 +111,7 @@ impl Style {
 
     /// The window outline in the accent colour. Frosted glass (the desktop
     /// blurred behind the bar, dock, menus and windows) only in the Mac-like
-    /// style, whose look it is: solid surfaces are calmer, easier to read,
-    /// and draw cleanly on every graphics chip (the blur shows noise with
-    /// software rendering).
+    /// style, whose look it is: solid surfaces are calmer and easier to read.
     fn finish(self, mut b: ThemeBuilder) -> ThemeBuilder {
         let glass = self == Style::Mac;
         b.window_hint = b.accent;
