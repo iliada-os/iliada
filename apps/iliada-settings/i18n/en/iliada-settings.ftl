@@ -554,3 +554,25 @@ notify-banners-desc = Show them on the screen as they arrive
 notify-sound = Sounds
 notify-history = Show in history
 notify-history-desc = Keep them in the Notification Center. Off: this app's notifications are never saved.
+
+# Settings → Phone
+page-phone = Phone
+page-phone-desc = Copy on your phone, paste on this computer
+phone-intro = Copy on your phone and paste here, or the other way round
+phone-get-app = Install KDE Connect on your phone (Google Play, F-Droid or the App Store) and join the same Wi-Fi as this computer. Your phone appears below.
+phone-clipboard = Share the clipboard
+phone-clipboard-desc = With the phones you paired. Passwords from a password manager are never shared.
+phone-this-computer = This computer's name on your phone
+phone-devices = Devices
+phone-none = No phones nearby
+phone-none-desc = Open KDE Connect on your phone. It can take a few seconds to appear.
+phone-asks = Wants to pair. Check that your phone shows the code { $code }.
+phone-waiting = Accept on your phone. It shows the code { $code }.
+phone-connected = Paired and connected
+phone-away = Paired, not nearby
+phone-nearby = Nearby, not paired
+phone-pair = Pair
+phone-accept = Accept
+phone-decline = Decline
+phone-unpair = Unpair
+phone-not-running = The phone link is not running. Log out and back in, or restart the computer.

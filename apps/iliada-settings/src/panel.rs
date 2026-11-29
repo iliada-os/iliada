@@ -6,6 +6,7 @@
 
 use crate::account::{self, Account};
 use crate::i18n::{LANGUAGE_NAMES, ago, describe, language_name, session_has_language};
+use crate::phone;
 use crate::style::{self as looks, Style};
 use crate::{Progress, fl, open_url, run};
 use cosmic::Element;
@@ -58,6 +59,7 @@ impl EmailForm {
 pub enum Page {
     Style,
     Account,
+    Phone,
     Updates,
     Backup,
     Tools,
@@ -70,9 +72,10 @@ pub enum Page {
 }
 
 impl Page {
-    pub const ALL: [Page; 11] = [
+    pub const ALL: [Page; 12] = [
         Page::Style,
         Page::Account,
+        Page::Phone,
         Page::Privacy,
         Page::Notifications,
         Page::Assistant,
@@ -90,6 +93,7 @@ impl Page {
         match self {
             Page::Style => "style",
             Page::Account => "account",
+            Page::Phone => "phone",
             Page::Updates => "updates",
             Page::Backup => "backup",
             Page::Tools => "tools",
@@ -110,6 +114,7 @@ impl Page {
         match self {
             Page::Style => fl!("page-style"),
             Page::Account => fl!("page-account"),
+            Page::Phone => fl!("page-phone"),
             Page::Updates => fl!("page-updates"),
             Page::Backup => fl!("page-backup"),
             Page::Tools => fl!("page-tools"),
@@ -126,6 +131,7 @@ impl Page {
         match self {
             Page::Style => fl!("page-style-desc"),
             Page::Account => fl!("page-account-desc"),
+            Page::Phone => fl!("page-phone-desc"),
             Page::Updates => fl!("page-updates-desc"),
             Page::Backup => fl!("page-backup-desc"),
             Page::Tools => fl!("page-tools-desc"),
@@ -142,6 +148,7 @@ impl Page {
         match self {
             Page::Style => "applications-graphics-symbolic",
             Page::Account => "avatar-default-symbolic",
+            Page::Phone => "phone-symbolic",
             Page::Updates => "software-update-available-symbolic",
             Page::Backup => "document-save-symbolic",
             Page::Tools => "utilities-terminal-symbolic",
@@ -333,6 +340,13 @@ pub enum Message {
     LogOut,
     /// COSMIC Settings' keyboard page (layouts, shortcuts).
     OpenKeyboard,
+    /// Settings → Phone: the phone link's status (for one round of
+    /// refreshing, so an older round stops), something asked of it, and its
+    /// answer.
+    PhoneStatus(u64, Result<phone::Status, String>),
+    PhonePoll(u64),
+    PhoneAct(phone::Action),
+    PhoneDone(Result<(), String>),
     Confirmed,
     Cancel,
     Dismiss,
@@ -387,10 +401,21 @@ pub struct Panel {
     /// one changes the wallpaper too.
     style: Option<Style>,
     style_wallpaper: bool,
+    /// Settings → Phone: the phone link's status, and the current round of
+    /// refreshing it (0 when the page is not showing).
+    phone: Option<Result<phone::Status, String>>,
+    phone_round: u64,
 }
 
 fn load_status() -> Task<Message> {
     cosmic::task::future(async { Message::Status(client::status().await.map_err(|e| format!("{e:#}"))) })
+}
+
+/// How often Settings → Phone asks again (phones come and go, and ask to pair).
+const PHONE_REFRESH: std::time::Duration = std::time::Duration::from_secs(2);
+
+fn load_phone(round: u64) -> Task<Message> {
+    cosmic::task::future(async move { Message::PhoneStatus(round, phone::status().await) })
 }
 
 fn load_backups() -> Task<Message> {
@@ -1121,6 +1146,75 @@ impl Panel {
         self.dnd_to = to;
     }
 
+    fn phone_page(&self) -> Element<'_, Message> {
+        let space = cosmic::theme::spacing();
+        let intro =
+            settings::section().title(fl!("page-phone")).add(info(fl!("phone-intro"), Some(fl!("phone-get-app"))));
+        let status = match &self.phone {
+            None => return widget::column::with_capacity(1).push(intro).into(),
+            Some(Err(e)) => {
+                let problem = settings::section().add(info(e.as_str(), None)).add(settings::item_row(vec![
+                    widget::button::standard(fl!("try-again")).on_press(Message::PhonePoll(self.phone_round)).into(),
+                ]));
+                return widget::column::with_capacity(2).push(intro).push(problem).spacing(space.space_m).into();
+            }
+            Some(Ok(s)) => s,
+        };
+        let intro = intro
+            .add(
+                settings::item::builder(fl!("phone-clipboard"))
+                    .description(fl!("phone-clipboard-desc"))
+                    .toggler(status.clipboard, |on| Message::PhoneAct(phone::Action::Clipboard(on))),
+            )
+            .add(info(fl!("phone-this-computer"), Some(status.name.clone())));
+        let mut devices = settings::section().title(fl!("phone-devices"));
+        if status.devices.is_empty() {
+            devices = devices.add(info(fl!("phone-none"), Some(fl!("phone-none-desc"))));
+        }
+        for d in &status.devices {
+            let id = d.id.clone();
+            let (description, buttons): (String, Vec<Element<'_, Message>>) = if let Some(code) = &d.asks_to_pair {
+                (
+                    fl!("phone-asks", code = code.as_str()),
+                    vec![
+                        widget::button::standard(fl!("phone-decline"))
+                            .on_press(Message::PhoneAct(phone::Action::Decline(id.clone())))
+                            .into(),
+                        widget::button::suggested(fl!("phone-accept"))
+                            .on_press(Message::PhoneAct(phone::Action::Accept(id)))
+                            .into(),
+                    ],
+                )
+            } else if let Some(code) = &d.waiting_for {
+                (fl!("phone-waiting", code = code.as_str()), vec![])
+            } else if d.paired {
+                let state = if d.connected { fl!("phone-connected") } else { fl!("phone-away") };
+                let unpair = widget::button::standard(fl!("phone-unpair"))
+                    .on_press(Message::PhoneAct(phone::Action::Unpair(id)));
+                (state, vec![unpair.into()])
+            } else {
+                let pair =
+                    widget::button::suggested(fl!("phone-pair")).on_press(Message::PhoneAct(phone::Action::Pair(id)));
+                (fl!("phone-nearby"), vec![pair.into()])
+            };
+            let text = widget::column::with_capacity(2)
+                .push(widget::text::body(d.name.as_str()))
+                .push(widget::text::caption(description))
+                .spacing(2)
+                .width(Length::Fill);
+            let mut row = widget::row::with_capacity(2 + buttons.len())
+                .push(widget::icon::from_name(phone::icon(&d.kind)).size(24).icon())
+                .push(text)
+                .spacing(space.space_s)
+                .align_y(Alignment::Center);
+            for b in buttons {
+                row = row.push(b);
+            }
+            devices = devices.add(settings::item_row(vec![row.into()]));
+        }
+        widget::column::with_capacity(2).push(intro).push(devices).spacing(space.space_m).into()
+    }
+
     fn notifications(&self) -> Element<'_, Message> {
         use iliada_notify::dnd::{self, Clock, Why};
         let space = cosmic::theme::spacing();
@@ -1541,6 +1635,8 @@ impl Panel {
             dnd_to: String::new(),
             style: None,
             style_wallpaper: true,
+            phone: None,
+            phone_round: 0,
         }
     }
 
@@ -1564,6 +1660,12 @@ impl Panel {
         if self.page() == Page::Account {
             return Task::batch([load_status(), self.account.refresh().map(account_action)]);
         }
+        // Settings → Phone refreshes in rounds; entering any page ends the
+        // current one at its next step.
+        self.phone_round += 1;
+        if self.page() == Page::Phone {
+            return load_phone(self.phone_round);
+        }
         if self.page() == Page::Style {
             let root = looks::user_config_root();
             // Never chosen: the default, Iliada.
@@ -1582,6 +1684,11 @@ impl Panel {
             self.show_windows = load_search_settings().windows;
         }
         load_status()
+    }
+
+    /// The person left the page: stop refreshing what it shows.
+    pub fn leave(&mut self) {
+        self.phone_round += 1;
     }
 
     pub fn dialog(&self) -> Option<Element<'_, Message>> {
@@ -2019,6 +2126,35 @@ impl Panel {
             Message::OpenKeyboard => {
                 let _ = std::process::Command::new("cosmic-settings").arg("keyboard").spawn();
             }
+            Message::PhoneStatus(round, status) => {
+                if round != self.phone_round {
+                    return Task::none();
+                }
+                self.phone = Some(status);
+                return cosmic::task::future(async move {
+                    tokio::time::sleep(PHONE_REFRESH).await;
+                    Message::PhonePoll(round)
+                });
+            }
+            Message::PhonePoll(round) => {
+                if round == self.phone_round {
+                    return load_phone(round);
+                }
+            }
+            Message::PhoneAct(action) => {
+                if let phone::Action::Clipboard(on) = action
+                    && let Some(Ok(s)) = &mut self.phone
+                {
+                    s.clipboard = on;
+                }
+                return cosmic::task::future(async move { Message::PhoneDone(phone::act(action).await) });
+            }
+            Message::PhoneDone(result) => {
+                self.error = result.err();
+                // Show the change now, not at the next refresh.
+                self.phone_round += 1;
+                return load_phone(self.phone_round);
+            }
             Message::EditVoice => match iliada_assistant::voice_path() {
                 Some(path) => {
                     if !path.exists() {
@@ -2054,6 +2190,15 @@ impl Panel {
     /// Settings shows Iliada's pages among its own this way).
     pub fn content(&self) -> Element<'_, Message> {
         let spacing = cosmic::theme::spacing();
+        if self.page() == Page::Phone {
+            // The phone link is each person's own: Iliada's system service
+            // is not needed.
+            let mut col = widget::column::with_capacity(2).spacing(spacing.space_m);
+            if let Some(b) = self.banner() {
+                col = col.push(b);
+            }
+            return col.push(self.phone_page()).max_width(760).into();
+        }
         match &self.status {
             None => widget::text::body(fl!("loading")).into(),
             Some(Err(e)) => widget::column::with_capacity(3)
@@ -2078,6 +2223,7 @@ impl Panel {
                 col = col.push(match self.page() {
                     Page::Style => self.style_page(),
                     Page::Account => self.account.view().map(Message::Account),
+                    Page::Phone => self.phone_page(),
                     Page::Updates => self.updates(s),
                     Page::Backup => self.backup(s),
                     Page::Tools => self.tools(s),

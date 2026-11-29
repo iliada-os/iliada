@@ -24,7 +24,7 @@ index fad2df7..5f557b3 100644
  anyhow = "1.0"
  ashpd = { version = "0.12", default-features = false, features = [
 diff --git a/cosmic-settings/src/app.rs b/cosmic-settings/src/app.rs
-index b77f643..9cf46ca 100644
+index b77f643..fbaf19f 100644
 --- a/cosmic-settings/src/app.rs
 +++ b/cosmic-settings/src/app.rs
 @@ -120,7 +120,9 @@ impl SettingsApp {
@@ -48,7 +48,7 @@ index b77f643..9cf46ca 100644
          }
      }
  
-@@ -214,6 +219,8 @@ impl cosmic::Application for SettingsApp {
+@@ -214,10 +219,13 @@ impl cosmic::Application for SettingsApp {
              context_title: None,
          };
  
@@ -57,7 +57,12 @@ index b77f643..9cf46ca 100644
          #[cfg(feature = "page-networking")]
          app.insert_page::<networking::Page>();
          #[cfg(feature = "page-bluetooth")]
-@@ -230,8 +237,16 @@ impl cosmic::Application for SettingsApp {
+         app.insert_page::<bluetooth::Page>();
++        app.insert_page::<crate::pages::iliada::Phone>();
+         #[cfg(feature = "page-accessibility")]
+         app.insert_page::<accessibility::Page>();
+         let desktop_id = app.insert_page::<desktop::Page>().id();
+@@ -230,8 +238,16 @@ impl cosmic::Application for SettingsApp {
          #[cfg(feature = "page-input")]
          app.insert_page::<input::Page>();
          app.insert_page::<applications::Page>();
@@ -74,7 +79,7 @@ index b77f643..9cf46ca 100644
  
          let active_id = match flags.sub_command {
              Some(p) => app.subtask_to_page(&p),
-@@ -401,6 +416,10 @@ impl cosmic::Application for SettingsApp {
+@@ -401,6 +417,10 @@ impl cosmic::Application for SettingsApp {
              }
  
              Message::PageMessage(message) => match message {
@@ -86,14 +91,14 @@ index b77f643..9cf46ca 100644
  
                  #[cfg(feature = "page-accessibility")]
 diff --git a/cosmic-settings/src/main.rs b/cosmic-settings/src/main.rs
-index faf1a8f..b683296 100644
+index faf1a8f..c117515 100644
 --- a/cosmic-settings/src/main.rs
 +++ b/cosmic-settings/src/main.rs
 @@ -160,6 +160,9 @@ pub enum PageCommands {
      /// Workspaces settings page
      #[cfg(feature = "page-workspaces")]
      Workspaces,
-+    /// One of Iliada's pages: updates, privacy, homer, backup, account,
++    /// One of Iliada's pages: updates, privacy, homer, backup, account, phone,
 +    /// services, tools, about, language, style
 +    Iliada { page: String },
  }
@@ -114,11 +119,11 @@ index 0f7282f..5672e33 100644
  
 diff --git a/cosmic-settings/src/pages/iliada.rs b/cosmic-settings/src/pages/iliada.rs
 new file mode 100644
-index 0000000..336eb51
+index 0000000..f9556c3
 --- /dev/null
 +++ b/cosmic-settings/src/pages/iliada.rs
-@@ -0,0 +1,103 @@
-+// Iliada's settings pages (the Iliada account, privacy, notifications, Homer, updates,
+@@ -0,0 +1,110 @@
++// Iliada's settings pages (the Iliada account, phone, privacy, notifications, Homer, updates,
 +// backup, services, command-line tools, about, the language under Time &
 +// Language, and Style under Desktop) among COSMIC's own, so the computer has one Settings app. Each page shows Iliada's panel
 +// (iliada_settings::panel) for that page.
@@ -181,11 +186,17 @@ index 0000000..336eb51
 +            fn on_enter(&mut self) -> Task<crate::pages::Message> {
 +                wrap($page, self.panel.enter($page))
 +            }
++
++            fn on_leave(&mut self) -> Task<crate::pages::Message> {
++                self.panel.leave();
++                Task::none()
++            }
 +        }
 +    };
 +}
 +
 +iliada_page!(Account, IliadaPage::Account);
++iliada_page!(Phone, IliadaPage::Phone);
 +iliada_page!(Privacy, IliadaPage::Privacy);
 +iliada_page!(Notifications, IliadaPage::Notifications);
 +iliada_page!(Homer, IliadaPage::Assistant);
@@ -205,6 +216,7 @@ index 0000000..336eb51
 +) -> cosmic::app::Task<crate::Message> {
 +    let panel = match page {
 +        IliadaPage::Account => pages.page_mut::<Account>().map(|p| &mut p.panel),
++        IliadaPage::Phone => pages.page_mut::<Phone>().map(|p| &mut p.panel),
 +        IliadaPage::Privacy => pages.page_mut::<Privacy>().map(|p| &mut p.panel),
 +        IliadaPage::Notifications => pages.page_mut::<Notifications>().map(|p| &mut p.panel),
 +        IliadaPage::Assistant => pages.page_mut::<Homer>().map(|p| &mut p.panel),

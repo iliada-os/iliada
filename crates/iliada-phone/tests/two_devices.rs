@@ -35,7 +35,13 @@ async fn device(ports: std::ops::RangeInclusive<u16>) -> Device {
     let local = identity::load_or_create(dir.path()).unwrap();
     let daemon = Daemon::new(
         local,
-        Options { state_dir: dir.path().to_owned(), discovery: false, tcp_ports: ports, clipboard: clipboard.clone() },
+        Options {
+            state_dir: dir.path().to_owned(),
+            discovery: false,
+            tcp_ports: ports,
+            clipboard: clipboard.clone(),
+            on_pair_request: None,
+        },
     );
     daemon.start().await.unwrap();
     Device { daemon, clipboard, _dir: dir }
@@ -146,6 +152,7 @@ async fn an_impostor_cannot_reconnect_as_a_paired_device() {
             discovery: false,
             tcp_ports: 43746..=43760,
             clipboard: Arc::new(FakeClipboard::default()),
+            on_pair_request: None,
         },
     );
     impostor.start().await.unwrap();
