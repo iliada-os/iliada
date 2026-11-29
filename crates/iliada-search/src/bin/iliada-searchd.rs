@@ -359,9 +359,18 @@ fn main() -> Result<()> {
     };
     {
         let store = store.clone();
+        // Started before the desktop (no display yet), or after the display
+        // went away: try again, rather than never keeping history.
         std::thread::spawn(move || {
-            if let Err(e) = iliada_search::clipboard_watch::watch(store) {
-                tracing::warn!("not watching the clipboard: {e:#}");
+            let mut warned = false;
+            loop {
+                if let Err(e) = iliada_search::clipboard_watch::watch(store.clone())
+                    && !warned
+                {
+                    tracing::warn!("not watching the clipboard yet (trying again): {e:#}");
+                    warned = true;
+                }
+                std::thread::sleep(std::time::Duration::from_secs(5));
             }
         });
     }
