@@ -44,6 +44,9 @@ they belong; keep each one short enough to act on.
   VM. Make sure it stops once setup is finished.
 - The first sign-in takes 2 to 3 minutes before the bar and dock appear in
   the VM. Check on real hardware.
+- In the dev VM, a band of coloured specks shows on either side of the
+  dock (with solid bars too, so not the frosted glass). Probably the VM's
+  software rendering; check on real hardware.
 - On real hardware: the boot menu next to a real Windows (choose it and
   start it), and the Mac-like style's frosted glass with a real graphics
   card.
