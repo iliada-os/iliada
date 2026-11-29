@@ -15,26 +15,34 @@ they belong; keep each one short enough to act on.
    system service use the clipboard (wlr/ext data control). Hide the name
    "KDE Connect" from people.
 
-2. **Mac-style trackpad gestures.** Patch cosmic-comp (1.11 has only a
+2. **Settings opens twice.** Opening Settings while it is open makes a
+   second window (seen on real hardware). It should bring the open window
+   to the front instead.
+
+3. **Laggy on a 4 GB computer (an HP tower).** Find the cause from a
+   hardware report (`iliada report`) and fix it: memory use of Iliada's own
+   services, graphics, swap.
+
+4. **Mac-style trackpad gestures.** Patch cosmic-comp (1.11 has only a
    4-finger swipe for workspaces; 3 fingers are a TODO in its code): 3-finger
    swipe left/right for workspaces, swipe up for the workspace overview,
    pinch for the app library. In Settings, small vector animations of each
    gesture in the theme's colours, like the Trackpad pane on a Mac.
 
-3. **Window buttons and full screen.** Patch libcosmic's header bar (every
+5. **Window buttons and full screen.** Patch libcosmic's header bar (every
    COSMIC app rebuilds): traffic-light buttons on the left for the Mac-like
    style, and a setting "Maximise button: Maximise or Full screen" (Mac-like
    defaults to full screen, the other styles to maximise).
 
-4. **Mac shortcuts.** Mac-like window shortcuts, and an optional key swap so
+6. **Mac shortcuts.** Mac-like window shortcuts, and an optional key swap so
    Super+C/V copy and paste in every app. Offered with the Mac-like style
    only (it conflicts in terminals and games).
 
-5. **"Also use Mac behaviour?" in Settings, Style.** When the Mac-like style
-   is picked, offer items 2 to 4 in one tick (on by default). A behaviour the
+7. **"Also use Mac behaviour?" in Settings, Style.** When the Mac-like style
+   is picked, offer items 4 to 6 in one tick (on by default). A behaviour the
    person set themselves stays when the style changes.
 
-6. **COSMIC 1.12.** Released upstream on 20 November 2026; nixpkgs is still
+8. **COSMIC 1.12.** Released upstream on 20 November 2026; nixpkgs is still
    at 1.11. Wait for nixpkgs or package it ourselves, then carry Iliada's
    COSMIC patches forward.
 
