@@ -35,8 +35,12 @@ pub fn focused_app_from_json(text: &str) -> Option<String> {
     iliada_types::toplevel::focused_app_id(text)
 }
 
+/// What to keep from a copy: the MIME type to read, given those offered.
+pub type Pick = fn(&[String]) -> Option<String>;
+
 struct State {
-    store: Arc<Mutex<Store>>,
+    pick: Pick,
+    on_copy: Box<dyn FnMut(Incoming)>,
     conn: Connection,
     mimes: HashMap<ZwlrDataControlOfferV1, Vec<String>>,
     selection: Option<ZwlrDataControlOfferV1>,
@@ -48,7 +52,7 @@ impl State {
             offer.destroy();
             return;
         }
-        let Some(mime) = choose_mime(&mimes) else {
+        let Some(mime) = (self.pick)(&mimes) else {
             offer.destroy();
             return;
         };
@@ -61,9 +65,7 @@ impl State {
             }
         };
         offer.destroy();
-        let incoming = Incoming { mimes, mime, data, source: focused_app() };
-        let mut store = self.store.lock().unwrap_or_else(|e| e.into_inner());
-        let _ = store.record(incoming);
+        (self.on_copy)(Incoming { mimes, mime, data, source: focused_app() });
     }
 }
 
@@ -77,8 +79,19 @@ fn receive(conn: &Connection, offer: &ZwlrDataControlOfferV1, mime: &str) -> Res
     Ok(data)
 }
 
-/// Watch the clipboard until the connection closes. Run on its own thread.
+/// Watch the clipboard until the connection closes, recording each copy in
+/// clipboard history. Run on its own thread.
 pub fn watch(store: Arc<Mutex<Store>>) -> Result<()> {
+    watch_with(choose_mime, move |incoming| {
+        let mut store = store.lock().unwrap_or_else(|e| e.into_inner());
+        let _ = store.record(incoming);
+    })
+}
+
+/// Watch the clipboard until the connection closes: each copy a password
+/// manager did not mark secret, read as the MIME type `pick` chooses, goes
+/// to `on_copy`. Run on its own thread.
+pub fn watch_with(pick: Pick, on_copy: impl FnMut(Incoming) + 'static) -> Result<()> {
     let conn = Connection::connect_to_env().context("no display to watch the clipboard on")?;
     let (globals, mut queue) = registry_queue_init::<State>(&conn).context("reading the display's globals")?;
     let qh = queue.handle();
@@ -87,7 +100,8 @@ pub fn watch(store: Arc<Mutex<Store>>) -> Result<()> {
         .context("the display offers no clipboard manager (zwlr_data_control_manager_v1)")?;
     let seat: wl_seat::WlSeat = globals.bind(&qh, 1..=9, ()).context("the display has no seat")?;
     let _device = manager.get_data_device(&seat, &qh, ());
-    let mut state = State { store, conn: conn.clone(), mimes: HashMap::new(), selection: None };
+    let mut state =
+        State { pick, on_copy: Box::new(on_copy), conn: conn.clone(), mimes: HashMap::new(), selection: None };
     loop {
         queue.blocking_dispatch(&mut state).context("clipboard display events")?;
         if let Some(offer) = state.selection.take() {
