@@ -220,6 +220,23 @@ in
         IOSchedulingClass = "idle";
       };
     };
+    # Phone link: the clipboard shared with phones running KDE Connect.
+    # Nothing is sent to a phone until the person pairs it in Settings.
+    systemd.user.services.iliada-phoned = {
+      description = "Iliada phone link: the clipboard shared with your phone";
+      wantedBy = [ "default.target" ];
+      # wl-copy puts what a phone copied in the clipboard;
+      # notify-send asks about pairing requests; its button opens Settings.
+      path = [ pkgs.wl-clipboard pkgs.libnotify "/run/current-system/sw" ];
+      serviceConfig = {
+        ExecStart = "${config.iliada.package}/bin/iliada-phoned";
+        Restart = "on-failure";
+        RestartSec = 5;
+      };
+    };
+    # KDE Connect's ports: phones find this computer (UDP) and connect (TCP).
+    networking.firewall.allowedTCPPortRanges = [ { from = 1714; to = 1764; } ];
+    networking.firewall.allowedUDPPortRanges = [ { from = 1714; to = 1764; } ];
     # Homer's control of other apps: a private socket, a banner, a stop key.
     systemd.user.services.iliada-control = {
       description = "Homer's control of other apps";

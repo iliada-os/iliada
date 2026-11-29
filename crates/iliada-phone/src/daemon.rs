@@ -35,6 +35,10 @@ pub trait ClipboardSink: Send + Sync {
     fn set(&self, text: &str);
 }
 
+/// Called when a device asks to pair, with its name and the pairing code,
+/// so the person hears of it even with Settings closed.
+pub type OnPairRequest = Arc<dyn Fn(String, String) + Send + Sync>;
+
 /// What can be changed, kept in `settings.json`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -61,6 +65,7 @@ pub struct Options {
     pub discovery: bool,
     pub tcp_ports: std::ops::RangeInclusive<u16>,
     pub clipboard: Arc<dyn ClipboardSink>,
+    pub on_pair_request: Option<OnPairRequest>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -453,7 +458,13 @@ impl Daemon {
                 }
                 let link = state.links.get_mut(id).expect("present");
                 link.pairing = Pairing::Incoming { timestamp, since: Instant::now() };
-                tracing::info!(device = %link.identity.display_name(), "asks to pair");
+                let name = link.identity.display_name();
+                tracing::info!(device = %name, "asks to pair");
+                let code = crate::tls::public_key(&link.cert)
+                    .map(|peer| crate::tls::pairing_code(&self.local.public_key, &peer, timestamp));
+                if let (Some(tell), Ok(code)) = (&self.options.on_pair_request, code) {
+                    tell(name, code);
+                }
             }
             (true, Pairing::Incoming { .. }) => {}
             // Refused, cancelled, or unpaired by the device.
