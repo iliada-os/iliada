@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Fixed**: when Google Chrome opened for the first time, the dock showed
+  a grey gear instead of Chrome's icon until its terms window closed. Every
+  window of an app now shows that app's icon, even one that does not say
+  which app it belongs to.
+- **agora shows icons at once**: it keeps the app icons it downloaded, so
+  they appear immediately next time, and shows a calm empty tile instead
+  of a gear while one loads. Google Chrome shows its own icon once it is
+  installed.
 ## 0.2.8 (2026-11-28)
 
 - **One-click releases**: Actions, Release prepare, enter a version. It
