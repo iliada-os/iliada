@@ -163,6 +163,12 @@ impl Dispatch<ZwlrDataControlSourceV1, ()> for State {
 }
 
 impl Dispatch<ZwlrDataControlDeviceV1, ()> for State {
+    // Each copy arrives as a new offer object, created by the data_offer
+    // event; without this the first copy panics the watching thread.
+    wayland_client::event_created_child!(State, ZwlrDataControlDeviceV1, [
+        zwlr_data_control_device_v1::EVT_DATA_OFFER_OPCODE => (ZwlrDataControlOfferV1, ()),
+    ]);
+
     fn event(
         state: &mut Self,
         _: &ZwlrDataControlDeviceV1,

@@ -26,8 +26,9 @@ use crate::trust::{Paired, Trust};
 pub const PAIRING_WAIT: Duration = Duration::from_secs(30);
 /// How far a pairing request's clock may be from ours (the protocol's).
 pub const PAIRING_CLOCK_SKEW: u64 = 30 * 60;
-/// How often this computer announces itself.
-const ANNOUNCE_EVERY: Duration = Duration::from_secs(60);
+/// How often this computer announces itself (also at start). Phones
+/// announce themselves when their app opens or the network changes.
+const ANNOUNCE_EVERY: Duration = Duration::from_secs(5 * 60);
 
 /// Where the computer's clipboard is set (the phone's copies arrive here).
 pub trait ClipboardSink: Send + Sync {
@@ -303,9 +304,11 @@ impl Daemon {
         let (tx, mut rx) = mpsc::channel::<Packet>(64);
         let serial = {
             let mut state = self.state.lock().await;
-            if state.links.contains_key(&id) {
-                tracing::debug!(device = %id, "already connected; the new connection is closed");
-                return;
+            // A device that connects again (after a network change, or on
+            // hearing an announcement) has given up its old connection: the
+            // newest one wins, as in KDE Connect.
+            if state.links.remove(&id).is_some() {
+                tracing::debug!(device = %id, "connected again; the old connection is replaced");
             }
             state.next_serial += 1;
             let serial = state.next_serial;
