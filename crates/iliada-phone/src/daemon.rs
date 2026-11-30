@@ -262,6 +262,11 @@ impl Daemon {
             if id.device_id == self.local.device_id || !valid_device_id(&id.device_id) {
                 continue;
             }
+            // Another person logged in on this computer has a phone link
+            // too; it is not a device to pair with.
+            if on_this_computer(from.ip()) {
+                continue;
+            }
             let me = Arc::clone(&self);
             tokio::spawn(async move {
                 let _ = me.connect_to(SocketAddr::new(from.ip(), port), &id).await;
@@ -655,6 +660,12 @@ async fn bind_tcp(ports: std::ops::RangeInclusive<u16>) -> Result<TcpListener> {
 }
 
 /// The UDP announcement port, shared (other programs may use it too).
+/// Whether `ip` is one of this computer's own addresses: only a local
+/// address can be bound to.
+fn on_this_computer(ip: IpAddr) -> bool {
+    ip.is_loopback() || std::net::UdpSocket::bind(SocketAddr::new(ip, 0)).is_ok()
+}
+
 fn bind_udp() -> Result<Arc<UdpSocket>> {
     use socket2::{Domain, Protocol, Socket, Type};
     let s = Socket::new(Domain::IPV4, Type::DGRAM, Some(Protocol::UDP))?;
@@ -665,4 +676,17 @@ fn bind_udp() -> Result<Arc<UdpSocket>> {
     s.bind(&SocketAddr::new(IpAddr::V4(Ipv4Addr::UNSPECIFIED), crate::packet::UDP_PORT).into())
         .context("the announcement port (UDP 1716)")?;
     Ok(Arc::new(UdpSocket::from_std(s.into())?))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn this_computers_addresses_are_told_apart() {
+        assert!(on_this_computer(IpAddr::V4(Ipv4Addr::LOCALHOST)));
+        assert!(on_this_computer(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 2))));
+        // TEST-NET-1 (RFC 5737): never a local address.
+        assert!(!on_this_computer(IpAddr::V4(Ipv4Addr::new(192, 0, 2, 1))));
+    }
 }
