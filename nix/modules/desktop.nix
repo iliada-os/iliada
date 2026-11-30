@@ -102,8 +102,14 @@ in
         # A sandboxed app's window that does not name itself (Google Chrome's
         # first dialog) gets its app's desktop entry id from the sandbox, so
         # the dock shows the app's icon instead of a blank gear.
+        # Patched, so Iliada builds cosmic-comp itself (no cache.nixos.org
+        # copy). Its release profile links with fat LTO, which takes many GB
+        # of memory and ran CI's runner out of it next to the other builds;
+        # thin LTO, as COSMIC Settings and Iliada's own crates use, links in
+        # a fraction of the memory and time.
         cosmic-comp = prev.cosmic-comp.overrideAttrs (old: {
           patches = (old.patches or [ ]) ++ [ ../patches/cosmic-comp-sandbox-app-id.patch ];
+          env = (old.env or { }) // { CARGO_PROFILE_RELEASE_LTO = "thin"; };
         });
         # One Settings app: COSMIC Settings shows Iliada's pages (account,
         # privacy, Homer, updates, backup…) among its own. Iliada's source
