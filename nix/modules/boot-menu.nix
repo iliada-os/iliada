@@ -69,6 +69,8 @@ let
 
   # Runs after GRUB has written its menu (on every update): friendlier names,
   # the menu shown when another system was found, and a UEFI fallback copy.
+  # NixOS runs it with an almost empty PATH: every command needs its full
+  # path (a bare `cat` stopped updates on computers with another system).
   finish = ''
     # Iliada: finish the boot menu.
     for boot in ${lib.escapeShellArgs (map (b: b.path) grub.mirroredBoots)}; do
@@ -81,7 +83,7 @@ let
         "$conf" > "$conf.iliada"
       ${lib.optionalString (cfg.show == "auto") ''
         if ${pkgs.gnugrep}/bin/grep -q "osprober-" "$conf.iliada"; then
-          cat >> "$conf.iliada" <<'EOF'
+          ${pkgs.coreutils}/bin/cat >> "$conf.iliada" <<'EOF'
 
         # Added by Iliada: another system is on this computer, so the menu shows.
         if [ -z "''${boot_once}" ]; then
