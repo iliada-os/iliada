@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- **Fixed**: people added in Settings → Users could not install apps
+  ("Permission denied") and their apps could not start, Homer's Chrome
+  among them. Everyone who can log in now may run and install apps, also
+  people added before this update (from their next login).
+- **Quicker on modest computers**: the settings backup no longer starts
+  over every two seconds, compressed memory is used before the disk,
+  spinning disks serve the app in front first, updates work in the
+  background without slowing you down, and COSMIC's scheduler needs 100 MB
+  less memory.
+- **Phone link**: another person logged in on the same computer no longer
+  shows up as a device to pair with.
+
 ## 0.2.10 (2026-11-30)
 
 - **Fixed**: on computers with another system next to Iliada (Windows,
