@@ -14,7 +14,7 @@
 //! user's comments and layout survive.
 
 use std::fs::{self, OpenOptions};
-use std::io::{Read, Seek, SeekFrom, Write};
+use std::io::{Read, Write};
 use std::path::Path;
 
 use anyhow::{Context, Result};
@@ -47,14 +47,21 @@ pub fn store_entries(path: &Path) -> Result<Vec<(String, Option<String>)>> {
 /// Lock the list, let `f` edit it, and write it back if `f` reports a change.
 /// The file is rewritten in place (it may live in a directory only root can
 /// write to).
+///
+/// The lock is taken on a read-only handle, and the file is opened for
+/// writing only when something changed: iliada-appd checks the list every
+/// two seconds, and every person's settings backup watches the file, so a
+/// check that changes nothing must not look like a write.
 pub fn edit(path: &Path, f: impl FnOnce(&mut ArrayOfTables) -> Result<bool>) -> Result<bool> {
-    let mut file = OpenOptions::new()
-        .read(true)
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .open(path)
-        .with_context(|| format!("opening {}", path.display()))?;
+    if !path.exists() {
+        OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(path)
+            .with_context(|| format!("creating {}", path.display()))?;
+    }
+    let mut file = fs::File::open(path).with_context(|| format!("opening {}", path.display()))?;
     file.lock().with_context(|| format!("locking {}", path.display()))?;
     let mut text = String::new();
     file.read_to_string(&mut text)?;
@@ -65,11 +72,16 @@ pub fn edit(path: &Path, f: impl FnOnce(&mut ArrayOfTables) -> Result<bool>) -> 
     let aot = doc["watch"].as_array_of_tables_mut().context("`watch` must be an array of tables")?;
     let changed = f(aot)?;
     if changed {
-        file.set_len(0)?;
-        file.seek(SeekFrom::Start(0))?;
-        file.write_all(doc.to_string().as_bytes())?;
-        file.flush()?;
+        // Still under the lock, which `file` holds until the end.
+        let mut out = OpenOptions::new()
+            .write(true)
+            .truncate(true)
+            .open(path)
+            .with_context(|| format!("writing {}", path.display()))?;
+        out.write_all(doc.to_string().as_bytes())?;
+        out.flush()?;
     }
+    drop(file);
     Ok(changed)
 }
 
@@ -118,5 +130,22 @@ mod tests {
         let s = store_entries(&p).unwrap();
         assert_eq!(s.len(), 2);
         assert!(s.contains(&("org.debian.firefox-esr".into(), Some("org.debian.firefox-esr".into()))));
+    }
+
+    #[test]
+    fn a_check_that_changes_nothing_does_not_open_the_list_for_writing() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("apps.toml");
+        fs::write(&p, "[[watch]]\nstore = \"org.debian.firefox-esr\"\nid = \"org.debian.firefox-esr\"\n").unwrap();
+        fs::set_permissions(&p, fs::Permissions::from_mode(0o444)).unwrap();
+        if OpenOptions::new().write(true).open(&p).is_ok() {
+            return; // root: permissions do not stop it, so this proves nothing
+        }
+        assert!(!record_store_install(&p, "org.debian.firefox-esr", "Firefox", "org.debian.firefox-esr").unwrap());
+        assert!(
+            record_store_install(&p, "org.debian.gimp", "GIMP", "org.debian.gimp").is_err(),
+            "a change still writes"
+        );
     }
 }
