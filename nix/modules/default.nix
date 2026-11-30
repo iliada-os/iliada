@@ -15,6 +15,7 @@
 #   iliada.system        the system service: tools, services, updates, backups
 #   iliada.ux            FHS hiding, privilege model
 #   iliada.account       the Iliada account server and settings backups
+#   (people.nix)         everyone who can log in may run and install apps
 { lib, pkgs, ... }:
 {
   imports = [
@@ -34,6 +35,7 @@
     ./ux.nix
     ./branding.nix
     ./account.nix
+    ./people.nix
   ];
 
   options.iliada.version = lib.mkOption {
