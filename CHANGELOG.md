@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Fixed**: on computers with another system next to Iliada (Windows,
+  Chrome OS, another Linux), updates since 0.2.8 failed while writing the
+  boot menu ("Failed to install bootloader"). They install again.
+
 ## 0.2.9 (2026-11-30)
 
 - **Fixed**: when Google Chrome opened for the first time, the dock showed
