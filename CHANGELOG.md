@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.9 (2026-11-30)
+
 - **Fixed**: when Google Chrome opened for the first time, the dock showed
   a grey gear instead of Chrome's icon until its terms window closed. Every
   window of an app now shows that app's icon, even one that does not say
