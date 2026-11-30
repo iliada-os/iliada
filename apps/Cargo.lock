@@ -2976,7 +2976,7 @@ dependencies = [
 
 [[package]]
 name = "iliada-account"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -2995,7 +2995,7 @@ dependencies = [
 
 [[package]]
 name = "iliada-applist"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "anyhow",
  "iliada-types",
@@ -3004,7 +3004,7 @@ dependencies = [
 
 [[package]]
 name = "iliada-assistant"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -3025,7 +3025,7 @@ dependencies = [
 
 [[package]]
 name = "iliada-bundle"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "iliada-types",
  "serde",
@@ -3037,7 +3037,7 @@ dependencies = [
 
 [[package]]
 name = "iliada-catalog"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -3049,7 +3049,7 @@ dependencies = [
 
 [[package]]
 name = "iliada-ingest"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "anyhow",
  "ar",
@@ -3080,7 +3080,7 @@ dependencies = [
 
 [[package]]
 name = "iliada-installer"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "futures-util",
  "i18n-embed",
@@ -3094,7 +3094,7 @@ dependencies = [
 
 [[package]]
 name = "iliada-notification-center"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "chrono",
  "i18n-embed",
@@ -3109,7 +3109,7 @@ dependencies = [
 
 [[package]]
 name = "iliada-notify"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "anyhow",
  "chrono",
@@ -3121,7 +3121,7 @@ dependencies = [
 
 [[package]]
 name = "iliada-search"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "anyhow",
  "chacha20poly1305",
@@ -3149,7 +3149,7 @@ dependencies = [
 
 [[package]]
 name = "iliada-search-overlay"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "i18n-embed",
  "i18n-embed-fl",
@@ -3162,7 +3162,7 @@ dependencies = [
 
 [[package]]
 name = "iliada-settings"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -3188,7 +3188,7 @@ dependencies = [
 
 [[package]]
 name = "iliada-store"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "anyhow",
  "clap",
@@ -3211,7 +3211,7 @@ dependencies = [
 
 [[package]]
 name = "iliada-store-gui"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "futures-util",
  "i18n-embed",
@@ -3229,7 +3229,7 @@ dependencies = [
 
 [[package]]
 name = "iliada-system"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "anyhow",
  "clap",
@@ -3250,7 +3250,7 @@ dependencies = [
 
 [[package]]
 name = "iliada-types"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "serde",
  "serde_json",
