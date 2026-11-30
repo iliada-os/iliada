@@ -1,6 +1,6 @@
 # Everything a physical (or virtual) desktop computer needs beyond Iliada's
 # own services: networking, sound, bluetooth, firmware, boot loader.
-{ config, lib, ... }:
+{ config, lib, pkgs, ... }:
 let
   cfg = config.iliada.workstation;
 in
@@ -57,7 +57,18 @@ in
     # - COSMIC's scheduler (it keeps the window in front quick) without
     #   execsnoop, a Python program that holds over 100 MB and compiles
     #   kernel code at every start; it looks at the process list instead.
-    services.system76-scheduler.settings.processScheduler.useExecsnoop = lib.mkDefault false;
+    #   Its stock configuration otherwise (`settings` would replace it all).
+    environment.etc."system76-scheduler/config.kdl" =
+      lib.mkIf (config.services.system76-scheduler.enable && config.services.system76-scheduler.useStockConfig)
+        {
+          source = lib.mkForce (
+            pkgs.runCommand "system76-scheduler-config.kdl" { } ''
+              sed 's/^\([[:space:]]*\)execsnoop true/\1execsnoop false/' \
+                ${config.services.system76-scheduler.package}/data/config.kdl > $out
+              grep -q 'execsnoop false' $out
+            ''
+          );
+        };
 
     nix.settings.experimental-features = [ "nix-command" "flakes" ];
     # Iliada's own programs, built once for every computer (Cloudflare R2;
