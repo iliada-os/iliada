@@ -35,6 +35,30 @@ in
     hardware.cpu.intel.updateMicrocode = lib.mkDefault config.hardware.enableRedistributableFirmware;
     hardware.cpu.amd.updateMicrocode = lib.mkDefault config.hardware.enableRedistributableFirmware;
     zramSwap.enable = lib.mkDefault true;
+
+    # Quick on modest computers too (4 GB, a spinning disk):
+    # - Swap is compressed memory (zram), far quicker than the disk, so the
+    #   kernel may use it before dropping files it would have to read back
+    #   from disk; one page at a time, since zram has no seek to save.
+    boot.kernel.sysctl = {
+      "vm.swappiness" = lib.mkDefault 180;
+      "vm.page-cluster" = lib.mkDefault 0;
+    };
+    # - On a spinning disk, BFQ serves the app in front first while
+    #   something reads or writes in the background.
+    boot.kernelModules = [ "bfq" ];
+    services.udev.extraRules = ''
+      ACTION=="add|change", KERNEL=="sd[a-z]|mmcblk[0-9]", ATTR{queue/rotational}=="1", ATTR{queue/scheduler}="bfq"
+    '';
+    # - Updates and app installs work in the background without slowing
+    #   what the person is doing.
+    nix.daemonCPUSchedPolicy = lib.mkDefault "batch";
+    nix.daemonIOSchedClass = lib.mkDefault "idle";
+    # - COSMIC's scheduler (it keeps the window in front quick) without
+    #   execsnoop, a Python program that holds over 100 MB and compiles
+    #   kernel code at every start; it looks at the process list instead.
+    services.system76-scheduler.settings.processScheduler.useExecsnoop = lib.mkDefault false;
+
     nix.settings.experimental-features = [ "nix-command" "flakes" ];
     # Iliada's own programs, built once for every computer (Cloudflare R2;
     # scripts/push-cache.sh): updates download instead of compiling here.
