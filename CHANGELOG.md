@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.10 (2026-11-30)
+
 - **Fixed**: on computers with another system next to Iliada (Windows,
   Chrome OS, another Linux), updates since 0.2.8 failed while writing the
   boot menu ("Failed to install bootloader"). They install again.
