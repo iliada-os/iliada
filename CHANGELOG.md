@@ -5,7 +5,9 @@
 - **Quicker on modest computers**: search follows only the folders it
   covers (not a browser's cache, which changes all the time), and the app
   installer frees Debian's app list from memory (over 100 MB) between
-  checks.
+  checks. The Notification Center button in the bar draws without the
+  graphics card, like the bar's other buttons, and uses about 85 MB less
+  memory.
 - **Fixed**: opening Settings again while it was still starting opened a
   second Settings window. It now brings up the one that is opening.
 - **Fixed**: the apps picked in the Welcome window could report "could not
