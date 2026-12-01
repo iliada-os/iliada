@@ -10,7 +10,7 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use anyhow::{Result, bail};
+use anyhow::{Context, Result, bail};
 use iliada_applist::value;
 pub use iliada_ingest::appstream::DebianApp;
 pub use iliada_ingest::serve::{BuildState, BuildStatus};
@@ -83,7 +83,7 @@ pub fn request(app_list: &Path, package: &str) -> Result<bool> {
     if !valid {
         bail!("{package:?} is not a Debian package name");
     }
-    iliada_applist::edit(app_list, |aot| {
+    let new = iliada_applist::edit(app_list, |aot| {
         if aot.iter().any(|t| t.get("debian").and_then(|v| v.as_str()) == Some(package)) {
             return Ok(false);
         }
@@ -91,7 +91,25 @@ pub fn request(app_list: &Path, package: &str) -> Result<bool> {
         t["debian"] = value(package);
         aot.push(t);
         Ok(true)
-    })
+    })?;
+    if !new {
+        try_again_if_failed(app_list, &key(package))?;
+    }
+    Ok(new)
+}
+
+/// Asked for before, but it failed (or never started): the translator
+/// tries again when the app list changes, so mark it changed.
+fn try_again_if_failed(app_list: &Path, key: &str) -> Result<()> {
+    let now = iliada_ingest::serve::read_status(&cache_dir()).remove(key);
+    if now.is_some_and(|s| s.state != BuildState::Failed) {
+        return Ok(());
+    }
+    std::fs::File::options()
+        .append(true)
+        .open(app_list)
+        .and_then(|f| f.set_modified(std::time::SystemTime::now()))
+        .with_context(|| format!("asking again in {}", app_list.display()))
 }
 
 /// An app Iliada builds on this computer from its maker's own download,
@@ -122,7 +140,7 @@ pub fn request_url(app_list: &Path, url: &str) -> Result<bool> {
     if !url.starts_with("https://") {
         bail!("{url:?} is not an https address");
     }
-    iliada_applist::edit(app_list, |aot| {
+    let new = iliada_applist::edit(app_list, |aot| {
         if aot.iter().any(|t| t.get("url").and_then(|v| v.as_str()) == Some(url)) {
             return Ok(false);
         }
@@ -130,24 +148,32 @@ pub fn request_url(app_list: &Path, url: &str) -> Result<bool> {
         t["url"] = value(url);
         aot.push(t);
         Ok(true)
-    })
+    })?;
+    if !new {
+        try_again_if_failed(app_list, url)?;
+    }
+    Ok(new)
 }
 
 /// Waits until `package` is built (or fails), reporting each new state.
-/// Gives up after `limit`.
-pub async fn wait(package: &str, limit: Duration, on_state: &(dyn Fn(BuildState) + Sync)) -> Result<()> {
-    wait_key(&key(package), limit, on_state).await
+/// Gives up after `limit`. `again`: it was asked for before (what
+/// [`request`] returned `false` for), so it may be built or building
+/// already.
+pub async fn wait(package: &str, again: bool, limit: Duration, on_state: &(dyn Fn(BuildState) + Sync)) -> Result<()> {
+    wait_key(&key(package), again, limit, on_state).await
 }
 
 /// The same for an app built from its maker's download.
-pub async fn wait_url(url: &str, limit: Duration, on_state: &(dyn Fn(BuildState) + Sync)) -> Result<()> {
-    wait_key(url, limit, on_state).await
+pub async fn wait_url(url: &str, again: bool, limit: Duration, on_state: &(dyn Fn(BuildState) + Sync)) -> Result<()> {
+    wait_key(url, again, limit, on_state).await
 }
 
-async fn wait_key(key: &str, limit: Duration, on_state: &(dyn Fn(BuildState) + Sync)) -> Result<()> {
+async fn wait_key(key: &str, again: bool, limit: Duration, on_state: &(dyn Fn(BuildState) + Sync)) -> Result<()> {
     let start = std::time::Instant::now();
     let mut last = None;
-    // A status older than the request belongs to an earlier try.
+    // A status older than the request belongs to an earlier try, except
+    // when asked again: then it is built, or being built, already (a
+    // failure was tried again by the request).
     let asked = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs())
@@ -155,7 +181,7 @@ async fn wait_key(key: &str, limit: Duration, on_state: &(dyn Fn(BuildState) + S
         .saturating_sub(5);
     loop {
         let now = iliada_ingest::serve::read_status(&cache_dir()).remove(key);
-        if let Some(s) = now.filter(|s| s.time >= asked) {
+        if let Some(s) = now.filter(|s| answers(s, asked, again)) {
             if last != Some(s.state) {
                 on_state(s.state);
                 last = Some(s.state);
@@ -175,6 +201,11 @@ async fn wait_key(key: &str, limit: Duration, on_state: &(dyn Fn(BuildState) + S
     }
 }
 
+/// Whether a status answers a request made at `asked` (seconds).
+fn answers(s: &BuildStatus, asked: u64, again: bool) -> bool {
+    s.time >= asked || (again && s.state != BuildState::Failed)
+}
+
 /// The translator's error, in words a person can use.
 pub fn explain(error: &str) -> String {
     if error.contains("not in index") {
@@ -189,6 +220,20 @@ pub fn explain(error: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn asking_again_takes_an_earlier_build_but_not_an_earlier_failure() {
+        let st = |state, time| BuildStatus { state, error: None, time };
+        // A new request: only what happened since.
+        assert!(!answers(&st(BuildState::Installed, 90), 100, false));
+        assert!(answers(&st(BuildState::Failed, 100), 100, false));
+        // Asked again: built or building already counts.
+        assert!(answers(&st(BuildState::Installed, 90), 100, true));
+        assert!(answers(&st(BuildState::Building, 90), 100, true));
+        // An old failure was tried again: wait for that try.
+        assert!(!answers(&st(BuildState::Failed, 90), 100, true));
+        assert!(answers(&st(BuildState::Failed, 120), 100, true));
+    }
 
     fn app(package: &str, name: &str, summary: &str) -> DebianApp {
         DebianApp {

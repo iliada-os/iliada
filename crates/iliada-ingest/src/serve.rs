@@ -192,13 +192,16 @@ pub async fn serve(ingestor: Arc<Ingestor>, cfg: ServeConfig) -> Result<()> {
     let statuses = Arc::new(Mutex::new(read_status(&ingestor.config().cache_dir)));
     let (tx, rx) = mpsc::channel::<Job>(256);
     let rx = Arc::new(Mutex::new(rx));
+    // Failed installs are tried again soon (the internet was not up yet, a
+    // server hiccup), then less and less often.
+    let retries: Arc<Mutex<Retries>> = Arc::default();
 
     let mut list = Watchlist::load(&cfg.list).unwrap_or_else(|e| {
         tracing::warn!(error = %format!("{e:#}"), "app list unreadable; starting empty");
         Watchlist { interval_secs: default_interval(), concurrency: default_concurrency(), watches: vec![] }
     });
     for worker in 0..list.concurrency.max(1) {
-        let (ing, rx, state, state_path, in_flight, statuses, status_path) = (
+        let (ing, rx, state, state_path, in_flight, statuses, status_path, retries) = (
             ingestor.clone(),
             rx.clone(),
             state.clone(),
@@ -206,6 +209,7 @@ pub async fn serve(ingestor: Arc<Ingestor>, cfg: ServeConfig) -> Result<()> {
             in_flight.clone(),
             statuses.clone(),
             status_path.clone(),
+            retries.clone(),
         );
         tokio::spawn(async move {
             loop {
@@ -222,11 +226,13 @@ pub async fn serve(ingestor: Arc<Ingestor>, cfg: ServeConfig) -> Result<()> {
                                 save_state(&state_path, &s);
                                 drop(s);
                                 set_status(&statuses, &status_path, &watch.key(), BuildState::Installed, None).await;
+                                retries.lock().await.succeeded(&watch.key());
                             }
                             Err(e) => {
                                 tracing::error!(worker, source = %watch.key(), error = %format!("{e:#}"), "install failed");
                                 let why = Some(format!("{e:#}"));
                                 set_status(&statuses, &status_path, &watch.key(), BuildState::Failed, why).await;
+                                retries.lock().await.failed(&watch.key(), Instant::now());
                             }
                         }
                         in_flight.lock().await.remove(&watch.key());
@@ -267,7 +273,8 @@ pub async fn serve(ingestor: Arc<Ingestor>, cfg: ServeConfig) -> Result<()> {
             });
             next_update_check = Instant::now() + Duration::from_secs(list.interval_secs.max(60));
         }
-        if full_check || list_changed {
+        let retry_due = retries.lock().await.take_due(Instant::now());
+        if full_check || list_changed || retry_due {
             let installed = installed_ids(&out_dir);
             for w in list.watches.iter().filter(|w| w.source().is_some()) {
                 let known = state.lock().await.fingerprints.get(&w.key()).cloned();
@@ -281,6 +288,7 @@ pub async fn serve(ingestor: Arc<Ingestor>, cfg: ServeConfig) -> Result<()> {
                         if known.is_none() {
                             let why = Some(format!("{e:#}"));
                             set_status(&statuses, &status_path, &w.key(), BuildState::Failed, why).await;
+                            retries.lock().await.failed(&w.key(), Instant::now());
                         }
                         continue;
                     }
@@ -319,6 +327,36 @@ pub async fn serve(ingestor: Arc<Ingestor>, cfg: ServeConfig) -> Result<()> {
     }
 }
 
+/// When to try failed installs again: after a minute, then twice as long
+/// each time, up to an hour.
+#[derive(Debug, Default)]
+struct Retries(BTreeMap<String, (Instant, u32)>);
+
+impl Retries {
+    fn failed(&mut self, key: &str, now: Instant) {
+        let tries = self.0.get(key).map_or(0, |&(_, n)| n);
+        let wait = Duration::from_secs(60 << tries.min(6)).min(Duration::from_secs(3600));
+        self.0.insert(key.to_owned(), (now + wait, tries + 1));
+    }
+
+    fn succeeded(&mut self, key: &str) {
+        self.0.remove(key);
+    }
+
+    /// Whether a try is due. Due ones wait again until that try ends
+    /// (its failure sets the next time).
+    fn take_due(&mut self, now: Instant) -> bool {
+        let mut due = false;
+        for (when, _) in self.0.values_mut() {
+            if *when <= now {
+                *when = now + Duration::from_secs(3600);
+                due = true;
+            }
+        }
+        due
+    }
+}
+
 fn mtime(p: &Path) -> Option<SystemTime> {
     std::fs::metadata(p).and_then(|m| m.modified()).ok()
 }
@@ -348,6 +386,28 @@ async fn fingerprint(ing: &Ingestor, w: &Watch) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn failed_installs_are_tried_again_less_and_less_often() {
+        let t0 = Instant::now();
+        let mut r = Retries::default();
+        assert!(!r.take_due(t0));
+        r.failed("chrome", t0);
+        assert!(!r.take_due(t0 + Duration::from_secs(59)));
+        assert!(r.take_due(t0 + Duration::from_secs(60)));
+        // Not again while that try runs.
+        assert!(!r.take_due(t0 + Duration::from_secs(61)));
+        r.failed("chrome", t0 + Duration::from_secs(70));
+        assert!(!r.take_due(t0 + Duration::from_secs(70 + 119)));
+        assert!(r.take_due(t0 + Duration::from_secs(70 + 120)));
+        for _ in 0..20 {
+            r.failed("chrome", t0);
+        }
+        assert!(!r.take_due(t0 + Duration::from_secs(3599)));
+        assert!(r.take_due(t0 + Duration::from_secs(3600)));
+        r.succeeded("chrome");
+        assert!(!r.take_due(t0 + Duration::from_secs(99_999)));
+    }
 
     #[test]
     fn parses_managed_and_manual_entries() {

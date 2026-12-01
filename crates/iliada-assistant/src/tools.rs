@@ -627,8 +627,10 @@ pub async fn run_in(store: &Store, name: &str, input: &Value, cwd: Option<&std::
                 .with_context(|| format!("there is no app called {app:?} in agora or in Debian"))?
                 .clone();
             let list = StoreConfig::from_env()?.app_list.unwrap_or_else(|| "/etc/iliada/apps.toml".into());
-            iliada_store::translate::request(&list, &d.package)?;
-            match iliada_store::translate::wait(&d.package, std::time::Duration::from_secs(10 * 60), &|_| {}).await {
+            let again = !iliada_store::translate::request(&list, &d.package)?;
+            match iliada_store::translate::wait(&d.package, again, std::time::Duration::from_secs(10 * 60), &|_| {})
+                .await
+            {
                 Ok(()) => json!({ "installed": d.name, "built_from_debian": d.package }),
                 Err(e) => anyhow::bail!("{} could not be built from Debian's package: {e:#}", d.name),
             }

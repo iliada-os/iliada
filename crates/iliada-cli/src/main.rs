@@ -771,9 +771,9 @@ fn install_notice(done: &[String], failed: &[String]) -> (String, String) {
 /// it from its maker and makes it into a sandboxed app (and keeps it updated).
 async fn build_from_maker(m: &translate::FromMaker) -> Result<()> {
     let list = StoreConfig::from_env()?.app_list.unwrap_or_else(|| "/etc/iliada/apps.toml".into());
-    translate::request_url(&list, m.url)?;
+    let again = !translate::request_url(&list, m.url)?;
     let name = m.name;
-    let r = translate::wait_url(m.url, std::time::Duration::from_secs(30 * 60), &move |state| match state {
+    let r = translate::wait_url(m.url, again, std::time::Duration::from_secs(30 * 60), &move |state| match state {
         translate::BuildState::Queued => eprintln!("Waiting to download {name}…"),
         translate::BuildState::Building => eprintln!("Downloading {name} from its maker and setting it up…"),
         _ => {}
@@ -807,9 +807,9 @@ async fn build_from_debian(app: &translate::DebianApp, yes: bool) -> Result<()> 
         }
     }
     let list = StoreConfig::from_env()?.app_list.unwrap_or_else(|| "/etc/iliada/apps.toml".into());
-    translate::request(&list, &app.package)?;
+    let again = !translate::request(&list, &app.package)?;
     let name = app.name.clone();
-    let r = translate::wait(&app.package, std::time::Duration::from_secs(30 * 60), &move |state| match state {
+    let r = translate::wait(&app.package, again, std::time::Duration::from_secs(30 * 60), &move |state| match state {
         translate::BuildState::Queued => eprintln!("Waiting to build {name}…"),
         translate::BuildState::Building => eprintln!("Building {name} (this takes a minute or two)…"),
         _ => {}
