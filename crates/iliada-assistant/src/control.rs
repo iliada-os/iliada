@@ -33,7 +33,7 @@ pub fn tools() -> Vec<(&'static str, &'static str, Value, bool)> {
         ),
         (
             "act_ui",
-            "Act on an element read with read_ui: press (buttons, menu items, links, checkboxes), focus, set_text (replace a field's text), select (a list item or tab), scroll (into view).",
+            "Act on an element read with read_ui: press (buttons, menu items, links, checkboxes), focus, set_text (replace a field's text; not in a document: there, focus it and use type_text), select (a list item or tab), scroll (into view).",
             obj(
                 json!({
                     "id": { "type": "string" },

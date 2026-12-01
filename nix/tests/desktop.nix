@@ -1,0 +1,129 @@
+# The desktop: the person is signed in, the bar and dock come up, Iliada's
+# own services run in the session, the Welcome window opens until setup is
+# finished, and Settings opens one window however often it is asked for.
+{ pkgs, self, fixtures }:
+{
+  name = "iliada-system-desktop";
+  # Iliada's modules add their own package changes (COSMIC patches).
+  node.pkgsReadOnly = false;
+
+  nodes.machine = { lib, ... }: {
+    imports = [ self.nixosModules.default ];
+    nixpkgs.hostPlatform = pkgs.stdenv.hostPlatform.system;
+    virtualisation = {
+      memorySize = 4096;
+      cores = 2;
+      diskSize = 8192;
+      # A screen for the compositor (as in the dev VM): virtio GPU, drawn
+      # with Mesa's software renderer.
+      qemu.options = [ "-vga none" "-device virtio-vga,xres=1280,yres=800" ];
+    };
+    users.users.iliada = {
+      isNormalUser = true;
+      extraGroups = [ "wheel" ];
+      initialPassword = "iliada";
+    };
+    iliada = {
+      applications.list = "/var/lib/iliada/apps.toml";
+      isolation.defaultTier = "namespace";
+      broker.frontend = "deny";
+      desktop = {
+        enable = true;
+        autoLoginUser = "iliada";
+      };
+    };
+    # No internet here.
+    systemd.services.iliada-store-sync.enable = lib.mkForce false;
+    systemd.timers.iliada-store-sync.enable = lib.mkForce false;
+    system.stateVersion = "25.11";
+  };
+
+  testScript = ''
+    import shlex
+
+    def session(command):
+        """Runs `command` (bash) as the signed-in person, in their session.
+        Not through their login shell (fish)."""
+        env = (
+            "HOME=/home/iliada XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY=wayland-1 "
+            "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus"
+        )
+        return machine.succeed(f"runuser -u iliada -- env {env} bash -c {shlex.quote(command)}")
+
+    # The process list, one command line a line, read from /proc (not
+    # pgrep: Iliada's Rust command-line tools take other options).
+    # The shell running the check, its parent (`timeout ... bash -c`) and
+    # the loop's own subshell, whose command lines hold the pattern too, and
+    # the searching grep are left out. Patterns start at the program's name
+    # (^) as well.
+    EACH = "for p in /proc/[0-9]*; do case \"''${p#/proc/}\" in \"$$\"|\"$PPID\"|\"$BASHPID\") continue;; esac; "
+    PROCS = EACH + "tr '\\0' ' ' < $p/cmdline 2>/dev/null; echo; done | grep -v '^grep '"
+
+    def running(pattern):
+        """How many processes have a command line matching `pattern` (grep -E).
+
+        grep reads to the end: an early exit (-q) breaks the pipe, which
+        fails the command.
+        """
+        return int(machine.succeed(f"{PROCS} | grep -cE '{pattern}' || true").strip() or 0)
+
+    def wait_running(pattern, timeout):
+        machine.wait_until_succeeds(f"{PROCS} | grep -E '{pattern}' >/dev/null", timeout=timeout)
+
+    def stop(pattern):
+        machine.succeed(
+            EACH + "tr '\\0' ' ' < $p/cmdline 2>/dev/null | "
+            f"grep -E '{pattern}' >/dev/null && kill -KILL ''${{p#/proc/}}; done; true"
+        )
+
+    machine.wait_for_unit("display-manager.service")
+
+    with subtest("the person is signed in and the bar and dock are up"):
+        wait_running("^(/[^ ]*/)?cosmic-panel ", 600)
+        machine.wait_until_succeeds("test -S /run/user/1000/wayland-1", timeout=60)
+        machine.sleep(20)
+        machine.screenshot("desktop")
+
+    with subtest("Iliada's services run in the session"):
+        for unit in ["iliada-notifyd", "iliada-searchd", "iliada-phoned", "iliada-control"]:
+            machine.wait_until_succeeds(
+                f"runuser -u iliada -- env XDG_RUNTIME_DIR=/run/user/1000 systemctl --user is-active {unit}",
+                timeout=120,
+            )
+        failed = session("systemctl --user --failed --no-legend --plain | cut -d' ' -f1").split()
+        assert not failed, f"failed in the session: {failed}"
+        failed = machine.succeed("systemctl --failed --no-legend --plain | cut -d' ' -f1").split()
+        assert not failed, f"failed at start-up: {failed}"
+
+    with subtest("the Welcome window opens before setup is finished"):
+        wait_running("^(/[^ ]*/)?iliada-setup --first-run", 120)
+        stop("^(/[^ ]*/)?iliada-setup --first-run")
+        machine.wait_until_succeeds(f"! {PROCS} | grep -E '^(/[^ ]*/)?iliada-setup --first-run'", timeout=30)
+
+    with subtest("Settings opens one window, also when asked twice at once"):
+        session("setsid cosmic-settings >/tmp/settings-1.log 2>&1 & sleep 1; setsid cosmic-settings >/tmp/settings-2.log 2>&1 &")
+        try:
+            machine.wait_until_succeeds(
+                "runuser -u iliada -- env DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus "
+                "busctl --user status com.system76.CosmicSettings",
+                timeout=120,
+            )
+        except Exception:
+            print(machine.execute("tail -20 /tmp/settings-1.log /tmp/settings-2.log")[1])
+            raise
+        machine.sleep(10)
+        assert running("^(/[^ ]*/)?cosmic-settings $") == 1, f"{running('^(/[^ ]*/)?cosmic-settings $')} Settings"
+        # Asked again once it is open: still one.
+        session("setsid cosmic-settings >/tmp/settings-3.log 2>&1 &")
+        machine.sleep(10)
+        assert running("^(/[^ ]*/)?cosmic-settings $") == 1, f"{running('^(/[^ ]*/)?cosmic-settings $')} Settings"
+        machine.screenshot("settings")
+        stop("^(/[^ ]*/)?cosmic-settings $")
+
+    with subtest("the Welcome window stays closed once setup is finished"):
+        session("mkdir -p ~/.config/iliada && touch ~/.config/iliada/setup-done")
+        session("iliada-setup --first-run")
+        left = machine.succeed(f"{PROCS} | grep -E '^(/[^ ]*/)?iliada-setup' || true")
+        assert not left.strip(), f"still running: {left}"
+  '';
+}

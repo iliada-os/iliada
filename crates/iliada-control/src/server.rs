@@ -56,6 +56,12 @@ pub const PROTECTED: [&str; 10] = [
     "iliada-control",
 ];
 
+/// Said when Homer sets the text of part of a document. Word processors
+/// (LibreOffice Writer) take it without changing the document: the page
+/// stays empty while the text seems to be there.
+pub const IN_DOCUMENT: &str = "This is part of a document: set_text does not reach it. \
+Focus it (act_ui with action focus), then type with type_text, as a person would.";
+
 /// How Homer's Chrome is started.
 #[derive(Debug, Clone)]
 pub enum ChromeLaunch {
@@ -562,7 +568,12 @@ impl Server {
                     continue;
                 }
                 seen_titles.extend(app.windows.iter().cloned());
-                lines.push(format!("{} (accessible: use read_ui): {}", who.name, app.windows.join(" | ")));
+                let line = format!("{} (accessible: use read_ui): {}", who.name, app.windows.join(" | "));
+                // One app can register more than once (LibreOffice: once a
+                // process), each with the same windows.
+                if !lines.contains(&line) {
+                    lines.push(line);
+                }
             }
         }
         for t in screen::toplevels().await {
@@ -639,6 +650,9 @@ impl Server {
                 format!("focused {label:?}")
             }
             "set_text" => {
+                if crate::a11y::in_document(&a.role(&r).await) {
+                    return Err(Fail::Refuse(IN_DOCUMENT.into()));
+                }
                 out.before = a.text(&r).await;
                 a.set_text(&r, s(input, "text")).await?;
                 format!("set the text of {label:?}")
