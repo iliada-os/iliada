@@ -135,6 +135,13 @@ in
       after = [ "network-online.target" ];
       # Schema compilation (Debian does it in a trigger) and RUNPATH rewriting.
       path = [ pkgs.glib.dev pkgs.patchelf ];
+      # Memory it frees (Debian's package list, between checks) goes back to
+      # the system: big blocks are mapped on their own, and a few arenas
+      # instead of one per thread.
+      environment = {
+        MALLOC_ARENA_MAX = "2";
+        MALLOC_MMAP_THRESHOLD_ = "131072";
+      };
       serviceConfig = {
         ExecStart = lib.escapeShellArgs ([
           "${config.iliada.package}/bin/iliada-ingest" "serve"

@@ -306,6 +306,12 @@ pub async fn serve(ingestor: Arc<Ingestor>, cfg: ServeConfig) -> Result<()> {
             }
         }
 
+        // 3. Idle: no need to keep the package index in memory until the
+        // next check.
+        if in_flight.lock().await.is_empty() {
+            ingestor.release_indexes().await;
+        }
+
         tokio::select! {
             _ = tokio::time::sleep(cfg.tick) => {}
             _ = tokio::signal::ctrl_c() => { tracing::info!("shutting down"); return Ok(()); }

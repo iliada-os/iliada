@@ -200,6 +200,17 @@ impl Ingestor {
         self.indexes.lock().await.clear();
     }
 
+    /// Frees the package indexes while nothing is being installed (Debian's
+    /// is well over 100 MB in memory; the download stays cached on disk).
+    pub async fn release_indexes(&self) {
+        let mut guard = self.indexes.lock().await;
+        if guard.is_empty() {
+            return;
+        }
+        guard.clear();
+        tracing::debug!("package indexes released");
+    }
+
     pub async fn index(&self, arch: &str) -> Result<Arc<PackageIndex>> {
         let mut guard = self.indexes.lock().await;
         if let Some(i) = guard.get(arch) {
