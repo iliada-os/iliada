@@ -294,6 +294,7 @@ impl A11y {
                 continue;
             }
             let shown = depth == 0 || !(is_filler(&role) && name.trim().is_empty());
+            let open = shows_children(&role, &states);
             let (value, actions) = if shown {
                 tokio::join!(self.value_of(&r, &ifaces), self.action_names(&r, &ifaces))
             } else {
@@ -302,7 +303,7 @@ impl A11y {
             if shown {
                 out.push(Node { depth, role: role.clone(), name, value, states, actions, r: r.clone() });
             }
-            if depth < MAX_DEPTH {
+            if depth < MAX_DEPTH && open {
                 let kids = self.children(&r).await.unwrap_or_default();
                 let next = if shown { depth + 1 } else { depth };
                 for k in kids.into_iter().rev() {
@@ -369,6 +370,19 @@ impl A11y {
     }
 }
 
+/// Whether what is in an element is on screen. A closed menu's items are
+/// not, though some apps (LibreOffice) report them as showing: their menus
+/// alone filled the description, and the document never came.
+fn shows_children(role: &str, states: &[&str]) -> bool {
+    role != "menu" || states.iter().any(|s| matches!(*s, "expanded" | "selected" | "armed"))
+}
+
+/// Whether an element with this role is part of a document in a word
+/// processor or editor (where only typing changes the text).
+pub fn in_document(role: &str) -> bool {
+    matches!(role, "paragraph" | "document text" | "heading" | "section" | "block quote" | "document frame")
+}
+
 /// The tree as compact text: one element a line, indented, with its id.
 pub fn render(nodes: &[Node], ids: &HashMap<NodeRef, String>) -> String {
     let mut s = String::new();
@@ -413,6 +427,23 @@ fn one_line(s: &str, max: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn documents_are_typed_into() {
+        assert!(in_document("paragraph"));
+        assert!(in_document("document text"));
+        assert!(!in_document("text"));
+        assert!(!in_document("entry"));
+    }
+
+    #[test]
+    fn a_closed_menu_hides_its_items() {
+        assert!(!shows_children("menu", &["showing", "visible", "enabled"]));
+        assert!(shows_children("menu", &["showing", "expanded"]));
+        assert!(shows_children("menu", &["selected"]));
+        assert!(shows_children("menu bar", &["showing"]));
+        assert!(shows_children("document text", &["showing"]));
+    }
 
     #[test]
     fn states_come_from_both_words() {
