@@ -201,7 +201,7 @@ impl Ingestor {
     }
 
     /// Frees the package indexes while nothing is being installed (Debian's
-    /// is well over 100 MB in memory; the download stays cached on disk).
+    /// takes some 25 MB; the download stays cached on disk).
     pub async fn release_indexes(&self) {
         let mut guard = self.indexes.lock().await;
         if guard.is_empty() {
@@ -239,7 +239,7 @@ impl Ingestor {
             Source::Debian(name) => {
                 let idx = self.index(&self.target_arch()).await?;
                 let e = idx.get(name).with_context(|| format!("package {name:?} not found in {}", self.cfg.suite))?;
-                (idx.url_for(e), Some(e.sha256.clone()))
+                (idx.url_for(&e), Some(e.sha256.clone()))
             }
         };
         tracing::info!(%url, "fetching package");
@@ -311,7 +311,7 @@ impl Ingestor {
                     ensure!(!*asked, "included package {name:?} not found");
                     continue;
                 };
-                let url = idx.url_for(e);
+                let url = idx.url_for(&e);
                 tracing::info!(package = %e.name, "including package in the app");
                 let f = self.fetcher.fetch(&url).await?;
                 ensure!(f.sha256 == e.sha256, "checksum mismatch for {url}");
@@ -647,7 +647,7 @@ impl Ingestor {
             if st.fetched.len() >= self.cfg.max_dependency_packages {
                 bail!("dependency closure exceeds {} packages", self.cfg.max_dependency_packages);
             }
-            let url = idx.url_for(entry);
+            let url = idx.url_for(&entry);
             tracing::info!(package = %entry.name, version = %entry.version, "fetching dependency");
             let f = self.fetcher.fetch(&url).await?;
             ensure!(f.sha256 == entry.sha256, "checksum mismatch for {url}");
