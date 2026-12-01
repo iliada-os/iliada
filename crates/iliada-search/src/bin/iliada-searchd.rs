@@ -271,11 +271,15 @@ fn left_out(home: &Path, path: &Path) -> bool {
 
 /// Follow changes to the home folder. Returns when watching fails (too
 /// many folders for inotify): the periodic re-index covers it then.
+///
+/// Only the folders the index covers are watched, one by one: hidden ones
+/// (a browser's cache makes and deletes folders all the time) would cost
+/// work and disk writes for nothing.
 fn watch(engine: Arc<Engine>, home: PathBuf) -> Result<()> {
     let (tx, rx) = std::sync::mpsc::channel();
     let mut watcher = notify::recommended_watcher(tx)?;
-    watcher.watch(&home, RecursiveMode::Recursive).context("watching the home folder")?;
-    tracing::info!("following changes to the home folder");
+    let n = watch_tree(&mut watcher, &home).context("watching the home folder")?;
+    tracing::info!(folders = n, "following changes to the home folder");
     for event in rx {
         let Ok(event) = event else { continue };
         let paths: Vec<_> = event.paths.iter().filter(|p| !left_out(&home, p)).cloned().collect();
@@ -283,6 +287,12 @@ fn watch(engine: Arc<Engine>, home: PathBuf) -> Result<()> {
             continue;
         }
         use notify::event::{ModifyKind, RenameMode};
+        // New folders (made or moved in) are watched too.
+        if matches!(event.kind, EventKind::Create(_) | EventKind::Modify(ModifyKind::Name(_))) {
+            for p in paths.iter().filter(|p| p.is_dir() && !p.is_symlink()) {
+                watch_tree(&mut watcher, p).context("watching a new folder")?;
+            }
+        }
         let mut files = engine.files.write().unwrap_or_else(|e| e.into_inner());
         match event.kind {
             EventKind::Create(_) | EventKind::Modify(ModifyKind::Name(RenameMode::To)) => {
@@ -314,6 +324,33 @@ fn watch(engine: Arc<Engine>, home: PathBuf) -> Result<()> {
     Ok(())
 }
 
+/// Watches `dir` and every folder in it that the index covers. Returns how
+/// many folders that is.
+fn watch_tree(watcher: &mut impl Watcher, dir: &Path) -> Result<usize> {
+    let mut todo = vec![dir.to_path_buf()];
+    let mut n = 0;
+    while let Some(d) = todo.pop() {
+        match watcher.watch(&d, RecursiveMode::NonRecursive) {
+            Ok(()) => n += 1,
+            // Gone already (a folder made and deleted at once).
+            Err(e)
+                if matches!(&e.kind, notify::ErrorKind::PathNotFound)
+                    || matches!(&e.kind, notify::ErrorKind::Io(io) if io.kind() == std::io::ErrorKind::NotFound) =>
+            {
+                continue;
+            }
+            Err(e) => return Err(e.into()),
+        }
+        let Ok(entries) = std::fs::read_dir(&d) else { continue };
+        for e in entries.flatten() {
+            if e.file_type().is_ok_and(|t| t.is_dir()) && !skipped(&e.file_name().to_string_lossy()) {
+                todo.push(e.path());
+            }
+        }
+    }
+    Ok(n)
+}
+
 fn add(files: &mut FileIndex, p: &Path) {
     let dir = p.is_dir();
     files.insert(p, dir);
@@ -325,7 +362,11 @@ fn add(files: &mut FileIndex, p: &Path) {
 
 fn main() -> Result<()> {
     tracing_subscriber::fmt()
-        .with_env_filter(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
+        // notify reports folders deleted under it at info level: not worth
+        // a line in the journal each time.
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info,notify=warn".into()),
+        )
         .init();
     let home = iliada_search::home().context("HOME is not set")?;
     let sock = socket_path().context("XDG_RUNTIME_DIR is not set")?;
@@ -492,4 +533,23 @@ fn main() -> Result<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_folders_search_covers_are_watched() {
+        let t = tempfile::tempdir().unwrap();
+        for d in ["Documents/Work", "Music", ".cache/browser/a", "Code/node_modules/x", "Code/.git/objects"] {
+            std::fs::create_dir_all(t.path().join(d)).unwrap();
+        }
+        std::fs::write(t.path().join("Documents/notes.txt"), "").unwrap();
+        let mut w = notify::recommended_watcher(|_| {}).unwrap();
+        // The home, Documents, Documents/Work, Music and Code.
+        assert_eq!(watch_tree(&mut w, t.path()).unwrap(), 5);
+        // A folder that is gone already is skipped.
+        assert_eq!(watch_tree(&mut w, &t.path().join("gone")).unwrap(), 0);
+    }
 }
