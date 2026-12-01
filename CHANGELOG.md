@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.12 (2026-12-01)
+
 - **Quicker on modest computers**: search follows only the folders it
   covers (not a browser's cache, which changes all the time), and the app
   installer frees Debian's app list from memory (over 100 MB) between
