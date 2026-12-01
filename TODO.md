@@ -46,6 +46,10 @@ they belong; keep each one short enough to act on.
 
 ## To check
 
+- Settings, Updates, Test updates looks for a `testing` pre-release on
+  GitHub, but no workflow publishes one, so the switch finds nothing.
+  Publish one from `main` (signed, like a release) or hide the switch.
+
 - The Welcome window (Setup Assistant) opened at every sign-in in the dev
   VM. Make sure it stops once setup is finished.
 - The first sign-in takes 2 to 3 minutes before the bar and dock appear in
