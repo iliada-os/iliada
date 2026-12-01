@@ -67,6 +67,12 @@ impl Fetcher {
     /// A cheap change detector for watch mode: the `ETag` or `Last-Modified`
     /// header from a HEAD request.
     pub async fn validator(&self, url: &str) -> Result<Option<String>> {
+        // A local file changes when its size or time does.
+        if let Some(path) = local_path(url) {
+            let meta = tokio::fs::metadata(&path).await.with_context(|| format!("cannot stat {path}"))?;
+            let time = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok());
+            return Ok(Some(format!("{}-{}", meta.len(), time.map_or(0, |t| t.as_secs()))));
+        }
         self.check_scheme(url)?;
         let resp = self.client.head(url).send().await?.error_for_status()?;
         let h = resp.headers();
@@ -90,4 +96,24 @@ fn local_path(src: &str) -> Option<String> {
         return Some(p.to_owned());
     }
     (!src.contains("://") && Path::new(src).exists()).then(|| src.to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_local_file_has_a_version_that_follows_its_changes() {
+        let t = tempfile::tempdir().unwrap();
+        let p = t.path().join("app.deb");
+        let f = Fetcher::new(1 << 20, false).unwrap();
+        let url = format!("file://{}", p.display());
+        assert!(f.validator(&url).await.is_err(), "not there yet");
+        std::fs::write(&p, b"one").unwrap();
+        let first = f.validator(&url).await.unwrap();
+        assert!(first.is_some());
+        std::fs::write(&p, b"longer").unwrap();
+        assert_ne!(f.validator(&url).await.unwrap(), first);
+        assert!(f.validator("http://example.org/app.deb").await.is_err(), "plain http is refused");
+    }
 }
