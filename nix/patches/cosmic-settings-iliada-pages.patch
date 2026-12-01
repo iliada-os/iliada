@@ -91,7 +91,7 @@ index b77f643..fbaf19f 100644
  
                  #[cfg(feature = "page-accessibility")]
 diff --git a/cosmic-settings/src/main.rs b/cosmic-settings/src/main.rs
-index faf1a8f..c117515 100644
+index faf1a8f..830b1d0 100644
 --- a/cosmic-settings/src/main.rs
 +++ b/cosmic-settings/src/main.rs
 @@ -160,6 +160,9 @@ pub enum PageCommands {
@@ -104,6 +104,54 @@ index faf1a8f..c117515 100644
  }
  
  impl FromStr for PageCommands {
+@@ -221,6 +224,8 @@ pub fn main() -> color_eyre::Result<()> {
+ 
+     #[cfg(feature = "single-instance")]
+     {
++        // Iliada: kept while this window is open.
++        let _first = wait_for_first_window();
+         cosmic::app::run_single_instance::<app::SettingsApp>(settings, args)?;
+     }
+     #[cfg(not(feature = "single-instance"))]
+@@ -230,6 +235,38 @@ pub fn main() -> color_eyre::Result<()> {
+     Ok(())
+ }
+ 
++/// Iliada: one Settings window. COSMIC finds an open Settings by its name
++/// on the session bus, which it takes only once its window is up: on a slow
++/// computer, opening Settings again while it was starting made a second
++/// window. The first Settings holds a lock from the start; a later one
++/// waits for the first to take its name, then hands its page over to it.
++#[cfg(feature = "single-instance")]
++fn wait_for_first_window() -> Option<std::fs::File> {
++    let dir = std::env::var_os("XDG_RUNTIME_DIR")?;
++    let lock = std::fs::OpenOptions::new()
++        .create(true)
++        .write(true)
++        .truncate(false)
++        .open(std::path::Path::new(&dir).join("cosmic-settings.lock"))
++        .ok()?;
++    match lock.try_lock() {
++        Ok(()) => return Some(lock),
++        Err(std::fs::TryLockError::WouldBlock) => {}
++        Err(_) => return None,
++    }
++    let conn = zbus::blocking::Connection::session().ok()?;
++    let bus = zbus::blocking::fdo::DBusProxy::new(&conn).ok()?;
++    let name = zbus::names::BusName::try_from(<app::SettingsApp as cosmic::Application>::APP_ID).ok()?;
++    // Up to 30 seconds; after that, open anyway.
++    for _ in 0..150 {
++        if bus.name_has_owner(name.clone()).unwrap_or(false) {
++            break;
++        }
++        std::thread::sleep(std::time::Duration::from_millis(200));
++    }
++    None
++}
++
+ fn init_localizer() {
+     let localizer = crate::localize::localizer();
+     let requested_languages = DesktopLanguageRequester::requested_languages();
 diff --git a/cosmic-settings/src/pages/desktop/mod.rs b/cosmic-settings/src/pages/desktop/mod.rs
 index 0f7282f..5672e33 100644
 --- a/cosmic-settings/src/pages/desktop/mod.rs
