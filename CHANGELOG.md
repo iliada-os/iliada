@@ -6,6 +6,12 @@
   covers (not a browser's cache, which changes all the time), and the app
   installer frees Debian's app list from memory (over 100 MB) between
   checks.
+- **Fixed**: opening Settings again while it was still starting opened a
+  second Settings window. It now brings up the one that is opening.
+- **Fixed**: the apps picked in the Welcome window could report "could not
+  be installed" when one of them (often Google Chrome) was already
+  installed or still installing, or when the internet was not up yet. A
+  failed install is now tried again after a minute, then less often.
 - **Fixed**: Homer could read a web page it had just opened before the
   page was there, and see a blank page.
 

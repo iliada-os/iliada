@@ -7,38 +7,34 @@ they belong; keep each one short enough to act on.
 
 ## Next
 
-1. **Settings opens twice.** Opening Settings while it is open makes a
-   second window (seen on real hardware). It should bring the open window
-   to the front instead.
+1. **Still slow on a 4 GB computer with a spinning disk.** What is left
+   after 0.2.11 and the next release: issue #33 (the login screen's start,
+   two people logged in at once). Check on the same computer first.
 
-2. **Laggy on a 4 GB computer (an HP tower).** Find the cause from a
-   hardware report (`iliada report`) and fix it: memory use of Iliada's own
-   services, graphics, swap.
-
-3. **Mac-style trackpad gestures.** Patch cosmic-comp (1.11 has only a
+2. **Mac-style trackpad gestures.** Patch cosmic-comp (1.11 has only a
    4-finger swipe for workspaces; 3 fingers are a TODO in its code): 3-finger
    swipe left/right for workspaces, swipe up for the workspace overview,
    pinch for the app library. In Settings, small vector animations of each
    gesture in the theme's colours, like the Trackpad pane on a Mac.
 
-4. **Window buttons and full screen.** Patch libcosmic's header bar (every
+3. **Window buttons and full screen.** Patch libcosmic's header bar (every
    COSMIC app rebuilds): traffic-light buttons on the left for the Mac-like
    style, and a setting "Maximise button: Maximise or Full screen" (Mac-like
    defaults to full screen, the other styles to maximise).
 
-5. **Mac shortcuts.** Mac-like window shortcuts, and an optional key swap so
+4. **Mac shortcuts.** Mac-like window shortcuts, and an optional key swap so
    Super+C/V copy and paste in every app. Offered with the Mac-like style
    only (it conflicts in terminals and games).
 
-6. **"Also use Mac behaviour?" in Settings, Style.** When the Mac-like style
-   is picked, offer items 3 to 5 in one tick (on by default). A behaviour the
+5. **"Also use Mac behaviour?" in Settings, Style.** When the Mac-like style
+   is picked, offer items 2 to 4 in one tick (on by default). A behaviour the
    person set themselves stays when the style changes.
 
-7. **COSMIC 1.12.** Released upstream on 20 November 2026; nixpkgs is still
+6. **COSMIC 1.12.** Released upstream on 20 November 2026; nixpkgs is still
    at 1.11. Wait for nixpkgs or package it ourselves, then carry Iliada's
    COSMIC patches forward.
 
-8. **Phone link, more.** Send files both ways and show the phone's
+7. **Phone link, more.** Send files both ways and show the phone's
    notifications on the computer (the KDE Connect share and notification
    packets), each with its own switch in Settings, Phone.
 
