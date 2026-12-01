@@ -591,13 +591,16 @@ impl cosmic::Application for App {
                     .ok()
                     .and_then(|c| c.app_list)
                     .unwrap_or_else(|| "/etc/iliada/apps.toml".into());
-                if let Err(e) = translate::request_url(&list, url) {
-                    self.status.insert(url.to_owned(), Status::Failed(format!("{e:#}")));
-                    return Task::none();
-                }
+                let again = match translate::request_url(&list, url) {
+                    Ok(new) => !new,
+                    Err(e) => {
+                        self.status.insert(url.to_owned(), Status::Failed(format!("{e:#}")));
+                        return Task::none();
+                    }
+                };
                 self.status.insert(url.to_owned(), Status::Working(fl!("downloading-setting-up")));
                 return cosmic::task::future(async move {
-                    let r = translate::wait_url(url, std::time::Duration::from_secs(30 * 60), &|_| {}).await;
+                    let r = translate::wait_url(url, again, std::time::Duration::from_secs(30 * 60), &|_| {}).await;
                     Message::Built(url.to_owned(), r.map_err(|e| format!("{e:#}")))
                 });
             }
@@ -606,13 +609,16 @@ impl cosmic::Application for App {
                     .ok()
                     .and_then(|c| c.app_list)
                     .unwrap_or_else(|| "/etc/iliada/apps.toml".into());
-                if let Err(e) = translate::request(&list, &package) {
-                    self.status.insert(package, Status::Failed(format!("{e:#}")));
-                    return Task::none();
-                }
+                let again = match translate::request(&list, &package) {
+                    Ok(new) => !new,
+                    Err(e) => {
+                        self.status.insert(package, Status::Failed(format!("{e:#}")));
+                        return Task::none();
+                    }
+                };
                 self.status.insert(package.clone(), Status::Working(fl!("building")));
                 return cosmic::task::future(async move {
-                    let r = translate::wait(&package, std::time::Duration::from_secs(30 * 60), &|_| {}).await;
+                    let r = translate::wait(&package, again, std::time::Duration::from_secs(30 * 60), &|_| {}).await;
                     Message::Built(package, r.map_err(|e| format!("{e:#}")))
                 });
             }
