@@ -73,6 +73,13 @@ rustPlatform.buildRustPackage {
     install -Dm644 -t $out/share/iliada/installer apps/iliada-installer/res/*.desktop
   '';
 
+  # The bar's Notification Center button draws in software, like COSMIC's
+  # own applets (they are built without the GPU renderer). With the GPU it
+  # held some 100 MB for a clock and a bell; in software about 15 MB.
+  postFixup = ''
+    wrapProgram $out/bin/iliada-notification-applet --set ICED_BACKEND tiny-skia
+  '';
+
   meta = {
     description = "Iliada's desktop apps: agora, Settings, Setup Assistant";
     license = with lib.licenses; [ mit asl20 ];
