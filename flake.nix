@@ -115,7 +115,10 @@
       checks = forAll linuxSystems (pkgs: {
         # Builds the workspace and runs its test suite inside the Nix sandbox.
         iliada-tools = self.packages.${pkgs.stdenv.hostPlatform.system}.iliada-tools;
-      });
+      } // lib.optionalAttrs (pkgs.stdenv.hostPlatform.system == "x86_64-linux") (
+        # Whole-system tests in a virtual machine (nix/tests).
+        import ./nix/tests { inherit pkgs self; }
+      ));
 
       formatter = forAll allSystems (pkgs: pkgs.nixfmt);
     };
