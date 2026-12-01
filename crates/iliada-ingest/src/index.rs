@@ -5,7 +5,6 @@
 //! `InRelease` chain (and the `Packages.xz` hash it lists) is a Phase 2 item;
 //! until then the trust root is the TLS connection to the mirror.
 
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
@@ -32,18 +31,51 @@ pub struct IndexLocation {
     pub arch: String,
 }
 
+/// A piece of [`PackageIndex::text`].
+#[derive(Debug, Clone, Copy)]
+struct Span(u32, u32);
+
+#[derive(Debug, Clone, Copy)]
+struct Packed {
+    name: Span,
+    version: Span,
+    filename: Span,
+    sha256: Span,
+    /// Pre-Depends, then Depends, as written.
+    depends: Span,
+}
+
+/// Debian's index has some 70,000 packages. They are kept as one text with
+/// positions into it, not as hundreds of thousands of small strings: a
+/// quarter of the memory, and all of it goes back to the system when the
+/// index is dropped (scattered small strings would stay with the process).
 #[derive(Debug, Default)]
 pub struct PackageIndex {
     mirror: String,
-    entries: HashMap<String, IndexEntry>,
-    provides: HashMap<String, Vec<String>>,
+    text: String,
+    entries: Vec<Packed>,
+    /// Entries in name order, for lookups.
+    by_name: Vec<u32>,
+    /// (virtual package, entry that provides it), in name order.
+    provides: Vec<(Span, u32)>,
 }
 
 impl PackageIndex {
     pub fn parse(text: &str, mirror: &str) -> Self {
         let mut idx = Self { mirror: mirror.trim_end_matches('/').to_owned(), ..Default::default() };
         idx.add(text);
+        idx.finish();
         idx
+    }
+
+    fn push(&mut self, s: &str) -> Span {
+        let start = self.text.len();
+        self.text.push_str(s);
+        Span(start as u32, self.text.len() as u32)
+    }
+
+    fn str(&self, s: Span) -> &str {
+        &self.text[s.0 as usize..s.1 as usize]
     }
 
     fn add(&mut self, text: &str) {
@@ -63,22 +95,66 @@ impl PackageIndex {
             let (Some(name), Some(version), Some(filename), Some(sha256)) = (name, version, filename, sha256) else {
                 continue;
             };
+            let at = self.entries.len() as u32;
             for group in parse_relations(&provides) {
                 for virt in group {
-                    self.provides.entry(virt).or_default().push(name.clone());
+                    let v = self.push(&virt);
+                    self.provides.push((v, at));
                 }
             }
-            let mut deps = parse_relations(&pre);
-            deps.extend(parse_relations(&depends));
-            self.entries.entry(name.clone()).or_insert(IndexEntry { name, version, filename, sha256, depends: deps });
+            let deps = if pre.is_empty() || depends.is_empty() { pre + &depends } else { pre + ", " + &depends };
+            let packed = Packed {
+                name: self.push(&name),
+                version: self.push(&version),
+                filename: self.push(&filename),
+                sha256: self.push(&sha256),
+                depends: self.push(&deps),
+            };
+            self.entries.push(packed);
+        }
+    }
+
+    /// Sorts the lookup tables (after every [`Self::add`]).
+    fn finish(&mut self) {
+        let mut by_name: Vec<u32> = (0..self.entries.len() as u32).collect();
+        // Stable: the first entry of a name wins, as before.
+        by_name.sort_by(|&a, &b| self.str(self.entries[a as usize].name).cmp(self.str(self.entries[b as usize].name)));
+        by_name.dedup_by(|a, b| self.str(self.entries[*a as usize].name) == self.str(self.entries[*b as usize].name));
+        self.by_name = by_name;
+        let mut provides = std::mem::take(&mut self.provides);
+        provides.sort_by(|a, b| self.str(a.0).cmp(self.str(b.0)));
+        self.provides = provides;
+        self.text.shrink_to_fit();
+        self.entries.shrink_to_fit();
+        self.by_name.shrink_to_fit();
+        self.provides.shrink_to_fit();
+    }
+
+    fn find(&self, name: &str) -> Option<&Packed> {
+        let i = self.by_name.binary_search_by(|&e| self.str(self.entries[e as usize].name).cmp(name)).ok()?;
+        Some(&self.entries[self.by_name[i] as usize])
+    }
+
+    fn entry(&self, p: &Packed) -> IndexEntry {
+        IndexEntry {
+            name: self.str(p.name).to_owned(),
+            version: self.str(p.version).to_owned(),
+            filename: self.str(p.filename).to_owned(),
+            sha256: self.str(p.sha256).to_owned(),
+            depends: parse_relations(self.str(p.depends)),
         }
     }
 
     /// Look up a real package, falling back to the first provider of a virtual one.
-    pub fn get(&self, name: &str) -> Option<&IndexEntry> {
-        self.entries
-            .get(name)
-            .or_else(|| self.provides.get(name).and_then(|p| p.iter().find_map(|n| self.entries.get(n))))
+    pub fn get(&self, name: &str) -> Option<IndexEntry> {
+        let p = self.find(name).or_else(|| {
+            let first = self.provides.partition_point(|(v, _)| self.str(*v) < name);
+            self.provides[first..]
+                .iter()
+                .take_while(|(v, _)| self.str(*v) == name)
+                .find_map(|&(_, e)| self.find(self.str(self.entries[e as usize].name)))
+        })?;
+        Some(self.entry(p))
     }
 
     pub fn url_for(&self, e: &IndexEntry) -> String {
@@ -86,11 +162,11 @@ impl PackageIndex {
     }
 
     pub fn len(&self) -> usize {
-        self.entries.len()
+        self.by_name.len()
     }
 
     pub fn is_empty(&self) -> bool {
-        self.entries.is_empty()
+        self.by_name.is_empty()
     }
 
     /// Download (or reuse a <24h old cached copy of) `Packages.xz` for every
@@ -114,6 +190,7 @@ impl PackageIndex {
             let text = tokio::task::spawn_blocking(move || decompress_xz(&xz, 2 << 30)).await??;
             idx.add(&String::from_utf8_lossy(&text));
         }
+        idx.finish();
         tracing::info!(packages = idx.len(), suite = %loc.suite, arch = %loc.arch, "package index ready");
         Ok(idx)
     }
@@ -140,7 +217,24 @@ mod tests {
         assert_eq!(idx.len(), 2);
         let jq = idx.get("jq").unwrap();
         assert_eq!(jq.depends, vec![vec!["libjq1".to_string()], vec!["libc6".to_string()]]);
-        assert_eq!(idx.url_for(jq), "https://deb.debian.org/debian/pool/main/j/jq/jq_1.7.1-6_arm64.deb");
+        assert_eq!(idx.url_for(&jq), "https://deb.debian.org/debian/pool/main/j/jq/jq_1.7.1-6_arm64.deb");
         assert_eq!(idx.get("libonig").unwrap().name, "libonig5");
+        assert!(idx.get("nothing").is_none());
+    }
+
+    #[test]
+    fn the_first_of_a_name_wins_and_pre_depends_come_first() {
+        let text = "Package: b\nVersion: 2\nPre-Depends: dpkg\nDepends: libc6\nFilename: b2\nSHA256: 22\n\n\
+                    Package: a\nVersion: 1\nProvides: virt\nFilename: a1\nSHA256: 11\n\n\
+                    Package: b\nVersion: 3\nFilename: b3\nSHA256: 33\n\n\
+                    Package: c\nVersion: 1\nProvides: virt\nFilename: c1\nSHA256: 44\n";
+        let idx = PackageIndex::parse(text, "https://m");
+        assert_eq!(idx.len(), 3);
+        let b = idx.get("b").unwrap();
+        assert_eq!((b.version.as_str(), b.filename.as_str(), b.sha256.as_str()), ("2", "b2", "22"));
+        assert_eq!(b.depends, vec![vec!["dpkg".to_string()], vec!["libc6".to_string()]]);
+        assert!(idx.get("a").unwrap().depends.is_empty());
+        // The first package that provides it.
+        assert_eq!(idx.get("virt").unwrap().name, "a");
     }
 }
