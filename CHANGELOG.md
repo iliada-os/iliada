@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Quicker on modest computers**: search follows only the folders it
+  covers (not a browser's cache, which changes all the time), and the app
+  installer frees Debian's app list from memory (over 100 MB) between
+  checks.
+- **Fixed**: Homer could read a web page it had just opened before the
+  page was there, and see a blank page.
+
 ## 0.2.11 (2026-11-30)
 
 - **Fixed**: people added in Settings → Users could not install apps
