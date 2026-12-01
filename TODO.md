@@ -38,6 +38,12 @@ they belong; keep each one short enough to act on.
    notifications on the computer (the KDE Connect share and notification
    packets), each with its own switch in Settings, Phone.
 
+8. **Homer's controls for other AI apps (MCP).** Offer what Homer can do
+   with apps (read and use windows, Chrome, the screen) to AI apps the
+   person chooses, as an MCP server, through the same gate: per-app
+   answers, a yes before anything that sends or deletes, the Stop key, the
+   banner and the log. Off until the person turns it on in Settings, Homer.
+
 ## To check
 
 - The Welcome window (Setup Assistant) opened at every sign-in in the dev
@@ -54,3 +60,6 @@ they belong; keep each one short enough to act on.
   either side, the clipboard both ways, and finding the computer again
   after the phone sleeps. Tested so far against KDE Connect's own desktop
   daemon only.
+- Homer with a real model on everyday tasks: write a paragraph in a new
+  LibreOffice Writer document, add a line to a Google Doc (signed in),
+  fill a web form. His hands were tested without a model in the dev VM.

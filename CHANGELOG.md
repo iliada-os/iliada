@@ -12,6 +12,11 @@
   be installed" when one of them (often Google Chrome) was already
   installed or still installing, or when the internet was not up yet. A
   failed install is now tried again after a minute, then less often.
+- **Homer in documents**: Homer now sees the page in LibreOffice (its
+  menus no longer crowd it out) and types into it. Before, his text could
+  seem to arrive while the page stayed empty.
+- **Fixed**: an app on the app list from a file on this computer never
+  installed.
 - **Fixed**: Homer could read a web page it had just opened before the
   page was there, and see a blank page.
 
