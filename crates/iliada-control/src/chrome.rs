@@ -201,13 +201,30 @@ impl Chrome {
         Ok(s)
     }
 
+    /// Calls `method` in the tab. While the tab moves to another page,
+    /// Chrome can answer "Not attached to an active page" for a moment:
+    /// then it attaches again and tries once more.
+    async fn call_in(&self, tab: &str, method: &str, params: Value) -> Result<Value> {
+        let s = self.session(tab).await?;
+        match self.call(method, params.clone(), Some(&s)).await {
+            Err(e) if is_detached(&e) => {
+                let target = self.target_of(tab)?;
+                self.sessions.lock().unwrap_or_else(|e| e.into_inner()).remove(&target);
+                tokio::time::sleep(Duration::from_millis(300)).await;
+                let s = self.session(tab).await?;
+                self.call(method, params, Some(&s)).await
+            }
+            r => r,
+        }
+    }
+
     pub async fn open(&self, url: &str) -> Result<Tab> {
         check_url(url)?;
         let r = self.call("Target.createTarget", json!({ "url": url }), None).await?;
         let target = r["targetId"].as_str().context("no tab")?.to_owned();
         let id = self.short_id(&target);
         let _ = self.call("Target.activateTarget", json!({ "targetId": target }), None).await;
-        self.wait_loaded(&id).await;
+        self.wait_loaded(&id, true).await;
         let tab = self.tabs().await?.into_iter().find(|t| t.id == id);
         Ok(tab.unwrap_or(Tab { id, title: String::new(), url: url.to_owned() }))
     }
@@ -226,15 +243,23 @@ impl Chrome {
         if let Some(e) = r["errorText"].as_str().filter(|e| !e.is_empty()) {
             bail!("the page did not open: {e}");
         }
-        self.wait_loaded(tab).await;
+        self.wait_loaded(tab, true).await;
         Ok(())
     }
 
-    async fn wait_loaded(&self, tab: &str) {
+    /// Waits (up to 15 seconds) for the tab's page to finish loading. A new
+    /// tab shows a blank page that counts as loaded before the address
+    /// opens: with `left_blank`, that one does not count.
+    async fn wait_loaded(&self, tab: &str, left_blank: bool) {
+        let js = if left_blank {
+            "document.readyState === 'complete' && location.href !== 'about:blank'"
+        } else {
+            "document.readyState === 'complete'"
+        };
         for _ in 0..60 {
             tokio::time::sleep(Duration::from_millis(250)).await;
-            if let Ok(v) = self.eval(tab, "document.readyState").await
-                && v == "complete"
+            if let Ok(v) = self.eval(tab, js).await
+                && v == true
             {
                 return;
             }
@@ -243,12 +268,11 @@ impl Chrome {
 
     /// Runs `expr` in the page and returns its value.
     pub async fn eval(&self, tab: &str, expr: &str) -> Result<Value> {
-        let s = self.session(tab).await?;
         let r = self
-            .call(
+            .call_in(
+                tab,
                 "Runtime.evaluate",
                 json!({ "expression": expr, "returnByValue": true, "awaitPromise": true, "userGesture": true }),
-                Some(&s),
             )
             .await?;
         if let Some(e) = r.get("exceptionDetails") {
@@ -392,13 +416,21 @@ impl Chrome {
 
     pub async fn screenshot(&self, tab: &str) -> Result<Vec<u8>> {
         use base64::Engine;
-        let s = self.session(tab).await?;
-        let r = self.call("Page.captureScreenshot", json!({ "format": "png" }), Some(&s)).await?;
+        // Right after a click that sends a form, the tab is still moving to
+        // the next page: wait for it.
+        self.wait_loaded(tab, false).await;
+        let r = self.call_in(tab, "Page.captureScreenshot", json!({ "format": "png" })).await?;
         Ok(base64::engine::general_purpose::STANDARD.decode(r["data"].as_str().unwrap_or(""))?)
     }
 }
 
 /// Element ids are the numbers page.js gave them.
+/// Chrome's answers when the tab's page went away under the session.
+fn is_detached(e: &anyhow::Error) -> bool {
+    let m = e.to_string();
+    m.contains("Not attached to an active page") || m.contains("Session with given id not found")
+}
+
 fn js_id(id: &str) -> Result<&str> {
     anyhow::ensure!(!id.is_empty() && id.chars().all(|c| c.is_ascii_digit()), "element ids are numbers, like \"12\"");
     Ok(id)
