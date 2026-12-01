@@ -568,7 +568,12 @@ impl Server {
                     continue;
                 }
                 seen_titles.extend(app.windows.iter().cloned());
-                lines.push(format!("{} (accessible: use read_ui): {}", who.name, app.windows.join(" | ")));
+                let line = format!("{} (accessible: use read_ui): {}", who.name, app.windows.join(" | "));
+                // One app can register more than once (LibreOffice: once a
+                // process), each with the same windows.
+                if !lines.contains(&line) {
+                    lines.push(line);
+                }
             }
         }
         for t in screen::toplevels().await {
