@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Mac-style trackpad gestures**: turn them on in Settings, Touchpad.
+  Swipe left or right with three fingers to move between workspaces (they
+  then sit side by side), swipe up to see them all and down to close the
+  overview, and pinch with your thumb and three fingers for the app
+  library. Settings shows a small moving picture of each gesture.
+
 ## 0.2.12 (2026-12-01)
 
 - **Quicker on modest computers**: search follows only the folders it
