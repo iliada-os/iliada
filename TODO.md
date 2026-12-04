@@ -11,34 +11,29 @@ they belong; keep each one short enough to act on.
    after 0.2.11 and the next release: issue #33 (the login screen's start,
    two people logged in at once). Check on the same computer first.
 
-2. **Mac-style trackpad gestures.** Patch cosmic-comp (1.11 has only a
-   4-finger swipe for workspaces; 3 fingers are a TODO in its code): 3-finger
-   swipe left/right for workspaces, swipe up for the workspace overview,
-   pinch for the app library. In Settings, small vector animations of each
-   gesture in the theme's colours, like the Trackpad pane on a Mac.
-
-3. **Window buttons and full screen.** Patch libcosmic's header bar (every
+2. **Window buttons and full screen.** Patch libcosmic's header bar (every
    COSMIC app rebuilds): traffic-light buttons on the left for the Mac-like
    style, and a setting "Maximise button: Maximise or Full screen" (Mac-like
    defaults to full screen, the other styles to maximise).
 
-4. **Mac shortcuts.** Mac-like window shortcuts, and an optional key swap so
+3. **Mac shortcuts.** Mac-like window shortcuts, and an optional key swap so
    Super+C/V copy and paste in every app. Offered with the Mac-like style
    only (it conflicts in terminals and games).
 
-5. **"Also use Mac behaviour?" in Settings, Style.** When the Mac-like style
-   is picked, offer items 2 to 4 in one tick (on by default). A behaviour the
-   person set themselves stays when the style changes.
+4. **"Also use Mac behaviour?" in Settings, Style.** When the Mac-like style
+   is picked, offer items 2 and 3 and the Mac-style gestures (Settings,
+   Touchpad) in one tick (on by default). A behaviour the person set
+   themselves stays when the style changes.
 
-6. **COSMIC 1.12.** Released upstream on 20 November 2026; nixpkgs is still
+5. **COSMIC 1.12.** Released upstream on 20 November 2026; nixpkgs is still
    at 1.11. Wait for nixpkgs or package it ourselves, then carry Iliada's
    COSMIC patches forward.
 
-7. **Phone link, more.** Send files both ways and show the phone's
+6. **Phone link, more.** Send files both ways and show the phone's
    notifications on the computer (the KDE Connect share and notification
    packets), each with its own switch in Settings, Phone.
 
-8. **Homer's controls for other AI apps (MCP).** Offer what Homer can do
+7. **Homer's controls for other AI apps (MCP).** Offer what Homer can do
    with apps (read and use windows, Chrome, the screen) to AI apps the
    person chooses, as an MCP server, through the same gate: per-app
    answers, a yes before anything that sends or deletes, the Stop key, the
@@ -46,9 +41,14 @@ they belong; keep each one short enough to act on.
 
 ## To check
 
+- Mac-style gestures on a real trackpad: three fingers sideways and up, a
+  pinch, and swiping down to close the overview. Tried so far with a
+  virtual touchpad in the dev VM.
+
 - Settings, Updates, Test updates looks for a `testing` pre-release on
-  GitHub, but no workflow publishes one, so the switch finds nothing.
-  Publish one from `main` (signed, like a release) or hide the switch.
+  GitHub, and there is none: `scripts/publish-testing.sh` makes one by
+  hand with the catalog key, but nothing runs it. Run it from a workflow
+  on `main` (the key is already a secret for releases) or hide the switch.
 
 - The Welcome window (Setup Assistant) opened at every sign-in in the dev
   VM. Make sure it stops once setup is finished.
