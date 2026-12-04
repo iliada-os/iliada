@@ -17,8 +17,10 @@ they belong; keep each one short enough to act on.
    defaults to full screen, the other styles to maximise).
 
 3. **Mac shortcuts.** Mac-like window shortcuts, and an optional key swap so
-   Super+C/V copy and paste in every app. Offered with the Mac-like style
-   only (it conflicts in terminals and games).
+   Super+C/V copy and paste in every app. Also Mission Control's keys: F3
+   and Ctrl+Up for the workspace overview, Ctrl+Left/Right to move between
+   workspaces, Ctrl+Down for the app's windows. Offered with the Mac-like
+   style only (they conflict in terminals, games and text editing).
 
 4. **"Also use Mac behaviour?" in Settings, Style.** When the Mac-like style
    is picked, offer items 2 and 3 and the Mac-style gestures (Settings,
