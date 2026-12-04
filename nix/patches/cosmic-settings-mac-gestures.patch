@@ -1,0 +1,335 @@
+diff --git a/cosmic-settings/src/pages/input/mod.rs b/cosmic-settings/src/pages/input/mod.rs
+index 494e581..b2eab27 100644
+--- a/cosmic-settings/src/pages/input/mod.rs
++++ b/cosmic-settings/src/pages/input/mod.rs
+@@ -8,6 +8,8 @@ use cosmic_comp_config::input::{
+     AccelConfig, AccelProfile, ClickMethod, InputConfig, ScrollConfig, ScrollMethod, TapButtonMap,
+     TapConfig,
+ };
++use cosmic_comp_config::workspace::{WorkspaceConfig, WorkspaceLayout};
++use std::sync::atomic::{AtomicBool, Ordering};
+ use cosmic_settings_page as page;
+ use tracing::error;
+ 
+@@ -30,8 +32,16 @@ pub enum Message {
+     TapToClick(bool),
+     TapAndDrag(bool),
+     DragLock(bool),
++    /// Iliada: Mac-style trackpad gestures on or off.
++    SetMacGestures(bool),
++    /// Iliada: the next frame of the gesture pictures.
++    GestureFrame,
+ }
+ 
++/// Iliada: whether Mac-style gestures are on, for the Touchpad page's
++/// pictures (they move only then, and only while the page is open).
++pub static MAC_GESTURES: AtomicBool = AtomicBool::new(false);
++
+ pub struct Page {
+     config: cosmic_config::Config,
+     input_default: InputConfig,
+@@ -43,6 +53,7 @@ pub struct Page {
+ 
+     // Touchpad
+     touchpad_primary_button: cosmic::widget::segmented_button::SingleSelectModel,
++    mac_gestures: bool,
+ }
+ 
+ fn get_config<T: Default + serde::de::DeserializeOwned>(
+@@ -63,6 +74,8 @@ impl Default for Page {
+         let config = cosmic_config::Config::new("com.system76.CosmicComp", 1).unwrap();
+         let input_default: InputConfig = get_config(&config, "input_default");
+         let input_touchpad: InputConfig = get_config(&config, "input_touchpad");
++        let mac_gestures: bool = get_config(&config, "mac_gestures");
++        MAC_GESTURES.store(mac_gestures, Ordering::Relaxed);
+ 
+         let mut primary_button = mouse::default_primary_button();
+         let idx = input_default.left_handed.unwrap_or(false) as u16;
+@@ -82,6 +95,7 @@ impl Default for Page {
+ 
+             // Touchpad
+             touchpad_primary_button,
++            mac_gestures,
+         }
+     }
+ }
+@@ -204,6 +218,24 @@ impl Page {
+                         .drag_lock = enabled;
+                 });
+             }
++
++            Message::SetMacGestures(enabled) => {
++                self.mac_gestures = enabled;
++                MAC_GESTURES.store(enabled, Ordering::Relaxed);
++                if let Err(err) = self.config.set("mac_gestures", enabled) {
++                    error!(?err, "Failed to set config 'mac_gestures'");
++                }
++                // Workspaces side by side, so swiping sideways moves between them.
++                let mut workspaces: WorkspaceConfig = get_config(&self.config, "workspaces");
++                if enabled && workspaces.workspace_layout != WorkspaceLayout::Horizontal {
++                    workspaces.workspace_layout = WorkspaceLayout::Horizontal;
++                    if let Err(err) = self.config.set("workspaces", workspaces) {
++                        error!(?err, "Failed to set config 'workspaces'");
++                    }
++                }
++            }
++
++            Message::GestureFrame => {}
+         }
+ 
+         Task::none()
+diff --git a/cosmic-settings/src/pages/input/touchpad.rs b/cosmic-settings/src/pages/input/touchpad.rs
+index 511fcc3..7eef35e 100644
+--- a/cosmic-settings/src/pages/input/touchpad.rs
++++ b/cosmic-settings/src/pages/input/touchpad.rs
+@@ -2,7 +2,11 @@
+ // SPDX-License-Identifier: GPL-3.0-only
+ 
+ use cosmic::cosmic_config::ConfigGet;
+-use cosmic::iced::{Alignment, Length};
++use cosmic::iced::widget::canvas;
++use cosmic::iced::{Alignment, Color, Length, Point, Rectangle, Size, mouse};
++use std::sync::OnceLock;
++use std::sync::atomic::Ordering;
++use std::time::{Duration, Instant};
+ use cosmic::widget::{self, row, settings, text};
+ use cosmic::{Apply, Element};
+ use cosmic_comp_config::CosmicCompConfig;
+@@ -47,6 +51,18 @@ impl page::Page<crate::pages::Message> for Page {
+         ])
+     }
+ 
++    fn subscription(
++        &self,
++        _core: &cosmic::Core,
++    ) -> cosmic::iced::Subscription<crate::pages::Message> {
++        if super::MAC_GESTURES.load(Ordering::Relaxed) {
++            cosmic::iced::time::every(Duration::from_millis(33))
++                .map(|_| crate::pages::Message::Input(Message::GestureFrame))
++        } else {
++            cosmic::iced::Subscription::none()
++        }
++    }
++
+     fn info(&self) -> page::Info {
+         page::Info::new("touchpad", "input-touchpad-symbolic")
+             .title(fl!("touchpad"))
+@@ -314,31 +330,48 @@ fn gestures() -> Section<crate::pages::Message> {
+         switch_workspaces = fl!("switch-workspaces");
+         switch_workspaces_horizontal = fl!("switch-workspaces", "horizontal");
+         switch_workspaces_vertical = fl!("switch-workspaces", "vertical");
++        open_workspaces_view = fl!("open-workspaces-view");
++        open_application_library = fl!("open-application-library");
++        mac_gestures = fl!("mac-gestures");
++        mac_gestures_desc = fl!("mac-gestures", "desc");
++        swipe_sideways = fl!("mac-gestures", "swipe-sideways");
++        swipe_up = fl!("mac-gestures", "swipe-up");
++        pinch = fl!("mac-gestures", "pinch");
+     });
+ 
+-    // let four_finger_down = descriptions.insert(fl!("gestures", "four-finger-down"));
+-    // let four_finger_left = descriptions.insert(fl!("gestures", "four-finger-left"));
+-    // let four_finger_right = descriptions.insert(fl!("gestures", "four-finger-right"));
+-    // let four_finger_up = descriptions.insert(fl!("gestures", "four-finger-up"));
+-    // let three_finger_any = descriptions.insert(fl!("gestures", "three-finger-any"));
+-
+-    // let open_application_library = descriptions.insert(fl!("open-application-library"));
+-    // let open_workspaces_view = descriptions.insert(fl!("open-workspaces-view"));
+-    // let switch_between_windows = descriptions.insert(fl!("switch-between-windows"));
+-
+     Section::default()
+         .title(fl!("gestures"))
+         .descriptions(descriptions)
+-        .view::<Page>(move |_binder, page, section| {
++        .view::<Page>(move |binder, page, section| {
+             let descriptions = &section.descriptions;
++            let input = binder.page::<super::Page>().expect("input page not found");
+ 
+-            settings::section()
+-                .title(&section.title)
+-                // .add(
+-                //     settings::item::builder(&descriptions[three_finger_any])
+-                //         .flex_control(text::body(&descriptions[switch_between_windows])),
+-                // )
+-                .add(
++            let mut section = settings::section().title(&section.title).add(
++                settings::item::builder(&descriptions[mac_gestures])
++                    .description(&descriptions[mac_gestures_desc])
++                    .toggler(input.mac_gestures, Message::SetMacGestures),
++            );
++
++            if input.mac_gestures {
++                for (picture, action, how) in [
++                    (Gesture::Sideways, switch_workspaces, swipe_sideways),
++                    (Gesture::Up, open_workspaces_view, swipe_up),
++                    (Gesture::Pinch, open_application_library, pinch),
++                ] {
++                    section = section.add(settings::item_row(vec![
++                        canvas::Canvas::new(picture)
++                            .width(Length::Fixed(96.0))
++                            .height(Length::Fixed(64.0))
++                            .into(),
++                        widget::column::with_capacity(2)
++                            .spacing(2)
++                            .push(text::body(&descriptions[action]))
++                            .push(text::caption(&descriptions[how]))
++                            .into(),
++                    ]));
++                }
++            } else {
++                section = section.add(
+                     settings::item::builder(
+                         &descriptions[match page.comp_workspace_config.workspace_layout {
+                             WorkspaceLayout::Horizontal => switch_workspaces_horizontal,
+@@ -346,26 +379,100 @@ fn gestures() -> Section<crate::pages::Message> {
+                         }],
+                     )
+                     .flex_control(text::body(&descriptions[switch_workspaces])),
+-                )
+-                // .add(
+-                //     settings::item::builder(
+-                //         &descriptions[match page.comp_workspace_config.workspace_layout {
+-                //             WorkspaceLayout::Horizontal => four_finger_down,
+-                //             WorkspaceLayout::Vertical => four_finger_right,
+-                //         }],
+-                //     )
+-                //     .flex_control(text::body(&descriptions[open_workspaces_view])),
+-                // )
+-                // .add(
+-                //     settings::item::builder(
+-                //         &descriptions[match page.comp_workspace_config.workspace_layout {
+-                //             WorkspaceLayout::Horizontal => four_finger_up,
+-                //             WorkspaceLayout::Vertical => four_finger_left,
+-                //         }],
+-                //     )
+-                //     .flex_control(text::body(&descriptions[open_application_library])),
+-                // )
++                );
++            }
++
++            section
+                 .apply(Element::from)
+                 .map(crate::pages::Message::Input)
+         })
+ }
++
++/// Iliada: a small moving picture of a Mac-style gesture, in the theme's
++/// colours: fingertips in the accent colour on a trackpad.
++#[derive(Clone, Copy, Debug)]
++enum Gesture {
++    Sideways,
++    Up,
++    Pinch,
++}
++
++/// One gesture, then a pause, in seconds.
++const GESTURE_LOOP: f32 = 2.0;
++
++fn smoothstep(edge0: f32, edge1: f32, x: f32) -> f32 {
++    let t = ((x - edge0) / (edge1 - edge0)).clamp(0.0, 1.0);
++    t * t * (3.0 - 2.0 * t)
++}
++
++/// Where the fingertips are at `time` seconds, from the trackpad's centre,
++/// and how strongly they show (0 to 1).
++fn fingertips(gesture: Gesture, time: f32) -> (Vec<(f32, f32)>, f32) {
++    let phase = (time % GESTURE_LOOP) / GESTURE_LOOP;
++    let travel = smoothstep(0.15, 0.75, phase);
++    let alpha = (phase / 0.15).min(1.0) * ((0.95 - phase) / 0.2).clamp(0.0, 1.0);
++    let row = |dx: f32, dy: f32| vec![(dx - 11.0, dy + 2.0), (dx, dy - 2.0), (dx + 11.0, dy + 2.0)];
++    let tips = match gesture {
++        Gesture::Sideways => {
++            // Left, then right the next time.
++            let direction = if (time / GESTURE_LOOP) as u32 % 2 == 0 { -1.0 } else { 1.0 };
++            row(direction * (travel - 0.5) * 34.0, 0.0)
++        }
++        Gesture::Up => row(0.0, (0.5 - travel) * 26.0),
++        Gesture::Pinch => {
++            let reach = 22.0 - 14.0 * travel;
++            [-125.0_f32, -90.0, -55.0, 140.0]
++                .into_iter()
++                .map(|angle| {
++                    let (sin, cos) = angle.to_radians().sin_cos();
++                    (cos * reach, sin * reach * 0.8)
++                })
++                .collect()
++        }
++    };
++    (tips, alpha)
++}
++
++impl<Message> canvas::Program<Message, cosmic::Theme> for Gesture {
++    type State = ();
++
++    fn draw(
++        &self,
++        _state: &(),
++        renderer: &cosmic::Renderer,
++        theme: &cosmic::Theme,
++        bounds: Rectangle,
++        _cursor: mouse::Cursor,
++    ) -> Vec<canvas::Geometry> {
++        static START: OnceLock<Instant> = OnceLock::new();
++        let time = START.get_or_init(Instant::now).elapsed().as_secs_f32();
++        let cosmic = theme.cosmic();
++        let mut frame = canvas::Frame::new(renderer, bounds.size());
++
++        let pad = canvas::Path::rounded_rectangle(
++            Point::new(2.0, 2.0),
++            Size::new(bounds.width - 4.0, bounds.height - 4.0),
++            10.0.into(),
++        );
++        frame.fill(&pad, Color::from(cosmic.bg_component_color()));
++        frame.stroke(
++            &pad,
++            canvas::Stroke::default()
++                .with_width(1.0)
++                .with_color(Color::from(cosmic.bg_component_divider())),
++        );
++
++        let (tips, alpha) = fingertips(*self, time);
++        let mut accent = Color::from(cosmic.accent_color());
++        accent.a *= alpha;
++        let centre = frame.center();
++        for (x, y) in tips {
++            frame.fill(
++                &canvas::Path::circle(Point::new(centre.x + x, centre.y + y), 5.0),
++                accent,
++            );
++        }
++
++        vec![frame.into_geometry()]
++    }
++}
+diff --git a/i18n/el/cosmic_settings.ftl b/i18n/el/cosmic_settings.ftl
+index 0ec7b15..869a7af 100644
+--- a/i18n/el/cosmic_settings.ftl
++++ b/i18n/el/cosmic_settings.ftl
+@@ -498,6 +498,11 @@ interface-density = Πυκνότητα περιβάλλοντος χρήστη
+     .compact = Πυκνό
+     .spacious = Ευρύχωρο
+ open-application-library = Άνοιγμα βιβλιοθήκης εφαρμογών
++mac-gestures = Χειρονομίες όπως στο Mac
++    .desc = Οι χώροι εργασίας μπαίνουν δίπλα δίπλα και περνάτε από τον έναν στον άλλο με τρία δάχτυλα, όπως στο Mac.
++    .swipe-sideways = Ολίσθηση αριστερά ή δεξιά με τρία δάχτυλα
++    .swipe-up = Ολίσθηση προς τα πάνω με τρία δάχτυλα (προς τα κάτω για κλείσιμο)
++    .pinch = Τσίμπημα με τον αντίχειρα και τρία δάχτυλα
+ slow = Αργός
+ network-name = Όνομα δικτύου
+ scrolling = Κύλιση
+diff --git a/i18n/en/cosmic_settings.ftl b/i18n/en/cosmic_settings.ftl
+index b27e2f7..2d96ffb 100644
+--- a/i18n/en/cosmic_settings.ftl
++++ b/i18n/en/cosmic_settings.ftl
+@@ -955,6 +955,11 @@ switch-workspaces = Switch workspaces
+ switch-between-windows = Switch between windows
+ open-application-library = Open Application Library
+ open-workspaces-view = Open Workspaces Overview
++mac-gestures = Mac-style gestures
++    .desc = Workspaces sit side by side and you move between them with three fingers, as on a Mac.
++    .swipe-sideways = Swipe left or right with three fingers
++    .swipe-up = Swipe up with three fingers (down to close it)
++    .pinch = Pinch with your thumb and three fingers
+ 
+ ## Input: Tablet
+ 

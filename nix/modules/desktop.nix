@@ -108,7 +108,13 @@ in
         # thin LTO, as COSMIC Settings and Iliada's own crates use, links in
         # a fraction of the memory and time.
         cosmic-comp = prev.cosmic-comp.overrideAttrs (old: {
-          patches = (old.patches or [ ]) ++ [ ../patches/cosmic-comp-sandbox-app-id.patch ];
+          patches = (old.patches or [ ]) ++ [
+            ../patches/cosmic-comp-sandbox-app-id.patch
+            # Mac-style trackpad gestures (off until Settings, Touchpad turns
+            # them on): three fingers sideways for workspaces, up for the
+            # overview, a pinch for the app library.
+            ../patches/cosmic-comp-mac-gestures.patch
+          ];
           env = (old.env or { }) // { CARGO_PROFILE_RELEASE_LTO = "thin"; };
         });
         # One Settings app: COSMIC Settings shows Iliada's pages (account,
@@ -116,7 +122,11 @@ in
         # goes next to it (the pages are iliada_settings::panel), and the
         # lock file covers both.
         cosmic-settings = prev.cosmic-settings.overrideAttrs (old: {
-          patches = (old.patches or [ ]) ++ [ ../patches/cosmic-settings-iliada-pages.patch ];
+          patches = (old.patches or [ ]) ++ [
+            ../patches/cosmic-settings-iliada-pages.patch
+            # The Touchpad page: Mac-style gestures, with a moving picture of each.
+            ../patches/cosmic-settings-mac-gestures.patch
+          ];
           postPatch = (old.postPatch or "") + ''
             cp -r ${iliadaSource} iliada
             chmod -R u+w iliada
