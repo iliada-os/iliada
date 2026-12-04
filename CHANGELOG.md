@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.13 (2026-12-04)
+
 - **Mac-style trackpad gestures**: turn them on in Settings, Touchpad.
   Swipe left or right with three fingers to move between workspaces (they
   then sit side by side), swipe up to see them all and down to close the
