@@ -79,7 +79,7 @@ index 494e581..b2eab27 100644
  
          Task::none()
 diff --git a/cosmic-settings/src/pages/input/touchpad.rs b/cosmic-settings/src/pages/input/touchpad.rs
-index 511fcc3..5e91462 100644
+index 511fcc3..7eef35e 100644
 --- a/cosmic-settings/src/pages/input/touchpad.rs
 +++ b/cosmic-settings/src/pages/input/touchpad.rs
 @@ -2,7 +2,11 @@
@@ -279,16 +279,16 @@ index 511fcc3..5e91462 100644
 +            Size::new(bounds.width - 4.0, bounds.height - 4.0),
 +            10.0.into(),
 +        );
-+        frame.fill(&pad, Color::from(cosmic.background.component.base));
++        frame.fill(&pad, Color::from(cosmic.bg_component_color()));
 +        frame.stroke(
 +            &pad,
 +            canvas::Stroke::default()
 +                .with_width(1.0)
-+                .with_color(Color::from(cosmic.background.component.divider)),
++                .with_color(Color::from(cosmic.bg_component_divider())),
 +        );
 +
 +        let (tips, alpha) = fingertips(*self, time);
-+        let mut accent = Color::from(cosmic.accent.base);
++        let mut accent = Color::from(cosmic.accent_color());
 +        accent.a *= alpha;
 +        let centre = frame.center();
 +        for (x, y) in tips {

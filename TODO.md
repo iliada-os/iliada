@@ -46,8 +46,9 @@ they belong; keep each one short enough to act on.
   virtual touchpad in the dev VM.
 
 - Settings, Updates, Test updates looks for a `testing` pre-release on
-  GitHub, but no workflow publishes one, so the switch finds nothing.
-  Publish one from `main` (signed, like a release) or hide the switch.
+  GitHub, and there is none: `scripts/publish-testing.sh` makes one by
+  hand with the catalog key, but nothing runs it. Run it from a workflow
+  on `main` (the key is already a secret for releases) or hide the switch.
 
 - The Welcome window (Setup Assistant) opened at every sign-in in the dev
   VM. Make sure it stops once setup is finished.
