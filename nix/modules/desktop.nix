@@ -95,7 +95,13 @@ in
         # apps with windows are patched; the bar's applets have no buttons.
         patchLibcosmic = pkg: pkg.overrideAttrs (old: {
           postPatch = (old.postPatch or "") + ''
-            lc=$(dirname "$(dirname "$(dirname "$(echo "$cargoDepsCopy"/libcosmic-*/src/widget/header_bar.rs)")")")
+            # Vendored crates are at the top, or a folder down for git sources.
+            lc=
+            for f in "$cargoDepsCopy"/libcosmic-*/src/widget/header_bar.rs \
+                     "$cargoDepsCopy"/*/libcosmic-*/src/widget/header_bar.rs; do
+              [ -f "$f" ] && lc=''${f%/src/widget/header_bar.rs}
+            done
+            chmod -R u+w "$lc"
             patch -d "$lc" -p1 < ${../patches/libcosmic-window-buttons.patch}
           '';
         });
