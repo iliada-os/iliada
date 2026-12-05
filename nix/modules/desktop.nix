@@ -87,10 +87,35 @@ in
     # without ".app"), launches them sandboxed on open, and never treats them
     # as drop targets. See nix/patches/cosmic-files-app-bundles.patch.
     nixpkgs.overlays = [
-      (final: prev: {
-        cosmic-files = prev.cosmic-files.overrideAttrs (old: {
-          patches = (old.patches or [ ]) ++ [ ../patches/cosmic-files-app-bundles.patch ];
+      (final: prev: let
+        # Window buttons (libcosmic's header bar, which each app builds in
+        # itself): red, yellow and green circles on the left for the Mac-like
+        # style, and a maximize button that opens full screen. Both follow
+        # COSMIC's toolkit settings, so open apps change at once. Only the
+        # apps with windows are patched; the bar's applets have no buttons.
+        patchLibcosmic = pkg: pkg.overrideAttrs (old: {
+          postPatch = (old.postPatch or "") + ''
+            # Vendored crates are at the top, or a folder down for git sources.
+            lc=
+            for f in "$cargoDepsCopy"/libcosmic-*/src/widget/header_bar.rs \
+                     "$cargoDepsCopy"/*/libcosmic-*/src/widget/header_bar.rs; do
+              [ -f "$f" ] && lc=''${f%/src/widget/header_bar.rs}
+            done
+            chmod -R u+w "$lc"
+            patch -d "$lc" -p1 < ${../patches/libcosmic-window-buttons.patch}
+          '';
         });
+      in {
+        cosmic-files = patchLibcosmic (prev.cosmic-files.overrideAttrs (old: {
+          patches = (old.patches or [ ]) ++ [ ../patches/cosmic-files-app-bundles.patch ];
+        }));
+        cosmic-edit = patchLibcosmic prev.cosmic-edit;
+        cosmic-term = patchLibcosmic prev.cosmic-term;
+        cosmic-player = patchLibcosmic prev.cosmic-player;
+        cosmic-viewer = patchLibcosmic prev.cosmic-viewer;
+        cosmic-monitor = patchLibcosmic prev.cosmic-monitor;
+        # File dialogs (Open, Save) come from the desktop portal.
+        xdg-desktop-portal-cosmic = patchLibcosmic prev.xdg-desktop-portal-cosmic;
         # The Notification Center (ADR 0010): iliada-notifyd owns
         # org.freedesktop.Notifications and hands the banners to show to
         # COSMIC's notification daemon, which answers on
@@ -121,11 +146,13 @@ in
         # privacy, Homer, updates, backup…) among its own. Iliada's source
         # goes next to it (the pages are iliada_settings::panel), and the
         # lock file covers both.
-        cosmic-settings = prev.cosmic-settings.overrideAttrs (old: {
+        cosmic-settings = patchLibcosmic (prev.cosmic-settings.overrideAttrs (old: {
           patches = (old.patches or [ ]) ++ [
             ../patches/cosmic-settings-iliada-pages.patch
             # The Touchpad page: Mac-style gestures, with a moving picture of each.
             ../patches/cosmic-settings-mac-gestures.patch
+            # Window management: "The maximize button opens full screen".
+            ../patches/cosmic-settings-full-screen-button.patch
           ];
           postPatch = (old.postPatch or "") + ''
             cp -r ${iliadaSource} iliada
@@ -138,7 +165,7 @@ in
           };
           # The Iliada account's backups are compressed with zstd.
           buildInputs = (old.buildInputs or [ ]) ++ [ final.zstd ];
-        });
+        }));
         # Every COSMIC app is built with this hook, which points at COSMIC
         # Settings' theme files. Give it the stock COSMIC Settings (same
         # theme files) so the other apps stay byte-identical to nixpkgs and
@@ -149,7 +176,7 @@ in
         # Document Reader OCR: English, Greek, and a few common languages
         # (every language together is ~1 GB). More can be added later by
         # widening this list. The live ISO leaves the reader out entirely.
-        cosmic-reader = prev.cosmic-reader.override {
+        cosmic-reader = patchLibcosmic (prev.cosmic-reader.override {
           tesseract = final.tesseract.override {
             enableLanguages = [
               "eng"
@@ -160,7 +187,7 @@ in
               "spa"
             ];
           };
-        };
+        });
         # The login screen shows a picture of its own until someone has signed
         # in once (it shows each person's wallpaper after that): Iliada's
         # default wallpaper instead of COSMIC's nebula, so a new install
