@@ -115,17 +115,17 @@ index 9807961c..587c446e 100644
              header_size: Density::Standard,
              interface_density: Density::Standard,
 diff --git a/src/core.rs b/src/core.rs
-index a3483b63..81dacb74 100644
+index a3483b63..fd657ecc 100644
 --- a/src/core.rs
 +++ b/src/core.rs
-@@ -40,6 +40,7 @@ pub struct Window {
+@@ -39,6 +39,7 @@ pub struct Window {
+     pub show_close: bool,
      pub show_maximize: bool,
      pub show_minimize: bool,
-     pub is_maximized: bool,
 +    pub is_fullscreen: bool,
+     pub is_maximized: bool,
      pub border_padding: Option<u16>,
      height: f32,
-     width: f32,
 @@ -170,6 +171,7 @@ impl Default for Core {
                  show_minimize: true,
                  show_window_menu: false,
