@@ -11,10 +11,11 @@ they belong; keep each one short enough to act on.
    after 0.2.11 and the next release: issue #33 (the login screen's start,
    two people logged in at once). Check on the same computer first.
 
-2. **Window buttons and full screen.** Patch libcosmic's header bar (every
-   COSMIC app rebuilds): traffic-light buttons on the left for the Mac-like
-   style, and a setting "Maximise button: Maximise or Full screen" (Mac-like
-   defaults to full screen, the other styles to maximise).
+2. **Mac-style window buttons in the other apps.** COSMIC's apps have them
+   with the Mac-like style. Chrome and GTK apps draw their own buttons:
+   set GNOME's button layout (`close,minimize,maximize:`) with the style.
+   Older (X11) apps get their title bar from cosmic-comp, which builds an
+   older libcosmic than the apps: patch it too.
 
 3. **Mac shortcuts.** Mac-like window shortcuts, and an optional key swap so
    Super+C/V copy and paste in every app. Also Mission Control's keys: F3
@@ -23,9 +24,11 @@ they belong; keep each one short enough to act on.
    style only (they conflict in terminals, games and text editing).
 
 4. **"Also use Mac behaviour?" in Settings, Style.** When the Mac-like style
-   is picked, offer items 2 and 3 and the Mac-style gestures (Settings,
+   is picked, offer item 3, the full-screen maximize button (Settings,
+   Desktop, Window management) and the Mac-style gestures (Settings,
    Touchpad) in one tick (on by default). A behaviour the person set
-   themselves stays when the style changes.
+   themselves stays when the style changes (for now picking a style always
+   sets the full-screen button).
 
 5. **COSMIC 1.12.** Released upstream on 20 November 2026; nixpkgs is still
    at 1.11. Wait for nixpkgs or package it ourselves, then carry Iliada's
