@@ -492,6 +492,31 @@ in
     # Appearance is theirs and stays; one still as Iliada left it follows
     # Iliada's (a newer Iliada can refresh its look). Dark mode is copied
     # only when they have no Mode setting yet, so a saved choice stays.
+    # The desktop portal decides at start which of its parts it offers. It
+    # offered no screenshots (Print Screen, ⌘⇧3) when it started before
+    # COSMIC's portal was on the bus, so it waits for it.
+    systemd.user.services.xdg-desktop-portal = {
+      wants = [ "org.freedesktop.impl.portal.desktop.cosmic.service" ];
+      after = [ "org.freedesktop.impl.portal.desktop.cosmic.service" ];
+    };
+    # ⌘⇧3 (Mac shortcuts) takes a picture of the whole screen at once, so the
+    # portal would ask whether "apps" may take screenshots. Programs that
+    # are part of the system may, as a Mac's own keys do; apps from agora
+    # run sandboxed with no session bus, so they never reach the portal. An
+    # answer already stored (from the portal's question) stays.
+    systemd.user.services.iliada-screenshot-permission = {
+      description = "Let the system's screenshot keys take a picture without asking";
+      wantedBy = [ "graphical-session.target" ];
+      partOf = [ "graphical-session.target" ];
+      path = [ pkgs.systemd ];
+      serviceConfig.Type = "oneshot";
+      script = ''
+        store="org.freedesktop.impl.portal.PermissionStore /org/freedesktop/impl/portal/PermissionStore org.freedesktop.impl.portal.PermissionStore"
+        if ! busctl --user call $store Lookup ss screenshot screenshot 2>/dev/null | grep -q '""'; then
+          busctl --user call $store SetPermission sbssas screenshot true screenshot "" 1 yes
+        fi
+      '';
+    };
     systemd.user.services.iliada-look = {
       description = "Iliada's look: its style's theme";
       wantedBy = [ "default.target" ];
