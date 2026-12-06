@@ -132,15 +132,26 @@ in
         # of memory and ran CI's runner out of it next to the other builds;
         # thin LTO, as COSMIC Settings and Iliada's own crates use, links in
         # a fraction of the memory and time.
-        cosmic-comp = prev.cosmic-comp.overrideAttrs (old: {
+        # Its libcosmic draws the title bars of older (X11) apps, so they get
+        # the Mac-style buttons too, and its green button opens full screen
+        # when the maximize button is set to.
+        cosmic-comp = patchLibcosmic (prev.cosmic-comp.overrideAttrs (old: {
           patches = (old.patches or [ ]) ++ [
             ../patches/cosmic-comp-sandbox-app-id.patch
             # Mac-style trackpad gestures (off until Settings, Touchpad turns
             # them on): three fingers sideways for workspaces, up for the
             # overview, a pinch for the app library.
             ../patches/cosmic-comp-mac-gestures.patch
+            ../patches/cosmic-comp-full-screen-button.patch
           ];
           env = (old.env or { }) // { CARGO_PROFILE_RELEASE_LTO = "thin"; };
+        }));
+        # Chrome and GTK apps draw their own window buttons, where GNOME's
+        # button layout says; COSMIC's settings daemon keeps that in step
+        # with the toolkit settings, and puts them on the left for the
+        # Mac-like style.
+        cosmic-settings-daemon = prev.cosmic-settings-daemon.overrideAttrs (old: {
+          patches = (old.patches or [ ]) ++ [ ../patches/cosmic-settings-daemon-mac-buttons.patch ];
         });
         # One Settings app: COSMIC Settings shows Iliada's pages (account,
         # privacy, Homer, updates, backup…) among its own. Iliada's source
