@@ -1,0 +1,290 @@
+diff --git a/src/app/action.rs b/src/app/action.rs
+index a3b9dd6..ca256a6 100644
+--- a/src/app/action.rs
++++ b/src/app/action.rs
+@@ -30,6 +30,8 @@ pub enum Action {
+     KeyboardNav(keyboard_nav::Action),
+     /// Requests to maximize the window.
+     Maximize,
++    /// Puts the window in full screen, or takes it out.
++    Fullscreen,
+     /// Requests to minimize the window.
+     Minimize,
+     /// Activates a navigation element from the nav bar.
+diff --git a/src/app/cosmic.rs b/src/app/cosmic.rs
+index 2d5b10d..34ef0f1 100644
+--- a/src/app/cosmic.rs
++++ b/src/app/cosmic.rs
+@@ -811,6 +811,8 @@ impl<T: Application> Cosmic<T> {
+                     );
+                     self.app.core_mut().window.is_maximized =
+                         state.intersects(WindowState::MAXIMIZED | WindowState::FULLSCREEN);
++                    self.app.core_mut().window.is_fullscreen =
++                        state.contains(WindowState::FULLSCREEN);
+                 }
+                 {
+                     use iced_winit::platform_specific::commands::corner_radius::corner_radius;
+@@ -865,6 +867,17 @@ impl<T: Application> Cosmic<T> {
+ 
+             Action::Maximize => return self.app.core().toggle_maximize(None),
+ 
++            Action::Fullscreen => {
++                if let Some(id) = self.app.core().main_window_id() {
++                    let mode = if self.app.core().window.is_fullscreen {
++                        iced::window::Mode::Windowed
++                    } else {
++                        iced::window::Mode::Fullscreen
++                    };
++                    return iced::window::set_mode(id, mode);
++                }
++            }
++
+             Action::NavBar(key) => {
+                 self.app.core_mut().nav_bar_set_toggled_condensed(false);
+                 return self.app.on_nav_select(key);
+diff --git a/src/app/mod.rs b/src/app/mod.rs
+index f757d5b..549214c 100644
+--- a/src/app/mod.rs
++++ b/src/app/mod.rs
+@@ -781,6 +781,7 @@ impl<App: Application> ApplicationExt for App {
+                     let mut header = crate::widget::header_bar()
+                         .focused(focused)
+                         .maximized(maximized)
++                        .fullscreen(core.window.is_fullscreen)
+                         .sharp_corners(sharp_corners)
+                         .title(&core.window.header_title)
+                         .on_drag(crate::Action::Cosmic(Action::Drag))
+@@ -805,7 +806,13 @@ impl<App: Application> ApplicationExt for App {
+                     }
+ 
+                     if core.window.show_maximize && crate::config::show_maximize() {
+-                        header = header.on_maximize(crate::Action::Cosmic(Action::Maximize));
++                        header = header.on_maximize(crate::Action::Cosmic(
++                            if crate::config::maximize_full_screen() {
++                                Action::Fullscreen
++                            } else {
++                                Action::Maximize
++                            },
++                        ));
+                     }
+ 
+                     if core.window.show_minimize && crate::config::show_minimize() {
+diff --git a/src/config/mod.rs b/src/config/mod.rs
+index 9807961..587c446 100644
+--- a/src/config/mod.rs
++++ b/src/config/mod.rs
+@@ -55,6 +55,18 @@ pub fn show_maximize() -> bool {
+     COSMIC_TK.read().unwrap().show_maximize
+ }
+ 
++/// Mac-style window buttons: coloured circles on the left of the header.
++#[allow(clippy::missing_panics_doc)]
++pub fn mac_window_buttons() -> bool {
++    COSMIC_TK.read().unwrap().mac_window_buttons
++}
++
++/// The maximize button puts the window in full screen instead.
++#[allow(clippy::missing_panics_doc)]
++pub fn maximize_full_screen() -> bool {
++    COSMIC_TK.read().unwrap().maximize_full_screen
++}
++
+ /// Preferred icon theme.
+ #[allow(clippy::missing_panics_doc)]
+ pub fn icon_theme() -> String {
+@@ -95,6 +107,12 @@ pub struct CosmicTk {
+     /// Show maximize button in window header.
+     pub show_maximize: bool,
+ 
++    /// Mac-style window buttons: coloured circles on the left of the header.
++    pub mac_window_buttons: bool,
++
++    /// The maximize button puts the window in full screen instead.
++    pub maximize_full_screen: bool,
++
+     /// Preferred icon theme.
+     pub icon_theme: String,
+ 
+@@ -117,6 +135,8 @@ impl Default for CosmicTk {
+             apply_theme_global: false,
+             show_minimize: true,
+             show_maximize: true,
++            mac_window_buttons: false,
++            maximize_full_screen: false,
+             icon_theme: String::from("Cosmic"),
+             header_size: Density::Standard,
+             interface_density: Density::Standard,
+diff --git a/src/core.rs b/src/core.rs
+index 0ca555e..30c2a4a 100644
+--- a/src/core.rs
++++ b/src/core.rs
+@@ -41,6 +41,7 @@ pub struct Window {
+     pub show_minimize: bool,
+     pub transparent_header: bool,
+     pub is_maximized: bool,
++    pub is_fullscreen: bool,
+     height: f32,
+     width: f32,
+ }
+@@ -170,6 +171,7 @@ impl Default for Core {
+                 show_minimize: true,
+                 show_window_menu: false,
+                 is_maximized: false,
++                is_fullscreen: false,
+                 transparent_header: false,
+                 height: 0.,
+                 width: 0.,
+diff --git a/src/widget/header_bar.rs b/src/widget/header_bar.rs
+index 556466f..90dc0e2 100644
+--- a/src/widget/header_bar.rs
++++ b/src/widget/header_bar.rs
+@@ -24,6 +24,7 @@ pub fn header_bar<'a, Message>() -> HeaderBar<'a, Message> {
+         density: None,
+         focused: false,
+         maximized: false,
++        fullscreen: false,
+         sharp_corners: false,
+         is_ssd: false,
+         on_double_click: None,
+@@ -83,6 +84,9 @@ pub struct HeaderBar<'a, Message> {
+     /// Maximized state of the window
+     maximized: bool,
+ 
++    /// Full-screen state of the window
++    fullscreen: bool,
++
+     /// Whether the corners of the window should be sharp
+     sharp_corners: bool,
+ 
+@@ -370,12 +374,19 @@ impl<'a, Message: Clone + 'static> HeaderBar<'a, Message> {
+         let is_ssd = self.is_ssd;
+ 
+         // Take ownership of the regions to be packed.
+-        let start = std::mem::take(&mut self.start);
++        let mut start = std::mem::take(&mut self.start);
+         let center = std::mem::take(&mut self.center);
+         let mut end = std::mem::take(&mut self.end);
+ 
+-        // Also packs the window controls at the very end.
+-        end.push(self.window_controls(space_xxs));
++        if crate::config::mac_window_buttons() {
++            // Mac-style: the window buttons come first, on the left.
++            if let Some(lights) = self.traffic_lights() {
++                start.insert(0, lights);
++            }
++        } else {
++            // Also packs the window controls at the very end.
++            end.push(self.window_controls(space_xxs));
++        }
+ 
+         let padding = if is_ssd {
+             [2, 8, 2, 8]
+@@ -444,6 +455,72 @@ impl<'a, Message: Clone + 'static> HeaderBar<'a, Message> {
+         widget.into()
+     }
+ 
++    /// Mac-style window buttons: close, minimize and maximize (or full
++    /// screen) as red, yellow and green circles. Grey while the window is
++    /// in the background; their symbols show when the pointer is over them.
++    fn traffic_lights(&mut self) -> Option<Element<'a, Message>> {
++        const RED: iced::Color = iced::Color::from_rgb8(0xFF, 0x5F, 0x57);
++        const YELLOW: iced::Color = iced::Color::from_rgb8(0xFE, 0xBC, 0x2E);
++        const GREEN: iced::Color = iced::Color::from_rgb8(0x28, 0xC8, 0x40);
++
++        let zoom: &'static [u8] = match (crate::config::maximize_full_screen(), self.fullscreen) {
++            (true, true) => LIGHT_EXIT_FULL_SCREEN,
++            (true, false) => LIGHT_FULL_SCREEN,
++            (false, _) => LIGHT_ZOOM,
++        };
++        let buttons: Vec<(Message, iced::Color, &'static [u8])> = [
++            self.on_close.take().map(|m| (m, RED, LIGHT_CLOSE)),
++            self.on_minimize.take().map(|m| (m, YELLOW, LIGHT_MINIMIZE)),
++            self.on_maximize.take().map(|m| (m, GREEN, zoom)),
++        ]
++        .into_iter()
++        .flatten()
++        .collect();
++        if buttons.is_empty() {
++            return None;
++        }
++
++        let focused = self.focused;
++        let row = |hovered: bool| -> Element<'a, Message> {
++            let mut row = widget::row::with_capacity(3)
++                .spacing(8)
++                .align_y(iced::Alignment::Center);
++            for (message, color, glyph) in &buttons {
++                let color = (focused || hovered).then_some(*color);
++                let content: Element<'a, Message> = if hovered {
++                    widget::icon(widget::icon::from_svg_bytes(*glyph))
++                        .size(LIGHT_SIZE)
++                        .into()
++                } else {
++                    widget::Space::new()
++                        .width(Length::Fixed(f32::from(LIGHT_SIZE)))
++                        .height(Length::Fixed(f32::from(LIGHT_SIZE)))
++                        .into()
++                };
++                row = row.push(
++                    widget::button::custom(content)
++                        .padding(0)
++                        .width(Length::Fixed(f32::from(LIGHT_SIZE)))
++                        .height(Length::Fixed(f32::from(LIGHT_SIZE)))
++                        .class(theme::Button::Custom {
++                            active: Box::new(move |_, theme| light_style(theme, color, false)),
++                            disabled: Box::new(move |theme| light_style(theme, color, false)),
++                            hovered: Box::new(move |_, theme| light_style(theme, color, false)),
++                            pressed: Box::new(move |_, theme| light_style(theme, color, true)),
++                        })
++                        .on_press(message.clone()),
++                );
++            }
++            row.into()
++        };
++
++        Some(
++            widget::container(iced::widget::hover(row(false), row(true)))
++                .padding([0, 6])
++                .into(),
++        )
++    }
++
+     /// Creates the widget for window controls.
+     fn window_controls(&mut self, spacing: u16) -> Element<'a, Message> {
+         macro_rules! icon {
+@@ -482,6 +559,35 @@ impl<'a, Message: Clone + 'static> HeaderBar<'a, Message> {
+     }
+ }
+ 
++/// The diameter of a Mac-style window button.
++const LIGHT_SIZE: u16 = 14;
++
++const LIGHT_CLOSE: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 14 14"><path d="M4.6 4.6l4.8 4.8M9.4 4.6l-4.8 4.8" stroke="#4d0000" stroke-width="1.4" stroke-linecap="round"/></svg>"##;
++const LIGHT_MINIMIZE: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 14 14"><path d="M3.8 7h6.4" stroke="#995700" stroke-width="1.4" stroke-linecap="round"/></svg>"##;
++const LIGHT_ZOOM: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 14 14"><path d="M3.8 7h6.4M7 3.8v6.4" stroke="#006500" stroke-width="1.4" stroke-linecap="round"/></svg>"##;
++const LIGHT_FULL_SCREEN: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 14 14"><path d="M4 4h4.6L4 8.6zM10 10H5.4L10 5.4z" fill="#006500"/></svg>"##;
++const LIGHT_EXIT_FULL_SCREEN: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 14 14"><path d="M6.5 6.5H2.6l3.9-3.9zM7.5 7.5h3.9l-3.9 3.9z" fill="#006500"/></svg>"##;
++
++/// A Mac-style window button: `color`, or grey (`None`) when the window is
++/// in the background. Darker while pressed.
++fn light_style(theme: &crate::Theme, color: Option<iced::Color>, pressed: bool) -> widget::button::Style {
++    let dark = theme.cosmic().is_dark;
++    let fill = color.unwrap_or(if dark {
++        iced::Color::from_rgba(1.0, 1.0, 1.0, 0.22)
++    } else {
++        iced::Color::from_rgba(0.0, 0.0, 0.0, 0.16)
++    });
++    let mut style = widget::button::Style::new();
++    style.background = Some(iced::Background::Color(fill));
++    if pressed {
++        style.overlay = Some(iced::Background::Color(iced::Color::from_rgba(0.0, 0.0, 0.0, 0.25)));
++    }
++    style.border_radius = (f32::from(LIGHT_SIZE) / 2.0).into();
++    style.border_width = 0.5;
++    style.border_color = iced::Color::from_rgba(0.0, 0.0, 0.0, if color.is_some() { 0.12 } else { 0.0 });
++    style
++}
++
+ impl<'a, Message: Clone + 'static> From<HeaderBar<'a, Message>> for Element<'a, Message> {
+     fn from(headerbar: HeaderBar<'a, Message>) -> Self {
+         headerbar.view()

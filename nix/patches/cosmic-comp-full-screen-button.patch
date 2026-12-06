@@ -1,0 +1,31 @@
+diff --git a/src/shell/element/window.rs b/src/shell/element/window.rs
+index 15277a0..70a8e21 100644
+--- a/src/shell/element/window.rs
++++ b/src/shell/element/window.rs
+@@ -789,6 +789,26 @@ impl Program for CosmicWindowInternal {
+                         let mut shell = state.common.shell.write();
+                         if let Some(mapped) = shell.element_for_surface(&surface).cloned() {
+                             let seat = shell.seats.last_active().clone();
++                            if cosmic::config::maximize_full_screen() {
++                                // The Mac's green button: full screen.
++                                let output = seat.active_output();
++                                if let Some(target) = shell.fullscreen_request(
++                                    &mapped.active_window(),
++                                    output,
++                                    &state.common.event_loop_handle,
++                                    ModalBehavior::Block,
++                                ) {
++                                    std::mem::drop(shell);
++                                    crate::shell::Shell::set_focus(
++                                        state,
++                                        Some(&target),
++                                        &seat,
++                                        None,
++                                        false,
++                                    );
++                                }
++                                return;
++                            }
+                             shell.maximize_toggle(
+                                 &mapped,
+                                 &seat,

@@ -93,7 +93,7 @@ in
         # style, and a maximize button that opens full screen. Both follow
         # COSMIC's toolkit settings, so open apps change at once. Only the
         # apps with windows are patched; the bar's applets have no buttons.
-        patchLibcosmic = pkg: pkg.overrideAttrs (old: {
+        patchLibcosmicWith = libcosmicPatch: pkg: pkg.overrideAttrs (old: {
           postPatch = (old.postPatch or "") + ''
             # Vendored crates are at the top, or a folder down for git sources.
             lc=
@@ -102,9 +102,10 @@ in
               [ -f "$f" ] && lc=''${f%/src/widget/header_bar.rs}
             done
             chmod -R u+w "$lc"
-            patch -d "$lc" -p1 < ${../patches/libcosmic-window-buttons.patch}
+            patch -d "$lc" -p1 < ${libcosmicPatch}
           '';
         });
+        patchLibcosmic = patchLibcosmicWith ../patches/libcosmic-window-buttons.patch;
       in {
         cosmic-files = patchLibcosmic (prev.cosmic-files.overrideAttrs (old: {
           patches = (old.patches or [ ]) ++ [ ../patches/cosmic-files-app-bundles.patch ];
@@ -132,15 +133,33 @@ in
         # of memory and ran CI's runner out of it next to the other builds;
         # thin LTO, as COSMIC Settings and Iliada's own crates use, links in
         # a fraction of the memory and time.
-        cosmic-comp = prev.cosmic-comp.overrideAttrs (old: {
+        # Its libcosmic draws the title bars of older (X11) apps, so they get
+        # the Mac-style buttons too, and its green button opens full screen
+        # when the maximize button is set to. It builds an older libcosmic
+        # than the apps, with its own copy of the patch.
+        cosmic-comp = patchLibcosmicWith ../patches/libcosmic-window-buttons-comp.patch (prev.cosmic-comp.overrideAttrs (old: {
           patches = (old.patches or [ ]) ++ [
             ../patches/cosmic-comp-sandbox-app-id.patch
             # Mac-style trackpad gestures (off until Settings, Touchpad turns
             # them on): three fingers sideways for workspaces, up for the
             # overview, a pinch for the app library.
             ../patches/cosmic-comp-mac-gestures.patch
+            ../patches/cosmic-comp-full-screen-button.patch
           ];
           env = (old.env or { }) // { CARGO_PROFILE_RELEASE_LTO = "thin"; };
+        }));
+        # COSMIC's settings daemon passes the desktop's settings on to Chrome
+        # and GTK apps through GNOME's settings: icons, fonts and where the
+        # window buttons go (on the left for the Mac-like
+        # style). It needs GNOME's settings schemas to write them, and the
+        # system has none.
+        cosmic-settings-daemon = prev.cosmic-settings-daemon.overrideAttrs (old: {
+          patches = (old.patches or [ ]) ++ [ ../patches/cosmic-settings-daemon-mac-buttons.patch ];
+          nativeBuildInputs = (old.nativeBuildInputs or [ ]) ++ [ final.makeWrapper ];
+          postFixup = (old.postFixup or "") + ''
+            wrapProgram $out/bin/cosmic-settings-daemon \
+              --prefix XDG_DATA_DIRS : ${final.gsettings-desktop-schemas}/share/gsettings-schemas/${final.gsettings-desktop-schemas.name}
+          '';
         });
         # One Settings app: COSMIC Settings shows Iliada's pages (account,
         # privacy, Homer, updates, backup…) among its own. Iliada's source
