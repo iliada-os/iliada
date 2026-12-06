@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Mac-style window buttons**: with the Mac-like style, windows have red,
+  yellow and green buttons on the left, which show their symbols when you
+  point at them.
+- **Full screen with the maximize button**: turn it on in Settings,
+  Desktop, Window management. The Mac-like style turns it on, as on a Mac.
+
 ## 0.2.13 (2026-12-04)
 
 - **Mac-style trackpad gestures**: turn them on in Settings, Touchpad.

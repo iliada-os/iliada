@@ -71,6 +71,8 @@ pub struct Layout {
     pub bar_center: Vec<&'static str>,
     pub bar_end: Vec<&'static str>,
     pub dock: Vec<&'static str>,
+    /// Window buttons as red, yellow and green circles on the left.
+    pub mac_window_buttons: bool,
 }
 
 impl Style {
@@ -131,6 +133,7 @@ impl Style {
             bar_center: vec![],
             bar_end: STATUS_APPLETS.to_vec(),
             dock: DOCK.to_vec(),
+            mac_window_buttons: false,
         };
         match self {
             Style::Iliada | Style::Cosmic => iliada,
@@ -148,6 +151,7 @@ impl Style {
                 ],
                 bar_end: STATUS_APPLETS.to_vec(),
                 dock: DOCK.to_vec(),
+                mac_window_buttons: false,
             },
             // Search in the bar (by the clock); the dock holds the app library
             // and the apps.
@@ -161,6 +165,7 @@ impl Style {
                     "com.system76.CosmicAppList",
                     "com.system76.CosmicAppletMinimize",
                 ],
+                mac_window_buttons: true,
                 ..iliada
             },
         }
@@ -208,6 +213,7 @@ fn layout_files(l: &Layout) -> Vec<(&'static str, u64, &'static str, String)> {
         ),
         ("com.system76.CosmicPanel.Panel", 1, "plugins_center", format!("Some({})", ron_list(&l.bar_center))),
         ("com.system76.CosmicPanel.Dock", 1, "plugins_center", format!("Some({})", ron_list(&l.dock))),
+        ("com.system76.CosmicTk", 1, "mac_window_buttons", l.mac_window_buttons.to_string()),
     ]
 }
 
@@ -299,6 +305,8 @@ pub fn apply(style: Style, root: &Path, wallpaper: bool) -> Result<()> {
     for (id, version, key, value) in layout_files(&style.layout()) {
         write_key(root, id, version, key, &value)?;
     }
+    // The Mac-like style suggests the Mac's green button: full screen.
+    write_key(root, "com.system76.CosmicTk", 1, "maximize_full_screen", &(style == Style::Mac).to_string())?;
     if wallpaper {
         let entry = wallpaper_entry(&Path::new(WALLPAPERS).join(style.wallpaper()));
         write_key(root, "com.system76.CosmicBackground", 1, "all", &entry)?;
@@ -369,6 +377,10 @@ mod tests {
         let bg = std::fs::read_to_string(root.join("com.system76.CosmicBackground/v1/all")).unwrap();
         assert!(bg.contains("iliada/ribbons.png"), "{bg}");
         assert_eq!(current(&root), Some(Style::Classic));
+        let tk = |key: &str| std::fs::read_to_string(root.join("com.system76.CosmicTk/v1").join(key)).unwrap();
+        assert_eq!((tk("mac_window_buttons").as_str(), tk("maximize_full_screen").as_str()), ("false", "false"));
+        apply(Style::Mac, &root, false).unwrap();
+        assert_eq!((tk("mac_window_buttons").as_str(), tk("maximize_full_screen").as_str()), ("true", "true"));
         assert!(wallpaper_is_from_a_style(&root));
         std::fs::remove_dir_all(&config).unwrap();
     }
