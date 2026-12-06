@@ -8,8 +8,8 @@
   buttons put theirs on the left too.
 - **Full screen with the maximize button**: turn it on in Settings,
   Desktop, Window management. The Mac-like style turns it on, as on a Mac.
-- GTK apps and Google Chrome now follow the desktop's light or dark mode,
-  icons and fonts, which never reached them before.
+- GTK apps now use the desktop's icons and fonts, which never reached them
+  before.
 
 ## 0.2.13 (2026-12-04)
 
