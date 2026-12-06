@@ -1,0 +1,63 @@
+diff --git a/src/theme.rs b/src/theme.rs
+index bc14129..a5a5282 100644
+--- a/src/theme.rs
++++ b/src/theme.rs
+@@ -156,7 +156,7 @@ pub async fn watch_theme(
+         }
+     };
+ 
+-    set_gnome_button_layout(tk.show_maximize, tk.show_minimize);
++    set_gnome_button_layout(tk.show_maximize, tk.show_minimize, mac_window_buttons(&tk_helper));
+     set_gnome_icon_theme(tk.icon_theme.clone());
+     set_gnome_font_name(tk.interface_font.family.clone(), "font-name");
+     set_gnome_font_name(tk.monospace_font.family.clone(), "monospace-font-name");
+@@ -285,6 +285,7 @@ pub async fn watch_theme(
+                         }
+                     },
+                     ThemeMsg::Tk(changes) => {
++                        let mac_changed = changes == "mac_window_buttons";
+                         let (errs, changes) = tk.update_keys(&tk_helper, &[changes]);
+ 
+                         for err in errs {
+@@ -303,8 +304,8 @@ pub async fn watch_theme(
+                             set_gnome_font_name(tk.monospace_font.family.clone(), "monospace-font-name");
+                         }
+ 
+-                        if changes.contains(&"show_maximize") || changes.contains(&"show_minimize") {
+-                            set_gnome_button_layout(tk.show_maximize, tk.show_minimize);
++                        if mac_changed || changes.contains(&"show_maximize") || changes.contains(&"show_minimize") {
++                            set_gnome_button_layout(tk.show_maximize, tk.show_minimize, mac_window_buttons(&tk_helper));
+                         }
+ 
+                         if !changes.contains(&"apply_theme_global") {
+@@ -554,13 +555,24 @@ pub async fn watch_theme(
+     }
+ }
+ 
+-fn set_gnome_button_layout(show_maximize: bool, show_minimize: bool) {
++/// Mac-style window buttons (Iliada's Mac-like style): read by name, as this
++/// daemon's toolkit settings do not know the key.
++fn mac_window_buttons(tk_helper: &cosmic_config::Config) -> bool {
++    use cosmic_config::ConfigGet;
++    tk_helper.get::<bool>("mac_window_buttons").unwrap_or(false)
++}
++
++fn set_gnome_button_layout(show_maximize: bool, show_minimize: bool, mac: bool) {
+     tokio::spawn(async move {
+-        let layout = match (show_maximize, show_minimize) {
+-            (true, true) => ":minimize,maximize,close",
+-            (true, false) => ":maximize,close",
+-            (false, true) => ":minimize,close",
+-            (false, false) => ":close",
++        let layout = match (mac, show_maximize, show_minimize) {
++            (true, true, true) => "close,minimize,maximize:",
++            (true, true, false) => "close,maximize:",
++            (true, false, true) => "close,minimize:",
++            (true, false, false) => "close:",
++            (false, true, true) => ":minimize,maximize,close",
++            (false, true, false) => ":maximize,close",
++            (false, false, true) => ":minimize,close",
++            (false, false, false) => ":close",
+         };
+ 
+         let _res = tokio::process::Command::new("gsettings")

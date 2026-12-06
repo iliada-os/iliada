@@ -4,7 +4,8 @@
 
 - **Mac-style window buttons**: with the Mac-like style, windows have red,
   yellow and green buttons on the left, which show their symbols when you
-  point at them.
+  point at them. Google Chrome and other apps that draw their own window
+  buttons put theirs on the left too.
 - **Full screen with the maximize button**: turn it on in Settings,
   Desktop, Window management. The Mac-like style turns it on, as on a Mac.
 
