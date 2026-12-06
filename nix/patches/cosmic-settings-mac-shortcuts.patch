@@ -179,18 +179,18 @@ index 7fc281b..534417e 100644
      .prev-output = Εστίαση στην προηγούμενη έξοδο
      .next-output = Εστίαση στην επόμενη έξοδο
 diff --git a/i18n/en/cosmic_settings.ftl b/i18n/en/cosmic_settings.ftl
-index 57b8262..d610e40 100644
+index 57b8262..38e121c 100644
 --- a/i18n/en/cosmic_settings.ftl
 +++ b/i18n/en/cosmic_settings.ftl
-@@ -813,6 +813,11 @@ custom-shortcuts = Custom shortcuts
+@@ -812,6 +812,11 @@ custom-shortcuts = Custom shortcuts
+ 
  modified = { $count } modified
  
- nav-shortcuts = Navigation
-+
 +mac-shortcuts = Mac shortcuts
 +    .desc = ⌘Space searches, ⌘M minimizes, ⌘⇧3 and ⌘⇧4 take screenshots, F3 or Ctrl+Up shows the workspaces and Ctrl+Left or Right moves between them. ⌘ is the Windows key on most keyboards.
 +    .command-as-control = ⌘ works as Control in apps
 +    .command-as-control-desc = ⌘C copies, ⌘V pastes and ⌘S saves in every app, as on a Mac. The desktop shortcuts that used ⌘ move to Control. In a terminal, ⌘C stops what is running.
++
+ nav-shortcuts = Navigation
      .prev-output = Focus previous output
      .next-output = Focus next output
-     .last-workspace = Focus last workspace
