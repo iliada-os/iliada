@@ -145,6 +145,8 @@ in
             # overview, a pinch for the app library.
             ../patches/cosmic-comp-mac-gestures.patch
             ../patches/cosmic-comp-full-screen-button.patch
+            # Mac shortcuts, from the shortcuts' `mac` key (installed below).
+            ../patches/cosmic-comp-mac-shortcuts.patch
           ];
           env = (old.env or { }) // { CARGO_PROFILE_RELEASE_LTO = "thin"; };
         }));
@@ -172,6 +174,8 @@ in
             ../patches/cosmic-settings-mac-gestures.patch
             # Window management: "The maximize button opens full screen".
             ../patches/cosmic-settings-full-screen-button.patch
+            # Keyboard shortcuts: Mac shortcuts, and ⌘ as Control in apps.
+            ../patches/cosmic-settings-mac-shortcuts.patch
           ];
           postPatch = (old.postPatch or "") + ''
             cp -r ${iliadaSource} iliada
@@ -427,6 +431,32 @@ in
             (modifiers: [Alt], key: "space"): Spawn("iliada-ask"),
             (modifiers: [Super], key: "n"): Spawn("iliada-notification-center toggle"),
             (modifiers: [Super, Shift], key: "n"): Spawn("iliada dnd toggle"),
+        }
+        EOF
+        # Mac shortcuts (Settings, Keyboard, Keyboard shortcuts; off until
+        # turned on): the compositor puts these over COSMIC's defaults, and
+        # the person's own shortcuts still win. Written with Super as the ⌘
+        # key; when ⌘ works as Control in apps, the compositor swaps Super and
+        # Ctrl here so they stay on the same keys.
+        cat > $keys/mac <<'EOF'
+        {
+            (modifiers: [Super], key: "space"): Spawn("iliada-search"),
+            (modifiers: [Ctrl], key: "space"): System(InputSourceSwitch),
+            (modifiers: [Super], key: "Tab"): System(WindowSwitcher),
+            (modifiers: [Super, Shift], key: "Tab"): System(WindowSwitcherPrevious),
+            (modifiers: [Super], key: "m"): Minimize,
+            (modifiers: [Super], key: "h"): Minimize,
+            (modifiers: [Super, Ctrl], key: "f"): Fullscreen,
+            (modifiers: [Super, Shift], key: "3"): Spawn("cosmic-screenshot --interactive=false"),
+            (modifiers: [Super, Shift], key: "4"): System(Screenshot),
+            (modifiers: [Super, Shift], key: "5"): System(Screenshot),
+            (modifiers: [Super, Ctrl], key: "q"): System(LockScreen),
+            (modifiers: [Super, Shift], key: "q"): System(LogOut),
+            (modifiers: [Super, Alt], key: "Escape"): Close,
+            (modifiers: [], key: "F3"): System(WorkspaceOverview),
+            (modifiers: [Ctrl], key: "Up"): System(WorkspaceOverview),
+            (modifiers: [Ctrl], key: "Left"): PreviousWorkspace,
+            (modifiers: [Ctrl], key: "Right"): NextWorkspace,
         }
         EOF
         install -m644 ${../../apps/iliada-search-overlay/res/com.system76.CosmicLauncher.desktop} \

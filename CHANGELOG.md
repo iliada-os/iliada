@@ -8,6 +8,11 @@
   buttons put theirs on the left too.
 - **Full screen with the maximize button**: turn it on in Settings,
   Desktop, Window management. The Mac-like style turns it on, as on a Mac.
+- **Mac shortcuts**: turn them on in Settings, Keyboard, Keyboard
+  shortcuts. ⌘Space searches, ⌘M minimizes, ⌘⇧3 and ⌘⇧4 take screenshots,
+  F3 or Ctrl+Up shows the workspaces and Ctrl+Left or Right moves between
+  them. With "⌘ works as Control in apps", ⌘C copies and ⌘V pastes in every
+  app, as on a Mac.
 - GTK apps now use the desktop's icons and fonts, which never reached them
   before.
 
