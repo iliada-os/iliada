@@ -93,7 +93,7 @@ in
         # style, and a maximize button that opens full screen. Both follow
         # COSMIC's toolkit settings, so open apps change at once. Only the
         # apps with windows are patched; the bar's applets have no buttons.
-        patchLibcosmic = pkg: pkg.overrideAttrs (old: {
+        patchLibcosmicWith = libcosmicPatch: pkg: pkg.overrideAttrs (old: {
           postPatch = (old.postPatch or "") + ''
             # Vendored crates are at the top, or a folder down for git sources.
             lc=
@@ -102,9 +102,10 @@ in
               [ -f "$f" ] && lc=''${f%/src/widget/header_bar.rs}
             done
             chmod -R u+w "$lc"
-            patch -d "$lc" -p1 < ${../patches/libcosmic-window-buttons.patch}
+            patch -d "$lc" -p1 < ${libcosmicPatch}
           '';
         });
+        patchLibcosmic = patchLibcosmicWith ../patches/libcosmic-window-buttons.patch;
       in {
         cosmic-files = patchLibcosmic (prev.cosmic-files.overrideAttrs (old: {
           patches = (old.patches or [ ]) ++ [ ../patches/cosmic-files-app-bundles.patch ];
@@ -134,8 +135,9 @@ in
         # a fraction of the memory and time.
         # Its libcosmic draws the title bars of older (X11) apps, so they get
         # the Mac-style buttons too, and its green button opens full screen
-        # when the maximize button is set to.
-        cosmic-comp = patchLibcosmic (prev.cosmic-comp.overrideAttrs (old: {
+        # when the maximize button is set to. It builds an older libcosmic
+        # than the apps, with its own copy of the patch.
+        cosmic-comp = patchLibcosmicWith ../patches/libcosmic-window-buttons-comp.patch (prev.cosmic-comp.overrideAttrs (old: {
           patches = (old.patches or [ ]) ++ [
             ../patches/cosmic-comp-sandbox-app-id.patch
             # Mac-style trackpad gestures (off until Settings, Touchpad turns
