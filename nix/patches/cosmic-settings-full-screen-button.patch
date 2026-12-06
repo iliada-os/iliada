@@ -1,0 +1,72 @@
+diff --git a/cosmic-settings/src/pages/desktop/window_management.rs b/cosmic-settings/src/pages/desktop/window_management.rs
+index 82aaddb..5e769e6 100644
+--- a/cosmic-settings/src/pages/desktop/window_management.rs
++++ b/cosmic-settings/src/pages/desktop/window_management.rs
+@@ -22,6 +22,7 @@ pub enum Message {
+     SetCursorFollowsFocus(bool),
+     ShowActiveWindowHint(bool),
+     ShowMaximizeButton(bool),
++    SetMaximizeFullScreen(bool),
+     ShowMinimizeButton(bool),
+     SetEdgeSnapThreshold(u32),
+     Surface(surface::Action<crate::app::Message>),
+@@ -165,6 +166,14 @@ impl Page {
+                         .set_show_maximize(&config, value);
+                 }
+             }
++            Message::SetMaximizeFullScreen(value) => {
++                if let Ok(config) = cosmic::config::CosmicTk::config() {
++                    let _res = cosmic::config::COSMIC_TK
++                        .write()
++                        .unwrap()
++                        .set_maximize_full_screen(&config, value);
++                }
++            }
+             Message::ShowMinimizeButton(value) => {
+                 if let Ok(config) = cosmic::config::CosmicTk::config() {
+                     let _res = cosmic::config::COSMIC_TK
+@@ -268,6 +277,7 @@ pub fn window_management() -> Section<crate::pages::Message> {
+ pub fn window_controls() -> Section<crate::pages::Message> {
+     crate::slab!(descriptions {
+         maximize = fl!("window-controls", "maximize");
++        full_screen = fl!("window-controls", "full-screen");
+         minimize = fl!("window-controls", "minimize");
+         active_window_hint = fl!("window-controls", "active-window-hint");
+     });
+@@ -288,6 +298,12 @@ pub fn window_controls() -> Section<crate::pages::Message> {
+                     settings::item::builder(&descriptions[maximize])
+                         .toggler(cosmic::config::show_maximize(), Message::ShowMaximizeButton),
+                 )
++                .add_maybe(cosmic::config::show_maximize().then(|| {
++                    settings::item::builder(&descriptions[full_screen]).toggler(
++                        cosmic::config::maximize_full_screen(),
++                        Message::SetMaximizeFullScreen,
++                    )
++                }))
+                 .add(
+                     settings::item::builder(&descriptions[minimize])
+                         .toggler(cosmic::config::show_minimize(), Message::ShowMinimizeButton),
+diff --git a/i18n/el/cosmic_settings.ftl b/i18n/el/cosmic_settings.ftl
+index 869a7af..7fc281b 100644
+--- a/i18n/el/cosmic_settings.ftl
++++ b/i18n/el/cosmic_settings.ftl
+@@ -588,6 +588,7 @@ sound-output = Έξοδος ήχου
+     .right = Δεξί
+ window-controls = Στοιχεία ελέγχου παραθύρων
+     .maximize = Εμφάνιση κουμπιού μεγιστοποίησης
++    .full-screen = Το κουμπί μεγιστοποίησης ανοίγει πλήρη οθόνη
+     .minimize = Εμφάνιση κουμπιού ελαχιστοποίησης
+     .active-window-hint = Εμφάνιση ένδειξης ενεργού παραθύρου
+ window-management-appearance = Διαχείριση παραθύρων
+diff --git a/i18n/en/cosmic_settings.ftl b/i18n/en/cosmic_settings.ftl
+index 2d96ffb..57b8262 100644
+--- a/i18n/en/cosmic_settings.ftl
++++ b/i18n/en/cosmic_settings.ftl
+@@ -520,6 +520,7 @@ edge-gravity = Floating windows gravitate to nearby edges
+ 
+ window-controls = Window controls
+     .maximize = Show maximize button
++    .full-screen = The maximize button opens full screen
+     .minimize = Show minimize button
+     .active-window-hint = Show active window hint
+ 
