@@ -148,12 +148,18 @@ in
           ];
           env = (old.env or { }) // { CARGO_PROFILE_RELEASE_LTO = "thin"; };
         }));
-        # Chrome and GTK apps draw their own window buttons, where GNOME's
-        # button layout says; COSMIC's settings daemon keeps that in step
-        # with the toolkit settings, and puts them on the left for the
-        # Mac-like style.
+        # COSMIC's settings daemon passes the desktop's settings on to Chrome
+        # and GTK apps through GNOME's settings: light or dark, icons, fonts
+        # and where the window buttons go (on the left for the Mac-like
+        # style). It needs GNOME's settings schemas to write them, and the
+        # system has none.
         cosmic-settings-daemon = prev.cosmic-settings-daemon.overrideAttrs (old: {
           patches = (old.patches or [ ]) ++ [ ../patches/cosmic-settings-daemon-mac-buttons.patch ];
+          nativeBuildInputs = (old.nativeBuildInputs or [ ]) ++ [ final.makeWrapper ];
+          postFixup = (old.postFixup or "") + ''
+            wrapProgram $out/bin/cosmic-settings-daemon \
+              --prefix XDG_DATA_DIRS : ${final.gsettings-desktop-schemas}/share/gsettings-schemas/${final.gsettings-desktop-schemas.name}
+          '';
         });
         # One Settings app: COSMIC Settings shows Iliada's pages (account,
         # privacy, Homer, updates, backup…) among its own. Iliada's source

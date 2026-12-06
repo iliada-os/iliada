@@ -40,6 +40,10 @@ they belong; keep each one short enough to act on.
 
 ## To check
 
+- An older (X11) app in full screen has no title bar, so only the keyboard
+  shortcut brings it back. As on a Mac, show its title bar when the
+  pointer reaches the top of the screen.
+
 - Mac-style gestures on a real trackpad: three fingers sideways and up, a
   pinch, and swiping down to close the overview. Tried so far with a
   virtual touchpad in the dev VM.
