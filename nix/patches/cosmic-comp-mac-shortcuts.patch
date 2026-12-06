@@ -1,0 +1,87 @@
+diff --git a/src/config/mod.rs b/src/config/mod.rs
+index 88a1d82..bf35129 100644
+--- a/src/config/mod.rs
++++ b/src/config/mod.rs
+@@ -265,7 +265,7 @@ impl Config {
+         // Kiosk mode disables shortcuts
+         if !kiosk_mode {
+             system_actions = shortcuts::system_actions(&settings_context);
+-            shortcuts = shortcuts::shortcuts(&settings_context);
++            shortcuts = iliada_shortcuts(&settings_context, &config);
+ 
+             // Listen for updates to the keybindings config.
+             match cosmic_config::calloop::ConfigWatchSource::new(&settings_context) {
+@@ -275,9 +275,11 @@ impl Config {
+                             for key in keys {
+                                 match key.as_str() {
+                                     // Reload the keyboard shortcuts config.
+-                                    "custom" | "defaults" => {
+-                                        state.common.config.shortcuts =
+-                                            shortcuts::shortcuts(&config);
++                                    "custom" | "defaults" | "mac" => {
++                                        state.common.config.shortcuts = iliada_shortcuts(
++                                            &config,
++                                            &state.common.config.cosmic_helper,
++                                        );
+                                     }
+ 
+                                     "system_actions" => {
+@@ -762,6 +764,37 @@ impl DynamicConfig {
+     }
+ }
+ 
++/// Iliada: the keyboard shortcuts in use. With Mac shortcuts on (the
++/// `mac_shortcuts` setting), the Mac set (the shortcuts' `mac` key) comes
++/// between COSMIC's defaults and the person's own shortcuts, which still win.
++/// When the keyboard swaps the ⌘ and Ctrl keys, so that ⌘C copies in apps,
++/// the Mac set swaps them too: its shortcuts stay on the same keys.
++pub fn iliada_shortcuts(
++    context: &cosmic_config::Config,
++    comp: &cosmic_config::Config,
++) -> Shortcuts {
++    if !get_config::<bool>(comp, "mac_shortcuts") {
++        return shortcuts::shortcuts(context);
++    }
++    let swapped = get_config::<XkbConfig>(comp, "xkb_config")
++        .options
++        .as_deref()
++        .is_some_and(|options| options.split(',').any(|o| o.trim() == "ctrl:swap_lwin_lctl"));
++    let mut all = context.get::<Shortcuts>("defaults").unwrap_or_default();
++    if let Ok(mac) = context.get::<Shortcuts>("mac") {
++        for (mut binding, action) in mac.0 {
++            if swapped {
++                std::mem::swap(&mut binding.modifiers.ctrl, &mut binding.modifiers.logo);
++            }
++            all.0.insert(binding, action);
++        }
++    }
++    if let Ok(custom) = context.get::<Shortcuts>("custom") {
++        all.0.extend(custom.0);
++    }
++    all
++}
++
+ pub fn xkb_config_to_wl(config: &XkbConfig) -> WlXkbConfig<'_> {
+     WlXkbConfig {
+         rules: &config.rules,
+@@ -818,6 +851,9 @@ fn config_changed(config: cosmic_config::Config, keys: Vec<String>, state: &mut
+         match key.as_str() {
+             "xkb_config" => {
+                 let value = get_config::<XkbConfig>(&config, "xkb_config");
++                // Iliada: the Mac shortcuts follow a swap of the ⌘ and Ctrl keys.
++                state.common.config.shortcuts =
++                    iliada_shortcuts(&state.common.config.settings_context, &config);
+                 let seats = state
+                     .common
+                     .shell
+@@ -1000,6 +1036,10 @@ fn config_changed(config: cosmic_config::Config, keys: Vec<String>, state: &mut
+                     }
+                 }
+             }
++            "mac_shortcuts" => {
++                state.common.config.shortcuts =
++                    iliada_shortcuts(&state.common.config.settings_context, &config);
++            }
+             "mac_gestures" => {
+                 state.common.config.cosmic_conf.mac_gestures =
+                     get_config::<bool>(&config, "mac_gestures");

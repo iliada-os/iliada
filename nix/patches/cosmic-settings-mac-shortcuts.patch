@@ -1,0 +1,209 @@
+diff --git a/cosmic-settings/src/pages/input/keyboard/shortcuts/mod.rs b/cosmic-settings/src/pages/input/keyboard/shortcuts/mod.rs
+index 12b77b9..5960c5d 100644
+--- a/cosmic-settings/src/pages/input/keyboard/shortcuts/mod.rs
++++ b/cosmic-settings/src/pages/input/keyboard/shortcuts/mod.rs
+@@ -18,7 +18,7 @@ use cosmic::iced::Length;
+ use cosmic::widget::list::ListButton;
+ use cosmic::widget::{self, settings, text};
+ use cosmic::{Apply, Element, Task};
+-use cosmic_config::ConfigGet;
++use cosmic_config::{ConfigGet, ConfigSet};
+ use cosmic_settings_config::Binding;
+ use cosmic_settings_config::shortcuts::action::{
+     Direction, FocusDirection, Orientation, ResizeDirection,
+@@ -39,6 +39,81 @@ pub struct Page {
+     search_model: Model,
+     shortcuts_context: Option<cosmic_config::Config>,
+     sub_pages: SubPages,
++    mac: MacKeys,
++}
++
++/// Iliada: Mac shortcuts, and the ⌘ key as Control in apps.
++#[derive(Default)]
++struct MacKeys {
++    config: Option<cosmic_config::Config>,
++    shortcuts: bool,
++    command_as_control: bool,
++}
++
++/// The keyboard options that swap the ⌘ (Windows) keys with Control.
++const SWAP_COMMAND_CONTROL: [&str; 2] = ["ctrl:swap_lwin_lctl", "ctrl:swap_rwin_rctl"];
++
++impl MacKeys {
++    fn load(&mut self) {
++        if self.config.is_none() {
++            self.config = cosmic_config::Config::new("com.system76.CosmicComp", 1).ok();
++        }
++        let Some(config) = &self.config else { return };
++        self.shortcuts = config.get::<bool>("mac_shortcuts").unwrap_or(false);
++        self.command_as_control = config
++            .get::<cosmic_comp_config::XkbConfig>("xkb_config")
++            .ok()
++            .and_then(|xkb| xkb.options)
++            .is_some_and(|options| options.split(',').any(|o| o.trim() == SWAP_COMMAND_CONTROL[0]));
++    }
++
++    fn set_shortcuts(&mut self, on: bool) {
++        self.shortcuts = on;
++        if let Some(config) = &self.config {
++            if let Err(err) = config.set("mac_shortcuts", on) {
++                tracing::error!(?err, "Failed to set config 'mac_shortcuts'");
++            }
++        }
++        if !on && self.command_as_control {
++            self.set_command_as_control(false);
++        }
++        // Workspaces side by side, so Ctrl+Left and Right move between them.
++        if on {
++            use cosmic_comp_config::workspace::{WorkspaceConfig, WorkspaceLayout};
++            if let Some(config) = &self.config {
++                let mut workspaces = config.get::<WorkspaceConfig>("workspaces").unwrap_or_default();
++                if workspaces.workspace_layout != WorkspaceLayout::Horizontal {
++                    workspaces.workspace_layout = WorkspaceLayout::Horizontal;
++                    if let Err(err) = config.set("workspaces", workspaces) {
++                        tracing::error!(?err, "Failed to set config 'workspaces'");
++                    }
++                }
++            }
++        }
++    }
++
++    fn set_command_as_control(&mut self, on: bool) {
++        self.command_as_control = on;
++        let Some(config) = &self.config else { return };
++        let mut xkb = config
++            .get::<cosmic_comp_config::XkbConfig>("xkb_config")
++            .unwrap_or_default();
++        let mut options: Vec<String> = xkb
++            .options
++            .as_deref()
++            .unwrap_or("")
++            .split(',')
++            .map(|o| o.trim().to_owned())
++            .filter(|o| !o.is_empty() && !SWAP_COMMAND_CONTROL.contains(&o.as_str()))
++            .collect();
++        if on {
++            options.extend(SWAP_COMMAND_CONTROL.iter().map(|o| (*o).to_owned()));
++        }
++        xkb.options = (!options.is_empty()).then(|| options.join(","));
++        if let Err(err) = config.set("xkb_config", xkb) {
++            tracing::error!(?err, "Failed to set config 'xkb_config'");
++        }
++    }
+ }
+ 
+ #[derive(Default)]
+@@ -76,6 +151,10 @@ pub enum Message {
+     Category(Category),
+     Search(String),
+     SearchShortcut(ShortcutMessage),
++    /// Iliada: Mac shortcuts on or off.
++    MacShortcuts(bool),
++    /// Iliada: the ⌘ key works as Control in apps.
++    CommandAsControl(bool),
+ }
+ 
+ #[derive(Clone, Copy, Debug)]
+@@ -106,6 +185,7 @@ impl Default for Page {
+                 system: page::Entity::null(),
+                 window_tiling: page::Entity::null(),
+             },
++            mac: MacKeys::default(),
+         }
+     }
+ }
+@@ -155,6 +235,7 @@ impl page::Page<crate::pages::Message> for Page {
+         }
+ 
+         self.reload_search();
++        self.mac.load();
+ 
+         Task::none()
+     }
+@@ -214,6 +295,16 @@ impl Page {
+             }
+ 
+             Message::SearchShortcut(message) => self.search_model.update(message),
++
++            Message::MacShortcuts(on) => {
++                self.mac.set_shortcuts(on);
++                Task::none()
++            }
++
++            Message::CommandAsControl(on) => {
++                self.mac.set_command_as_control(on);
++                Task::none()
++            }
+         }
+     }
+ 
+@@ -433,6 +524,10 @@ fn shortcuts() -> Section<crate::pages::Message> {
+         nav_label = fl!("nav-shortcuts");
+         system_label = fl!("system-shortcut");
+         window_tiling_label = fl!("window-tiling");
++        mac_shortcuts = fl!("mac-shortcuts");
++        mac_shortcuts_desc = fl!("mac-shortcuts", "desc");
++        command_as_control = fl!("mac-shortcuts", "command-as-control");
++        command_as_control_desc = fl!("mac-shortcuts", "command-as-control-desc");
+     });
+ 
+     Section::default()
+@@ -491,9 +586,25 @@ fn shortcuts() -> Section<crate::pages::Message> {
+                 page.search_model.view().map(Message::SearchShortcut)
+             };
+ 
+-            widget::column::with_capacity(2)
++            // Iliada: Mac shortcuts, and ⌘ as Control in apps.
++            let mac = page.search.input.is_empty().then(|| {
++                settings::section()
++                    .add(
++                        settings::item::builder(&descriptions[mac_shortcuts])
++                            .description(&descriptions[mac_shortcuts_desc])
++                            .toggler(page.mac.shortcuts, Message::MacShortcuts),
++                    )
++                    .add_maybe(page.mac.shortcuts.then(|| {
++                        settings::item::builder(&descriptions[command_as_control])
++                            .description(&descriptions[command_as_control_desc])
++                            .toggler(page.mac.command_as_control, Message::CommandAsControl)
++                    }))
++            });
++
++            widget::column::with_capacity(3)
+                 .spacing(32)
+                 .push(search)
++                .push_maybe(mac)
+                 .push(content)
+                 .apply(Element::from)
+                 .map(crate::pages::Message::KeyboardShortcuts)
+diff --git a/i18n/el/cosmic_settings.ftl b/i18n/el/cosmic_settings.ftl
+index 7fc281b..534417e 100644
+--- a/i18n/el/cosmic_settings.ftl
++++ b/i18n/el/cosmic_settings.ftl
+@@ -324,6 +324,11 @@ keyboard-sources = Πηγές εισόδου
+     .view-layout = Προβολή διάταξης πληκτρολογίου
+     .remove = Αφαίρεση
+     .add = Προσθήκη πηγής εισόδου
++mac-shortcuts = Συντομεύσεις Mac
++    .desc = Το ⌘Space κάνει αναζήτηση, το ⌘M ελαχιστοποιεί, τα ⌘⇧3 και ⌘⇧4 τραβούν στιγμιότυπα, το F3 ή το Ctrl+Πάνω δείχνει τους χώρους εργασίας και το Ctrl+Αριστερά ή Δεξιά μετακινεί ανάμεσά τους. Στα περισσότερα πληκτρολόγια το ⌘ είναι το πλήκτρο Windows.
++    .command-as-control = Το ⌘ λειτουργεί ως Control στις εφαρμογές
++    .command-as-control-desc = Το ⌘C αντιγράφει, το ⌘V επικολλά και το ⌘S αποθηκεύει σε κάθε εφαρμογή, όπως σε Mac. Οι συντομεύσεις της επιφάνειας εργασίας που χρησιμοποιούσαν το ⌘ πάνε στο Control. Σε τερματικό, το ⌘C σταματά ό,τι εκτελείται.
++
+ nav-shortcuts = Πλοήγηση
+     .prev-output = Εστίαση στην προηγούμενη έξοδο
+     .next-output = Εστίαση στην επόμενη έξοδο
+diff --git a/i18n/en/cosmic_settings.ftl b/i18n/en/cosmic_settings.ftl
+index 57b8262..38e121c 100644
+--- a/i18n/en/cosmic_settings.ftl
++++ b/i18n/en/cosmic_settings.ftl
+@@ -812,6 +812,11 @@ custom-shortcuts = Custom shortcuts
+ 
+ modified = { $count } modified
+ 
++mac-shortcuts = Mac shortcuts
++    .desc = ⌘Space searches, ⌘M minimizes, ⌘⇧3 and ⌘⇧4 take screenshots, F3 or Ctrl+Up shows the workspaces and Ctrl+Left or Right moves between them. ⌘ is the Windows key on most keyboards.
++    .command-as-control = ⌘ works as Control in apps
++    .command-as-control-desc = ⌘C copies, ⌘V pastes and ⌘S saves in every app, as on a Mac. The desktop shortcuts that used ⌘ move to Control. In a terminal, ⌘C stops what is running.
++
+ nav-shortcuts = Navigation
+     .prev-output = Focus previous output
+     .next-output = Focus next output
