@@ -149,8 +149,8 @@ in
           env = (old.env or { }) // { CARGO_PROFILE_RELEASE_LTO = "thin"; };
         }));
         # COSMIC's settings daemon passes the desktop's settings on to Chrome
-        # and GTK apps through GNOME's settings: light or dark, icons, fonts
-        # and where the window buttons go (on the left for the Mac-like
+        # and GTK apps through GNOME's settings: icons, fonts and where the
+        # window buttons go (on the left for the Mac-like
         # style). It needs GNOME's settings schemas to write them, and the
         # system has none.
         cosmic-settings-daemon = prev.cosmic-settings-daemon.overrideAttrs (old: {
