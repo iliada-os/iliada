@@ -1,5 +1,5 @@
 diff --git a/cosmic-settings/src/pages/input/keyboard/shortcuts/mod.rs b/cosmic-settings/src/pages/input/keyboard/shortcuts/mod.rs
-index 12b77b9..8fd394f 100644
+index 12b77b9..5960c5d 100644
 --- a/cosmic-settings/src/pages/input/keyboard/shortcuts/mod.rs
 +++ b/cosmic-settings/src/pages/input/keyboard/shortcuts/mod.rs
 @@ -18,7 +18,7 @@ use cosmic::iced::Length;
@@ -11,7 +11,7 @@ index 12b77b9..8fd394f 100644
  use cosmic_settings_config::Binding;
  use cosmic_settings_config::shortcuts::action::{
      Direction, FocusDirection, Orientation, ResizeDirection,
-@@ -39,6 +39,68 @@ pub struct Page {
+@@ -39,6 +39,81 @@ pub struct Page {
      search_model: Model,
      shortcuts_context: Option<cosmic_config::Config>,
      sub_pages: SubPages,
@@ -53,6 +53,19 @@ index 12b77b9..8fd394f 100644
 +        if !on && self.command_as_control {
 +            self.set_command_as_control(false);
 +        }
++        // Workspaces side by side, so Ctrl+Left and Right move between them.
++        if on {
++            use cosmic_comp_config::workspace::{WorkspaceConfig, WorkspaceLayout};
++            if let Some(config) = &self.config {
++                let mut workspaces = config.get::<WorkspaceConfig>("workspaces").unwrap_or_default();
++                if workspaces.workspace_layout != WorkspaceLayout::Horizontal {
++                    workspaces.workspace_layout = WorkspaceLayout::Horizontal;
++                    if let Err(err) = config.set("workspaces", workspaces) {
++                        tracing::error!(?err, "Failed to set config 'workspaces'");
++                    }
++                }
++            }
++        }
 +    }
 +
 +    fn set_command_as_control(&mut self, on: bool) {
@@ -80,7 +93,7 @@ index 12b77b9..8fd394f 100644
  }
  
  #[derive(Default)]
-@@ -76,6 +138,10 @@ pub enum Message {
+@@ -76,6 +151,10 @@ pub enum Message {
      Category(Category),
      Search(String),
      SearchShortcut(ShortcutMessage),
@@ -91,7 +104,7 @@ index 12b77b9..8fd394f 100644
  }
  
  #[derive(Clone, Copy, Debug)]
-@@ -106,6 +172,7 @@ impl Default for Page {
+@@ -106,6 +185,7 @@ impl Default for Page {
                  system: page::Entity::null(),
                  window_tiling: page::Entity::null(),
              },
@@ -99,7 +112,7 @@ index 12b77b9..8fd394f 100644
          }
      }
  }
-@@ -155,6 +222,7 @@ impl page::Page<crate::pages::Message> for Page {
+@@ -155,6 +235,7 @@ impl page::Page<crate::pages::Message> for Page {
          }
  
          self.reload_search();
@@ -107,7 +120,7 @@ index 12b77b9..8fd394f 100644
  
          Task::none()
      }
-@@ -214,6 +282,16 @@ impl Page {
+@@ -214,6 +295,16 @@ impl Page {
              }
  
              Message::SearchShortcut(message) => self.search_model.update(message),
@@ -124,7 +137,7 @@ index 12b77b9..8fd394f 100644
          }
      }
  
-@@ -433,6 +511,10 @@ fn shortcuts() -> Section<crate::pages::Message> {
+@@ -433,6 +524,10 @@ fn shortcuts() -> Section<crate::pages::Message> {
          nav_label = fl!("nav-shortcuts");
          system_label = fl!("system-shortcut");
          window_tiling_label = fl!("window-tiling");
@@ -135,7 +148,7 @@ index 12b77b9..8fd394f 100644
      });
  
      Section::default()
-@@ -491,9 +573,25 @@ fn shortcuts() -> Section<crate::pages::Message> {
+@@ -491,9 +586,25 @@ fn shortcuts() -> Section<crate::pages::Message> {
                  page.search_model.view().map(Message::SearchShortcut)
              };
  
