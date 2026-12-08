@@ -24,7 +24,8 @@ fn main() -> Result<()> {
         .init();
     let cli = Cli::parse();
     let paths = Paths::for_this_person(cli.applications)?;
-    let language = ["LC_ALL", "LC_MESSAGES", "LANG"].iter().find_map(|v| std::env::var(v).ok().filter(|s| !s.is_empty()));
+    let language =
+        ["LC_ALL", "LC_MESSAGES", "LANG"].iter().find_map(|v| std::env::var(v).ok().filter(|s| !s.is_empty()));
     let greek = language.is_some_and(|l| l.starts_with("el"));
     loop {
         match appdata::check(&paths, &mut PermissionsFile, greek) {
