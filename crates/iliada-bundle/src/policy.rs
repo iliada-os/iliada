@@ -1020,6 +1020,23 @@ impl Policy {
         Ok(())
     }
 
+    /// This person's answers for one app.
+    pub fn answers_of(&self, app: &str) -> Vec<(Key, Value)> {
+        self.user.apps.get(app).map(|a| a.iter().map(|(k, v)| (*k, *v)).collect()).unwrap_or_default()
+    }
+
+    /// Put back answers kept elsewhere (an app's data in the Trash). An
+    /// answer given since stays as it is.
+    pub fn restore_answers(&mut self, app: &str, answers: &[(Key, Value)]) {
+        if answers.is_empty() {
+            return;
+        }
+        let mine = self.user.apps.entry(app.to_owned()).or_default();
+        for (k, v) in answers {
+            mine.entry(*k).or_insert(*v);
+        }
+    }
+
     /// Forget answers (asked again next time): one app's, or everyone's.
     pub fn reset(&mut self, app: Option<&str>) {
         match app {
