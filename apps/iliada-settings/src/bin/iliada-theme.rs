@@ -27,7 +27,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 _ => return Err(USAGE.into()),
             };
             let root = style::user_config_root();
-            style::apply(style, &root, !keep && style::wallpaper_is_from_a_style(&root))
+            style::apply(
+                style,
+                &root,
+                !keep && style::wallpaper_is_from_a_style(&root),
+                style::mac_behaviour_wanted(&root),
+            )
         }
         [dir, wallpapers] => style::write_defaults(Path::new(dir), Path::new(wallpapers)),
         _ => Err(USAGE.into()),
