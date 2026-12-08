@@ -1546,10 +1546,7 @@ impl Panel {
                     .description(fl!("style-wallpaper-desc"))
                     .toggler(self.style_wallpaper, Message::StyleWallpaper),
             )
-            .add(info(
-                if self.style_busy { fl!("style-applying") } else { fl!("style-mode-note") },
-                None,
-            ));
+            .add(info(if self.style_busy { fl!("style-applying") } else { fl!("style-mode-note") }, None));
         settings::view_column(vec![section.into()]).into()
     }
 
