@@ -13,6 +13,10 @@
   F3 or Ctrl+Up shows the workspaces and Ctrl+Left or Right moves between
   them (workspaces go side by side, as on a Mac). With "⌘ works as Control
   in apps", ⌘C copies and ⌘V pastes in every app, as on a Mac.
+- **An app's data goes with it**: when you remove an app, its settings
+  and other files of its own go to the Trash next to it, as "Krita data",
+  with the permissions you gave it. Empty the Trash to delete them; put
+  the app back or install it again and they come back.
 - Print Screen sometimes did not take a screenshot: the screenshot service
   could start before the desktop was ready.
 - GTK apps now use the desktop's icons and fonts, which never reached them

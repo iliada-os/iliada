@@ -26,7 +26,12 @@ iliada install libreoffice-writer      # names with spaces: use dashes
 ```
 
 To remove an app, drag it from Applications to the Trash (or
-`iliada remove firefox`).
+`iliada remove firefox`). A few seconds later its own files (settings,
+caches, sign-ins) follow it into the Trash as one item, "Firefox data",
+with the permissions you gave it. Empty the Trash to delete everything.
+Change your mind before that, put the app back or install it again, and
+its data comes back too. Documents you saved in your own folders always
+stay where they are.
 
 **An app that isn't in agora?** Search for it anyway. Debian packages
 about 2,000 desktop apps, and agora lists the ones it doesn't have under
