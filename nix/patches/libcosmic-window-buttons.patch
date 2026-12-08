@@ -1,5 +1,5 @@
 diff --git a/src/app/action.rs b/src/app/action.rs
-index bf240dda..ea2fb3ec 100644
+index bf240dd..ea2fb3e 100644
 --- a/src/app/action.rs
 +++ b/src/app/action.rs
 @@ -30,6 +30,8 @@ pub enum Action {
@@ -12,7 +12,7 @@ index bf240dda..ea2fb3ec 100644
      Minimize,
      /// Activates a navigation element from the nav bar.
 diff --git a/src/app/cosmic.rs b/src/app/cosmic.rs
-index c2521b3f..56905be5 100644
+index c2521b3..56905be 100644
 --- a/src/app/cosmic.rs
 +++ b/src/app/cosmic.rs
 @@ -836,6 +836,8 @@ impl<T: Application> Cosmic<T> {
@@ -43,7 +43,7 @@ index c2521b3f..56905be5 100644
                  self.app.core_mut().nav_bar_set_toggled_condensed(false);
                  return self.app.on_nav_select(key);
 diff --git a/src/app/mod.rs b/src/app/mod.rs
-index 84cf57f8..a9c4b274 100644
+index 84cf57f..fa6028d 100644
 --- a/src/app/mod.rs
 +++ b/src/app/mod.rs
 @@ -777,6 +777,7 @@ impl<App: Application> ApplicationExt for App {
@@ -54,13 +54,15 @@ index 84cf57f8..a9c4b274 100644
                          .sharp_corners(sharp_corners)
                          .title(&core.window.header_title)
                          .on_drag(crate::Action::Cosmic(Action::Drag))
-@@ -801,7 +802,13 @@ impl<App: Application> ApplicationExt for App {
+@@ -801,7 +802,15 @@ impl<App: Application> ApplicationExt for App {
                      }
  
                      if core.window.show_maximize && crate::config::show_maximize() {
 -                        header = header.on_maximize(crate::Action::Cosmic(Action::Maximize));
++                        // In full screen this button always leaves it, even
++                        // after the setting changed while the window was there.
 +                        header = header.on_maximize(crate::Action::Cosmic(
-+                            if crate::config::maximize_full_screen() {
++                            if crate::config::maximize_full_screen() || core.window.is_fullscreen {
 +                                Action::Fullscreen
 +                            } else {
 +                                Action::Maximize
@@ -70,7 +72,7 @@ index 84cf57f8..a9c4b274 100644
  
                      if core.window.show_minimize && crate::config::show_minimize() {
 diff --git a/src/config/mod.rs b/src/config/mod.rs
-index 9807961c..587c446e 100644
+index 9807961..587c446 100644
 --- a/src/config/mod.rs
 +++ b/src/config/mod.rs
 @@ -55,6 +55,18 @@ pub fn show_maximize() -> bool {
@@ -115,7 +117,7 @@ index 9807961c..587c446e 100644
              header_size: Density::Standard,
              interface_density: Density::Standard,
 diff --git a/src/core.rs b/src/core.rs
-index a3483b63..fd657ecc 100644
+index a3483b6..fd657ec 100644
 --- a/src/core.rs
 +++ b/src/core.rs
 @@ -39,6 +39,7 @@ pub struct Window {
@@ -135,7 +137,7 @@ index a3483b63..fd657ecc 100644
                  width: 0.,
                  border_padding: None,
 diff --git a/src/widget/header_bar.rs b/src/widget/header_bar.rs
-index 556466fd..90dc0e2a 100644
+index 556466f..35ebd91 100644
 --- a/src/widget/header_bar.rs
 +++ b/src/widget/header_bar.rs
 @@ -24,6 +24,7 @@ pub fn header_bar<'a, Message>() -> HeaderBar<'a, Message> {
@@ -192,9 +194,9 @@ index 556466fd..90dc0e2a 100644
 +        const GREEN: iced::Color = iced::Color::from_rgb8(0x28, 0xC8, 0x40);
 +
 +        let zoom: &'static [u8] = match (crate::config::maximize_full_screen(), self.fullscreen) {
-+            (true, true) => LIGHT_EXIT_FULL_SCREEN,
++            (_, true) => LIGHT_EXIT_FULL_SCREEN,
 +            (true, false) => LIGHT_FULL_SCREEN,
-+            (false, _) => LIGHT_ZOOM,
++            (false, false) => LIGHT_ZOOM,
 +        };
 +        let buttons: Vec<(Message, iced::Color, &'static [u8])> = [
 +            self.on_close.take().map(|m| (m, RED, LIGHT_CLOSE)),
