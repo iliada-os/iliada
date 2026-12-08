@@ -123,6 +123,22 @@ in
       };
     };
 
+    # Each person's own: an app's data and permission answers go to their
+    # Trash with the app ("Krita data"), and come back with it.
+    systemd.user.services.iliada-app-data = {
+      description = "Move an app's data to the Trash with the app";
+      wantedBy = [ "default.target" ];
+      serviceConfig = {
+        ExecStart = lib.escapeShellArgs [
+          "${config.iliada.package}/bin/iliada-app-data"
+          "--applications" cfg.root
+        ];
+        Restart = "on-failure";
+        RestartSec = 10;
+        Nice = 10;
+      };
+    };
+
     users.users.iliada-ingest = lib.mkIf cfg.ingest.enable {
       isSystemUser = true;
       group = "iliada-apps";

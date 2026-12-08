@@ -11,6 +11,7 @@
 //! is recorded without anyone editing a file. Phase 2 adds signature checks
 //! and MIME registration here.
 
+pub mod appdata;
 pub mod applist;
 pub mod icon;
 
