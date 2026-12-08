@@ -274,6 +274,8 @@ pub enum Message {
     /// Settings → Style: this style picked; change the wallpaper too or not.
     StyleChoose(Style),
     StyleWallpaper(bool),
+    /// Settings → Style: "Also use Mac behaviour" with the Mac-like style.
+    StyleMacBehaviour(bool),
     Account(account::Msg),
     Status(Result<Status, String>),
     Run(Request),
@@ -401,6 +403,7 @@ pub struct Panel {
     /// one changes the wallpaper too.
     style: Option<Style>,
     style_wallpaper: bool,
+    style_mac_behaviour: bool,
     /// Settings → Phone: the phone link's status, and the current round of
     /// refreshing it (0 when the page is not showing).
     phone: Option<Result<phone::Status, String>>,
@@ -1528,6 +1531,11 @@ impl Panel {
         let section = settings::section()
             .title(fl!("page-style"))
             .add(settings::item_row(vec![picker.into()]))
+            .add_maybe((self.style == Some(Style::Mac)).then(|| {
+                settings::item::builder(fl!("style-mac-behaviour"))
+                    .description(fl!("style-mac-behaviour-desc"))
+                    .toggler(self.style_mac_behaviour, Message::StyleMacBehaviour)
+            }))
             .add(
                 settings::item::builder(fl!("style-wallpaper"))
                     .description(fl!("style-wallpaper-desc"))
@@ -1635,6 +1643,7 @@ impl Panel {
             dnd_to: String::new(),
             style: None,
             style_wallpaper: true,
+            style_mac_behaviour: true,
             phone: None,
             phone_round: 0,
         }
@@ -1672,6 +1681,7 @@ impl Panel {
             self.style = Some(looks::current(&root).unwrap_or(Style::Iliada));
             // A wallpaper of the person's own stays unless they ask.
             self.style_wallpaper = looks::wallpaper_is_from_a_style(&root);
+            self.style_mac_behaviour = looks::mac_behaviour_wanted(&root);
         }
         if self.page() == Page::Notifications {
             self.load_notify();
@@ -1735,12 +1745,17 @@ impl Panel {
         match message {
             Message::Refresh => return load_status(),
             Message::StyleChoose(style) => {
-                match looks::apply(style, &looks::user_config_root(), self.style_wallpaper) {
+                let root = looks::user_config_root();
+                match looks::apply(style, &root, self.style_wallpaper, self.style_mac_behaviour) {
                     Ok(()) => self.style = Some(style),
                     Err(e) => self.error = Some(fl!("style-failed", error = e.to_string())),
                 }
             }
             Message::StyleWallpaper(on) => self.style_wallpaper = on,
+            Message::StyleMacBehaviour(on) => match looks::choose_mac_behaviour(&looks::user_config_root(), on) {
+                Ok(()) => self.style_mac_behaviour = on,
+                Err(e) => self.error = Some(fl!("style-failed", error = e.to_string())),
+            },
             Message::Account(account::Msg::Restore) => {
                 let from = self.account.latest().map(|m| m.computer.clone()).unwrap_or_default();
                 self.confirm = Some(Confirm::AccountRestore(from));
