@@ -27,16 +27,6 @@ they belong; keep each one short enough to act on.
 
 ## To check
 
-- A window in full screen keeps no buttons after a change from the
-  Mac-like style to another (seen in the dev VM with Settings): only the
-  keyboard brings it out of full screen. Show the buttons, or leave full
-  screen when the style changes.
-- Picking a style takes about 10 seconds in the dev VM, and the cards show
-  nothing meanwhile (a second click seems needed). Mark the card at once
-  and apply in the background.
-- In the Trash, an app (`Krita.app`) shows as a plain folder with its
-  contents, not as the app with its icon.
-
 - Mac shortcuts: Ctrl+Down (the app's windows, as Mission Control's App
   Exposé) needs a view COSMIC does not have. The Keyboard shortcuts lists
   do not show the Mac set yet, and with ⌘ as Control a terminal's copy is

@@ -22,6 +22,12 @@
   and other files of its own go to the Trash next to it, as "Krita data",
   with the permissions you gave it. Empty the Trash to delete them; put
   the app back or install it again and they come back.
+- A window left in full screen after a change of style now leaves it with
+  its maximize button.
+- Picking a style in Settings marks it at once and says it is changing
+  the style while the desktop follows, instead of seeming to do nothing.
+- An app in the Trash shows as the app, with its icon and name; put it
+  back to open it.
 - Print Screen sometimes did not take a screenshot: the screenshot service
   could start before the desktop was ready.
 - GTK apps now use the desktop's icons and fonts, which never reached them

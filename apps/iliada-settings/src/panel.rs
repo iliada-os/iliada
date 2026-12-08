@@ -273,6 +273,8 @@ pub enum Message {
     Refresh,
     /// Settings → Style: this style picked; change the wallpaper too or not.
     StyleChoose(Style),
+    /// The style is in place (or could not be), applied in the background.
+    StyleApplied(Result<(), String>),
     StyleWallpaper(bool),
     /// Settings → Style: "Also use Mac behaviour" with the Mac-like style.
     StyleMacBehaviour(bool),
@@ -404,6 +406,9 @@ pub struct Panel {
     style: Option<Style>,
     style_wallpaper: bool,
     style_mac_behaviour: bool,
+    /// A style is being applied; the last one picked meanwhile comes next.
+    style_busy: bool,
+    style_next: Option<Style>,
     /// Settings → Phone: the phone link's status, and the current round of
     /// refreshing it (0 when the page is not showing).
     phone: Option<Result<phone::Status, String>>,
@@ -1541,7 +1546,10 @@ impl Panel {
                     .description(fl!("style-wallpaper-desc"))
                     .toggler(self.style_wallpaper, Message::StyleWallpaper),
             )
-            .add(info(fl!("style-mode-note"), None));
+            .add(info(
+                if self.style_busy { fl!("style-applying") } else { fl!("style-mode-note") },
+                None,
+            ));
         settings::view_column(vec![section.into()]).into()
     }
 
@@ -1644,6 +1652,8 @@ impl Panel {
             style: None,
             style_wallpaper: true,
             style_mac_behaviour: true,
+            style_busy: false,
+            style_next: None,
             phone: None,
             phone_round: 0,
         }
@@ -1741,14 +1751,41 @@ impl Panel {
         )
     }
 
+    /// Applies a style away from the window, which stays responsive while
+    /// every app and the bars take on the new look.
+    fn apply_style(&mut self, style: Style) -> Task<Message> {
+        self.style_busy = true;
+        let (wallpaper, mac_behaviour) = (self.style_wallpaper, self.style_mac_behaviour);
+        cosmic::task::future(async move {
+            let applied = tokio::task::spawn_blocking(move || {
+                looks::apply(style, &looks::user_config_root(), wallpaper, mac_behaviour).map_err(|e| e.to_string())
+            })
+            .await
+            .unwrap_or_else(|e| Err(e.to_string()));
+            Message::StyleApplied(applied)
+        })
+    }
+
     pub fn update(&mut self, message: Message) -> Task<Message> {
         match message {
             Message::Refresh => return load_status(),
             Message::StyleChoose(style) => {
-                let root = looks::user_config_root();
-                match looks::apply(style, &root, self.style_wallpaper, self.style_mac_behaviour) {
-                    Ok(()) => self.style = Some(style),
-                    Err(e) => self.error = Some(fl!("style-failed", error = e.to_string())),
+                // The card shows as chosen at once; the desktop follows.
+                self.style = Some(style);
+                if self.style_busy {
+                    self.style_next = Some(style);
+                    return Task::none();
+                }
+                return self.apply_style(style);
+            }
+            Message::StyleApplied(result) => {
+                self.style_busy = false;
+                if let Err(e) = result {
+                    self.style_next = None;
+                    self.error = Some(fl!("style-failed", error = e));
+                    self.style = looks::current(&looks::user_config_root());
+                } else if let Some(next) = self.style_next.take() {
+                    return self.apply_style(next);
                 }
             }
             Message::StyleWallpaper(on) => self.style_wallpaper = on,

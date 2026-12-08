@@ -103,6 +103,7 @@ style-wallpaper = Change the wallpaper too
 style-wallpaper-desc = Each style comes with a wallpaper. A picture of your own stays unless you turn this on.
 style-mode-note = Light or dark stays as you set it in Appearance.
 style-failed = The style could not be applied: { $error }
+style-applying = Changing the style…
 
 ## Permissions
 cap-camera = Camera
