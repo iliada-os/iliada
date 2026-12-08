@@ -296,17 +296,84 @@ pub fn wallpaper_is_from_a_style(root: &Path) -> bool {
     ours.into_iter().any(|w| entry.contains(w)) || entry.contains("/nix/store/")
 }
 
+/// The Mac behaviours the Mac-like style suggests, each its own setting
+/// elsewhere in Settings: (config id, key). On is `true` for each.
+const MAC_BEHAVIOURS: [(&str, &str); 3] = [
+    // Desktop, Window management: the green button opens full screen.
+    ("com.system76.CosmicTk", "maximize_full_screen"),
+    // Keyboard, Keyboard shortcuts: Mac shortcuts.
+    ("com.system76.CosmicComp", "mac_shortcuts"),
+    // Touchpad: Mac-style gestures.
+    ("com.system76.CosmicComp", "mac_gestures"),
+];
+
+/// Whether this person wants the Mac-like style's behaviours with it (the
+/// "Also use Mac behaviour" tick; on until they untick it).
+pub fn mac_behaviour_wanted(root: &Path) -> bool {
+    read_key(root, "org.iliada.Style", "mac_behaviour").is_none_or(|v| v != "false")
+}
+
+/// The "Also use Mac behaviour" tick: remembered, and applied at once when
+/// the Mac-like style is the one in use.
+pub fn choose_mac_behaviour(root: &Path, on: bool) -> Result<()> {
+    write_key(root, "org.iliada.Style", 1, "mac_behaviour", &on.to_string())?;
+    if current(root) == Some(Style::Mac) {
+        set_mac_behaviour(root, on)?;
+    }
+    Ok(())
+}
+
+fn read_key(root: &Path, id: &str, key: &str) -> Option<String> {
+    std::fs::read_to_string(root.join(id).join("v1").join(key)).ok().map(|v| v.trim().to_owned())
+}
+
+/// Turn the Mac behaviours on or off. A behaviour the person set
+/// themselves stays: each changes only while it still holds what Iliada
+/// last wrote (or its default, off, if Iliada never wrote it).
+pub fn set_mac_behaviour(root: &Path, on: bool) -> Result<()> {
+    let want = on.to_string();
+    for (id, key) in MAC_BEHAVIOURS {
+        let now = read_key(root, id, key).unwrap_or_else(|| "false".into());
+        let ours = read_key(root, "org.iliada.Style", key).unwrap_or_else(|| "false".into());
+        if now == ours && now != want {
+            write_key(root, id, 1, key, &want)?;
+        }
+        if now == ours || now == want {
+            write_key(root, "org.iliada.Style", 1, key, &want)?;
+        }
+    }
+    if on {
+        workspaces_side_by_side(root)?;
+    }
+    Ok(())
+}
+
+/// Workspaces side by side, as a Mac's: swiping sideways and Ctrl+Left or
+/// Right move between them (COSMIC uses Left and Right only then).
+fn workspaces_side_by_side(root: &Path) -> Result<()> {
+    let value = match read_key(root, "com.system76.CosmicComp", "workspaces") {
+        Some(v) if v.contains("workspace_layout: Horizontal") => return Ok(()),
+        Some(v) if v.contains("workspace_layout:") => {
+            v.replace("workspace_layout: Vertical", "workspace_layout: Horizontal")
+        }
+        Some(v) if v.starts_with('(') => v.replacen('(', "(\n    workspace_layout: Horizontal,", 1),
+        _ => "(\n    workspace_mode: OutputBound,\n    workspace_layout: Horizontal,\n)".to_owned(),
+    };
+    write_key(root, "com.system76.CosmicComp", 1, "workspaces", &value)
+}
+
 /// Apply `style` to this person's desktop (under `root`, normally
 /// [`user_config_root`]): theme, glass, layout, and the wallpaper when
-/// `wallpaper` is true. Light or dark stays as the person has it.
-pub fn apply(style: Style, root: &Path, wallpaper: bool) -> Result<()> {
+/// `wallpaper` is true. Light or dark stays as the person has it. The
+/// Mac-like style also turns on the Mac behaviours when `mac_behaviour`;
+/// another style turns off those it turned on.
+pub fn apply(style: Style, root: &Path, wallpaper: bool, mac_behaviour: bool) -> Result<()> {
     let config_dir = root.parent().unwrap_or(root).to_owned();
     write_themes(style, &config_dir)?;
     for (id, version, key, value) in layout_files(&style.layout()) {
         write_key(root, id, version, key, &value)?;
     }
-    // The Mac-like style suggests the Mac's green button: full screen.
-    write_key(root, "com.system76.CosmicTk", 1, "maximize_full_screen", &(style == Style::Mac).to_string())?;
+    set_mac_behaviour(root, style == Style::Mac && mac_behaviour)?;
     if wallpaper {
         let entry = wallpaper_entry(&Path::new(WALLPAPERS).join(style.wallpaper()));
         write_key(root, "com.system76.CosmicBackground", 1, "all", &entry)?;
@@ -370,18 +437,68 @@ mod tests {
     fn apply_writes_theme_layout_wallpaper_and_choice() {
         let config = temp("apply");
         let root = config.join("cosmic");
-        apply(Style::Classic, &root, true).unwrap();
+        apply(Style::Classic, &root, true, true).unwrap();
         let accent = std::fs::read_to_string(root.join("com.system76.CosmicTheme.Dark/v2/accent")).unwrap();
         assert!(accent.contains("#4CA0E0"), "{accent}");
         assert_eq!(std::fs::read_to_string(root.join("com.system76.CosmicPanel.Panel/v1/anchor")).unwrap(), "Bottom");
         let bg = std::fs::read_to_string(root.join("com.system76.CosmicBackground/v1/all")).unwrap();
         assert!(bg.contains("iliada/ribbons.png"), "{bg}");
         assert_eq!(current(&root), Some(Style::Classic));
-        let tk = |key: &str| std::fs::read_to_string(root.join("com.system76.CosmicTk/v1").join(key)).unwrap();
+        // A setting never written is off.
+        let tk = |key: &str| read_key(&root, "com.system76.CosmicTk", key).unwrap_or_else(|| "false".into());
         assert_eq!((tk("mac_window_buttons").as_str(), tk("maximize_full_screen").as_str()), ("false", "false"));
-        apply(Style::Mac, &root, false).unwrap();
+        apply(Style::Mac, &root, false, true).unwrap();
         assert_eq!((tk("mac_window_buttons").as_str(), tk("maximize_full_screen").as_str()), ("true", "true"));
         assert!(wallpaper_is_from_a_style(&root));
+        std::fs::remove_dir_all(&config).unwrap();
+    }
+
+    #[test]
+    fn mac_behaviour_follows_the_style_but_a_choice_of_ones_own_stays() {
+        let config = temp("behaviour");
+        let root = config.join("cosmic");
+        let comp = |key: &str| read_key(&root, "com.system76.CosmicComp", key);
+        let tk = |key: &str| read_key(&root, "com.system76.CosmicTk", key);
+
+        // The Mac-like style turns them on, with workspaces side by side.
+        apply(Style::Mac, &root, false, true).unwrap();
+        assert_eq!(comp("mac_shortcuts").as_deref(), Some("true"));
+        assert_eq!(comp("mac_gestures").as_deref(), Some("true"));
+        assert_eq!(tk("maximize_full_screen").as_deref(), Some("true"));
+        assert!(comp("workspaces").unwrap().contains("workspace_layout: Horizontal"));
+
+        // The person turns gestures off themselves; another style turns the
+        // rest off, and gestures stay as they set them.
+        write_key(&root, "com.system76.CosmicComp", 1, "mac_gestures", "false").unwrap();
+        apply(Style::Iliada, &root, false, true).unwrap();
+        assert_eq!(comp("mac_shortcuts").as_deref(), Some("false"));
+        assert_eq!(tk("maximize_full_screen").as_deref(), Some("false"));
+
+        // They turn Mac shortcuts on themselves under Iliada's style: the
+        // Mac-like style without its behaviours leaves them on.
+        write_key(&root, "com.system76.CosmicComp", 1, "mac_shortcuts", "true").unwrap();
+        apply(Style::Mac, &root, false, false).unwrap();
+        apply(Style::Classic, &root, false, true).unwrap();
+        assert_eq!(comp("mac_shortcuts").as_deref(), Some("true"));
+        assert_eq!(tk("maximize_full_screen").as_deref(), Some("false"));
+        std::fs::remove_dir_all(&config).unwrap();
+    }
+
+    #[test]
+    fn workspaces_keep_their_other_settings() {
+        let config = temp("workspaces");
+        let root = config.join("cosmic");
+        write_key(
+            &root,
+            "com.system76.CosmicComp",
+            1,
+            "workspaces",
+            "(\n    workspace_mode: Global,\n    workspace_layout: Vertical,\n)",
+        )
+        .unwrap();
+        workspaces_side_by_side(&root).unwrap();
+        let w = read_key(&root, "com.system76.CosmicComp", "workspaces").unwrap();
+        assert!(w.contains("workspace_mode: Global") && w.contains("workspace_layout: Horizontal"), "{w}");
         std::fs::remove_dir_all(&config).unwrap();
     }
 

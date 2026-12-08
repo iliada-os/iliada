@@ -11,23 +11,15 @@ they belong; keep each one short enough to act on.
    after 0.2.11 and the next release: issue #33 (the login screen's start,
    two people logged in at once). Check on the same computer first.
 
-2. **"Also use Mac behaviour?" in Settings, Style.** When the Mac-like style
-   is picked, offer Mac shortcuts (Settings, Keyboard, Keyboard shortcuts),
-   the full-screen maximize button (Settings, Desktop, Window management)
-   and the Mac-style gestures (Settings, Touchpad) in one tick (on by
-   default). A behaviour the person set
-   themselves stays when the style changes (for now picking a style always
-   sets the full-screen button).
-
-3. **COSMIC 1.12.** Released upstream on 20 November 2026; nixpkgs is still
+2. **COSMIC 1.12.** Released upstream on 20 November 2026; nixpkgs is still
    at 1.11. Wait for nixpkgs or package it ourselves, then carry Iliada's
    COSMIC patches forward.
 
-4. **Phone link, more.** Send files both ways and show the phone's
+3. **Phone link, more.** Send files both ways and show the phone's
    notifications on the computer (the KDE Connect share and notification
    packets), each with its own switch in Settings, Phone.
 
-5. **Homer's controls for other AI apps (MCP).** Offer what Homer can do
+4. **Homer's controls for other AI apps (MCP).** Offer what Homer can do
    with apps (read and use windows, Chrome, the screen) to AI apps the
    person chooses, as an MCP server, through the same gate: per-app
    answers, a yes before anything that sends or deletes, the Stop key, the
