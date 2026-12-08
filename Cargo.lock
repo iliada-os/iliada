@@ -1183,6 +1183,7 @@ dependencies = [
  "iliada-applist",
  "iliada-bundle",
  "iliada-types",
+ "serde",
  "serde_json",
  "tempfile",
  "tracing",

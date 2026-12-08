@@ -72,6 +72,7 @@ pub trait Answers {
 }
 
 /// The person's permissions file (`~/.config/iliada/permissions.toml`).
+#[derive(Debug)]
 pub struct PermissionsFile;
 
 impl Answers for PermissionsFile {
@@ -213,9 +214,7 @@ fn trash_app_data(paths: &Paths, answers: &mut dyn Answers, id: &str, name: &str
     if has_data {
         fs::rename(&data, item.join("data")).with_context(|| format!("moving {}", data.display()))?;
     }
-    move_to_trash(&paths.trash, &item)
-        .with_context(|| format!("moving {} to the Trash", item.display()))
-        .map(|()| true)
+    move_to_trash(&paths.trash, &item).with_context(|| format!("moving {} to the Trash", item.display())).map(|()| true)
 }
 
 /// Put an item restored from the Trash back in place: the data folder
