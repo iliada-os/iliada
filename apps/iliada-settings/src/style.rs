@@ -353,7 +353,9 @@ pub fn set_mac_behaviour(root: &Path, on: bool) -> Result<()> {
 fn workspaces_side_by_side(root: &Path) -> Result<()> {
     let value = match read_key(root, "com.system76.CosmicComp", "workspaces") {
         Some(v) if v.contains("workspace_layout: Horizontal") => return Ok(()),
-        Some(v) if v.contains("workspace_layout:") => v.replace("workspace_layout: Vertical", "workspace_layout: Horizontal"),
+        Some(v) if v.contains("workspace_layout:") => {
+            v.replace("workspace_layout: Vertical", "workspace_layout: Horizontal")
+        }
         Some(v) if v.starts_with('(') => v.replacen('(', "(\n    workspace_layout: Horizontal,", 1),
         _ => "(\n    workspace_mode: OutputBound,\n    workspace_layout: Horizontal,\n)".to_owned(),
     };
@@ -442,7 +444,8 @@ mod tests {
         let bg = std::fs::read_to_string(root.join("com.system76.CosmicBackground/v1/all")).unwrap();
         assert!(bg.contains("iliada/ribbons.png"), "{bg}");
         assert_eq!(current(&root), Some(Style::Classic));
-        let tk = |key: &str| std::fs::read_to_string(root.join("com.system76.CosmicTk/v1").join(key)).unwrap();
+        // A setting never written is off.
+        let tk = |key: &str| read_key(&root, "com.system76.CosmicTk", key).unwrap_or_else(|| "false".into());
         assert_eq!((tk("mac_window_buttons").as_str(), tk("maximize_full_screen").as_str()), ("false", "false"));
         apply(Style::Mac, &root, false, true).unwrap();
         assert_eq!((tk("mac_window_buttons").as_str(), tk("maximize_full_screen").as_str()), ("true", "true"));
@@ -485,7 +488,14 @@ mod tests {
     fn workspaces_keep_their_other_settings() {
         let config = temp("workspaces");
         let root = config.join("cosmic");
-        write_key(&root, "com.system76.CosmicComp", 1, "workspaces", "(\n    workspace_mode: Global,\n    workspace_layout: Vertical,\n)").unwrap();
+        write_key(
+            &root,
+            "com.system76.CosmicComp",
+            1,
+            "workspaces",
+            "(\n    workspace_mode: Global,\n    workspace_layout: Vertical,\n)",
+        )
+        .unwrap();
         workspaces_side_by_side(&root).unwrap();
         let w = read_key(&root, "com.system76.CosmicComp", "workspaces").unwrap();
         assert!(w.contains("workspace_mode: Global") && w.contains("workspace_layout: Horizontal"), "{w}");

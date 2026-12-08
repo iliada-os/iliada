@@ -7,7 +7,12 @@
   point at them. Google Chrome and other apps that draw their own window
   buttons put theirs on the left too.
 - **Full screen with the maximize button**: turn it on in Settings,
-  Desktop, Window management. The Mac-like style turns it on, as on a Mac.
+  Desktop, Window management.
+- **The Mac-like style can bring Mac behaviour too**: picking it in
+  Settings, Style turns on Mac shortcuts, the full-screen green button and
+  the Mac trackpad gestures, unless you untick "Also use Mac behaviour".
+  Another style turns them off again; a setting you changed yourself stays
+  as you set it.
 - **Mac shortcuts**: turn them on in Settings, Keyboard, Keyboard
   shortcuts. ⌘Space searches, ⌘M minimizes, ⌘⇧3 and ⌘⇧4 take screenshots,
   F3 or Ctrl+Up shows the workspaces and Ctrl+Left or Right moves between
