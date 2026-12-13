@@ -127,6 +127,8 @@ in
     # Trash with the app ("Krita data"), and come back with it.
     systemd.user.services.iliada-app-data = {
       description = "Move an app's data to the Trash with the app";
+      # People only, not the sign-in screen's own user.
+      unitConfig.ConditionUser = "!@system";
       wantedBy = [ "default.target" ];
       serviceConfig = {
         ExecStart = lib.escapeShellArgs [

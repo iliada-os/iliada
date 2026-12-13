@@ -1,8 +1,8 @@
 diff --git a/src/shell/element/surface.rs b/src/shell/element/surface.rs
-index 58cdd8b..3bd9af2 100644
+index 58cdd8b..4699c64 100644
 --- a/src/shell/element/surface.rs
 +++ b/src/shell/element/surface.rs
-@@ -237,17 +237,33 @@ impl CosmicSurface {
+@@ -237,17 +237,35 @@ impl CosmicSurface {
  
      pub fn app_id(&self) -> String {
          match self.0.underlying_surface() {
@@ -15,8 +15,26 @@ index 58cdd8b..3bd9af2 100644
 -                    .unwrap()
 -                    .app_id
 -                    .clone()
+-                    .unwrap_or_default()
+-            }),
 +            WindowSurface::Wayland(toplevel) => {
-+                let app_id = with_states(toplevel.wl_surface(), |states| {
++                // Iliada: a sandboxed app's windows are named by its sandbox
++                // (the wp_security_context_v1 app id, its desktop entry id),
++                // whatever they call themselves. The dock then shows the
++                // right icon (without a session bus, a GTK app names its
++                // windows after its program: "gnome-sudoku"), and one app
++                // cannot pass for another.
++                let sandboxed = smithay::reexports::wayland_server::Resource::client(toplevel.wl_surface())
++                    .and_then(|client| {
++                        client
++                            .get_data::<crate::state::ClientState>()
++                            .and_then(|state| state.security_context.as_ref())
++                            .and_then(|context| context.app_id.clone())
++                    });
++                if let Some(app_id) = sandboxed {
++                    return app_id;
++                }
++                with_states(toplevel.wl_surface(), |states| {
 +                    states
 +                        .data_map
 +                        .get::<XdgToplevelSurfaceData>()
@@ -25,23 +43,8 @@ index 58cdd8b..3bd9af2 100644
 +                        .unwrap()
 +                        .app_id
 +                        .clone()
-+                        .unwrap_or_default()
-+                });
-+                if !app_id.is_empty() {
-+                    return app_id;
-+                }
-+                // Iliada: a window that does not name itself, from a sandboxed
-+                // app, is named by its sandbox (the wp_security_context_v1 app
-+                // id, its desktop entry id), so the dock shows the right icon.
-+                smithay::reexports::wayland_server::Resource::client(toplevel.wl_surface())
-+                    .and_then(|client| {
-+                        client
-+                            .get_data::<crate::state::ClientState>()
-+                            .and_then(|state| state.security_context.as_ref())
-+                            .and_then(|context| context.app_id.clone())
-+                    })
-                     .unwrap_or_default()
--            }),
++                })
++                .unwrap_or_default()
 +            }
              WindowSurface::X11(surface) => surface.class().replace('\0', ""),
          }
