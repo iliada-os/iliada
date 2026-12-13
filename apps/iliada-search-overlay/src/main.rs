@@ -152,6 +152,8 @@ fn requests() -> impl cosmic::iced::futures::Stream<Item = Message> {
 #[derive(Debug, Clone)]
 enum Message {
     Toggle(Mode),
+    /// The panel has the keyboard: put the cursor in the field.
+    Focused,
     Input(String),
     Up,
     Down,
@@ -999,6 +1001,11 @@ impl cosmic::Application for App {
                     _ => None,
                 }
             }
+            // The field can only take the cursor once the panel exists and
+            // has the keyboard; asked any earlier, typing went nowhere.
+            cosmic::iced::Event::PlatformSpecific(cosmic::iced::event::PlatformSpecific::Wayland(
+                cosmic::iced::event::wayland::Event::Layer(cosmic::iced::event::wayland::LayerEvent::Focused, ..),
+            )) => Some(Message::Focused),
             _ => None,
         });
         Subscription::batch([Subscription::run(requests), keys])
@@ -1081,6 +1088,11 @@ impl cosmic::Application for App {
                     let before = std::mem::replace(&mut self.hits, hits);
                     self.extras_of = Some((before, self.selected));
                     self.selected = 0;
+                }
+            }
+            Message::Focused => {
+                if self.surface.is_some() {
+                    return widget::text_input::focus(self.field.clone());
                 }
             }
             Message::Back => {
