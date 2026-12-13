@@ -46,7 +46,9 @@ they belong; keep each one short enough to act on.
   on `main` (the key is already a secret for releases) or hide the switch.
 
 - After a change of style, a full-screen window sits under the top bar and
-  dock until clicked (seen in the dev VM).
+  dock until clicked (seen in the dev VM). COSMIC draws the bars over a
+  full-screen window that does not have the keyboard; find what takes it
+  when the panels restart (`src/shell/focus/order.rs` in cosmic-comp).
 - Google Chrome shows a plain globe in Welcome before it is installed: the
   catalog has no icon for apps built from their maker's download.
 - Adding a person in Settings took about 30 seconds in the dev VM with no
