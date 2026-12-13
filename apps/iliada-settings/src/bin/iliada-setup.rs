@@ -275,9 +275,17 @@ fn picks(apps: &[AppEntry], installed: &BTreeSet<String>, arch: &str) -> Vec<Pic
 async fn load_picks() -> Result<Vec<Pick>, String> {
     let store = StoreConfig::from_env().and_then(Store::new).map_err(|e| format!("{e:#}"))?;
     let catalog = store.catalog().await.map_err(|e| format!("{e:#}"))?;
+    let apps = store.installed();
     // Both ids and names: apps built on this computer (Chrome) have no Store id.
-    let installed = store.installed().into_values().flat_map(|i| [i.id, i.name]).collect();
-    Ok(picks(&catalog.apps, &installed, std::env::consts::ARCH))
+    let installed = apps.values().flat_map(|i| [i.id.clone(), i.name.clone()]).collect();
+    let mut list = picks(&catalog.apps, &installed, std::env::consts::ARCH);
+    // Chrome has no icon in the catalog: once on this computer, its own.
+    for p in list.iter_mut().filter(|p| p.icon.is_none() && p.installed) {
+        let bundle = apps.values().find(|i| i.name == p.name).and_then(|i| iliada_bundle::Bundle::open(&i.path).ok());
+        let icon = bundle.and_then(|b| Some(b.layout.contents().join(b.info.icon.as_ref()?)));
+        p.icon = icon.filter(|i| i.is_file()).map(|i| i.display().to_string());
+    }
+    Ok(list)
 }
 
 /// "About 850 MB", "About 1.2 GB".
@@ -518,8 +526,11 @@ impl cosmic::Application for App {
                         let Some(url) = pick.icon.clone() else { continue };
                         let (key, svg) = (pick.key.clone(), url.ends_with(".svg"));
                         tasks.push(cosmic::task::future(async move {
-                            let bytes =
-                                async { reqwest::get(&url).await.ok()?.bytes().await.ok().map(|b| b.to_vec()) }.await;
+                            let bytes = if url.starts_with('/') {
+                                std::fs::read(&url).ok()
+                            } else {
+                                async { reqwest::get(&url).await.ok()?.bytes().await.ok().map(|b| b.to_vec()) }.await
+                            };
                             Message::Icon(key, bytes, svg)
                         }));
                     }

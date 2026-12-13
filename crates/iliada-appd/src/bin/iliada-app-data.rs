@@ -27,6 +27,14 @@ fn main() -> Result<()> {
     let language =
         ["LC_ALL", "LC_MESSAGES", "LANG"].iter().find_map(|v| std::env::var(v).ok().filter(|s| !s.is_empty()));
     let greek = language.is_some_and(|l| l.starts_with("el"));
+    // The Trash's folders, made at once: Files watches only those that exist
+    // when it opens, so on a new account it missed what this service moved.
+    for sub in ["files", "info"] {
+        use std::os::unix::fs::DirBuilderExt;
+        if let Err(e) = std::fs::DirBuilder::new().recursive(true).mode(0o700).create(paths.trash.join(sub)) {
+            tracing::warn!(error = %e, "could not make the Trash's folders");
+        }
+    }
     loop {
         match appdata::check(&paths, &mut PermissionsFile, greek) {
             Ok(r) => {

@@ -1,8 +1,30 @@
+diff --git a/i18n/el/cosmic_files.ftl b/i18n/el/cosmic_files.ftl
+index 5b05ec4..7bfd244 100644
+--- a/i18n/el/cosmic_files.ftl
++++ b/i18n/el/cosmic_files.ftl
+@@ -334,3 +334,6 @@ error = Σφάλμα
+ sidebar-label = Ετικέτα πλαϊνής στήλης
+ search-application = Αναζήτηση με όνομα εφαρμογής
+ change-sidebar-label = Αλλαγή ετικέτας πλαϊνής στήλης
++
++# Iliada
++app-in-trash = Το {$app} είναι στα απορρίμματα. Επαναφέρετέ το για να το ανοίξετε.
+diff --git a/i18n/en/cosmic_files.ftl b/i18n/en/cosmic_files.ftl
+index 4400c08..fbf2e50 100644
+--- a/i18n/en/cosmic_files.ftl
++++ b/i18n/en/cosmic_files.ftl
+@@ -396,3 +396,6 @@ sort-newest-first = Newest first
+ sort-oldest-first = Oldest first
+ sort-smallest-to-largest = Smallest to largest
+ sort-largest-to-smallest = Largest to smallest
++
++# Iliada
++app-in-trash = {$app} is in the Trash. Put it back to open it.
 diff --git a/src/app.rs b/src/app.rs
-index 77aa67d..0c1ee03 100644
+index 77aa67d..50ea60a 100644
 --- a/src/app.rs
 +++ b/src/app.rs
-@@ -789,6 +789,31 @@ impl App {
+@@ -789,6 +789,36 @@ impl App {
      }
  
      fn open_file(&mut self, paths: &[impl AsRef<Path>]) -> Task<Message> {
@@ -10,13 +32,15 @@ index 77aa67d..0c1ee03 100644
 +        // else continues through the normal path below.
 +        if paths.iter().any(|p| crate::tab::is_app_bundle(p.as_ref())) {
 +            let mut rest: Vec<PathBuf> = Vec::new();
++            let mut tasks = Vec::new();
 +            for p in paths {
 +                let p = p.as_ref();
 +                if crate::tab::is_app_bundle(p) {
 +                    // As on a Mac, an app does not open from the Trash:
 +                    // put it back first.
 +                    if crate::trash::is_trash_path(p) {
-+                        log::info!("not opening {} from the Trash", p.display());
++                        let app = p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
++                        tasks.push(self.toasts.push(widget::toaster::Toast::new(fl!("app-in-trash", app = app))));
 +                        continue;
 +                    }
 +                    let mut command = std::process::Command::new("iliada-run");
@@ -28,14 +52,17 @@ index 77aa67d..0c1ee03 100644
 +                    rest.push(p.to_owned());
 +                }
 +            }
-+            return if rest.is_empty() { Task::none() } else { self.open_file(&rest) };
++            if !rest.is_empty() {
++                tasks.push(self.open_file(&rest));
++            }
++            return Task::batch(tasks);
 +        }
 +
          let mut tasks = Vec::new();
  
          // Associate all paths to its MIME type
 diff --git a/src/tab.rs b/src/tab.rs
-index d462c11..70b71e8 100644
+index d462c11..ccc1aed 100644
 --- a/src/tab.rs
 +++ b/src/tab.rs
 @@ -591,6 +591,34 @@ fn get_desktop_file_icon(path: &Path) -> Option<String> {
@@ -157,7 +184,19 @@ index d462c11..70b71e8 100644
      fn display_name(name: &str) -> String {
          // In order to wrap at periods and underscores, add a zero width space after each one
          name.replace('.', ".\u{200B}").replace('_', "_\u{200B}")
-@@ -3549,7 +3611,7 @@ impl Tab {
+@@ -2894,6 +2956,11 @@ fn folder_name<P: AsRef<Path>>(path: P) -> (String, bool) {
+             if path == crate::home_dir() {
+                 found_home = true;
+                 fl!("home")
++            } else if path == Path::new("/Applications") {
++                // Iliada: Applications is a place of its own, as Home is
++                // (not "Filesystem > Applications").
++                found_home = true;
++                name.to_string_lossy().into_owned()
+             } else {
+                 match (get_filename_from_path(path), fs::metadata(path)) {
+                     (Ok(name), Ok(metadata)) => {
+@@ -3549,7 +3616,7 @@ impl Tab {
                          for (i, item) in items.iter_mut().enumerate() {
                              if Some(i) == click_i_opt {
                                  if let Some(location) = &item.location_opt {
@@ -166,7 +205,7 @@ index d462c11..70b71e8 100644
                                          cd = Some(location.clone());
                                      } else if let Some(path) = location.path_opt() {
                                          paths_to_open.push(path.clone());
-@@ -3592,7 +3654,7 @@ impl Tab {
+@@ -3592,7 +3659,7 @@ impl Tab {
                      .and_then(|items| click_i_opt.and_then(|click_i| items.get(click_i)))
                  {
                      if let Some(location) = &clicked_item.location_opt {
@@ -175,7 +214,7 @@ index d462c11..70b71e8 100644
                              cd = Some(location.clone());
                          } else if let Some(path) = location.path_opt() {
                              commands.push(Command::OpenFile(vec![path.clone()]));
-@@ -4297,7 +4359,7 @@ impl Tab {
+@@ -4297,7 +4364,7 @@ impl Tab {
                  // Workaround to support favorited files
                  match &location {
                      Location::Path(path) => {
@@ -184,7 +223,7 @@ index d462c11..70b71e8 100644
                              cd = Some(location);
                          } else {
                              commands.push(Command::OpenFile(vec![path.clone()]));
-@@ -4320,7 +4382,7 @@ impl Tab {
+@@ -4320,7 +4387,7 @@ impl Tab {
              Message::Open(path_opt) => {
                  match path_opt {
                      Some(path) => {
@@ -193,7 +232,7 @@ index d462c11..70b71e8 100644
                              cd = Some(Location::Path(path));
                          } else {
                              commands.push(Command::OpenFile(vec![path]));
-@@ -4352,7 +4414,7 @@ impl Tab {
+@@ -4352,7 +4419,7 @@ impl Tab {
  
                              let path_opt = location.path_opt();
  
@@ -202,7 +241,7 @@ index d462c11..70b71e8 100644
                                  match mode {
                                      Mode::App => {
                                          if is_only_one_selected {
-@@ -4445,7 +4507,7 @@ impl Tab {
+@@ -4445,7 +4512,7 @@ impl Tab {
                          self.items_opt.as_ref().and_then(|items| items.get(click_i))
                      {
                          if let Some(path) = clicked_item.path_opt() {
@@ -211,7 +250,7 @@ index d462c11..70b71e8 100644
                                  //cd = Some(Location::Path(path.clone()));
                                  commands.push(Command::OpenInNewTab(path.clone()));
                              } else {
-@@ -5833,7 +5895,7 @@ impl Tab {
+@@ -5833,7 +5900,7 @@ impl Tab {
                      }
  
                      let column: Element<Message> =
@@ -220,7 +259,7 @@ index d462c11..70b71e8 100644
                              self.dnd_dest(&item.location_opt.clone().unwrap(), column)
                          } else {
                              column.into()
-@@ -6269,6 +6331,7 @@ impl Tab {
+@@ -6269,6 +6336,7 @@ impl Tab {
  
                      let button_row = button(row.into());
                      let button_row: Element<_> = if item.metadata.is_dir()
