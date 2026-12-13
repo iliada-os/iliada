@@ -27,25 +27,11 @@ const CATEGORIES: [&str; 6] = ["Internet", "Office", "Graphics", "Media", "Utili
 
 /// What an app could reach before it is installed, from the capabilities its
 /// recipe declares (ADR 0007): the same generated words as Settings → Privacy.
-fn capabilities(app: &AppEntry) -> String {
-    match &app.permissions {
-        Some(asks) => {
-            let r = Policy::preview(&AppFacts::from_catalog(
-                &app.id,
-                &app.name,
-                app.network,
-                asks.iter().map(String::as_str),
-            ));
-            format!(
-                "Can touch: {}.\nWorst case, if you allow everything it asks for: {}",
-                r.summary.join(", "),
-                r.worst_case
-            )
-        }
-        None => "This catalog does not list what the app asks for. It has to ask you before it uses a folder, \
-                 the camera or the microphone; the clipboard and the screen are not restricted yet."
-            .to_owned(),
-    }
+/// Apps whose catalog entry lists none share one note above the list.
+fn capabilities(app: &AppEntry) -> Option<String> {
+    let asks = app.permissions.as_ref()?;
+    let r = Policy::preview(&AppFacts::from_catalog(&app.id, &app.name, app.network, asks.iter().map(String::as_str)));
+    Some(format!("Can touch: {}.\nWorst case, if you allow everything it asks for: {}", r.summary.join(", "), r.worst_case))
 }
 
 /// What a Search extension will see, in plain words (ADR 0009). Only a
@@ -150,7 +136,10 @@ impl App {
         if let Some(line) = search_extension(app) {
             text = text.push(widget::text::caption(line));
         }
-        let text = text.push(widget::text::caption(capabilities(app))).spacing(spacing.space_xxxs).width(Length::Fill);
+        if let Some(line) = capabilities(app) {
+            text = text.push(widget::text::caption(line));
+        }
+        let text = text.spacing(spacing.space_xxxs).width(Length::Fill);
 
         let installed = self.installed.get(&app.id);
         let action: Element<_> = match self.status.get(&app.id) {
@@ -738,7 +727,10 @@ impl cosmic::Application for App {
                 if apps.is_empty() && from_makers.is_empty() {
                     widget::container(widget::text::body(fl!("no-apps-here"))).center(Length::Fill).into()
                 } else {
-                    let mut list = widget::column::with_capacity(apps.len() + 1).spacing(spacing.space_s);
+                    let mut list = widget::column::with_capacity(apps.len() + 2).spacing(spacing.space_s);
+                    if apps.iter().any(|a| a.permissions.is_none()) {
+                        list = list.push(widget::text::caption(fl!("apps-ask-first")));
+                    }
                     for m in from_makers {
                         list = list.push(self.maker_row(m));
                     }

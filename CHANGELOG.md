@@ -38,6 +38,14 @@
   a blank gear.
 - The sign-in screen comes up sooner: Iliada's own services (Search, the
   phone link, notifications) no longer start for it, only for people.
+- While the apps chosen in Welcome download, a notification says which
+  one is coming (2 of 3), then that they are ready. In Greek too.
+- Welcome shows Google Chrome's own icon once it is installed.
+- agora explains once, above the list, what apps have to ask before they
+  use, instead of on every app.
+- Files: Applications has its own path ("Applications", not "Filesystem >
+  Applications"), opening an app in the Trash says to put it back first,
+  and the Trash updates when an app's data goes in or comes back.
 - Welcome's app cards have room for their whole description.
 - Removing an app that never ran no longer leaves an empty data folder in
   the Trash.

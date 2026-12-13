@@ -45,15 +45,10 @@ they belong; keep each one short enough to act on.
   hand with the catalog key, but nothing runs it. Run it from a workflow
   on `main` (the key is already a secret for releases) or hide the switch.
 
-- Found walking through the dev VM: Google Chrome has a plain globe icon
-  in Welcome's app cards; nothing on the desktop shows the apps still
-  downloading once Welcome closes; Files' Trash keeps showing an item
-  removed by another program until it is reopened; double-clicking an app
-  in the Trash does nothing (a Mac says to put it back first); the Files
-  path bar reads "Filesystem > Applications"; and after a change of style,
-  a full-screen window sits under the top bar and dock until clicked.
-- agora repeats a long note on every app card ("This catalog does not list
-  what the app asks for..."). Say it once, at the top, in fewer words.
+- After a change of style, a full-screen window sits under the top bar and
+  dock until clicked (seen in the dev VM).
+- Google Chrome shows a plain globe in Welcome before it is installed: the
+  catalog has no icon for apps built from their maker's download.
 - The sign-in screen shows only the last person; others are behind a small
   button. With two or more people, show them all to pick from, as a Mac
   does. Adding a person in Settings took about 30 seconds with no sign of
