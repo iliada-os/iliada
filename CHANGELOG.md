@@ -38,6 +38,8 @@
   a blank gear.
 - The sign-in screen comes up sooner: Iliada's own services (Search, the
   phone link, notifications) no longer start for it, only for people.
+- With two or more people on the computer, the sign-in screen names the
+  others under the password box, so each can pick themselves.
 - While the apps chosen in Welcome download, a notification says which
   one is coming (2 of 3), then that they are ready. In Greek too.
 - Welcome shows Google Chrome's own icon once it is installed.
