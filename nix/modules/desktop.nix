@@ -122,6 +122,12 @@ in
         # COSMIC's notification daemon, which answers on
         # org.iliada.NotificationBanners instead, and places them next to
         # the Notification Center's button in the top bar.
+        # The dock reads the installed apps once, at login: an app pinned as
+        # it is installed (Google Chrome from Welcome) showed as a blank gear
+        # until the next login. It now looks again when its favorites change.
+        cosmic-applets = prev.cosmic-applets.overrideAttrs (old: {
+          patches = (old.patches or [ ]) ++ [ ../patches/cosmic-app-list-new-apps.patch ];
+        });
         cosmic-notifications = prev.cosmic-notifications.overrideAttrs (old: {
           patches = (old.patches or [ ]) ++ [ ../patches/cosmic-notifications-iliada.patch ];
         });

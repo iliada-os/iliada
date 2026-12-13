@@ -159,7 +159,9 @@ impl App {
             .class(card_class(selected))
             .padding(spacing.space_s)
             .width(Length::Fixed(236.0))
-            .height(Length::Fixed(84.0))
+            // Room for a name on two lines ("LibreOffice Writer") and a
+            // description on two more.
+            .height(Length::Fixed(104.0))
             .into()
     }
 

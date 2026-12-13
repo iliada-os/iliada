@@ -28,6 +28,15 @@
   the style while the desktop follows, instead of seeming to do nothing.
 - An app in the Trash shows as the app, with its icon and name; put it
   back to open it.
+- An app pinned to the dock as it is installed (Google Chrome from
+  Welcome) shows its icon at once, instead of a blank gear until the next
+  sign-in.
+- Search puts the cursor in its box as it opens, so typing straight away
+  is not lost, and finds the Style, Phone, Notifications and Language
+  pages. Some Settings results had a blank icon.
+- Welcome's app cards have room for their whole description.
+- Removing an app that never ran no longer leaves an empty data folder in
+  the Trash.
 - Print Screen sometimes did not take a screenshot: the screenshot service
   could start before the desktop was ready.
 - GTK apps now use the desktop's icons and fonts, which never reached them

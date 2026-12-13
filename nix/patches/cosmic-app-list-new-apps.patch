@@ -1,0 +1,15 @@
+diff --git a/cosmic-app-list/src/app.rs b/cosmic-app-list/src/app.rs
+index 08bda82..e700a87 100755
+--- a/cosmic-app-list/src/app.rs
++++ b/cosmic-app-list/src/app.rs
+@@ -1535,6 +1535,10 @@ impl cosmic::Application for CosmicAppList {
+             }
+             Message::ConfigUpdated(config) => {
+                 self.config = config;
++                // A favorite may name an app installed since the dock started
++                // (an app pinned as it is installed): look for apps again, or
++                // it shows as a blank gear until the next login.
++                self.update_desktop_entries();
+                 // drain to active list
+                 for item in self.pinned_list.drain(..) {
+                     if !item.toplevels.is_empty() {

@@ -45,6 +45,14 @@ they belong; keep each one short enough to act on.
   hand with the catalog key, but nothing runs it. Run it from a workflow
   on `main` (the key is already a secret for releases) or hide the switch.
 
+- Found walking through the dev VM: Google Chrome has a plain globe icon
+  in Welcome's app cards; nothing on the desktop shows the apps still
+  downloading once Welcome closes; Files' Trash keeps showing an item
+  removed by another program until it is reopened; double-clicking an app
+  in the Trash does nothing (a Mac says to put it back first); the Files
+  path bar reads "Filesystem > Applications"; and after a change of style,
+  a full-screen window sits under the top bar and dock until clicked.
+
 - The Welcome window (Setup Assistant) opened at every sign-in in the dev
   VM. Make sure it stops once setup is finished.
 - The first sign-in takes 2 to 3 minutes before the bar and dock appear in

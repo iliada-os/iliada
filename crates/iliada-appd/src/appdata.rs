@@ -198,7 +198,9 @@ fn trash_app_data(paths: &Paths, answers: &mut dyn Answers, id: &str, name: &str
     let data = paths.data.join(id);
     let has_data = data.exists();
     let taken = answers.take(id)?;
-    if !has_data && taken.is_empty() {
+    // An app that never ran has no folder, and "ask" is no decision: nothing
+    // of the person's to keep, so no "Mines data" in the Trash.
+    if !has_data && taken.iter().all(|(_, v)| *v == Value::Ask) {
         return Ok(false);
     }
     // Gather the item where a restore would put it back.
@@ -475,6 +477,23 @@ mod tests {
         assert!(trash_items(&p).is_empty());
         assert!(!p.trash.join("info/Krita data.trashinfo").exists());
         assert_eq!(fs::read_dir(&p.removed).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn an_app_that_never_ran_leaves_nothing_in_the_trash() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = paths(dir.path());
+        let mut answers = Memory::default();
+        install(&p, "org.example.mines", "Mines");
+        check(&p, &mut answers, false).unwrap();
+        // Installed, never opened: no folder, and nothing decided yet.
+        answers.0.insert("org.example.mines".into(), vec![(Key::ControlledByHomer, Value::Ask)]);
+        uninstall(&p, "Mines");
+        check(&p, &mut answers, false).unwrap();
+        let r = check(&p, &mut answers, false).unwrap();
+        assert!(r.trashed.is_empty(), "{r:?}");
+        assert!(trash_items(&p).is_empty());
+        assert!(answers.0.is_empty(), "the undecided answer is not kept either");
     }
 
     #[test]
