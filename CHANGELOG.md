@@ -34,6 +34,10 @@
 - Search puts the cursor in its box as it opens, so typing straight away
   is not lost, and finds the Style, Phone, Notifications and Language
   pages. Some Settings results had a blank icon.
+- A running app shows its own icon in the dock: some apps (Sudoku) showed
+  a blank gear.
+- The sign-in screen comes up sooner: Iliada's own services (Search, the
+  phone link, notifications) no longer start for it, only for people.
 - Welcome's app cards have room for their whole description.
 - Removing an app that never ran no longer leaves an empty data folder in
   the Trash.

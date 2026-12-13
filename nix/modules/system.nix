@@ -121,6 +121,8 @@ in
     # "Iliada 0.2.3 is available" in the person's session, once per version.
     systemd.user.services.iliada-update-notice = {
       description = "Tell when an Iliada update is ready";
+      # People only, not the sign-in screen's own user.
+      unitConfig.ConditionUser = "!@system";
       path = [ config.iliada.package pkgs.libnotify ];
       serviceConfig = {
         Type = "oneshot";
