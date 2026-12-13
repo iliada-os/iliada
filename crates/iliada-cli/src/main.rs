@@ -789,7 +789,10 @@ fn progress_notice(name: &str, n: usize, total: usize, greek: bool) -> (String, 
             format!("Λήψη: {name}{count}. Κάθε εφαρμογή εμφανίζεται στις Εφαρμογές μόλις είναι έτοιμη."),
         )
     } else {
-        ("Getting your apps".into(), format!("Downloading {name}{count}. Each app appears in Applications when it is ready."))
+        (
+            "Getting your apps".into(),
+            format!("Downloading {name}{count}. Each app appears in Applications when it is ready."),
+        )
     }
 }
 
