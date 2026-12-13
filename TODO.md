@@ -49,10 +49,9 @@ they belong; keep each one short enough to act on.
   dock until clicked (seen in the dev VM).
 - Google Chrome shows a plain globe in Welcome before it is installed: the
   catalog has no icon for apps built from their maker's download.
-- The sign-in screen shows only the last person; others are behind a small
-  button. With two or more people, show them all to pick from, as a Mac
-  does. Adding a person in Settings took about 30 seconds with no sign of
-  progress in the VM.
+- Adding a person in Settings took about 30 seconds in the dev VM with no
+  sign of progress: show that it is working. Check the time on real
+  hardware.
 
 - The Welcome window (Setup Assistant) opened at every sign-in in the dev
   VM. Make sure it stops once setup is finished.

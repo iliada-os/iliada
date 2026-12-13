@@ -222,6 +222,9 @@ in
         # default wallpaper instead of COSMIC's nebula, so a new install
         # starts in Iliada's look.
         cosmic-greeter = prev.cosmic-greeter.overrideAttrs (old: {
+          # With two or more people, the others are named under the password
+          # box to pick from, not only behind the people button.
+          patches = (old.patches or [ ]) ++ [ ../patches/cosmic-greeter-people.patch ];
           postPatch = (old.postPatch or "") + ''
             # res/background.jpg in 1.11, .png upstream; the image is read by
             # its contents, so a PNG serves under either name.
