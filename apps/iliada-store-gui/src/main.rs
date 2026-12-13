@@ -31,7 +31,11 @@ const CATEGORIES: [&str; 6] = ["Internet", "Office", "Graphics", "Media", "Utili
 fn capabilities(app: &AppEntry) -> Option<String> {
     let asks = app.permissions.as_ref()?;
     let r = Policy::preview(&AppFacts::from_catalog(&app.id, &app.name, app.network, asks.iter().map(String::as_str)));
-    Some(format!("Can touch: {}.\nWorst case, if you allow everything it asks for: {}", r.summary.join(", "), r.worst_case))
+    Some(format!(
+        "Can touch: {}.\nWorst case, if you allow everything it asks for: {}",
+        r.summary.join(", "),
+        r.worst_case
+    ))
 }
 
 /// What a Search extension will see, in plain words (ADR 0009). Only a
