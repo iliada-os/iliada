@@ -490,7 +490,6 @@ pick-writer = Έγγραφα, όπως το Word
 pick-calc = Υπολογιστικά φύλλα, όπως το Excel
 pick-impress = Παρουσιάσεις, όπως το PowerPoint
 pick-thunderbird = Email και ημερολόγιο
-pick-vlc = Παίζει κάθε βίντεο ή μουσική
 pick-loupe = Γρήγορη ματιά σε φωτογραφίες
 pick-evince = Ανάγνωση και συμπλήρωση PDF
 pick-gimp = Επεξεργασία φωτογραφιών

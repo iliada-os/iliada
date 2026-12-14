@@ -622,12 +622,13 @@ async fn install_each(names_typed: Vec<String>, build: bool, notify: bool, v: bo
     let greek = notify && in_greek();
     let total = names_typed.len();
     let (mut done, mut failed) = (Vec::new(), Vec::new());
-    // The notification each step replaces, so there is only ever one.
+    // The notification each step replaces, so there is only ever one; it
+    // stays on screen until the next.
     let mut shown = None;
     for (i, n) in names_typed.into_iter().enumerate() {
         if notify {
             let (title, body) = progress_notice(&n, i + 1, total, greek);
-            shown = notify_send(&title, &body, "--icon=folder-download-symbolic", shown).await.or(shown);
+            shown = notify_send(&title, &body, "--icon=folder-download-symbolic", shown, true).await.or(shown);
         }
         match install(vec![n.clone()], build, v).await {
             Ok(()) => done.push(n),
@@ -640,7 +641,13 @@ async fn install_each(names_typed: Vec<String>, build: bool, notify: bool, v: bo
     if notify {
         let (title, body) = install_notice(&done, &failed, greek);
         let icon = if failed.is_empty() { "--icon=emblem-ok-symbolic" } else { "--icon=dialog-warning-symbolic" };
-        notify_send(&title, &body, icon, shown).await;
+        // A new notification, not a replacement: one that replaces the
+        // progress keeps it on screen for good, where this one should go
+        // after a few seconds like any other.
+        if let Some(id) = shown {
+            close_notification(id).await;
+        }
+        notify_send(&title, &body, icon, None, false).await;
     }
     anyhow::ensure!(failed.is_empty(), "{} could not be installed", and_list(&failed, false));
     Ok(())
@@ -648,18 +655,36 @@ async fn install_each(names_typed: Vec<String>, build: bool, notify: bool, v: bo
 
 /// A desktop notification from Iliada, in place of `replace` if given;
 /// its id, to replace it later.
-async fn notify_send(title: &str, body: &str, icon: &str, replace: Option<u32>) -> Option<u32> {
-    let notify_send = ["/run/current-system/sw/bin/notify-send", "notify-send"]
-        .into_iter()
-        .find(|p| !p.starts_with('/') || std::path::Path::new(p).exists())
-        .unwrap_or("notify-send");
-    let mut cmd = tokio::process::Command::new(notify_send);
+/// `stay`: keep it on screen until it is replaced (a popup otherwise goes
+/// after a few seconds, long before a big download ends).
+async fn notify_send(title: &str, body: &str, icon: &str, replace: Option<u32>, stay: bool) -> Option<u32> {
+    let mut cmd = tokio::process::Command::new(system_tool("notify-send"));
     cmd.args(["--app-name=Iliada", "--print-id", icon]);
     if let Some(id) = replace {
         cmd.arg(format!("--replace-id={id}"));
     }
+    if stay {
+        cmd.arg("--expire-time=0");
+    }
     let out = cmd.args([title, body]).stdin(std::process::Stdio::null()).output().await.ok()?;
     String::from_utf8_lossy(&out.stdout).trim().parse().ok()
+}
+
+/// Take down a notification this program showed.
+async fn close_notification(id: u32) {
+    let _ = tokio::process::Command::new(system_tool("busctl"))
+        .args(["--user", "call", "org.freedesktop.Notifications", "/org/freedesktop/Notifications"])
+        .args(["org.freedesktop.Notifications", "CloseNotification", "u", &id.to_string()])
+        .stdin(std::process::Stdio::null())
+        .output()
+        .await;
+}
+
+/// A program of the system's, by its full path when there is one (a user
+/// service's PATH may not include it).
+fn system_tool(name: &str) -> std::path::PathBuf {
+    let full = std::path::Path::new("/run/current-system/sw/bin").join(name);
+    if full.exists() { full } else { name.into() }
 }
 
 /// Whether the person reads Greek (their session's language).

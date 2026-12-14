@@ -41,7 +41,9 @@
 - With two or more people on the computer, the sign-in screen names the
   others under the password box, so each can pick themselves.
 - While the apps chosen in Welcome download, a notification says which
-  one is coming (2 of 3), then that they are ready. In Greek too.
+  one is coming (2 of 3) and stays on screen until they are ready. In
+  Greek too.
+- Welcome no longer offers VLC, which did not open.
 - Welcome shows Google Chrome's own icon once it is installed.
 - agora explains once, above the list, what apps have to ask before they
   use, instead of on every app.
