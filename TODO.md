@@ -58,9 +58,10 @@ they belong; keep each one short enough to act on.
   is on the apps repo's `celluloid` branch: it starts, shows its window
   with its own dock icon and plays sound with the time moving, but the
   picture stays black in the dev VM (software graphics; GTK's renderers
-  and desktop GL made no difference). On a real PC it crashed as it
-  opened, like every GTK 4 app, until the linux-dmabuf fix; check its
-  picture there once that is installed, before it replaces VLC.
+  and desktop GL made no difference). On a real PC with Intel graphics,
+  with the linux-dmabuf fix, it opens and plays but the picture is black
+  too, so it is not the VM: look at how mpv draws into GTK in the sandbox
+  (it logs "VA error: wayland: failed to get DRM device from device ID").
 - Adding a person in Settings took about 30 seconds in the dev VM with no
   sign of progress: show that it is working. Check the time on real
   hardware.
@@ -94,3 +95,8 @@ they belong; keep each one short enough to act on.
 - In agora, the note about permissions runs under the scrollbar.
 - A trashed app in Files shows its size as "1 item".
 - The "Allow apps to take screenshots?" dialog shows a blank app icon.
+
+- A monitor on VGA may not tell the computer its resolution (no EDID), and
+  then the only choices are 1024x768 and below, stretched and blurry on
+  the monitor. Let Settings, Displays offer the usual resolutions for such
+  a monitor, and keep the one picked if the screen shows it.
