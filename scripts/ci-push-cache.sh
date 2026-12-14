@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Sign a Nix closure and upload paths that are not already on cache.nixos.org
-# or cache.iliada-os.com. Used by .github/workflows/vm.yml on push to main.
+# or cache.iliada-os.com. Used by .github/workflows/vm.yml on push to main,
+# and by .github/workflows/system.yml for what its tests built.
 #
 # Env (never printed): ILIADA_CACHE_KEY, R2_ACCOUNT_ID, R2_ACCESS_KEY_ID,
 # R2_SECRET_ACCESS_KEY. Bucket: s3://iliada-cache (same as scripts/push-cache.sh).

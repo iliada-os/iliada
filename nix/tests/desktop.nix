@@ -30,6 +30,8 @@
       desktop = {
         enable = true;
         autoLoginUser = "iliada";
+        # Compiled without link-time optimisation: hours quicker on CI.
+        quickBuild = true;
       };
     };
     # No internet here.
