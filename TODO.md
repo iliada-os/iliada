@@ -51,6 +51,14 @@ they belong; keep each one short enough to act on.
   when the panels restart (`src/shell/focus/order.rs` in cosmic-comp).
 - Google Chrome shows a plain globe in Welcome before it is installed: the
   catalog has no icon for apps built from their maker's download.
+- VLC in the catalog opens no window: it falls back to its text mode,
+  because VLC 3 draws its window through X11, which apps do not get. The
+  published VLC has the same problem. A Celluloid recipe (mpv, Wayland)
+  is on the apps repo's `celluloid` branch: it starts, shows its window
+  with its own dock icon and plays sound with the time moving, but the
+  picture stays black in the dev VM (software graphics; GTK's renderers
+  and desktop GL made no difference). Check it on real hardware before
+  it replaces VLC.
 - Adding a person in Settings took about 30 seconds in the dev VM with no
   sign of progress: show that it is working. Check the time on real
   hardware.
