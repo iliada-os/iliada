@@ -758,7 +758,23 @@ fn is_plugin_path(rel: &Path) -> bool {
         && c[0].as_os_str() == "usr"
         && c[1].as_os_str() == "lib"
         && c[2].as_os_str().to_string_lossy().ends_with("-linux-gnu")
+        && !ALTERNATIVE_LIBRARY_DIRS.contains(&c[3].as_os_str().to_string_lossy().as_ref())
 }
+
+/// Folders where Debian keeps a library that several packages can provide;
+/// a maintainer script (which Iliada does not run) links the chosen one into
+/// the library folder. They are libraries for the loader, not plugins.
+const ALTERNATIVE_LIBRARY_DIRS: &[&str] = &[
+    "blas",
+    "lapack",
+    "atlas",
+    "openblas-pthread",
+    "openblas-openmp",
+    "openblas-serial",
+    "blis-pthread",
+    "blis-openmp",
+    "blis-serial",
+];
 
 /// Copy each package's `usr/share/doc/<pkg>/copyright` (documentation is
 /// otherwise skipped). A doc directory that is a symlink to another package's
@@ -1069,6 +1085,9 @@ mod tests {
         )));
         assert!(is_plugin_path(Path::new("usr/lib/aarch64-linux-gnu/gio/modules/libdconfsettings.so")));
         assert!(!is_plugin_path(Path::new("usr/lib/x86_64-linux-gnu/libgtk-3.so.0")));
+        // Debian's alternatives (libblas3 for mpv): libraries, not plugins.
+        assert!(!is_plugin_path(Path::new("usr/lib/x86_64-linux-gnu/blas/libblas.so.3")));
+        assert!(!is_plugin_path(Path::new("usr/lib/aarch64-linux-gnu/lapack/liblapack.so.3")));
         assert!(!is_plugin_path(Path::new("usr/bin/gnome-2048")));
     }
 
