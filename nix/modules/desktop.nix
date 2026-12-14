@@ -4,7 +4,16 @@
 { config, lib, pkgs, ... }:
 let
   cfg = config.iliada.desktop;
-  desktopApps = pkgs.callPackage ../desktop-apps.nix { };
+  # Without link-time optimisation and with parallel code generation: the
+  # same programs, much quicker to compile and a little slower to run. Only
+  # for test machines (quickBuild below), never for people's computers.
+  quick = pkg: pkg.overrideAttrs (old: {
+    env = (old.env or { }) // {
+      CARGO_PROFILE_RELEASE_LTO = "off";
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS = "16";
+    };
+  });
+  desktopApps = (if cfg.quickBuild then quick else lib.id) (pkgs.callPackage ../desktop-apps.nix { });
   # What COSMIC Settings needs of Iliada's source for its pages.
   iliadaSource = lib.fileset.toSource {
     root = ../..;
@@ -79,6 +88,16 @@ in
       type = lib.types.bool;
       default = true;
       description = "Open the Setup Assistant (restore a backup, turn backups on) at each user's first login.";
+    };
+    quickBuild = lib.mkOption {
+      type = lib.types.bool;
+      default = false;
+      internal = true;
+      description = ''
+        Build the patched COSMIC programs and Iliada's desktop apps without
+        link-time optimisation, so they compile in a fraction of the time.
+        For the system tests; installed computers keep the optimised build.
+      '';
     };
   };
 
@@ -251,7 +270,23 @@ in
           '';
         });
       })
-    ];
+    ] ++ lib.optional cfg.quickBuild (_final: prev:
+      lib.genAttrs [
+        "cosmic-comp"
+        "cosmic-settings"
+        "cosmic-settings-daemon"
+        "cosmic-files"
+        "cosmic-edit"
+        "cosmic-term"
+        "cosmic-player"
+        "cosmic-viewer"
+        "cosmic-monitor"
+        "cosmic-reader"
+        "cosmic-applets"
+        "cosmic-notifications"
+        "cosmic-greeter"
+        "xdg-desktop-portal-cosmic"
+      ] (name: quick prev.${name}));
     services.desktopManager.cosmic.enable = true;
     # Apps come only as .app bundles: agora replaces COSMIC Store
     # (which installs Flatpaks and system packages). Iliada's Setup Assistant
