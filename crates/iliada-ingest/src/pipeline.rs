@@ -835,7 +835,10 @@ fn private_library(src: &Path) -> Option<PathBuf> {
     // lib, usr/lib, (usr/)lib64, and (usr/)lib/<multiarch triplet>.
     let standard = match dir.strip_prefix("usr/").unwrap_or(&dir) {
         "lib" | "lib64" => true,
-        d => d.strip_prefix("lib/").is_some_and(|t| t.contains("-linux-") && !t.contains('/')),
+        d => d.strip_prefix("lib/").is_some_and(|t| match t.split_once('/') {
+            None => t.contains("-linux-"),
+            Some((t, alt)) => t.contains("-linux-") && ALTERNATIVE_LIBRARY_DIRS.contains(&alt),
+        }),
     };
     (!standard).then_some(rel)
 }
@@ -1050,6 +1053,12 @@ mod private_library_tests {
         assert_eq!(at("usr/lib/aarch64-linux-gnu/libz.so.1"), None);
         assert_eq!(at("lib/x86_64-linux-gnu/libc.so.6"), None);
         assert_eq!(at("usr/lib/libfoo.so.1"), None);
+        // Debian's alternatives: the loader must find these (mpv needs libblas).
+        assert_eq!(at("usr/lib/x86_64-linux-gnu/blas/libblas.so.3"), None);
+        assert_eq!(
+            at("usr/lib/x86_64-linux-gnu/pulseaudio/libpulsecommon-17.0.so"),
+            Some(PathBuf::from("usr/lib/x86_64-linux-gnu/pulseaudio/libpulsecommon-17.0.so"))
+        );
         assert_eq!(
             at("usr/lib/libreoffice/program/libuno_sal.so.3"),
             Some(PathBuf::from("usr/lib/libreoffice/program/libuno_sal.so.3"))
