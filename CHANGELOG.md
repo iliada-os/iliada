@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.14 (2026-12-14)
+
 - Calculator, Text Editor and other GNOME apps no longer close as soon as
   they open on PCs with a graphics chip.
 - **Mac-style window buttons**: with the Mac-like style, windows have red,
