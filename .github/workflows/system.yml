@@ -34,7 +34,9 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 240
+    # Building the patched desktop from scratch now takes almost four hours
+    # on a hosted runner; six is the most GitHub allows.
+    timeout-minutes: 360
     strategy:
       fail-fast: false
       matrix:
