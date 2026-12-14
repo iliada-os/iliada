@@ -831,12 +831,12 @@ mod tests {
 
     #[test]
     fn the_page_offers_what_the_store_has() {
-        let apps = [app("org.debian.vlc-bin", "VLC", 170_000_000), app("org.debian.firefox-esr", "Firefox", 1)];
-        let installed = BTreeSet::from(["VLC".to_owned()]);
+        let apps = [app("org.debian.gimp", "GIMP", 170_000_000), app("org.debian.firefox-esr", "Firefox", 1)];
+        let installed = BTreeSet::from(["GIMP".to_owned()]);
         let p = picks(&apps, &installed, "x86_64");
         let names: Vec<_> = p.iter().map(|p| p.name.as_str()).collect();
         // In the page's order; Chrome is offered on Intel/AMD even though it isn't in agora.
-        assert_eq!(names, ["Firefox", "Google Chrome", "VLC"]);
+        assert_eq!(names, ["Firefox", "Google Chrome", "GIMP"]);
         // Chrome is the ticked browser on Intel/AMD; Firefox is offered.
         assert!(p[0].browser && !p[0].default && !p[0].installed);
         assert!(p[1].browser && p[1].default);
