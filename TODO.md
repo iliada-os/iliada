@@ -27,16 +27,6 @@ they belong; keep each one short enough to act on.
 
 ## To check
 
-- A window in full screen keeps no buttons after a change from the
-  Mac-like style to another (seen in the dev VM with Settings): only the
-  keyboard brings it out of full screen. Show the buttons, or leave full
-  screen when the style changes.
-- Picking a style takes about 10 seconds in the dev VM, and the cards show
-  nothing meanwhile (a second click seems needed). Mark the card at once
-  and apply in the background.
-- In the Trash, an app (`Krita.app`) shows as a plain folder with its
-  contents, not as the app with its icon.
-
 - Mac shortcuts: Ctrl+Down (the app's windows, as Mission Control's App
   Exposé) needs a view COSMIC does not have. The Keyboard shortcuts lists
   do not show the Mac set yet, and with ⌘ as Control a terminal's copy is
@@ -54,6 +44,25 @@ they belong; keep each one short enough to act on.
   GitHub, and there is none: `scripts/publish-testing.sh` makes one by
   hand with the catalog key, but nothing runs it. Run it from a workflow
   on `main` (the key is already a secret for releases) or hide the switch.
+
+- After a change of style, a full-screen window sits under the top bar and
+  dock until clicked (seen in the dev VM). COSMIC draws the bars over a
+  full-screen window that does not have the keyboard; find what takes it
+  when the panels restart (`src/shell/focus/order.rs` in cosmic-comp).
+- Google Chrome shows a plain globe in Welcome before it is installed: the
+  catalog has no icon for apps built from their maker's download.
+- VLC in the catalog opens no window: it falls back to its text mode,
+  because VLC 3 draws its window through X11, which apps do not get. The
+  published VLC has the same problem; Welcome no longer offers it. Put a
+  player back in Welcome's picks once one works. A Celluloid recipe (mpv, Wayland)
+  is on the apps repo's `celluloid` branch: it starts, shows its window
+  with its own dock icon and plays sound with the time moving, but the
+  picture stays black in the dev VM (software graphics; GTK's renderers
+  and desktop GL made no difference). Check it on real hardware before
+  it replaces VLC.
+- Adding a person in Settings took about 30 seconds in the dev VM with no
+  sign of progress: show that it is working. Check the time on real
+  hardware.
 
 - The Welcome window (Setup Assistant) opened at every sign-in in the dev
   VM. Make sure it stops once setup is finished.

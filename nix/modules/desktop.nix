@@ -122,6 +122,12 @@ in
         # COSMIC's notification daemon, which answers on
         # org.iliada.NotificationBanners instead, and places them next to
         # the Notification Center's button in the top bar.
+        # The dock reads the installed apps once, at login: an app pinned as
+        # it is installed (Google Chrome from Welcome) showed as a blank gear
+        # until the next login. It now looks again when its favorites change.
+        cosmic-applets = prev.cosmic-applets.overrideAttrs (old: {
+          patches = (old.patches or [ ]) ++ [ ../patches/cosmic-app-list-new-apps.patch ];
+        });
         cosmic-notifications = prev.cosmic-notifications.overrideAttrs (old: {
           patches = (old.patches or [ ]) ++ [ ../patches/cosmic-notifications-iliada.patch ];
         });
@@ -216,6 +222,9 @@ in
         # default wallpaper instead of COSMIC's nebula, so a new install
         # starts in Iliada's look.
         cosmic-greeter = prev.cosmic-greeter.overrideAttrs (old: {
+          # With two or more people, the others are named under the password
+          # box to pick from, not only behind the people button.
+          patches = (old.patches or [ ]) ++ [ ../patches/cosmic-greeter-people.patch ];
           postPatch = (old.postPatch or "") + ''
             # res/background.jpg in 1.11, .png upstream; the image is read by
             # its contents, so a PNG serves under either name.
@@ -248,6 +257,8 @@ in
     # Started by the bus the first time an app sends a notification.
     systemd.user.services.iliada-notifyd = {
       description = "Iliada notifications: the Notification Center and Do Not Disturb";
+      # People only, not the sign-in screen's own user.
+      unitConfig.ConditionUser = "!@system";
       wantedBy = [ "default.target" ];
       # pw-play plays notification sounds.
       path = [ pkgs.pipewire ];
@@ -273,6 +284,8 @@ in
     # and clipboard history (data-control, which sandboxed apps are refused).
     systemd.user.services.iliada-searchd = {
       description = "Iliada search: the index of apps, files, settings and clipboard history";
+      # People only, not the sign-in screen's own user.
+      unitConfig.ConditionUser = "!@system";
       wantedBy = [ "default.target" ];
       # Desktop entries are found as in the session (systemd's user
       # manager has no XDG_DATA_DIRS of its own).
@@ -290,6 +303,8 @@ in
     # Nothing is sent to a phone until the person pairs it in Settings.
     systemd.user.services.iliada-phoned = {
       description = "Iliada phone link: the clipboard shared with your phone";
+      # People only, not the sign-in screen's own user.
+      unitConfig.ConditionUser = "!@system";
       wantedBy = [ "default.target" ];
       # wl-copy puts what a phone copied in the clipboard;
       # notify-send asks about pairing requests; its button opens Settings.
@@ -306,6 +321,8 @@ in
     # Homer's control of other apps: a private socket, a banner, a stop key.
     systemd.user.services.iliada-control = {
       description = "Homer's control of other apps";
+      # People only, not the sign-in screen's own user.
+      unitConfig.ConditionUser = "!@system";
       wantedBy = [ "default.target" ];
       # Accessibility, Chrome and the desktop portal all need the session's
       # usual tools and sockets.

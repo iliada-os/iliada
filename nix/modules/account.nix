@@ -39,6 +39,8 @@ in
     # that turns sign-in off. The command does nothing if they aren't.
     systemd.user.services.iliada-account-backup = {
       description = "Back up your settings to your Iliada account";
+      # People only, not the sign-in screen's own user.
+      unitConfig.ConditionUser = "!@system";
       environment = lib.optionalAttrs (cfg.server != null) {
         ILIADA_ACCOUNT_SERVER = cfg.server;
       };

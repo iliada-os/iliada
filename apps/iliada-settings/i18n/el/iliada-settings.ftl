@@ -103,6 +103,7 @@ style-wallpaper = Αλλαγή και της ταπετσαρίας
 style-wallpaper-desc = Κάθε στυλ έχει τη δική του ταπετσαρία. Μια δική σας εικόνα μένει, εκτός αν το ενεργοποιήσετε.
 style-mode-note = Το ανοιχτό ή σκούρο θέμα μένει όπως το ορίσατε στην Εμφάνιση.
 style-failed = Δεν ήταν δυνατή η εφαρμογή του στυλ: { $error }
+style-applying = Αλλαγή στυλ…
 
 ## Permissions
 cap-camera = Κάμερα
@@ -489,8 +490,7 @@ pick-writer = Έγγραφα, όπως το Word
 pick-calc = Υπολογιστικά φύλλα, όπως το Excel
 pick-impress = Παρουσιάσεις, όπως το PowerPoint
 pick-thunderbird = Email και ημερολόγιο
-pick-vlc = Παίζει κάθε βίντεο ή μουσική
-pick-loupe = Ένα ακόμη πρόγραμμα προβολής φωτογραφιών
+pick-loupe = Γρήγορη ματιά σε φωτογραφίες
 pick-evince = Ανάγνωση και συμπλήρωση PDF
 pick-gimp = Επεξεργασία φωτογραφιών
 pick-inkscape = Σχέδια και λογότυπα

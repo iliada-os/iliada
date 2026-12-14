@@ -758,7 +758,23 @@ fn is_plugin_path(rel: &Path) -> bool {
         && c[0].as_os_str() == "usr"
         && c[1].as_os_str() == "lib"
         && c[2].as_os_str().to_string_lossy().ends_with("-linux-gnu")
+        && !ALTERNATIVE_LIBRARY_DIRS.contains(&c[3].as_os_str().to_string_lossy().as_ref())
 }
+
+/// Folders where Debian keeps a library that several packages can provide;
+/// a maintainer script (which Iliada does not run) links the chosen one into
+/// the library folder. They are libraries for the loader, not plugins.
+const ALTERNATIVE_LIBRARY_DIRS: &[&str] = &[
+    "blas",
+    "lapack",
+    "atlas",
+    "openblas-pthread",
+    "openblas-openmp",
+    "openblas-serial",
+    "blis-pthread",
+    "blis-openmp",
+    "blis-serial",
+];
 
 /// Copy each package's `usr/share/doc/<pkg>/copyright` (documentation is
 /// otherwise skipped). A doc directory that is a symlink to another package's
@@ -819,7 +835,10 @@ fn private_library(src: &Path) -> Option<PathBuf> {
     // lib, usr/lib, (usr/)lib64, and (usr/)lib/<multiarch triplet>.
     let standard = match dir.strip_prefix("usr/").unwrap_or(&dir) {
         "lib" | "lib64" => true,
-        d => d.strip_prefix("lib/").is_some_and(|t| t.contains("-linux-") && !t.contains('/')),
+        d => d.strip_prefix("lib/").is_some_and(|t| match t.split_once('/') {
+            None => t.contains("-linux-"),
+            Some((t, alt)) => t.contains("-linux-") && ALTERNATIVE_LIBRARY_DIRS.contains(&alt),
+        }),
     };
     (!standard).then_some(rel)
 }
@@ -1034,6 +1053,12 @@ mod private_library_tests {
         assert_eq!(at("usr/lib/aarch64-linux-gnu/libz.so.1"), None);
         assert_eq!(at("lib/x86_64-linux-gnu/libc.so.6"), None);
         assert_eq!(at("usr/lib/libfoo.so.1"), None);
+        // Debian's alternatives: the loader must find these (mpv needs libblas).
+        assert_eq!(at("usr/lib/x86_64-linux-gnu/blas/libblas.so.3"), None);
+        assert_eq!(
+            at("usr/lib/x86_64-linux-gnu/pulseaudio/libpulsecommon-17.0.so"),
+            Some(PathBuf::from("usr/lib/x86_64-linux-gnu/pulseaudio/libpulsecommon-17.0.so"))
+        );
         assert_eq!(
             at("usr/lib/libreoffice/program/libuno_sal.so.3"),
             Some(PathBuf::from("usr/lib/libreoffice/program/libuno_sal.so.3"))
@@ -1069,6 +1094,9 @@ mod tests {
         )));
         assert!(is_plugin_path(Path::new("usr/lib/aarch64-linux-gnu/gio/modules/libdconfsettings.so")));
         assert!(!is_plugin_path(Path::new("usr/lib/x86_64-linux-gnu/libgtk-3.so.0")));
+        // Debian's alternatives (libblas3 for mpv): libraries, not plugins.
+        assert!(!is_plugin_path(Path::new("usr/lib/x86_64-linux-gnu/blas/libblas.so.3")));
+        assert!(!is_plugin_path(Path::new("usr/lib/aarch64-linux-gnu/lapack/liblapack.so.3")));
         assert!(!is_plugin_path(Path::new("usr/bin/gnome-2048")));
     }
 
