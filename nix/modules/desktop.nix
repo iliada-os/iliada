@@ -155,6 +155,23 @@ in
             ../patches/cosmic-comp-mac-shortcuts.patch
           ];
           env = (old.env or { }) // { CARGO_PROFILE_RELEASE_LTO = "thin"; };
+          # On a PC with a graphics chip, GTK 4 apps (Calculator, Text Editor,
+          # Celluloid...) crashed as they opened. COSMIC's smithay offers GPU
+          # buffer sharing (linux-dmabuf) at version 6, which leaves out the
+          # "main device" event; GTK 4.18, Debian's, reads the formats only
+          # after it. Version 5 still sends it, and GTK has all it needs.
+          postPatch = (old.postPatch or "") + ''
+            for f in "$cargoDepsCopy"/smithay-*/src/wayland/dmabuf/mod.rs \
+                     "$cargoDepsCopy"/*/smithay-*/src/wayland/dmabuf/mod.rs; do
+              [ -f "$f" ] || continue
+              chmod u+w "$f"
+              substituteInPlace "$f" --replace-fail \
+                "let version = if default_feedback.is_some() { 6 } else { 3 };" \
+                "let version = if default_feedback.is_some() { 5 } else { 3 };"
+              found=1
+            done
+            [ -n "''${found:-}" ] || { echo "smithay's dmabuf global not found" >&2; exit 1; }
+          '';
         }));
         # COSMIC's settings daemon passes the desktop's settings on to Chrome
         # and GTK apps through GNOME's settings: icons, fonts and where the
