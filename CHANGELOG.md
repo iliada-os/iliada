@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Calculator, Text Editor and other GNOME apps no longer close as soon as
+  they open on PCs with a graphics chip.
 - **Mac-style window buttons**: with the Mac-like style, windows have red,
   yellow and green buttons on the left, which show their symbols when you
   point at them. Google Chrome and other apps that draw their own window
