@@ -218,7 +218,8 @@ const PICKS: &[(&str, &str, bool, bool)] = &[
     ("org.debian.libreoffice-calc", "pick-calc", true, false),
     ("org.debian.libreoffice-impress", "pick-impress", false, false),
     ("org.debian.thunderbird", "pick-thunderbird", false, false),
-    ("org.debian.vlc-bin", "pick-vlc", true, false),
+    // VLC is left out until a player that opens in the sandbox replaces it
+    // (TODO.md).
     // Iliada comes with Photos and Document Reader: these are extras.
     ("org.debian.loupe", "pick-loupe", false, false),
     ("org.debian.evince", "pick-evince", false, false),

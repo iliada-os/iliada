@@ -490,7 +490,6 @@ pick-writer = Documents, like Word
 pick-calc = Spreadsheets, like Excel
 pick-impress = Slides, like PowerPoint
 pick-thunderbird = Email and calendar
-pick-vlc = Plays any video or music
 pick-loupe = A quick look at photos
 pick-evince = Read and fill in PDFs
 pick-gimp = Edit photos

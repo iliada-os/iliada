@@ -53,7 +53,8 @@ they belong; keep each one short enough to act on.
   catalog has no icon for apps built from their maker's download.
 - VLC in the catalog opens no window: it falls back to its text mode,
   because VLC 3 draws its window through X11, which apps do not get. The
-  published VLC has the same problem. A Celluloid recipe (mpv, Wayland)
+  published VLC has the same problem; Welcome no longer offers it. Put a
+  player back in Welcome's picks once one works. A Celluloid recipe (mpv, Wayland)
   is on the apps repo's `celluloid` branch: it starts, shows its window
   with its own dock icon and plays sound with the time moving, but the
   picture stays black in the dev VM (software graphics; GTK's renderers
