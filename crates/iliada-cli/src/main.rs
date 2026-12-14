@@ -616,10 +616,20 @@ async fn install(names_typed: Vec<String>, build: bool, v: bool) -> Result<()> {
 }
 
 /// Install each name on its own, going on when one fails; with `notify`, a
-/// desktop notification says how it went (the Setup Assistant's apps).
+/// desktop notification shows which app is downloading, then says how it
+/// went (the Setup Assistant's apps).
 async fn install_each(names_typed: Vec<String>, build: bool, notify: bool, v: bool) -> Result<()> {
+    let greek = notify && in_greek();
+    let total = names_typed.len();
     let (mut done, mut failed) = (Vec::new(), Vec::new());
-    for n in names_typed {
+    // The notification each step replaces, so there is only ever one; it
+    // stays on screen until the next.
+    let mut shown = None;
+    for (i, n) in names_typed.into_iter().enumerate() {
+        if notify {
+            let (title, body) = progress_notice(&n, i + 1, total, greek);
+            shown = notify_send(&title, &body, "--icon=folder-download-symbolic", shown, true).await.or(shown);
+        }
         match install(vec![n.clone()], build, v).await {
             Ok(()) => done.push(n),
             Err(e) => {
@@ -629,17 +639,60 @@ async fn install_each(names_typed: Vec<String>, build: bool, notify: bool, v: bo
         }
     }
     if notify {
-        let (title, body) = install_notice(&done, &failed);
-        let notify_send = ["/run/current-system/sw/bin/notify-send", "notify-send"]
-            .into_iter()
-            .find(|p| !p.starts_with('/') || std::path::Path::new(p).exists())
-            .unwrap_or("notify-send");
+        let (title, body) = install_notice(&done, &failed, greek);
         let icon = if failed.is_empty() { "--icon=emblem-ok-symbolic" } else { "--icon=dialog-warning-symbolic" };
-        let _ =
-            tokio::process::Command::new(notify_send).args(["--app-name=Iliada", icon, &title, &body]).status().await;
+        // A new notification, not a replacement: one that replaces the
+        // progress keeps it on screen for good, where this one should go
+        // after a few seconds like any other.
+        if let Some(id) = shown {
+            close_notification(id).await;
+        }
+        notify_send(&title, &body, icon, None, false).await;
     }
-    anyhow::ensure!(failed.is_empty(), "{} could not be installed", and_list(&failed));
+    anyhow::ensure!(failed.is_empty(), "{} could not be installed", and_list(&failed, false));
     Ok(())
+}
+
+/// A desktop notification from Iliada, in place of `replace` if given;
+/// its id, to replace it later.
+/// `stay`: keep it on screen until it is replaced (a popup otherwise goes
+/// after a few seconds, long before a big download ends).
+async fn notify_send(title: &str, body: &str, icon: &str, replace: Option<u32>, stay: bool) -> Option<u32> {
+    let mut cmd = tokio::process::Command::new(system_tool("notify-send"));
+    cmd.args(["--app-name=Iliada", "--print-id", icon]);
+    if let Some(id) = replace {
+        cmd.arg(format!("--replace-id={id}"));
+    }
+    if stay {
+        cmd.arg("--expire-time=0");
+    }
+    let out = cmd.args([title, body]).stdin(std::process::Stdio::null()).output().await.ok()?;
+    String::from_utf8_lossy(&out.stdout).trim().parse().ok()
+}
+
+/// Take down a notification this program showed.
+async fn close_notification(id: u32) {
+    let _ = tokio::process::Command::new(system_tool("busctl"))
+        .args(["--user", "call", "org.freedesktop.Notifications", "/org/freedesktop/Notifications"])
+        .args(["org.freedesktop.Notifications", "CloseNotification", "u", &id.to_string()])
+        .stdin(std::process::Stdio::null())
+        .output()
+        .await;
+}
+
+/// A program of the system's, by its full path when there is one (a user
+/// service's PATH may not include it).
+fn system_tool(name: &str) -> std::path::PathBuf {
+    let full = std::path::Path::new("/run/current-system/sw/bin").join(name);
+    if full.exists() { full } else { name.into() }
+}
+
+/// Whether the person reads Greek (their session's language).
+fn in_greek() -> bool {
+    ["LC_ALL", "LC_MESSAGES", "LANG"]
+        .iter()
+        .find_map(|v| std::env::var(v).ok().filter(|s| !s.is_empty()))
+        .is_some_and(|l| l.starts_with("el"))
 }
 
 /// Make the app `name` (in Applications) the browser for links and web
@@ -740,29 +793,59 @@ fn with_in_dock(favorites: &str, id: &str) -> Option<String> {
 }
 
 /// "Firefox", "Firefox and VLC", "Firefox, VLC and GIMP".
-fn and_list(items: &[String]) -> String {
+fn and_list(items: &[String], greek: bool) -> String {
     match items {
         [] => String::new(),
         [one] => one.clone(),
-        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+        [rest @ .., last] => format!("{} {} {last}", rest.join(", "), if greek { "και" } else { "and" }),
     }
 }
 
-fn install_notice(done: &[String], failed: &[String]) -> (String, String) {
+/// "Downloading VLC (2 of 3)", while the Setup Assistant's apps come in.
+fn progress_notice(name: &str, n: usize, total: usize, greek: bool) -> (String, String) {
+    let count = match (total, greek) {
+        (1, _) => String::new(),
+        (_, false) => format!(" ({n} of {total})"),
+        (_, true) => format!(" ({n} από {total})"),
+    };
+    if greek {
+        (
+            "Λήψη των εφαρμογών σας".into(),
+            format!("Λήψη: {name}{count}. Κάθε εφαρμογή εμφανίζεται στις Εφαρμογές μόλις είναι έτοιμη."),
+        )
+    } else {
+        (
+            "Getting your apps".into(),
+            format!("Downloading {name}{count}. Each app appears in Applications when it is ready."),
+        )
+    }
+}
+
+fn install_notice(done: &[String], failed: &[String], greek: bool) -> (String, String) {
+    let (d, f) = (and_list(done, greek), and_list(failed, greek));
+    if greek {
+        return match (done.is_empty(), failed.is_empty()) {
+            (_, true) => ("Οι εφαρμογές σας είναι έτοιμες".into(), format!("Στις Εφαρμογές: {d}.")),
+            (true, false) => (
+                "Οι εφαρμογές σας δεν εγκαταστάθηκαν".into(),
+                format!("Ελέγξτε τη σύνδεση στο διαδίκτυο και πάρτε {f} από την agora ή ζητήστε το από τον Homer."),
+            ),
+            (false, false) => (
+                "Κάποιες εφαρμογές δεν εγκαταστάθηκαν".into(),
+                format!("Στις Εφαρμογές: {d}. Πάρτε αργότερα {f} από την agora ή ζητήστε το από τον Homer."),
+            ),
+        };
+    }
     let are = if done.len() == 1 { "is" } else { "are" };
     match (done.is_empty(), failed.is_empty()) {
-        (_, true) => ("Your apps are ready".into(), format!("{} {are} in Applications.", and_list(done))),
+        (_, true) => ("Your apps are ready".into(), format!("{d} {are} in Applications.")),
         (true, false) => (
             "Your apps could not be installed".into(),
-            format!("Check the internet connection, then get {} from agora or ask Homer.", and_list(failed)),
+            format!("Check the internet connection, then get {f} from agora or ask Homer."),
         ),
         (false, false) => (
             "Some apps could not be installed".into(),
-            format!(
-                "{} {are} in Applications. Get {} later from agora, or ask Homer.",
-                and_list(done),
-                and_list(failed)
-            ),
+            format!("{d} {are} in Applications. Get {f} later from agora, or ask Homer."),
         ),
     }
 }
@@ -1253,19 +1336,32 @@ mod tests {
 
     #[test]
     fn lists_read_like_a_sentence() {
-        assert_eq!(and_list(&s(&["Firefox"])), "Firefox");
-        assert_eq!(and_list(&s(&["Firefox", "VLC"])), "Firefox and VLC");
-        assert_eq!(and_list(&s(&["Firefox", "VLC", "GIMP"])), "Firefox, VLC and GIMP");
+        assert_eq!(and_list(&s(&["Firefox"]), false), "Firefox");
+        assert_eq!(and_list(&s(&["Firefox", "VLC"]), false), "Firefox and VLC");
+        assert_eq!(and_list(&s(&["Firefox", "VLC", "GIMP"]), false), "Firefox, VLC and GIMP");
+        assert_eq!(and_list(&s(&["Firefox", "VLC"]), true), "Firefox και VLC");
     }
 
     #[test]
     fn the_notice_says_what_happened() {
-        let (t, b) = install_notice(&s(&["Firefox", "VLC"]), &[]);
+        let (t, b) = install_notice(&s(&["Firefox", "VLC"]), &[], false);
         assert_eq!((t.as_str(), b.as_str()), ("Your apps are ready", "Firefox and VLC are in Applications."));
-        let (t, b) = install_notice(&s(&["Firefox"]), &s(&["Google Chrome"]));
+        let (t, b) = install_notice(&s(&["Firefox"]), &s(&["Google Chrome"]), false);
         assert_eq!(t, "Some apps could not be installed");
         assert_eq!(b, "Firefox is in Applications. Get Google Chrome later from agora, or ask Homer.");
-        let (t, _) = install_notice(&[], &s(&["VLC"]));
+        let (t, _) = install_notice(&[], &s(&["VLC"]), false);
         assert_eq!(t, "Your apps could not be installed");
+        let (t, b) = install_notice(&s(&["VLC"]), &[], true);
+        assert_eq!((t.as_str(), b.as_str()), ("Οι εφαρμογές σας είναι έτοιμες", "Στις Εφαρμογές: VLC."));
+    }
+
+    #[test]
+    fn the_download_notice_counts_the_apps() {
+        let (_, b) = progress_notice("VLC", 2, 3, false);
+        assert_eq!(b, "Downloading VLC (2 of 3). Each app appears in Applications when it is ready.");
+        let (_, b) = progress_notice("VLC", 1, 1, false);
+        assert!(b.starts_with("Downloading VLC. "));
+        let (_, b) = progress_notice("VLC", 2, 3, true);
+        assert!(b.starts_with("Λήψη: VLC (2 από 3)."));
     }
 }

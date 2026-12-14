@@ -1,0 +1,34 @@
+diff --git a/src/greeter.rs b/src/greeter.rs
+index 852e219..f14ba9d 100644
+--- a/src/greeter.rs
++++ b/src/greeter.rs
+@@ -972,6 +972,29 @@ impl App {
+                 column = column.push(widget::text(""));
+             }
+ 
++            // Iliada: with two or more people, the others are named here to
++            // pick from, as on a Mac (the people button lists them too).
++            if !self.entering_name && !self.authenticating && self.usernames.len() > 1 {
++                let mut others = widget::row::with_capacity(4).spacing(8.0);
++                for (name, full_name) in self
++                    .usernames
++                    .iter()
++                    .filter(|(name, _)| name != &self.selected_username.username)
++                    .take(4)
++                {
++                    others = others.push(
++                        widget::button::text(full_name.as_str())
++                            .leading_icon(widget::icon::from_name("avatar-default-symbolic"))
++                            .on_press(Message::Username(name.clone())),
++                    );
++                }
++                column = column.push(
++                    widget::container(others)
++                        .width(Length::Fill)
++                        .align_x(Alignment::Center),
++                );
++            }
++
+             id_container(
+                 widget::container(column)
+                     .align_x(Alignment::Center)

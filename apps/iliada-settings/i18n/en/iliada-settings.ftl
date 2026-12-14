@@ -103,6 +103,7 @@ style-wallpaper = Change the wallpaper too
 style-wallpaper-desc = Each style comes with a wallpaper. A picture of your own stays unless you turn this on.
 style-mode-note = Light or dark stays as you set it in Appearance.
 style-failed = The style could not be applied: { $error }
+style-applying = Changing the style…
 
 ## Permissions
 cap-camera = Camera
@@ -489,8 +490,7 @@ pick-writer = Documents, like Word
 pick-calc = Spreadsheets, like Excel
 pick-impress = Slides, like PowerPoint
 pick-thunderbird = Email and calendar
-pick-vlc = Plays any video or music
-pick-loupe = Another photo viewer
+pick-loupe = A quick look at photos
 pick-evince = Read and fill in PDFs
 pick-gimp = Edit photos
 pick-inkscape = Drawings and logos

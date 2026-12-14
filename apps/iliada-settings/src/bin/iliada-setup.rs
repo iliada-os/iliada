@@ -159,7 +159,9 @@ impl App {
             .class(card_class(selected))
             .padding(spacing.space_s)
             .width(Length::Fixed(236.0))
-            .height(Length::Fixed(84.0))
+            // Room for a name on two lines ("LibreOffice Writer") and a
+            // description on two more.
+            .height(Length::Fixed(104.0))
             .into()
     }
 
@@ -216,7 +218,8 @@ const PICKS: &[(&str, &str, bool, bool)] = &[
     ("org.debian.libreoffice-calc", "pick-calc", true, false),
     ("org.debian.libreoffice-impress", "pick-impress", false, false),
     ("org.debian.thunderbird", "pick-thunderbird", false, false),
-    ("org.debian.vlc-bin", "pick-vlc", true, false),
+    // VLC is left out until a player that opens in the sandbox replaces it
+    // (TODO.md).
     // Iliada comes with Photos and Document Reader: these are extras.
     ("org.debian.loupe", "pick-loupe", false, false),
     ("org.debian.evince", "pick-evince", false, false),
@@ -273,9 +276,17 @@ fn picks(apps: &[AppEntry], installed: &BTreeSet<String>, arch: &str) -> Vec<Pic
 async fn load_picks() -> Result<Vec<Pick>, String> {
     let store = StoreConfig::from_env().and_then(Store::new).map_err(|e| format!("{e:#}"))?;
     let catalog = store.catalog().await.map_err(|e| format!("{e:#}"))?;
+    let apps = store.installed();
     // Both ids and names: apps built on this computer (Chrome) have no Store id.
-    let installed = store.installed().into_values().flat_map(|i| [i.id, i.name]).collect();
-    Ok(picks(&catalog.apps, &installed, std::env::consts::ARCH))
+    let installed = apps.values().flat_map(|i| [i.id.clone(), i.name.clone()]).collect();
+    let mut list = picks(&catalog.apps, &installed, std::env::consts::ARCH);
+    // Chrome has no icon in the catalog: once on this computer, its own.
+    for p in list.iter_mut().filter(|p| p.icon.is_none() && p.installed) {
+        let bundle = apps.values().find(|i| i.name == p.name).and_then(|i| iliada_bundle::Bundle::open(&i.path).ok());
+        let icon = bundle.and_then(|b| Some(b.layout.contents().join(b.info.icon.as_ref()?)));
+        p.icon = icon.filter(|i| i.is_file()).map(|i| i.display().to_string());
+    }
+    Ok(list)
 }
 
 /// "About 850 MB", "About 1.2 GB".
@@ -516,8 +527,11 @@ impl cosmic::Application for App {
                         let Some(url) = pick.icon.clone() else { continue };
                         let (key, svg) = (pick.key.clone(), url.ends_with(".svg"));
                         tasks.push(cosmic::task::future(async move {
-                            let bytes =
-                                async { reqwest::get(&url).await.ok()?.bytes().await.ok().map(|b| b.to_vec()) }.await;
+                            let bytes = if url.starts_with('/') {
+                                std::fs::read(&url).ok()
+                            } else {
+                                async { reqwest::get(&url).await.ok()?.bytes().await.ok().map(|b| b.to_vec()) }.await
+                            };
                             Message::Icon(key, bytes, svg)
                         }));
                     }
@@ -817,12 +831,12 @@ mod tests {
 
     #[test]
     fn the_page_offers_what_the_store_has() {
-        let apps = [app("org.debian.vlc-bin", "VLC", 170_000_000), app("org.debian.firefox-esr", "Firefox", 1)];
-        let installed = BTreeSet::from(["VLC".to_owned()]);
+        let apps = [app("org.debian.gimp", "GIMP", 170_000_000), app("org.debian.firefox-esr", "Firefox", 1)];
+        let installed = BTreeSet::from(["GIMP".to_owned()]);
         let p = picks(&apps, &installed, "x86_64");
         let names: Vec<_> = p.iter().map(|p| p.name.as_str()).collect();
         // In the page's order; Chrome is offered on Intel/AMD even though it isn't in agora.
-        assert_eq!(names, ["Firefox", "Google Chrome", "VLC"]);
+        assert_eq!(names, ["Firefox", "Google Chrome", "GIMP"]);
         // Chrome is the ticked browser on Intel/AMD; Firefox is offered.
         assert!(p[0].browser && !p[0].default && !p[0].installed);
         assert!(p[1].browser && p[1].default);

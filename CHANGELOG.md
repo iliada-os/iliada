@@ -22,6 +22,37 @@
   and other files of its own go to the Trash next to it, as "Krita data",
   with the permissions you gave it. Empty the Trash to delete them; put
   the app back or install it again and they come back.
+- A window left in full screen after a change of style now leaves it with
+  its maximize button.
+- Picking a style in Settings marks it at once and says it is changing
+  the style while the desktop follows, instead of seeming to do nothing.
+- An app in the Trash shows as the app, with its icon and name; put it
+  back to open it.
+- An app pinned to the dock as it is installed (Google Chrome from
+  Welcome) shows its icon at once, instead of a blank gear until the next
+  sign-in.
+- Search puts the cursor in its box as it opens, so typing straight away
+  is not lost, and finds the Style, Phone, Notifications and Language
+  pages. Some Settings results had a blank icon.
+- A running app shows its own icon in the dock: some apps (Sudoku) showed
+  a blank gear.
+- The sign-in screen comes up sooner: Iliada's own services (Search, the
+  phone link, notifications) no longer start for it, only for people.
+- With two or more people on the computer, the sign-in screen names the
+  others under the password box, so each can pick themselves.
+- While the apps chosen in Welcome download, a notification says which
+  one is coming (2 of 3) and stays on screen until they are ready. In
+  Greek too.
+- Welcome no longer offers VLC, which did not open.
+- Welcome shows Google Chrome's own icon once it is installed.
+- agora explains once, above the list, what apps have to ask before they
+  use, instead of on every app.
+- Files: Applications has its own path ("Applications", not "Filesystem >
+  Applications"), opening an app in the Trash says to put it back first,
+  and the Trash updates when an app's data goes in or comes back.
+- Welcome's app cards have room for their whole description.
+- Removing an app that never ran no longer leaves an empty data folder in
+  the Trash.
 - Print Screen sometimes did not take a screenshot: the screenshot service
   could start before the desktop was ready.
 - GTK apps now use the desktop's icons and fonts, which never reached them

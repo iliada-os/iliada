@@ -18,16 +18,16 @@ pub const PAGES: &[Page] = &[
     Page {
         title: "Wi-Fi",
         words: "wifi wireless network internet",
-        icon: "network-wireless-symbolic",
+        icon: "preferences-wireless-symbolic",
         args: &["wireless"],
     },
     Page {
         title: "Network",
         words: "ethernet wired internet proxy",
-        icon: "network-wired-symbolic",
+        icon: "preferences-wired-symbolic",
         args: &["network"],
     },
-    Page { title: "VPN", words: "vpn wireguard openvpn", icon: "network-vpn-symbolic", args: &["vpn"] },
+    Page { title: "VPN", words: "vpn wireguard openvpn", icon: "preferences-vpn-symbolic", args: &["vpn"] },
     Page {
         title: "Bluetooth",
         words: "bluetooth headphones devices",
@@ -37,7 +37,7 @@ pub const PAGES: &[Page] = &[
     Page {
         title: "Appearance",
         words: "theme dark light mode colors accent",
-        icon: "preferences-desktop-appearance-symbolic",
+        icon: "preferences-appearance-symbolic",
         args: &["appearance"],
     },
     Page {
@@ -81,7 +81,7 @@ pub const PAGES: &[Page] = &[
     Page {
         title: "Keyboard",
         words: "keyboard layout input language typing",
-        icon: "preferences-desktop-keyboard-symbolic",
+        icon: "input-keyboard-symbolic",
         args: &["keyboard"],
     },
     Page {
@@ -107,19 +107,19 @@ pub const PAGES: &[Page] = &[
     Page {
         title: "Region & Language",
         words: "language locale region formats",
-        icon: "preferences-desktop-locale-symbolic",
+        icon: "preferences-region-and-language-symbolic",
         args: &["region-language"],
     },
     Page {
         title: "Default Apps",
         words: "default applications browser open with",
-        icon: "preferences-desktop-default-applications-symbolic",
+        icon: "preferences-default-applications-symbolic",
         args: &["default-apps"],
     },
     Page {
         title: "Startup Apps",
         words: "startup login autostart",
-        icon: "preferences-desktop-startup-applications-symbolic",
+        icon: "preferences-startup-applications-symbolic",
         args: &["startup-apps"],
     },
     Page {
@@ -127,6 +127,30 @@ pub const PAGES: &[Page] = &[
         words: "accessibility magnifier screen reader contrast",
         icon: "preferences-desktop-accessibility-symbolic",
         args: &["accessibility"],
+    },
+    Page {
+        title: "Style",
+        words: "style look mac classic windows cosmic theme dock taskbar",
+        icon: "preferences-appearance-symbolic",
+        args: &["iliada", "style"],
+    },
+    Page {
+        title: "Phone",
+        words: "phone android iphone mobile pair clipboard kde connect",
+        icon: "smartphone-symbolic",
+        args: &["iliada", "phone"],
+    },
+    Page {
+        title: "Notifications",
+        words: "notifications do not disturb banners alerts",
+        icon: "preferences-system-notifications-symbolic",
+        args: &["iliada", "notifications"],
+    },
+    Page {
+        title: "Language",
+        words: "language english greek ελληνικά translation",
+        icon: "preferences-region-and-language-symbolic",
+        args: &["iliada", "language"],
     },
     Page {
         title: "Iliada Account",
@@ -271,7 +295,7 @@ pub const ACTIONS: &[QuickAction] = &[
     QuickAction {
         title: "Take a Screenshot",
         words: "screenshot screen capture print",
-        icon: "applets-screenshooter-symbolic",
+        icon: "camera-photo-symbolic",
         what: Quick::Command(&["cosmic-screenshot", "--interactive"]),
     },
     QuickAction {
