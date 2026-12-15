@@ -27,6 +27,16 @@ they belong; keep each one short enough to act on.
 
 ## To check
 
+- GNOME apps (Calculator, Text Editor) stay in English when the system is
+  in Greek: LANG is el_GR.UTF-8 and the app has its Greek .mo files, but
+  its Debian root has no compiled locale (no usr/lib/locale), so glibc
+  falls back to C. Build the locales the system uses into each app root,
+  or bind the host's locale archive into the sandbox.
+
+- On a real Intel PC at 1024x768, a window's shadow shows as a band of
+  scattered dots on each side instead of a soft shadow. Seen around
+  Calculator; check whether it is the shadow shader on that GPU.
+
 - Mac shortcuts: Ctrl+Down (the app's windows, as Mission Control's App
   Exposé) needs a view COSMIC does not have. The Keyboard shortcuts lists
   do not show the Mac set yet, and with ⌘ as Control a terminal's copy is
