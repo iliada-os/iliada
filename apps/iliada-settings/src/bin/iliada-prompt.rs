@@ -92,6 +92,22 @@ fn translate(english: &str) -> Option<String> {
     lookup(key)
 }
 
+/// The app's reason, in the user's language when it is one Iliada wrote
+/// (the folder reasons in agora's recipes, and the one for apps that gave
+/// none); an app's own words are shown as they came.
+fn purpose(english: &str) -> String {
+    let translated = if english == iliada_bundle::INFERRED_PURPOSE {
+        lookup("purpose-inferred")
+    } else {
+        english
+            .strip_prefix("To open and save files in your ")
+            .and_then(|r| r.strip_suffix(" folder."))
+            .and_then(|folder| lookup(&format!("folder-{}", folder.to_lowercase())))
+            .map(|name| fl!("purpose-folder", folder = name))
+    };
+    translated.unwrap_or_else(|| english.to_owned())
+}
+
 /// The question, as a sentence.
 fn title(a: &Ask) -> String {
     fl!("prompt-title", app = a.app.as_str(), wants = wants(&a.wants))
@@ -110,10 +126,11 @@ fn height(a: &Ask) -> f32 {
 }
 
 fn main() {
-    let Some(ask) = parse() else {
+    let Some(mut ask) = parse() else {
         eprintln!("usage: iliada-prompt --app NAME (--wants TEXT [--purpose TEXT] | --notice TEXT) [--icon PATH]");
         std::process::exit(2);
     };
+    ask.purpose = purpose(&ask.purpose);
     let settings = Settings::default().no_main_window(true).exit_on_close(false);
     let _ = cosmic::app::run::<App>(settings, ask);
     // Closed without an answer.
@@ -248,5 +265,11 @@ mod tests {
             assert!(translate(&english).is_some(), "no message for {english:?}");
         }
         assert_eq!(wants("juggle"), "juggle");
+        for d in [KnownDir::Documents, KnownDir::Downloads, KnownDir::Music, KnownDir::Pictures, KnownDir::Videos] {
+            let english = format!("To open and save files in your {} folder.", d.name());
+            assert_ne!(purpose(&english), english, "no words for {english:?}");
+        }
+        assert_ne!(purpose(iliada_bundle::INFERRED_PURPOSE), "");
+        assert_eq!(purpose("To show your maps."), "To show your maps.");
     }
 }
