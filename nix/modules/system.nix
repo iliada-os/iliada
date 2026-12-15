@@ -123,7 +123,8 @@ in
       description = "Tell when an Iliada update is ready";
       # People only, not the sign-in screen's own user.
       unitConfig.ConditionUser = "!@system";
-      path = [ config.iliada.package pkgs.libnotify ];
+      # The whole system: the notice opens Settings (cosmic-settings).
+      path = [ config.iliada.package pkgs.libnotify "/run/current-system/sw" ];
       serviceConfig = {
         Type = "oneshot";
         ExecStart = "${config.iliada.package}/bin/iliada system notify";
