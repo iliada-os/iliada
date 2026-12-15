@@ -25,6 +25,21 @@ they belong; keep each one short enough to act on.
    answers, a yes before anything that sends or deletes, the Stop key, the
    banner and the log. Off until the person turns it on in Settings, Homer.
 
+5. **Send feedback.** In Settings, About and through Homer ("this is
+   broken"): a short text, and if the person agrees, the recent error log
+   with names and paths taken out. A small service receives it (a
+   Cloudflare Worker next to the website) and files a private issue.
+
+6. **Error reports, if the person agrees.** Asked once in the Setup
+   Assistant, off until then, changeable in Settings, Privacy. When an
+   app or part of the system crashes, send what crashed, the version and
+   the last error lines, without names, paths or addresses.
+
+7. **Security tools, a pack.** A "Security tools" choice in the Setup
+   Assistant's software step and in agora, off by default, with one line
+   on what they are for: nmap, Wireshark, Metasploit, Burp Suite, sqlmap,
+   hashcat, John the Ripper, aircrack-ng, Ghidra (all in nixpkgs).
+
 ## To check
 
 - Search on a Greek system: Greek words find nothing ("ρυθμίσεις" should
