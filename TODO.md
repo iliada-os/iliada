@@ -27,6 +27,23 @@ they belong; keep each one short enough to act on.
 
 ## To check
 
+- Search on a Greek system: Greek words find nothing ("ρυθμίσεις" should
+  find Settings, "υπολογ" Calculator), and results show English names
+  (Settings, Dark Mode). Match and show the names in the person's
+  language, and keep the English ones as keywords. Answers take under 1
+  ms, so there is room.
+
+- Search: "100 usd in eur" (currency and units, as on a Mac) only offers
+  Homer and the web; "text" lists Text Editor twice.
+
+- Start-up on a PC with a spinning disk: the sign-in screen comes 42 s
+  after power on. cosmic-greeter-daemon takes 9 s to start and greetd
+  waits for it; the initrd takes 13 s. See what both wait for.
+
+- Files in Greek: the standard folders keep English names (Desktop,
+  Documents, Downloads) and "0 items" is not translated; a Mac shows
+  them in the system's language.
+
 - GNOME apps (Calculator, Text Editor) stay in English when the system is
   in Greek: LANG is el_GR.UTF-8 and the app has its Greek .mo files, but
   its Debian root has no compiled locale (no usr/lib/locale), so glibc
