@@ -45,10 +45,19 @@ pub struct HostDesktop {
     /// shared-mime-info database (GTK 3 needs it to recognise image formats).
     pub mime: PathBuf,
     pub opengl_driver: PathBuf,
-    /// The person's languages, for the app's translations (`LANGUAGE`, as
-    /// `el_GR:el`). The app has no compiled locales for them, so `LANG`
-    /// stays `C.UTF-8`; gettext and GTK still read this.
-    pub language: Option<String>,
+    /// The person's language; without it apps run in `C.UTF-8` (English).
+    pub locale: Option<HostLocale>,
+}
+
+/// The person's language, for apps.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HostLocale {
+    /// The session's `LANG`, as `el_GR.UTF-8`.
+    pub lang: String,
+    /// The system's compiled locales (`LOCALE_ARCHIVE`, in the Nix store).
+    /// Apps have none of their own, and their C library is Iliada's
+    /// runtime one, which reads this.
+    pub archive: PathBuf,
 }
 
 impl Default for HostDesktop {
@@ -58,7 +67,7 @@ impl Default for HostDesktop {
             icons: "/run/current-system/sw/share/icons".into(),
             mime: "/run/current-system/sw/share/mime".into(),
             opengl_driver: "/run/opengl-driver".into(),
-            language: None,
+            locale: None,
         }
     }
 }
@@ -67,11 +76,15 @@ impl HostDesktop {
     /// The defaults, in the language of the session starting the app.
     pub fn for_session() -> Self {
         let var = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
-        let language = var("LANGUAGE")
-            .or_else(|| ["LC_ALL", "LC_MESSAGES", "LANG"].into_iter().find_map(var).and_then(|l| languages(&l)));
-        Self { language, ..Self::default() }
+        let lang = ["LC_ALL", "LANG"].into_iter().find_map(var).filter(|l| languages(l).is_some());
+        let archive = var("LOCALE_ARCHIVE").and_then(|a| std::fs::canonicalize(a).ok());
+        let locale = lang.zip(archive).map(|(lang, archive)| HostLocale { lang, archive });
+        Self { locale, ..Self::default() }
     }
 }
+
+/// Where an app finds the system's compiled locales.
+const GUEST_LOCALE_ARCHIVE: &str = "/run/iliada/locale-archive";
 
 /// `LANGUAGE` for a locale: `el_GR.UTF-8` gives `el_GR:el`; the C locale
 /// none (the apps' own language is English already).
@@ -219,6 +232,7 @@ fn bwrap_prefix(spec: &SandboxSpec, host: &HostIsolationConfig, desktop: &HostDe
         push(&["--bind", &p(source), &p(f)]);
     }
 
+    let lang = desktop.locale.as_ref().map_or("C.UTF-8", |l| l.lang.as_str());
     let triplet = host_triplet();
     let ld_path = format!("/app/lib:/usr/lib/{triplet}:/usr/lib:{GUEST_RUNTIME_DIR}/lib");
     let env: [(&str, &str); 9] = [
@@ -228,7 +242,7 @@ fn bwrap_prefix(spec: &SandboxSpec, host: &HostIsolationConfig, desktop: &HostDe
         ("GSETTINGS_SCHEMA_DIR", "/usr/share/glib-2.0/schemas"),
         ("LD_LIBRARY_PATH", &ld_path),
         ("PATH", "/usr/bin:/bin"),
-        ("LANG", "C.UTF-8"),
+        ("LANG", lang),
         ("ILIADA_BROKER", GUEST_BROKER_SOCKET),
         ("ILIADA_APP_ID", spec.app_id.as_str()),
     ];
@@ -238,8 +252,12 @@ fn bwrap_prefix(spec: &SandboxSpec, host: &HostIsolationConfig, desktop: &HostDe
         }
         push(&["--setenv", k, v]);
     }
-    if let Some(language) = &desktop.language {
-        push(&["--setenv", "LANGUAGE", language]);
+    if let Some(locale) = &desktop.locale {
+        push(&["--ro-bind", &p(&locale.archive), GUEST_LOCALE_ARCHIVE]);
+        push(&["--setenv", "LOCALE_ARCHIVE", GUEST_LOCALE_ARCHIVE]);
+        if let Some(language) = languages(&locale.lang) {
+            push(&["--setenv", "LANGUAGE", &language]);
+        }
     }
     for (k, v) in &spec.env {
         push(&["--setenv", k, v]);
@@ -443,11 +461,16 @@ mod tests {
         assert_eq!(languages("C.UTF-8"), None);
         assert_eq!(languages("POSIX"), None);
         let (_dir, spec) = fixture(NetworkPolicy::None, false);
-        let greek = HostDesktop { language: Some("el_GR:el".into()), ..HostDesktop::default() };
+        let archive = PathBuf::from("/nix/store/x-glibc-locales/lib/locale/locale-archive");
+        let locale = HostLocale { lang: "el_GR.UTF-8".into(), archive: archive.clone() };
+        let greek = HostDesktop { locale: Some(locale), ..HostDesktop::default() };
         let a = bwrap_args(&spec, &HostIsolationConfig::example(), &greek);
+        assert_eq!(after(&a, "--setenv", "LANG"), Some("el_GR.UTF-8"));
         assert_eq!(after(&a, "--setenv", "LANGUAGE"), Some("el_GR:el"));
-        assert_eq!(after(&a, "--setenv", "LANG"), Some("C.UTF-8"));
+        assert_eq!(after(&a, "--setenv", "LOCALE_ARCHIVE"), Some(GUEST_LOCALE_ARCHIVE));
+        assert_eq!(after(&a, "--ro-bind", &archive.display().to_string()), Some(GUEST_LOCALE_ARCHIVE));
         let a = bwrap_args(&spec, &HostIsolationConfig::example(), &HostDesktop::default());
+        assert_eq!(after(&a, "--setenv", "LANG"), Some("C.UTF-8"));
         assert!(after(&a, "--setenv", "LANGUAGE").is_none());
     }
 
