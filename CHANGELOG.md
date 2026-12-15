@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Apps such as Calculator and Text Editor show your language (Greek, for
+  one) instead of English.
+
 - Installing an Iliada update no longer says it failed when it worked.
 - The "Iliada is available" notice opens the full Settings window again.
 - Asking Homer to open an app that is already open brings its window to

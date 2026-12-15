@@ -99,9 +99,15 @@ impl VmPlan {
 /// Host paths the sandbox binds, resolved into the Nix store so they exist
 /// in the guest too (the guest sees only the store and the shares).
 fn resolved_desktop() -> HostDesktop {
-    let d = HostDesktop::default();
+    let d = HostDesktop::for_session();
     let r = |p: PathBuf| std::fs::canonicalize(&p).unwrap_or(p);
-    HostDesktop { fonts: r(d.fonts), icons: r(d.icons), mime: r(d.mime), opengl_driver: r(d.opengl_driver) }
+    HostDesktop {
+        fonts: r(d.fonts),
+        icons: r(d.icons),
+        mime: r(d.mime),
+        opengl_driver: r(d.opengl_driver),
+        language: d.language,
+    }
 }
 
 /// The host's CA certificates as `(guest path, store path)` symlinks, so
