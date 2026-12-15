@@ -558,6 +558,57 @@ fn find_installed(app: &str) -> Result<iliada_bundle::Bundle> {
         .with_context(|| format!("{app:?} is not installed"))
 }
 
+/// Names this app's windows go by: its launchers' `StartupWMClass`, their
+/// names, and its id.
+fn window_classes(b: &iliada_bundle::Bundle) -> Vec<String> {
+    let mut out = Vec::new();
+    for p in std::fs::read_dir(b.layout.resources()).into_iter().flatten().flatten().map(|e| e.path()) {
+        if p.extension().is_none_or(|x| x != "desktop") {
+            continue;
+        }
+        if let Some(stem) = p.file_stem() {
+            out.push(stem.to_string_lossy().into_owned());
+        }
+        let text = std::fs::read_to_string(&p).unwrap_or_default();
+        out.extend(text.lines().filter_map(|l| l.strip_prefix("StartupWMClass=")).map(|v| v.trim().to_owned()));
+    }
+    out.push(b.info.id.as_str().to_owned());
+    out
+}
+
+/// One of this app's open windows, if it has any.
+async fn open_window(b: &iliada_bundle::Bundle) -> Option<iliada_types::toplevel::Toplevel> {
+    let o = tokio::process::Command::new("lswt")
+        .arg("-j")
+        .stdin(std::process::Stdio::null())
+        .output()
+        .await
+        .ok()
+        .filter(|o| o.status.success())?;
+    let classes = window_classes(b);
+    iliada_types::toplevel::parse_lswt(&String::from_utf8_lossy(&o.stdout))
+        .into_iter()
+        .find(|t| classes.iter().any(|c| c.eq_ignore_ascii_case(&t.app_id)))
+}
+
+/// Bring a window to the front through the search service, which may (Homer
+/// may not). True when it did.
+async fn focus_window(identifier: String) -> bool {
+    use std::io::{BufRead, BufReader, Write};
+    let Some(socket) = std::env::var_os("XDG_RUNTIME_DIR").map(|d| PathBuf::from(d).join("iliada-searchd.sock")) else {
+        return false;
+    };
+    let ask = move || -> Option<bool> {
+        let mut stream = std::os::unix::net::UnixStream::connect(socket).ok()?;
+        stream.set_read_timeout(Some(std::time::Duration::from_secs(3))).ok()?;
+        writeln!(stream, "{}", json!({ "op": "focus_window", "identifier": identifier })).ok()?;
+        let mut line = String::new();
+        BufReader::new(stream).read_line(&mut line).ok()?;
+        Some(serde_json::from_str::<Value>(&line).ok()?["reply"] == "done")
+    };
+    tokio::task::spawn_blocking(ask).await.ok().flatten().unwrap_or(false)
+}
+
 async fn system(request: Request) -> Result<Value> {
     client::call(&request, &mut |_| {}).await
 }
@@ -642,14 +693,21 @@ pub async fn run_in(store: &Store, name: &str, input: &Value, cwd: Option<&std::
         }
         "open_app" => {
             let b = find_installed(s(input, "app"))?;
-            std::process::Command::new("iliada-run")
-                .arg(b.layout.root())
-                .stdin(std::process::Stdio::null())
-                .stdout(std::process::Stdio::null())
-                .stderr(std::process::Stdio::null())
-                .spawn()
-                .context("starting the app")?;
-            json!({ "opened": b.info.name })
+            // As on a Mac: an app that is open comes to the front, and no
+            // second copy starts.
+            if let Some(w) = open_window(&b).await {
+                let front = focus_window(w.identifier).await;
+                json!({ "opened": b.info.name, "already_open": true, "brought_to_front": front })
+            } else {
+                std::process::Command::new("iliada-run")
+                    .arg(b.layout.root())
+                    .stdin(std::process::Stdio::null())
+                    .stdout(std::process::Stdio::null())
+                    .stderr(std::process::Stdio::null())
+                    .spawn()
+                    .context("starting the app")?;
+                json!({ "opened": b.info.name })
+            }
         }
         "update_apps" => {
             let r = store.sync().await?;
@@ -990,6 +1048,43 @@ pub async fn run_command_in(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Calculator's windows say `org.gnome.Calculator`, not its app id.
+    #[test]
+    fn an_apps_windows_are_found_by_their_class() {
+        use iliada_bundle::{BundleLayout, Info, IsolationTier, Permissions};
+        let dir = tempfile::tempdir().unwrap();
+        let l = BundleLayout::in_dir(dir.path(), "Calculator");
+        l.create_dirs().unwrap();
+        std::fs::write(l.executables().join("x"), "#!/bin/sh\n").unwrap();
+        std::fs::write(
+            l.resources().join("org.gnome.Calculator.desktop"),
+            "[Desktop Entry]\nName=Calculator\nStartupWMClass=gnome-calculator\n",
+        )
+        .unwrap();
+        let info = Info {
+            id: iliada_types::AppId::new("org.debian.gnome-calculator").unwrap(),
+            name: "Calculator".into(),
+            version: "1".into(),
+            executable: "x".into(),
+            entry: None,
+            args: vec![],
+            env: Default::default(),
+            icon: None,
+            runtime: "iliada-base-1".into(),
+            isolation: IsolationTier::MicroVm,
+            network: false,
+            categories: vec![],
+            mime_types: vec![],
+            search: None,
+        };
+        iliada_bundle::Bundle::write_manifests(&l, &info, &Permissions::default(), None).unwrap();
+        let b = iliada_bundle::Bundle::open(l.root()).unwrap();
+        let classes = window_classes(&b);
+        for c in ["org.gnome.Calculator", "gnome-calculator", "org.debian.gnome-calculator"] {
+            assert!(classes.iter().any(|x| x == c), "{c} in {classes:?}");
+        }
+    }
 
     #[test]
     fn important_actions_ask_first_unless_allowed() {

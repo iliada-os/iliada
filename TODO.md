@@ -33,9 +33,13 @@ they belong; keep each one short enough to act on.
   falls back to C. Build the locales the system uses into each app root,
   or bind the host's locale archive into the sandbox.
 
-- On a real Intel PC at 1024x768, a window's shadow shows as a band of
-  scattered dots on each side instead of a soft shadow. Seen around
-  Calculator; check whether it is the shadow shader on that GPU.
+- On a real Intel PC (HD 530) at 1024x768, a window's shadow shows as a
+  grid of single bright pixels, 4 pixels apart and about half again as
+  bright as the wallpaper, up to about 80 pixels around every window
+  (COSMIC's own apps too, so it is the compositor, not GTK). The VM does
+  not show it. The 4 pixel grid looks like something drawn at a quarter
+  size, not the shadow shader (shadow.frag is smooth). Try a nested
+  cosmic-comp on that PC with the shadow turned off, then with blur off.
 
 - Mac shortcuts: Ctrl+Down (the app's windows, as Mission Control's App
   Exposé) needs a view COSMIC does not have. The Keyboard shortcuts lists

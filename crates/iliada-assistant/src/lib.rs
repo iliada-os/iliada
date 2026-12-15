@@ -152,8 +152,9 @@ fn session_locale() -> String {
 /// Which language to answer in, by default: the computer's.
 fn language_note(locale: &str) -> &'static str {
     if locale.starts_with("el") {
-        "\n- This computer is set to Greek. Answer in Modern Greek (monotonic), unless the person writes in \
-         another language; then answer in theirs. Quoting Homer in the original polytonic Greek is welcome."
+        "\n- Answer in the language of the person's latest message, the whole answer: English to English, \
+         Greek to Greek. This computer is set to Greek, so when the message has no words to go by (a number, a \
+         name), answer in Modern Greek (monotonic). Quoting Homer in the original polytonic Greek is welcome."
     } else {
         ""
     }
@@ -689,7 +690,8 @@ mod tests {
 
     #[test]
     fn answers_in_the_computers_language() {
-        assert!(language_note("el_GR.UTF-8").contains("Answer in Modern Greek"));
+        assert!(language_note("el_GR.UTF-8").contains("answer in Modern Greek"));
+        assert!(language_note("el_GR.UTF-8").contains("language of the person's latest message"));
         assert_eq!(language_note("en_US.UTF-8"), "");
         assert_eq!(language_note(""), "");
     }
