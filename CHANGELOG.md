@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Installing an Iliada update no longer says it failed when it worked.
+- The "Iliada is available" notice opens the full Settings window again.
+
 ## 0.2.14 (2026-12-14)
 
 - Calculator, Text Editor and other GNOME apps no longer close as soon as
