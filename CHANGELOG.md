@@ -4,6 +4,8 @@
 
 - Apps such as Calculator and Text Editor show your language (Greek, for
   one) instead of English.
+- Maximised windows stop above the dock instead of going under it, on
+  computers set up with an early version.
 
 - Installing an Iliada update no longer says it failed when it worked.
 - The "Iliada is available" notice opens the full Settings window again.

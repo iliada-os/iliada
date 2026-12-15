@@ -622,6 +622,18 @@ in
           fi
           chmod -R u+w "$mode"
         fi
+        # Early versions let COSMIC save its built-in dock settings at the
+        # first sign-in, with no room kept for the dock, so maximised windows
+        # went under it. Settings has no switch for this, so put it right
+        # once. Written as cosmic-config does, so the running dock sees it.
+        dockcfg=$base/com.system76.CosmicPanel.Dock/v1
+        if [ ! -e "$saved/dock-space" ] && [ "$(cat "$dockcfg/exclusive_zone" 2>/dev/null)" = false ]; then
+          mkdir -p "$dockcfg/.atomicwrite-iliada"
+          printf true > "$dockcfg/.atomicwrite-iliada/exclusive_zone"
+          mv "$dockcfg/.atomicwrite-iliada/exclusive_zone" "$dockcfg/exclusive_zone"
+          rmdir "$dockcfg/.atomicwrite-iliada"
+        fi
+        mkdir -p "$saved" && touch "$saved/dock-space"
         # Dock ids that changed with an Iliada update. Same replacements as
         # migrate_dock (iliada-cli): Settings since 0.2.6, agora after that.
         fav=$base/com.system76.CosmicAppList/v1/favorites
