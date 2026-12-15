@@ -4,10 +4,16 @@
 # - core (no desktop): every pull request that changes Iliada's programs or
 #   system, and main. It installs and runs an app, adds a person, and so on.
 # - desktop: main, the Actions tab, and pull requests that change the
-#   desktop (COSMIC patches, the apps). It needs the patched COSMIC
-#   packages, which main's Dev VM run puts in cache.iliada-os.com.
+#   desktop (COSMIC patches, the apps). It builds the patched COSMIC
+#   programs without link-time optimisation (iliada.desktop.quickBuild),
+#   which compiles in a fraction of the time.
 #
-# Read-only substituters; no secrets.
+# Whatever a run builds goes to cache.iliada-os.com at the end, even when
+# the test fails or runs out of time, so the next run (a fix, a pull request
+# on top of this one, main after the merge) downloads it instead of
+# compiling it again. Only main and branches of this repository upload:
+# pull requests from forks get no secrets and only read the cache. A path in
+# the cache is only ever used for the exact build that made it.
 name: System tests
 
 on:
@@ -34,8 +40,8 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
-    # Building the patched desktop from scratch now takes almost four hours
-    # on a hosted runner; six is the most GitHub allows.
+    # Building the patched desktop from scratch with full optimisation took
+    # over five hours on a hosted runner; six is the most GitHub allows.
     timeout-minutes: 360
     strategy:
       fail-fast: false
@@ -87,6 +93,16 @@ jobs:
           sleep 1
           test -w /dev/kvm
 
+      - name: Note each path built here
+        if: steps.run.outputs.run == 'true'
+        run: |
+          # Nix runs this after each build; the last step uploads the paths.
+          sudo tee /usr/local/bin/iliada-note-built >/dev/null <<'EOF'
+          #!/bin/sh
+          echo $OUT_PATHS >> /tmp/iliada-built-paths
+          EOF
+          sudo chmod 755 /usr/local/bin/iliada-note-built
+
       - uses: cachix/install-nix-action@v31
         if: steps.run.outputs.run == 'true'
         with:
@@ -97,12 +113,36 @@ jobs:
             max-jobs = 2
             cores = 2
             system-features = nixos-test benchmark big-parallel kvm
+            post-build-hook = /usr/local/bin/iliada-note-built
             extra-substituters = https://cache.iliada-os.com
             extra-trusted-public-keys = cache.iliada-os.com-1:m3Nzs56JqFzorWcJP9N49LnaeHNyzdodpQE26xtwQXk=
 
       - name: Run the test
         if: steps.run.outputs.run == 'true'
+        # Stop early enough to upload what was built before the job's limit.
+        timeout-minutes: 320
         run: nix build -L .#checks.x86_64-linux.${{ matrix.test }} --out-link result-test
+
+      - name: Upload what was built to cache.iliada-os.com
+        if: >-
+          always() && steps.run.outputs.run == 'true' &&
+          github.repository == 'iliada-os/iliada' &&
+          (github.event_name != 'pull_request' ||
+           github.event.pull_request.head.repo.full_name == github.repository)
+        env:
+          ILIADA_CACHE_KEY: ${{ secrets.ILIADA_CACHE_KEY }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: |
+          [ -s /tmp/iliada-built-paths ] || { echo "nothing was built here"; exit 0; }
+          tr ' ' '\n' < /tmp/iliada-built-paths | sort -u | while read -r p; do
+            if [ -e "$p" ]; then echo "$p"; fi
+          done > built
+          echo "$(wc -l < built) paths built here"
+          [ -s built ] || exit 0
+          # shellcheck disable=SC2046
+          bash scripts/ci-push-cache.sh $(cat built)
 
       - name: Upload screenshots
         if: always() && steps.run.outputs.run == 'true'
