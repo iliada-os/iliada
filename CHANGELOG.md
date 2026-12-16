@@ -6,14 +6,16 @@
   graphics among them).
 - Search rounds unit answers for reading ("= 3.11 mi"), and settings and
   quick actions no longer say "Settings" or "Action" twice.
+- Settings, Privacy shows Clipboard history once, as one switch with its
+  explanation.
+- agora's lists keep their text clear of the scrollbar.
+- The top bar of a new account has one icon fewer: window tiling stays in
+  Settings and on Super+Y.
+
 - Search converts money, as on a Mac: "100 usd in eur", "$20 to £", at
   the European Central Bank's rates of the day.
 - Search describes the built-in apps in plain words ("Type commands for
   your computer") instead of "Terminal emulator for the COSMIC desktop".
-- Settings, Privacy shows Clipboard history once, as one switch with its
-  explanation.
-- agora's lists keep their text clear of the scrollbar.
-
 - Apps such as Calculator and Text Editor show your language (Greek, for
   one) instead of English.
 - Maximised windows stop above the dock instead of going under it, on
