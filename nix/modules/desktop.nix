@@ -195,6 +195,18 @@ in
             # when there is more than one to switch between.
             ../patches/cosmic-applets-input-sources-one-layout.patch
           ];
+          # The dock's menu in a Mac's words: Open, not Run, and Keep in
+          # Dock, not Pin to app tray.
+          postPatch = (old.postPatch or "") + ''
+            substituteInPlace cosmic-app-list/i18n/en/cosmic_app_list.ftl \
+              --replace-fail "pin = Pin to app tray" "pin = Keep in Dock" \
+              --replace-fail "run = Run" "run = Open" \
+              --replace-fail "run-on = Run on" "run-on = Open on"
+            substituteInPlace cosmic-app-list/i18n/el/cosmic_app_list.ftl \
+              --replace-fail "pin = Καρφίτσωμα στην περιοχή εφαρμογών" "pin = Διατήρηση στο Dock" \
+              --replace-fail "run = Εκτέλεση" "run = Άνοιγμα" \
+              --replace-fail "run-on = Εκτέλεση με" "run-on = Άνοιγμα με"
+          '';
         });
         cosmic-notifications = prev.cosmic-notifications.overrideAttrs (old: {
           patches = (old.patches or [ ]) ++ [ ../patches/cosmic-notifications-iliada.patch ];
