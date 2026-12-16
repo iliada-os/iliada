@@ -163,6 +163,13 @@ pub fn status(files: &Files) -> Status {
     }
 }
 
+/// Whether this person can use an Iliada account here: sign-in is on, or
+/// they signed in before it was turned off. Until then Iliada doesn't
+/// show the account at all.
+pub fn offered() -> bool {
+    default_server().is_some() || Files::user().is_ok_and(|f| status(&f) != Status::SignedOut)
+}
+
 /// This computer's name, as the website lists it.
 pub fn computer_name() -> String {
     std::fs::read_to_string("/proc/sys/kernel/hostname")

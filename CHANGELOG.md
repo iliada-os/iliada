@@ -32,6 +32,8 @@
 - The "Iliada is available" notice opens the full Settings window again.
 - Asking Homer to open an app that is already open brings its window to
   the front instead of opening a second one.
+- Until Iliada accounts are ready, Welcome and Settings no longer show a
+  page that only says they are coming soon.
 - Homer answers in the language you write in, also when the computer is
   set to Greek.
 - When an app from agora can't start, agora says so on its card instead
