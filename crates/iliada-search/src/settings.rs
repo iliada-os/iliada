@@ -313,9 +313,7 @@ impl QuickAction {
             Quick::Light => Action::Appearance(false),
             Quick::Command(argv) => Action::Run(argv.iter().map(|a| (*a).to_owned()).collect()),
         };
-        Hit::new(Kind::Action, self.title, action)
-            .icon_name(self.icon)
-            .key(format!("action:{}", self.title))
+        Hit::new(Kind::Action, self.title, action).icon_name(self.icon).key(format!("action:{}", self.title))
     }
 }
 
