@@ -739,6 +739,25 @@ in
           rmdir "$dockcfg/.atomicwrite-iliada"
         fi
         mkdir -p "$saved" && touch "$saved/dock-space"
+        # Top bars saved before 0.2.8 kept COSMIC's notifications button and
+        # its clock in the middle, so the clock didn't open the Notification
+        # Center and banners came down from the middle of the screen. Every
+        # style puts the Notification Center there (it shows the time), so
+        # an old button can only be left over: swap it, once.
+        bar=$base/com.system76.CosmicPanel.Panel/v1
+        if grep -qs '"com.system76.CosmicAppletNotifications"' "$bar/plugins_wings" \
+          && ! grep -qs '"org.iliada.NotificationCenterApplet"' "$bar/plugins_wings"; then
+          mkdir -p "$bar/.atomicwrite-iliada"
+          sed 's/"com\.system76\.CosmicAppletNotifications"/"org.iliada.NotificationCenterApplet"/' \
+            "$bar/plugins_wings" > "$bar/.atomicwrite-iliada/plugins_wings"
+          mv "$bar/.atomicwrite-iliada/plugins_wings" "$bar/plugins_wings"
+          if [ -f "$bar/plugins_center" ]; then
+            sed -E 's/"com\.system76\.CosmicAppletTime",?[[:space:]]*//' \
+              "$bar/plugins_center" > "$bar/.atomicwrite-iliada/plugins_center"
+            mv "$bar/.atomicwrite-iliada/plugins_center" "$bar/plugins_center"
+          fi
+          rmdir "$bar/.atomicwrite-iliada"
+        fi
         # Dock ids that changed with an Iliada update. Same replacements as
         # migrate_dock (iliada-cli): Settings since 0.2.6, agora after that.
         fav=$base/com.system76.CosmicAppList/v1/favorites
