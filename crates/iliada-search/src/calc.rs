@@ -291,10 +291,23 @@ fn convert(q: &str) -> Option<(String, String)> {
         return None;
     }
     let r = if fk == "temperature" { from_kelvin(to_kelvin(v, fu), tu) } else { v * ff / tf };
-    // Rounded for reading; Enter copies the same.
-    let r = (r * 1e6).round() / 1e6;
+    // Rounded for reading, as Spotlight does; Enter copies the same.
+    let r = readable(r);
     let shown = format!("{} {}", number(r), display_unit(tu));
     Some((format!("= {shown}"), number(r)))
+}
+
+/// Two decimals for everyday sizes ("3.11 mi"), four significant digits
+/// below one, so small amounts don't round to nothing ("0.0006214 mi").
+fn readable(r: f64) -> f64 {
+    if r == 0.0 || !r.is_finite() {
+        return r;
+    }
+    if r.abs() >= 1.0 {
+        return (r * 100.0).round() / 100.0;
+    }
+    let scale = 10f64.powi(3 - r.abs().log10().floor() as i32);
+    (r * scale).round() / scale
 }
 
 fn display_unit(u: &str) -> &str {
@@ -485,12 +498,13 @@ mod tests {
 
     #[test]
     fn units() {
-        assert_eq!(a("5 km in miles").as_deref(), Some("= 3.106856 mi"));
-        assert_eq!(a("100f to c").as_deref(), Some("= 37.777778 °C"));
+        assert_eq!(a("5 km in miles").as_deref(), Some("= 3.11 mi"));
+        assert_eq!(a("100f to c").as_deref(), Some("= 37.78 °C"));
         assert_eq!(a("0 c in f").as_deref(), Some("= 32 °F"));
-        assert_eq!(a("1 gib in mb").as_deref(), Some("= 1073.741824 MB"));
+        assert_eq!(a("1 gib in mb").as_deref(), Some("= 1073.74 MB"));
         assert_eq!(a("2 hours in minutes").as_deref(), Some("= 120 min"));
         assert_eq!(a("5 kg in km"), None);
+        assert_eq!(a("1 m in miles").as_deref(), Some("= 0.0006214 mi"));
         assert_eq!(answer("1 ft in cm").map(|(_, c)| c).as_deref(), Some("30.48"));
     }
 
