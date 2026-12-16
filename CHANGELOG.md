@@ -66,6 +66,8 @@
 - Homer's window, while Homer is off, says who he is and what he does
   instead of staying blank.
 - Clipboard history (Super+V) no longer labels every row "Clipboard".
+- The search fields in agora and Homer show their clear button only once
+  there is something to clear.
 
 ## 0.2.14 (2026-12-14)
 
