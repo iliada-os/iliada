@@ -54,11 +54,6 @@ they belong; keep each one short enough to act on.
   window opens (VLC: Music, then Videos). Ask once, listing them, with
   one answer for all and a way to choose each.
 
-- A new account's home has a Projects folder (and Public, Templates):
-  xdg-user-dirs added Projects to its defaults. A Mac has Desktop,
-  Documents, Downloads, Movies, Music, Pictures. Leave Projects out
-  (/etc/xdg/user-dirs.defaults) for new accounts.
-
 - Welcome offers Image Viewer and Document Viewer, though Iliada comes
   with Photos and Document Reader. Offer one of each.
 
