@@ -35,12 +35,12 @@ pub enum Style {
     Mac,
 }
 
-/// The top bar's applets at its right end, in every style.
+/// The top bar's applets at its right end, in every style. COSMIC's tiling
+/// switch is left out, as on a Mac: tiling stays in Settings and on Super+Y.
 const STATUS_APPLETS: &[&str] = &[
     "com.system76.CosmicAppletInputSources",
     "com.system76.CosmicAppletA11y",
     "com.system76.CosmicAppletStatusArea",
-    "com.system76.CosmicAppletTiling",
     "com.system76.CosmicAppletAudio",
     "com.system76.CosmicAppletBluetooth",
     "com.system76.CosmicAppletNetwork",
@@ -431,6 +431,7 @@ mod tests {
         assert_eq!(get("entries"), r#"["Panel"]"#);
         assert!(get("plugins_wings").starts_with("Some(([], [\"com.system76.CosmicAppletInputSources\""));
         assert!(get("plugins_center").starts_with("Some([\"com.system76.CosmicPanelAppButton\""));
+        assert!(!get("plugins_wings").contains("CosmicAppletTiling"));
     }
 
     #[test]
