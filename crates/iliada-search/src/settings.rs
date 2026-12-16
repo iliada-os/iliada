@@ -321,7 +321,8 @@ impl QuickAction {
     pub fn applies(&self) -> bool {
         match self.what {
             Quick::Command(["nmcli", "radio", "wifi", turn]) => {
-                wifi_on(Path::new("/sys/class/net"), Path::new("/sys/class/rfkill")).is_some_and(|on| on == (*turn == "off"))
+                wifi_on(Path::new("/sys/class/net"), Path::new("/sys/class/rfkill"))
+                    .is_some_and(|on| on == (*turn == "off"))
             }
             _ => true,
         }
