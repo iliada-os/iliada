@@ -206,8 +206,8 @@ impl Page {
     pub fn hit(&self) -> Hit {
         let mut argv = vec!["cosmic-settings".to_owned()];
         argv.extend(self.args.iter().map(|a| (*a).to_owned()));
+        // No subtitle: the row's label already says "Settings", translated.
         Hit::new(Kind::Setting, self.title, Action::Run(argv))
-            .subtitle("Settings")
             .icon_name(self.icon)
             .key(format!("settings:{}", self.args.join("/")))
     }
@@ -313,10 +313,7 @@ impl QuickAction {
             Quick::Light => Action::Appearance(false),
             Quick::Command(argv) => Action::Run(argv.iter().map(|a| (*a).to_owned()).collect()),
         };
-        Hit::new(Kind::Action, self.title, action)
-            .subtitle("Action")
-            .icon_name(self.icon)
-            .key(format!("action:{}", self.title))
+        Hit::new(Kind::Action, self.title, action).icon_name(self.icon).key(format!("action:{}", self.title))
     }
 }
 
