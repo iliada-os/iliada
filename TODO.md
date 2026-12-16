@@ -25,7 +25,39 @@ they belong; keep each one short enough to act on.
    answers, a yes before anything that sends or deletes, the Stop key, the
    banner and the log. Off until the person turns it on in Settings, Homer.
 
+5. **Send feedback.** In Settings, About and through Homer ("this is
+   broken"): a short text, and if the person agrees, the recent error log
+   with names and paths taken out. A small service receives it (a
+   Cloudflare Worker next to the website) and files a private issue.
+
+6. **Error reports, if the person agrees.** Asked once in the Setup
+   Assistant, off until then, changeable in Settings, Privacy. When an
+   app or part of the system crashes, send what crashed, the version and
+   the last error lines, without names, paths or addresses.
+
+7. **Security tools, a pack.** A "Security tools" choice in the Setup
+   Assistant's software step and in agora, off by default, with one line
+   on what they are for: nmap, Wireshark, Metasploit, Burp Suite, sqlmap,
+   hashcat, John the Ripper, aircrack-ng, Ghidra (all in nixpkgs).
+
 ## To check
+
+- Search on a Greek system: Greek words find nothing ("ρυθμίσεις" should
+  find Settings, "υπολογ" Calculator), and results show English names
+  (Settings, Dark Mode). Match and show the names in the person's
+  language, and keep the English ones as keywords. Answers take under 1
+  ms, so there is room.
+
+- Search: "100 usd in eur" (currency and units, as on a Mac) only offers
+  Homer and the web; "text" lists Text Editor twice.
+
+- Start-up on a PC with a spinning disk: the sign-in screen comes 42 s
+  after power on. cosmic-greeter-daemon takes 9 s to start and greetd
+  waits for it; the initrd takes 13 s. See what both wait for.
+
+- Files in Greek: the standard folders keep English names (Desktop,
+  Documents, Downloads) and "0 items" is not translated; a Mac shows
+  them in the system's language.
 
 - GNOME apps (Calculator, Text Editor) stay in English when the system is
   in Greek: LANG is el_GR.UTF-8 and the app has its Greek .mo files, but
@@ -33,9 +65,13 @@ they belong; keep each one short enough to act on.
   falls back to C. Build the locales the system uses into each app root,
   or bind the host's locale archive into the sandbox.
 
-- On a real Intel PC at 1024x768, a window's shadow shows as a band of
-  scattered dots on each side instead of a soft shadow. Seen around
-  Calculator; check whether it is the shadow shader on that GPU.
+- On a real PC with Intel graphics at 1024x768, a window's shadow shows as a
+  grid of single bright pixels, 4 pixels apart and about half again as
+  bright as the wallpaper, up to about 80 pixels around every window
+  (COSMIC's own apps too, so it is the compositor, not GTK). The VM does
+  not show it. The 4 pixel grid looks like something drawn at a quarter
+  size, not the shadow shader (shadow.frag is smooth). Try a nested
+  cosmic-comp on that PC with the shadow turned off, then with blur off.
 
 - Mac shortcuts: Ctrl+Down (the app's windows, as Mission Control's App
   Exposé) needs a view COSMIC does not have. The Keyboard shortcuts lists

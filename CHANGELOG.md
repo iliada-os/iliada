@@ -4,6 +4,10 @@
 
 - Installing an Iliada update no longer says it failed when it worked.
 - The "Iliada is available" notice opens the full Settings window again.
+- Asking Homer to open an app that is already open brings its window to
+  the front instead of opening a second one.
+- Homer answers in the language you write in, also when the computer is
+  set to Greek.
 
 ## 0.2.14 (2026-12-14)
 
