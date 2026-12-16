@@ -137,8 +137,6 @@ they belong; keep each one short enough to act on.
 - A trashed app in Files shows its size as "1 item".
 - Homer's own window is in English only: its words are written in the
   code, not in the translation files (Greek is missing).
-- Homer, when off, shows a blank window with one line at the bottom.
-  Say in the middle what Homer is and how to turn him on.
 - Opening an app that is already open, from Search (a Settings page while
   Settings is behind other windows), may leave it behind: Search's
   actions run in iliada-searchd, with no activation token. Check, and let
