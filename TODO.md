@@ -77,10 +77,10 @@ they belong; keep each one short enough to act on.
   language, and keep the English ones as keywords. Answers take under 1
   ms, so there is room.
 
-- Search: "text" lists Text Editor twice (COSMIC's editor, renamed
-  Text Editor, and GNOME's Text Editor from Welcome). Two apps with one
-  name confuse people anywhere they are listed: rename one, or offer
-  only one.
+- GNOME's Text Editor left the catalog (one Text Editor), but agora's and
+  the iliada command's "Not in agora yet" list still offers to build it
+  from Debian ("text editor"). Leave out of that list the Debian apps
+  that do what an app Iliada comes with does, under the same name.
 
 - Start-up on a PC with a spinning disk: the sign-in screen comes 42 s
   after power on. cosmic-greeter-daemon takes 9 s to start and greetd
@@ -125,9 +125,15 @@ they belong; keep each one short enough to act on.
   when the panels restart (`src/shell/focus/order.rs` in cosmic-comp).
 - Google Chrome shows a plain globe in Welcome before it is installed: the
   catalog has no icon for apps built from their maker's download.
-- VLC in the catalog opens no window: it falls back to its text mode,
-  because VLC 3 draws its window through X11, which apps do not get. The
-  published VLC has the same problem; Welcome no longer offers it. Put a
+- VLC: the published build (3.0.23) opens its window, on a real PC and in
+  the dev VM. Debian's security update 3.0.24 (two fixes for crafted
+  media) built its Qt window without Wayland, so in the sandbox, which
+  gives apps no X11, it falls back to its text mode and exits. The catalog
+  keeps 3.0.23 until VLC can open again: that also holds back build 2
+  (its icon and name in Applications and the dock; the apps repo's recipe
+  already says build 2). Ways out: give one app X11 through its own
+  Xwayland inside the sandbox, or a player that speaks Wayland. Welcome
+  no longer offers VLC. Put a
   player back in Welcome's picks once one works. A Celluloid recipe (mpv, Wayland)
   is on the apps repo's `celluloid` branch: it starts, shows its window
   with its own dock icon and plays sound with the time moving, but the
