@@ -550,6 +550,22 @@ impl App {
         let spacing = cosmic::theme::spacing();
         let lines = &self.conversation.lines;
         let mut col = widget::column::with_capacity(lines.len() + 3).spacing(spacing.space_s);
+        if lines.is_empty() && self.assistant.is_none() && self.settings.is_some() && !self.panel {
+            // Off or not set up: who Homer is, above the way to turn him on.
+            col = col.push(
+                widget::column::with_capacity(3)
+                    .push(widget::icon::from_name("org.iliada.Assistant").size(96).icon())
+                    .push(widget::text::title3(iliada_settings::fl!("homer")))
+                    .push(
+                        widget::text::body(iliada_settings::fl!("use-homer-desc"))
+                            .width(Length::Fill)
+                            .align_x(Alignment::Center),
+                    )
+                    .spacing(spacing.space_s)
+                    .align_x(Alignment::Center)
+                    .width(Length::Fill),
+            );
+        }
         if lines.is_empty() && self.assistant.is_some() {
             if !self.panel {
                 // The Iliad's first words, as Homer sang them, in every
