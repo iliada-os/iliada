@@ -110,6 +110,14 @@
             # glib.dev: glib-compile-schemas for the Package Translator / catalog builder.
             ++ lib.optionals pkgs.stdenv.hostPlatform.isLinux [ patchelf cloud-hypervisor virtiofsd bubblewrap glib.dev ];
         };
+      } // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+        # The desktop apps (apps/): libcosmic's libraries, and the same
+        # toolchain as the default shell. `nix develop .#apps`, then work in
+        # apps/.
+        apps = pkgs.mkShell {
+          inputsFrom = [ self.packages.${pkgs.stdenv.hostPlatform.system}.iliada-desktop-apps ];
+          packages = with pkgs; [ cargo rustc rustfmt clippy git ];
+        };
       });
 
       checks = forAll linuxSystems (pkgs: {
