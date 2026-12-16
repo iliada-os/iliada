@@ -170,6 +170,9 @@ enum Message {
     /// The answer, what this session has cost, and the conversation so far.
     Reply(Result<String, String>, f64, Vec<Value>),
     OpenSettings,
+    /// Settings opens with this activation token, so it comes to the front
+    /// even when it is already open behind this window.
+    OpenSettingsWith(Option<String>),
     NewConversation,
     Open(String),
     DeleteConversation,
@@ -1038,7 +1041,18 @@ impl cosmic::Application for App {
                 return Task::batch([self.to_end(), widget::text_input::focus(self.field.clone())]);
             }
             Message::OpenSettings => {
-                let _ = std::process::Command::new("iliada-settings").arg("homer").spawn();
+                use cosmic::iced::platform_specific::shell::commands::activation;
+                let window = self.core.main_window_id();
+                return activation::request_token(Some(Self::APP_ID.to_owned()), window)
+                    .map(|token| cosmic::Action::App(Message::OpenSettingsWith(token)));
+            }
+            Message::OpenSettingsWith(token) => {
+                let mut settings = std::process::Command::new("iliada-settings");
+                settings.arg("homer");
+                if let Some(token) = token {
+                    settings.env("XDG_ACTIVATION_TOKEN", token);
+                }
+                let _ = settings.spawn();
             }
             Message::NewConversation => {
                 if self.busy {
