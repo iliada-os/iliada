@@ -16,6 +16,8 @@
   one) instead of English.
 - Maximised windows stop above the dock instead of going under it, on
   computers set up with an early version.
+- agora says plainly what an app uses and what it could do if you allow
+  everything it asks for, in your language.
 - Permission questions give the reason in your language when Iliada wrote
   it (the folder reasons, and "didn't say why").
 - Installing an Iliada update no longer says it failed when it worked.

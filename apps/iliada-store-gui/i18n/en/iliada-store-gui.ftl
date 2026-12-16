@@ -73,7 +73,7 @@ browse-the-web = Browse the web
 from-maker = Downloaded from its maker and set up on this computer
 from-debian = From Debian · built on this computer · package { $package }
 not-in-agora = Not in agora yet
-not-in-agora-body = Iliada can build these from Debian's packages on this computer. They become ordinary sandboxed apps, but a few don't work this way.
+not-in-agora-body = Iliada can build these from Debian's packages on this computer. They become apps like any other, though a few may not work.
 nothing-matches = Nothing in agora matches “{ $search }”.
 software-intro = Command-line software for the Terminal, installed for everyone on this computer. Not apps: they have no window and are part of the system.
 services-intro = Programs that run in the background on this computer. Not apps: they are part of the system and keep running after you log out.
@@ -96,3 +96,5 @@ loading-catalog = Loading the catalog…
 agora-unavailable = agora is not available
 no-apps-here = No apps here yet.
 apps-ask-first = Apps ask you before they use a folder, the camera or the microphone. The clipboard and the screen are not protected yet.
+app-reach = Uses: { $uses }.
+    If you allow everything it asks for: { $worst }
