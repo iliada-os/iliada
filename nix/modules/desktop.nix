@@ -346,7 +346,11 @@ in
       description = "Iliada search: the index of apps, files, settings and clipboard history";
       # People only, not the sign-in screen's own user.
       unitConfig.ConditionUser = "!@system";
-      wantedBy = [ "default.target" ];
+      # With the desktop, not at sign-in: only then does it know which
+      # display to use (the clipboard, open windows, typing).
+      wantedBy = [ "graphical-session.target" ];
+      partOf = [ "graphical-session.target" ];
+      after = [ "graphical-session.target" ];
       # Desktop entries are found as in the session (systemd's user
       # manager has no XDG_DATA_DIRS of its own).
       environment.XDG_DATA_DIRS = "%h/.local/share:%h/.nix-profile/share:/etc/profiles/per-user/%u/share:/run/current-system/sw/share:/var/lib/iliada-desktop";
@@ -366,7 +370,10 @@ in
       description = "Iliada phone link: the clipboard shared with your phone";
       # People only, not the sign-in screen's own user.
       unitConfig.ConditionUser = "!@system";
-      wantedBy = [ "default.target" ];
+      # With the desktop, which it needs (see iliada-searchd).
+      wantedBy = [ "graphical-session.target" ];
+      partOf = [ "graphical-session.target" ];
+      after = [ "graphical-session.target" ];
       # wl-copy puts what a phone copied in the clipboard;
       # notify-send asks about pairing requests; its button opens Settings.
       path = [ pkgs.wl-clipboard pkgs.libnotify "/run/current-system/sw" ];
@@ -384,7 +391,10 @@ in
       description = "Homer's control of other apps";
       # People only, not the sign-in screen's own user.
       unitConfig.ConditionUser = "!@system";
-      wantedBy = [ "default.target" ];
+      # With the desktop, which it needs (see iliada-searchd).
+      wantedBy = [ "graphical-session.target" ];
+      partOf = [ "graphical-session.target" ];
+      after = [ "graphical-session.target" ];
       # Accessibility, Chrome and the desktop portal all need the session's
       # usual tools and sockets.
       path = [ pkgs.xdg-dbus-proxy pkgs.xdg-utils pkgs.libnotify ];
