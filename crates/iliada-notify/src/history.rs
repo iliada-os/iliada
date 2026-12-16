@@ -101,12 +101,27 @@ pub fn groups<'a>(newest_first: impl Iterator<Item = &'a Notification>) -> Vec<G
             None => out.push(Group {
                 app_id: n.app_key().to_owned(),
                 app_name: n.app_label().to_owned(),
-                icon: n.icon.clone(),
+                icon: group_icon(n),
                 items: vec![n.clone()],
             }),
         }
     }
     out
+}
+
+/// The group shows who sent it: a status icon (a check mark, a warning),
+/// as Iliada's own notifications send, says nothing about that, so the
+/// app's icon, or Iliada's logo for Iliada itself.
+fn group_icon(n: &Notification) -> String {
+    if n.icon.ends_with("-symbolic") {
+        if !n.app_id.trim().is_empty() {
+            return n.app_id.clone();
+        }
+        if n.app_name == "Iliada" {
+            return "iliada".to_owned();
+        }
+    }
+    n.icon.clone()
 }
 
 #[cfg(test)]
@@ -180,6 +195,23 @@ mod tests {
         assert_eq!(apps, ["calendar", "mail", "chat"]);
         let mail: Vec<u32> = g[1].items.iter().map(|n| n.id).collect();
         assert_eq!(mail, [3, 1]);
+    }
+
+    #[test]
+    fn a_group_shows_who_sent_it() {
+        let mut iliada = sample(1, "", 1);
+        iliada.app_name = "Iliada".into();
+        iliada.icon = "emblem-ok-symbolic".into();
+        let mut chat = sample(2, "org.example.Chat", 2);
+        chat.icon = "dialog-warning-symbolic".into();
+        let mut mail = sample(3, "org.example.Mail", 3);
+        mail.icon = "/tmp/sender.png".into();
+        let mut h = History::default();
+        for n in [iliada, chat, mail] {
+            h.push(n);
+        }
+        let icons: Vec<&str> = h.groups().iter().map(|g| g.icon.as_str()).collect();
+        assert_eq!(icons, ["/tmp/sender.png", "org.example.Chat", "iliada"]);
     }
 
     #[test]
