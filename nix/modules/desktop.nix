@@ -150,15 +150,26 @@ in
           '';
         });
         patchLibcosmic = patchLibcosmicWith ../patches/libcosmic-window-buttons.patch;
+        # The app's own name as Iliada gives it ("Files", not "COSMIC Files")
+        # in its window title and About, in English and Greek, as in the dock
+        # (renamedApps). Extra sed commands ($2) come first.
+        plainName = extra: pkg: pkg.overrideAttrs (old: {
+          postPatch = (old.postPatch or "") + ''
+            find . -path '*/i18n/en/*.ftl' -o -path '*/i18n/el/*.ftl' | while read -r f; do
+              sed -i -E ${lib.escapeShellArg extra}'
+                /^(cosmic-files|cosmic-text-editor|cosmic-terminal|xdg-name|app-name|menu-about) =/ { s/COSMIC //; s/ COSMIC// }' "$f"
+            done
+          '';
+        });
       in {
-        cosmic-files = patchLibcosmic (prev.cosmic-files.overrideAttrs (old: {
+        cosmic-files = patchLibcosmic (plainName "" (prev.cosmic-files.overrideAttrs (old: {
           patches = (old.patches or [ ]) ++ [ ../patches/cosmic-files-app-bundles.patch ];
-        }));
-        cosmic-edit = patchLibcosmic prev.cosmic-edit;
-        cosmic-term = patchLibcosmic prev.cosmic-term;
-        cosmic-player = patchLibcosmic prev.cosmic-player;
-        cosmic-viewer = patchLibcosmic prev.cosmic-viewer;
-        cosmic-monitor = patchLibcosmic prev.cosmic-monitor;
+        })));
+        cosmic-edit = patchLibcosmic (plainName "" prev.cosmic-edit);
+        cosmic-term = patchLibcosmic (plainName "" prev.cosmic-term);
+        cosmic-player = patchLibcosmic (plainName "" prev.cosmic-player);
+        cosmic-viewer = patchLibcosmic (plainName "s/COSMIC Viewer/Photos/; s/την Προβολή εικόνων COSMIC/τις Φωτογραφίες/; s/Προβολή εικόνων COSMIC/Φωτογραφίες/;" prev.cosmic-viewer);
+        cosmic-monitor = patchLibcosmic (plainName "s/COSMIC Monitor/System Monitor/; s/Εποπτεία COSMIC/Εποπτεία συστήματος/;" prev.cosmic-monitor);
         # File dialogs (Open, Save) come from the desktop portal.
         xdg-desktop-portal-cosmic = patchLibcosmic prev.xdg-desktop-portal-cosmic;
         # The Notification Center (ADR 0010): iliada-notifyd owns
