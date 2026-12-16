@@ -141,8 +141,6 @@ they belong; keep each one short enough to act on.
   Settings is behind other windows), may leave it behind: Search's
   actions run in iliada-searchd, with no activation token. Check, and let
   the Search window ask for one.
-- The Notification Center shows a check mark as the icon of Iliada's own
-  notifications (they send emblem-ok-symbolic).
 - The "Allow apps to take screenshots?" dialog shows a blank app icon.
 
 - A monitor on VGA may not tell the computer its resolution (no EDID), and
