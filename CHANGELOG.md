@@ -70,6 +70,7 @@
   there is something to clear.
 - Homer's "Set it up in Settings" brings Settings to the front, also when
   it is already open behind other windows.
+- agora's categories have icons in the sidebar, like its other pages.
 
 ## 0.2.14 (2026-12-14)
 
