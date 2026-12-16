@@ -38,6 +38,10 @@
   set to Greek.
 - When an app from agora can't start, agora says so on its card instead
   of doing nothing.
+- Clipboard history (Super+V) keeps what you copy again, and Search can
+  switch to open windows: the services behind them started before the
+  desktop and never found it. Text copied on a paired phone reaches the
+  computer too.
 
 ## 0.2.14 (2026-12-14)
 

@@ -92,6 +92,11 @@
                 f"runuser -u iliada -- env XDG_RUNTIME_DIR=/run/user/1000 systemctl --user is-active {unit}",
                 timeout=120,
             )
+        # Started with the desktop, they know its display: clipboard
+        # history and open windows need it.
+        for unit in ["iliada-searchd", "iliada-phoned", "iliada-control"]:
+            pid = session(f"systemctl --user show -p MainPID --value {unit}").strip()
+            machine.succeed(f"grep -qz '^WAYLAND_DISPLAY=' /proc/{pid}/environ")
         failed = session("systemctl --user --failed --no-legend --plain | cut -d' ' -f1").split()
         assert not failed, f"failed in the session: {failed}"
         failed = machine.succeed("systemctl --failed --no-legend --plain | cut -d' ' -f1").split()
