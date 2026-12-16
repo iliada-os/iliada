@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Settings says things once: no heading that repeats the page's name, no
+  app ids under app names, and Do Not Disturb is one switch, "On now".
+- Homer's page starts with what he needs to work, his model and key, and
+  calls him "he" throughout. Updates says "Checking for updates…" instead
+  of "Working…", and Privacy no longer talks about sandboxes.
 - No more coloured specks beside the dock on some computers (Intel
   graphics among them).
 - Search rounds unit answers for reading ("= 3.11 mi"), and settings and

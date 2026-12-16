@@ -488,7 +488,11 @@ impl Panel {
     fn banner(&self) -> Option<Element<'_, Message>> {
         let spacing = cosmic::theme::spacing();
         if let Some(job) = &self.job {
-            let what = crate::i18n::activity(job.request.activity());
+            let what = match &job.request {
+                Request::CheckSystemUpdate => fl!("activity-checking-updates"),
+                Request::BackupList => fl!("activity-finding-backups"),
+                r => crate::i18n::activity(r.activity()),
+            };
             let mut col = widget::column::with_capacity(2).push(widget::text::heading(format!("{what}…")));
             if !job.line.is_empty() {
                 col = col.push(widget::text::caption(job.line.as_str()));
@@ -565,7 +569,6 @@ impl Panel {
         if !b.available {
             items.push(
                 settings::section()
-                    .title(fl!("page-backup"))
                     .add(info(fl!("backup-unavailable"), Some(fl!("backup-unavailable-desc"))))
                     .into(),
             );
@@ -587,7 +590,6 @@ impl Panel {
             (None, _) => {
                 items.push(
                     settings::section()
-                        .title(fl!("page-backup"))
                         .add(
                             settings::item::builder(fl!("back-up-to-github")).description(intro).control(
                                 widget::button::suggested(fl!("sign-in-github"))
@@ -614,7 +616,6 @@ impl Panel {
                     .align_y(Alignment::Center);
                 items.push(
                     settings::section()
-                        .title(fl!("page-backup"))
                         .add(info(fl!("name-this-backup"), Some(intro)))
                         .add(settings::item_row(vec![row.into()]))
                         .add(
@@ -635,7 +636,6 @@ impl Panel {
                 };
                 items.push(
                     settings::section()
-                        .title(fl!("page-backup"))
                         .add(
                             settings::item::builder(fl!("backing-up-to", repo = repo.as_str()))
                                 .description(fl!("backup-schedule", last = last))
@@ -726,7 +726,7 @@ impl Panel {
 
     fn services(&self, s: &Status) -> Element<'_, Message> {
         let ok = self.can_change();
-        let mut section = settings::section().title(fl!("page-services"));
+        let mut section = settings::section();
         for svc in &s.services {
             let name = svc.name.clone();
             let toggle = ok.then_some(move |on| Message::Run(Request::SetService { name: name.clone(), on }));
@@ -893,7 +893,7 @@ impl Panel {
             let a = a.clone();
             ok.then_some(move |enabled| Message::AssistantSet(AssistantSettings { enabled, ..a.clone() }))
         };
-        let main = settings::section().title(fl!("homer")).add(
+        let main = settings::section().add(
             settings::item::builder(fl!("use-homer")).description(fl!("use-homer-desc")).toggler_maybe(a.enabled, on),
         );
         let mut items: Vec<Element<_>> = vec![main.into()];
@@ -959,10 +959,9 @@ impl Panel {
                     .description(fl!("full-access-desc"))
                     .toggler_maybe(a.full_access, full),
             );
-            items.push(modes.into());
             let selected = MODELS.iter().position(|m| *m == a.model);
             let model_a = a.clone();
-            let model = settings::section().title(fl!("model")).add(
+            let model = settings::section().add(
                 settings::item::builder(fl!("model")).description(fl!("model-desc")).control(widget::dropdown(
                     &MODEL_NAMES[..],
                     selected,
@@ -971,7 +970,10 @@ impl Panel {
                     },
                 )),
             );
+            // Set up first: the model and its key, without which Homer can't work.
             items.push(model.into());
+            items.push(self.key_section(&a.model));
+            items.push(modes.into());
             items.push(
                 settings::section()
                     .title(fl!("voice"))
@@ -983,7 +985,6 @@ impl Panel {
                     .into(),
             );
             items.push(self.history_section());
-            items.push(self.key_section(&a.model));
             items.push(self.email_section());
         }
         settings::view_column(items).into()
@@ -1040,11 +1041,12 @@ impl Panel {
         for app in &self.programs {
             let id = app.id.clone();
             let on = self.clip_exclude.iter().any(|e| clip_excludes(e, &app.id));
-            section = section.add(
-                settings::item::builder(app.name.clone())
-                    .description(app.id.clone())
-                    .toggler(on, move |v| Message::ClipExclude(id.clone(), v)),
-            );
+            let mut item = settings::item::builder(app.name.clone());
+            // The app's id only to tell apart two apps with the same name.
+            if self.programs.iter().filter(|p| p.name == app.name).count() > 1 {
+                item = item.description(app.id.clone());
+            }
+            section = section.add(item.toggler(on, move |v| Message::ClipExclude(id.clone(), v)));
         }
         section.into()
     }
@@ -1156,7 +1158,7 @@ impl Panel {
     fn phone_page(&self) -> Element<'_, Message> {
         let space = cosmic::theme::spacing();
         let intro =
-            settings::section().title(fl!("page-phone")).add(info(fl!("phone-intro"), Some(fl!("phone-get-app"))));
+            settings::section().add(info(fl!("phone-intro"), Some(fl!("phone-get-app"))));
         let status = match &self.phone {
             None => return widget::column::with_capacity(1).push(intro).into(),
             Some(Err(e)) => {
@@ -1235,8 +1237,12 @@ impl Panel {
         };
         let mut dnd_section = settings::section()
             .title(fl!("dnd-section"))
-            .add(info(fl!("dnd-section"), Some(fl!("dnd-desc"))))
-            .add(settings::item::builder(fl!("dnd-now")).description(state).toggler(now.is_some(), Message::Dnd))
+            // Off: what it does. On: until when.
+            .add(
+                settings::item::builder(fl!("dnd-now"))
+                    .description(if now.is_some() { state } else { fl!("dnd-desc") })
+                    .toggler(now.is_some(), Message::Dnd),
+            )
             .add(
                 settings::item::builder(fl!("dnd-schedule"))
                     .description(fl!("dnd-schedule-desc", from = d.from.as_str(), to = d.to.as_str()))
@@ -1276,7 +1282,7 @@ impl Panel {
         );
 
         let mut apps_section =
-            settings::section().title(fl!("notify-apps")).add(info(fl!("notify-apps"), Some(fl!("notify-apps-desc"))));
+            settings::section().title(fl!("notify-apps")).add(info(fl!("notify-apps-desc"), None));
         if self.notify.apps.is_empty() {
             apps_section = apps_section.add(info(fl!("notify-apps-none"), None));
         }
@@ -1291,9 +1297,7 @@ impl Panel {
                 move |on| Message::NotifyApp(id.clone(), s, on)
             };
             let mut app = settings::section().title(name).add(
-                settings::item::builder(fl!("notify-allow"))
-                    .description(id.clone())
-                    .toggler(rule.allow, switch(AppSwitch::Allow)),
+                settings::item::builder(fl!("notify-allow")).toggler(rule.allow, switch(AppSwitch::Allow)),
             );
             if rule.allow {
                 app = app
@@ -1533,7 +1537,6 @@ impl Panel {
         });
         let picker = widget::flex_row(cards.collect()).row_spacing(spacing.space_m).column_spacing(spacing.space_m);
         let section = settings::section()
-            .title(fl!("page-style"))
             .add(settings::item_row(vec![picker.into()]))
             .add_maybe((self.style == Some(Style::Mac)).then(|| {
                 settings::item::builder(fl!("style-mac-behaviour"))
@@ -1562,7 +1565,6 @@ impl Panel {
             widget::text::body(language_name(&s.language)).into()
         };
         let mut section = settings::section()
-            .title(fl!("page-language"))
             .add(settings::item::builder(fl!("language-title")).description(fl!("language-desc")).control(choose));
         // Chosen, but this session started in another one.
         if !session_has_language(&s.language) {
