@@ -260,13 +260,21 @@ impl Engine {
         let mut hits = Vec::new();
         if let Some((shown, copy)) = calc::answer(q) {
             hits.push(
-                Hit::new(Kind::Answer, shown, Action::Copy(copy)).subtitle("Enter copies the answer").score(100_000),
+                Hit::new(Kind::Answer, shown, Action::Copy(copy))
+                    .subtitle("Enter copies the answer")
+                    .icon_name("accessories-calculator")
+                    .score(100_000),
             );
         } else if let Some(rates) = self.rates.read().unwrap_or_else(|e| e.into_inner()).as_ref()
             && let Some((shown, copy)) = crate::currency::answer(q, rates)
         {
             let source = format!("European Central Bank rate of {} · Enter copies the answer", rates.date);
-            hits.push(Hit::new(Kind::Answer, shown, Action::Copy(copy)).subtitle(source).score(100_000));
+            hits.push(
+                Hit::new(Kind::Answer, shown, Action::Copy(copy))
+                    .subtitle(source)
+                    .icon_name("accessories-calculator")
+                    .score(100_000),
+            );
         }
         let usage = self.usage.lock().unwrap_or_else(|e| e.into_inner());
         let mut fz = Fuzzy::new(q);
@@ -629,6 +637,8 @@ mod tests {
     fn answers_and_settings() {
         let e = engine();
         assert_eq!(titles(&e, "2+3", false)[0], "= 5");
+        let answer = &e.search("2+3", false, 8)[0];
+        assert_eq!(answer.icon, Some(Icon::Name("accessories-calculator".into())));
         assert_eq!(titles(&e, "wifi", false)[0], "Wi-Fi");
         assert!(titles(&e, "dark", false).contains(&"Dark Mode".to_owned()));
     }
