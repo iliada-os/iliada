@@ -568,9 +568,7 @@ impl Panel {
         let mut items: Vec<Element<_>> = Vec::new();
         if !b.available {
             items.push(
-                settings::section()
-                    .add(info(fl!("backup-unavailable"), Some(fl!("backup-unavailable-desc"))))
-                    .into(),
+                settings::section().add(info(fl!("backup-unavailable"), Some(fl!("backup-unavailable-desc")))).into(),
             );
             return settings::view_column(items).into();
         }
@@ -961,15 +959,12 @@ impl Panel {
             );
             let selected = MODELS.iter().position(|m| *m == a.model);
             let model_a = a.clone();
-            let model = settings::section().add(
-                settings::item::builder(fl!("model")).description(fl!("model-desc")).control(widget::dropdown(
-                    &MODEL_NAMES[..],
-                    selected,
-                    move |i| {
+            let model =
+                settings::section().add(settings::item::builder(fl!("model")).description(fl!("model-desc")).control(
+                    widget::dropdown(&MODEL_NAMES[..], selected, move |i| {
                         Message::AssistantSet(AssistantSettings { model: MODELS[i].to_owned(), ..model_a.clone() })
-                    },
-                )),
-            );
+                    }),
+                ));
             // Set up first: the model and its key, without which Homer can't work.
             items.push(model.into());
             items.push(self.key_section(&a.model));
@@ -1157,8 +1152,7 @@ impl Panel {
 
     fn phone_page(&self) -> Element<'_, Message> {
         let space = cosmic::theme::spacing();
-        let intro =
-            settings::section().add(info(fl!("phone-intro"), Some(fl!("phone-get-app"))));
+        let intro = settings::section().add(info(fl!("phone-intro"), Some(fl!("phone-get-app"))));
         let status = match &self.phone {
             None => return widget::column::with_capacity(1).push(intro).into(),
             Some(Err(e)) => {
@@ -1281,8 +1275,7 @@ impl Panel {
                 .control(widget::dropdown(&HOMER_NOTIFICATION_CHOICES[..], selected, Message::HomerNotifications)),
         );
 
-        let mut apps_section =
-            settings::section().title(fl!("notify-apps")).add(info(fl!("notify-apps-desc"), None));
+        let mut apps_section = settings::section().title(fl!("notify-apps")).add(info(fl!("notify-apps-desc"), None));
         if self.notify.apps.is_empty() {
             apps_section = apps_section.add(info(fl!("notify-apps-none"), None));
         }
@@ -1296,9 +1289,9 @@ impl Panel {
                 let id = id.clone();
                 move |on| Message::NotifyApp(id.clone(), s, on)
             };
-            let mut app = settings::section().title(name).add(
-                settings::item::builder(fl!("notify-allow")).toggler(rule.allow, switch(AppSwitch::Allow)),
-            );
+            let mut app = settings::section()
+                .title(name)
+                .add(settings::item::builder(fl!("notify-allow")).toggler(rule.allow, switch(AppSwitch::Allow)));
             if rule.allow {
                 app = app
                     .add(
