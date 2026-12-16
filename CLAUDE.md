@@ -31,8 +31,7 @@ experience: calm defaults, plain words, nothing a normal person has to learn.
 - Core: `nix develop --command cargo fmt --all -- --check`, then
   `cargo clippy --workspace --all-targets -- -D warnings` and
   `cargo test --workspace` (this is what CI runs).
-- Apps: the same in `nix develop .#iliada-desktop-apps`, from `apps/`. CI
-  does not build `apps/`, so run these yourself.
+- Apps: the same in `nix develop .#apps`, from `apps/` (CI's `apps` job).
 - Anything people see (desktop, Settings, installer, boot menu): try it in
   the dev VM (`nixosConfigurations.dev-vm-x86_64.config.system.build.vm`)
   and look at screenshots. Many bugs this project had only showed there.
