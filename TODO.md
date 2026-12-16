@@ -54,10 +54,9 @@ they belong; keep each one short enough to act on.
   window opens (VLC: Music, then Videos). Ask once, listing them, with
   one answer for all and a way to choose each.
 
-- Notification banners stopped in the dev VM after a while: COSMIC's
-  banner program received notifications (it logged them) but drew none,
-  even sent to it directly; the Notification Center still listed them.
-  The first banners of the session showed. Find what stops them.
+- Notification banners don't show in the dev VM at all (on a real PC
+  they do): COSMIC's banner program receives them and draws nothing. Test
+  banners on hardware until this is found.
 
 - Search, "wifi": offers both Turn Wi-Fi Off and Turn Wi-Fi On, even on a
   computer with no Wi-Fi. Offer only the one that applies, and neither
