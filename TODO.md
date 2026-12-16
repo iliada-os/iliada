@@ -54,9 +54,11 @@ they belong; keep each one short enough to act on.
   window opens (VLC: Music, then Videos). Ask once, listing them, with
   one answer for all and a way to choose each.
 
-- Notification banners don't show in the dev VM at all (on a real PC
-  they do): COSMIC's banner program receives them and draws nothing. Test
-  banners on hardware until this is found.
+- Notification banners in the dev VM show for a while, then stop: they
+  reach COSMIC's banner program (it logs each) and none is drawn, even
+  sent to it directly. On a real PC they show. A lead: it holds new
+  banners while the last one has no size yet (push_notification's
+  pending_notifications), so one that never gets a size would hold all.
 
 - Search, "wifi": offers both Turn Wi-Fi Off and Turn Wi-Fi On, even on a
   computer with no Wi-Fi. Offer only the one that applies, and neither
