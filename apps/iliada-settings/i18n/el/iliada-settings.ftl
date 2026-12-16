@@ -529,7 +529,10 @@ wants-notifications = εμφανίζει ειδοποιήσεις
 wants-screen = καταγράφει την οθόνη σας
 wants-sound = αναπαράγει ήχο
 purpose-folder = Για να ανοίγει και να αποθηκεύει αρχεία στον φάκελο «{ $folder }».
-purpose-inferred = Η εφαρμογή μπορεί να το χρησιμοποιήσει, αλλά δεν είπε γιατί.
+purpose-inferred = Δεν είπε γιατί το χρειάζεται.
+purpose-play-sound = Για να παίζει ήχο.
+purpose-record-sound = Για να ηχογραφεί.
+purpose-video-calls = Για βιντεοκλήσεις.
 
 # Ρυθμίσεις > Ειδοποιήσεις
 page-notifications = Ειδοποιήσεις
