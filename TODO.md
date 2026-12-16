@@ -54,10 +54,16 @@ they belong; keep each one short enough to act on.
   window opens (VLC: Music, then Videos). Ask once, listing them, with
   one answer for all and a way to choose each.
 
-- Notification banners stopped in the dev VM after a while: COSMIC's
-  banner program received notifications (it logged them) but drew none,
-  even sent to it directly; the Notification Center still listed them.
-  The first banners of the session showed. Find what stops them.
+- agora's Installed page has no way to remove an app (only Open): it is
+  done by moving the app to the Trash from Applications in Files, which
+  few people will guess. Add Remove there (to the Trash, so it can be
+  put back).
+
+- Notification banners in the dev VM show for a while, then stop: they
+  reach COSMIC's banner program (it logs each) and none is drawn, even
+  sent to it directly. On a real PC they show. A lead: it holds new
+  banners while the last one has no size yet (push_notification's
+  pending_notifications), so one that never gets a size would hold all.
 
 - Search, "wifi": offers both Turn Wi-Fi Off and Turn Wi-Fi On, even on a
   computer with no Wi-Fi. Offer only the one that applies, and neither

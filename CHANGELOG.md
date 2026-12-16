@@ -99,6 +99,9 @@
   shows the exact command.
 - The dock's menu says Open and Keep in Dock, instead of Run and Pin to app
   tray.
+- Computers set up before 0.2.8 get the Notification Center in the top bar
+  (the time at the right, opening your notifications), and banners next to
+  it, instead of COSMIC's notifications button and a clock in the middle.
 
 ## 0.2.14 (2026-12-14)
 
