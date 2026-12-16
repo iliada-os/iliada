@@ -124,12 +124,16 @@ fn claim_instance(flags: &Flags) -> bool {
     true
 }
 
+/// The quick panel's size (Alt+Space).
+const PANEL_WIDTH: f32 = 760.0;
+const PANEL_HEIGHT: f32 = 560.0;
+
 fn main() -> cosmic::iced::Result {
     let flags = parse_flags();
     if !claim_instance(&flags) {
         return Ok(());
     }
-    let size = if flags.panel { Size::new(760.0, 560.0) } else { Size::new(1040.0, 720.0) };
+    let size = if flags.panel { Size::new(PANEL_WIDTH, PANEL_HEIGHT) } else { Size::new(1040.0, 720.0) };
     cosmic::app::run::<App>(Settings::default().size(size), flags)
 }
 
@@ -657,14 +661,19 @@ impl App {
         if !self.conversation.lines.is_empty() && !self.busy && ConversationStore::open().keeps() {
             footer = footer.push(widget::button::text("Open in Homer").on_press(Message::OpenInApp));
         }
-        footer =
-            footer.push(widget::text::caption(if self.busy { "Working…" } else { "Enter to ask · Esc to close" }));
-        let body = widget::column::with_capacity(3)
-            .push(top)
-            .push(self.transcript())
-            .push(footer)
-            .spacing(spacing.space_m)
-            .padding(spacing.space_l);
+        let keys = if self.busy {
+            "Working…"
+        } else if self.assistant.is_some() {
+            "Enter to ask · Esc to close"
+        } else {
+            "Esc to close"
+        };
+        footer = footer.push(widget::text::caption(keys));
+        let mut body = widget::column::with_capacity(3).push(top);
+        if self.assistant.is_some() {
+            body = body.push(self.transcript());
+        }
+        let body = body.push(footer).spacing(spacing.space_m).padding(spacing.space_l);
         widget::container(body).class(cosmic::theme::Container::custom(frosted)).into()
     }
 
@@ -950,6 +959,15 @@ impl cosmic::Application for App {
                 self.connect();
                 if let Some(q) = self.pending.take() {
                     return self.update(Message::AskNow(q));
+                }
+                // Off or not set up, the panel has one line to show: as
+                // tall as that, not an empty box.
+                if self.panel
+                    && let Some(id) = self.core.main_window_id()
+                {
+                    let height = if self.assistant.is_some() { PANEL_HEIGHT } else { 132.0 };
+                    let resize = cosmic::iced::window::resize(id, Size::new(PANEL_WIDTH, height));
+                    return Task::batch([resize, self.to_end()]);
                 }
                 return self.to_end();
             }
