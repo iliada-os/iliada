@@ -66,6 +66,9 @@
     desktop = {
       enable = true;
       autoLoginUser = "iliada";
+      # Builds COSMIC and the apps as the system tests do: much faster,
+      # and the tests leave them in Iliada's cache.
+      quickBuild = true;
     };
     ux.hideFhs = true;
   };
