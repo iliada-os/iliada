@@ -42,6 +42,23 @@ they belong; keep each one short enough to act on.
 
 ## To check
 
+- Windows on a PC with Intel graphics have a dotted halo around them
+  where their shadow should be (agora, Chrome, Calculator). Probably the
+  same buffer-age trouble the panel had; check cosmic-comp's shadows.
+
+- agora at 1024x768: the sidebar takes almost half the window and an
+  app's card wraps its text a word per line. Collapse the sidebar or
+  stack the card on narrow windows.
+
+- Homer shows the commands he runs as they are ("du -h --max-depth=1
+  /..."). Say what he is doing ("Looking at what takes space") and keep
+  the command for a details view.
+
+- Notification banners stopped in the dev VM after a while: COSMIC's
+  banner program received notifications (it logged them) but drew none,
+  even sent to it directly; the Notification Center still listed them.
+  The first banners of the session showed. Find what stops them.
+
 - Search, "wifi": offers both Turn Wi-Fi Off and Turn Wi-Fi On, even on a
   computer with no Wi-Fi. Offer only the one that applies, and neither
   without Wi-Fi.
