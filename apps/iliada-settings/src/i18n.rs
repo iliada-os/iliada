@@ -90,6 +90,7 @@ pub fn activity(english: &str) -> String {
         "Restoring a backup" => fl!("activity-restoring"),
         "Signing out" => fl!("activity-signing-out"),
         "Bringing back your apps and tools" => fl!("activity-restore-settings"),
+        "Changing what apps may use" => fl!("activity-permission-limit"),
         "" => fl!("activity-working"),
         other => other.to_owned(),
     }

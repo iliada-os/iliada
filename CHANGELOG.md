@@ -56,6 +56,13 @@
   Iliada's logo for Iliada's notes, instead of a check mark or a warning.
 - Search shows a calculator beside a sum's or a conversion's answer, not
   a magnifying glass.
+- Settings says things once: no heading that repeats the page's name, no
+  app ids under app names, and Do Not Disturb is one switch, "On now".
+- Homer's page starts with what he needs to work, his model and key, and
+  calls him "he" throughout. Updates says "Checking for updates…" instead
+  of "Working…", and Privacy no longer talks about sandboxes.
+- About Iliada shows the processor and memory, as a Mac does; where
+  Iliada keeps its settings moved to Command-line tools.
 
 ## 0.2.14 (2026-12-14)
 

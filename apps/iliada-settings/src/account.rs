@@ -433,10 +433,7 @@ impl Account {
         }
         if self.coming_soon() {
             items.push(
-                settings::section()
-                    .title(fl!("page-account"))
-                    .add(info(fl!("account-coming-soon"), fl!("account-coming-soon-desc")))
-                    .into(),
+                settings::section().add(info(fl!("account-coming-soon"), fl!("account-coming-soon-desc"))).into(),
             );
             return settings::view_column(items).into();
         }
@@ -459,7 +456,6 @@ impl Account {
         match &self.status {
             Status::SignedOut => items.push(
                 settings::section()
-                    .title(fl!("page-account"))
                     .add(
                         settings::item::builder(fl!("account-sign-in-title"))
                             .description(fl!("account-sign-in-desc"))
@@ -469,9 +465,7 @@ impl Account {
                     )
                     .into(),
             ),
-            Status::NeedsKey { email } => {
-                items.push(self.recovery_section().title(fl!("page-account")).add(signed_in_as(email, idle)).into())
-            }
+            Status::NeedsKey { email } => items.push(self.recovery_section().add(signed_in_as(email, idle)).into()),
             Status::Ready { email, last_backup, last_error } => {
                 if !self.waiting.is_empty() {
                     let mut s = settings::section().title(fl!("account-key-request-title"));
@@ -501,7 +495,6 @@ impl Account {
                 };
                 items.push(
                     settings::section()
-                        .title(fl!("page-account"))
                         .add(signed_in_as(email, idle))
                         .add(
                             settings::item::builder(fl!("page-backup"))
