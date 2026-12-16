@@ -339,7 +339,9 @@ impl App {
                 .align_y(Alignment::Center),
         );
         match self.status.get(&app.id) {
-            Some(Status::OpenFailed(e)) => col = col.push(widget::text::caption(fl!("open-failed", error = e.as_str()))),
+            Some(Status::OpenFailed(e)) => {
+                col = col.push(widget::text::caption(fl!("open-failed", error = e.as_str())))
+            }
             Some(Status::TrashFailed(e)) => {
                 col = col.push(widget::text::caption(fl!("trash-failed", error = e.as_str())))
             }
