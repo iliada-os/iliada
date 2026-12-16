@@ -59,11 +59,8 @@ they belong; keep each one short enough to act on.
   Documents, Downloads) and "0 items" is not translated; a Mac shows
   them in the system's language.
 
-- GNOME apps (Calculator, Text Editor) stay in English when the system is
-  in Greek: LANG is el_GR.UTF-8 and the app has its Greek .mo files, but
-  its Debian root has no compiled locale (no usr/lib/locale), so glibc
-  falls back to C. Build the locales the system uses into each app root,
-  or bind the host's locale archive into the sandbox.
+- Firefox from agora stays in English on a Greek system: Mozilla's build
+  has only en-US. Add the person's language pack when building it.
 
 - On a real PC with Intel graphics at 1024x768, a window's shadow shows as a
   grid of single bright pixels, 4 pixels apart and about half again as
