@@ -76,6 +76,8 @@
   it needs this."
 - Search's preview (Shift+Space) no longer cuts off the results below
   the first two and the keys to use.
+- Search keeps the first letter you type, even when you start typing the
+  moment you press Super.
 
 ## 0.2.14 (2026-12-14)
 
