@@ -46,9 +46,8 @@ they belong; keep each one short enough to act on.
   computer with no Wi-Fi. Offer only the one that applies, and neither
   without Wi-Fi.
 
-- Applications: Homer is in both the System and the Utilities groups, and
-  Welcome is listed as "Setup Assistant" while its window says "Welcome".
-  One group each, and one name.
+- Applications lists Welcome as "Setup Assistant" while its window says
+  "Welcome". One name.
 
 - Search: letters typed within a few milliseconds of Super still reach
   the window behind, because the panel's surface does not exist yet (at
