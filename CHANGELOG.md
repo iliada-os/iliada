@@ -109,6 +109,7 @@
   while it is off, and neither on a computer without Wi-Fi.
 - Welcome no longer offers a second photo viewer next to Photos, and says
   what Document Viewer adds: filling in PDF forms.
+- Welcome is called Welcome in Applications too (it said Setup Assistant).
 
 ## 0.2.14 (2026-12-14)
 

@@ -1,11 +1,13 @@
 [Desktop Entry]
 Type=Application
-Name=Setup Assistant
-Name[el]=Βοηθός ρύθμισης
+Name=Welcome
+Name[el]=Καλώς ορίσατε
 Comment=Restore a backup or set up this computer
 Comment[el]=Επαναφορά αντιγράφου ασφαλείας ή ρύθμιση αυτού του υπολογιστή
 Exec=iliada-setup
 Icon=org.iliada.Setup
+Keywords=Setup Assistant;Set up;Restore;Backup;
+Keywords[el]=Βοηθός ρύθμισης;Ρύθμιση;Επαναφορά;Αντίγραφο ασφαλείας;
 Categories=Settings;System;
 StartupNotify=true
 StartupWMClass=org.iliada.Setup

@@ -54,7 +54,7 @@ Status: **Phase 1** (architecture + proofs of concept). See
 
 Iliada is a developer preview. Try the ready-to-run VM image (UTM on Apple
 Silicon, or QEMU), or boot the installer ISO: **Install Iliada** walks you
-through it, and the **Setup Assistant** can restore your apps and settings
+through it, and **Welcome**, the first window, can restore your apps and settings
 from a GitHub backup. Afterwards everything is changed in **Iliada
 Settings** (or with the `iliada` command), never with `sudo`. See
 **[docs/install.md](docs/install.md)**. Pushing a `v*` tag on
