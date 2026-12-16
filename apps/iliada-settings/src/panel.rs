@@ -1018,11 +1018,10 @@ impl Panel {
     fn clipboard_section(&self) -> Element<'_, Message> {
         let space = cosmic::theme::spacing();
         let mut section = settings::section().title(fl!("clipboard-history")).add(
-            settings::item::builder(fl!("clipboard-history"))
-                .description(if self.clip_enabled { fl!("clipboard-history-on") } else { fl!("clipboard-history-off") })
+            settings::item::builder(fl!("clipboard-history-keep"))
+                .description(fl!("clipboard-history-desc"))
                 .toggler(self.clip_enabled, Message::ClipHistory),
         );
-        section = section.add(info(fl!("clipboard-history"), Some(fl!("clipboard-history-desc"))));
         let clear: Element<_> = if self.confirm_clear_clipboard {
             widget::row::with_capacity(2)
                 .push(widget::button::standard(fl!("cancel")).on_press(Message::Cancel))

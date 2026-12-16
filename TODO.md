@@ -134,9 +134,6 @@ they belong; keep each one short enough to act on.
 - Celluloid asked three questions in a row before its first window
   (camera, Music, Videos). Ask about all of an app's folders at once, or
   only when it first opens one.
-- Settings, Privacy has two rows titled "Clipboard history" one above the
-  other (the switch and its explanation).
-- In agora, the note about permissions runs under the scrollbar.
 - A trashed app in Files shows its size as "1 item".
 - The "Allow apps to take screenshots?" dialog shows a blank app icon.
 
