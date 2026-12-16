@@ -17,6 +17,7 @@ pub mod control;
 pub mod email;
 pub mod history;
 pub mod intents;
+pub mod space;
 pub mod tools;
 
 use anyhow::{Context, Result};

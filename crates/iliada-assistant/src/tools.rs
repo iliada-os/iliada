@@ -41,6 +41,13 @@ pub fn all() -> Vec<Tool> {
             full_access: false,
         },
         Tool {
+            name: "disk_space",
+            description: "Where the disk space goes: the disk's size, used and free, and how much the person's folders (Downloads, Pictures...), apps from agora, the Trash, caches, app data and the system take. Takes a few seconds; use it, not commands, for any question about space.",
+            schema: none(),
+            acts: false,
+            full_access: false,
+        },
+        Tool {
             name: "search_store",
             description: "Apps available in agora (name, id, category, summary, whether it uses the internet, whether it is installed, what it may ask for and its worst case if everything were allowed), and, with a query, desktop apps from Debian that are not in agora yet (from: \"debian\"; install_app can build them). Optional query filters by name or summary.",
             schema: obj(json!({ "query": { "type": "string" } }), &[]),
@@ -660,6 +667,11 @@ pub async fn run_in(store: &Store, name: &str, input: &Value, cwd: Option<&std::
                 );
             }
             Value::Array(found)
+        }
+        "disk_space" => {
+            let home = PathBuf::from(std::env::var_os("HOME").context("HOME is not set")?);
+            let apps = store.apps_dir().to_owned();
+            tokio::task::spawn_blocking(move || crate::space::report(&home, &apps)).await??
         }
         "list_installed_apps" => Value::Array(
             store.installed().values().map(|i| json!({ "name": i.name, "id": i.id, "version": i.version })).collect(),
