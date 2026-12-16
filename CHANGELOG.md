@@ -78,6 +78,9 @@
   the first two and the keys to use.
 - Search keeps the first letter you type, even when you start typing the
   moment you press Super.
+- Screenshots all go to Pictures → Screenshots, and the note after one
+  says "Saved in Pictures" instead of the file's full path. Click it to
+  open the picture.
 
 ## 0.2.14 (2026-12-14)
 
