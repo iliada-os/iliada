@@ -305,6 +305,20 @@ impl Store {
         fs::remove_dir_all(&app.path)?;
         Ok(())
     }
+
+    /// Move an app to this person's Trash, as dragging it there in Files
+    /// does: it can be put back until the Trash is emptied, and its data
+    /// follows it there. Returns the app's name.
+    pub fn trash(&self, id: &str) -> Result<String> {
+        self.trash_into(id, &iliada_bundle::trash::home_trash().context("no home folder")?)
+    }
+
+    fn trash_into(&self, id: &str, trash: &Path) -> Result<String> {
+        let app = self.installed().remove(id).with_context(|| format!("{id} is not installed"))?;
+        iliada_bundle::trash::move_to_trash(trash, &app.path)
+            .with_context(|| format!("moving {} to the Trash", app.path.display()))?;
+        Ok(app.name)
+    }
 }
 
 fn make_group_writable(path: &Path) -> Result<()> {
@@ -432,6 +446,12 @@ mod tests {
         let report = store.sync().await.unwrap();
         assert_eq!(report.installed, vec!["Hello".to_string()]);
         assert!(store.installed().contains_key("org.example.hello"));
+
+        // Moving it to the Trash: gone from Applications, in the Trash.
+        assert_eq!(store.trash_into("org.example.hello", &d.path().join("Trash")).unwrap(), "Hello");
+        assert!(store.installed().is_empty());
+        assert!(d.path().join("Trash/files/Hello.app").is_dir());
+        assert!(d.path().join("Trash/info/Hello.app.trashinfo").is_file());
     }
 
     fn write_signed(sk: &SigningKey, path: &Path, cat: &Catalog) {

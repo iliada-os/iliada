@@ -27,6 +27,7 @@ pub mod policy;
 pub mod processor;
 mod provenance;
 pub mod search;
+pub mod trash;
 
 pub use error::BundleError;
 pub use info::{Info, IsolationTier};

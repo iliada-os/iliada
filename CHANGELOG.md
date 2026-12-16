@@ -110,6 +110,9 @@
 - Welcome no longer offers a second photo viewer next to Photos, and says
   what Document Viewer adds: filling in PDF forms.
 - Welcome is called Welcome in Applications too (it said Setup Assistant).
+- agora's Installed page can move an app to the Trash, and lists every
+  installed app, also those built from Debian's packages. The Trash shows
+  the right time for an app's data that went there.
 
 ## 0.2.14 (2026-12-14)
 

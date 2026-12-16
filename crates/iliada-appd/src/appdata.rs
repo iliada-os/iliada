@@ -23,10 +23,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context, Result};
 use iliada_bundle::Bundle;
+use iliada_bundle::trash::{move_to_trash, percent_decode, percent_encode, unused};
 use iliada_bundle::policy::{Key, Value};
 use serde::{Deserialize, Serialize};
 
@@ -216,7 +216,7 @@ fn trash_app_data(paths: &Paths, answers: &mut dyn Answers, id: &str, name: &str
     if has_data {
         fs::rename(&data, item.join("data")).with_context(|| format!("moving {}", data.display()))?;
     }
-    move_to_trash(&paths.trash, &item).with_context(|| format!("moving {} to the Trash", item.display())).map(|()| true)
+    move_to_trash(&paths.trash, &item).with_context(|| format!("moving {} to the Trash", item.display())).map(|_| true)
 }
 
 /// Put an item restored from the Trash back in place: the data folder
@@ -243,42 +243,6 @@ fn put_back(paths: &Paths, answers: &mut dyn Answers, item: &Path, id: &str) -> 
     answers.put_back(id, &kept)?;
     fs::remove_dir_all(item)?;
     Ok(true)
-}
-
-/// `dir/name`, or `dir/name 2`, `dir/name 3`… whichever is free.
-fn unused(dir: &Path, name: &str, taken: impl Fn(&Path) -> bool) -> PathBuf {
-    let mut path = dir.join(name);
-    let mut n = 2;
-    while taken(&path) {
-        path = dir.join(format!("{name} {n}"));
-        n += 1;
-    }
-    path
-}
-
-/// The freedesktop Trash: the item goes to `files/`, and `info/` says
-/// where it came from and when.
-fn move_to_trash(trash: &Path, item: &Path) -> Result<()> {
-    let (files, info) = (trash.join("files"), trash.join("info"));
-    fs::create_dir_all(&files)?;
-    fs::create_dir_all(&info)?;
-    let name = item.file_name().context("no name")?.to_string_lossy().into_owned();
-    let dest = unused(&files, &name, |p| {
-        p.exists() || info.join(format!("{}.trashinfo", p.file_name().unwrap_or_default().to_string_lossy())).exists()
-    });
-    let file_name = dest.file_name().context("no name")?.to_string_lossy().into_owned();
-    let info_file = info.join(format!("{file_name}.trashinfo"));
-    let text = format!(
-        "[Trash Info]\nPath={}\nDeletionDate={}\n",
-        percent_encode(&item.to_string_lossy()),
-        deletion_date(SystemTime::now())
-    );
-    fs::write(&info_file, text)?;
-    if let Err(e) = fs::rename(item, &dest) {
-        let _ = fs::remove_file(&info_file);
-        return Err(e.into());
-    }
-    Ok(())
 }
 
 /// Bring back an app's item from the Trash (the newest, if several), to
@@ -312,54 +276,6 @@ fn take_out_of_trash(paths: &Paths, id: &str) -> Result<()> {
     fs::rename(paths.trash.join("files").join(stem), dest)?;
     fs::remove_file(info_file)?;
     Ok(())
-}
-
-/// Percent-encode a path for a `.trashinfo` file (RFC 2396, `/` kept).
-fn percent_encode(path: &str) -> String {
-    let mut out = String::new();
-    for b in path.bytes() {
-        if b.is_ascii_alphanumeric() || b"/-_.~".contains(&b) {
-            out.push(b as char);
-        } else {
-            out.push_str(&format!("%{b:02X}"));
-        }
-    }
-    out
-}
-
-fn percent_decode(s: &str) -> String {
-    let bytes = s.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] == b'%'
-            && let Some(b) = s.get(i + 1..i + 3).and_then(|h| u8::from_str_radix(h, 16).ok())
-        {
-            out.push(b);
-            i += 3;
-            continue;
-        }
-        out.push(bytes[i]);
-        i += 1;
-    }
-    String::from_utf8_lossy(&out).into_owned()
-}
-
-/// `YYYY-MM-DDThh:mm:ss` (in UTC; the Trash only shows it).
-fn deletion_date(t: SystemTime) -> String {
-    let secs = t.duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-    let (days, rest) = (secs / 86_400, secs % 86_400);
-    // Howard Hinnant's civil_from_days.
-    let z = days as i64 + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z - era * 146_097;
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let day = doy - (153 * mp + 2) / 5 + 1;
-    let month = if mp < 10 { mp + 3 } else { mp - 9 };
-    let year = yoe + era * 400 + i64::from(month <= 2);
-    format!("{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}", rest / 3600, rest / 60 % 60, rest % 60)
 }
 
 fn write_atomically(path: &Path, bytes: &[u8]) -> Result<()> {
@@ -570,13 +486,5 @@ mod tests {
             check(&p, &mut answers, false).unwrap();
         }
         assert_eq!(trash_items(&p), ["Krita data"], "the second install took the first item back out");
-    }
-
-    #[test]
-    fn dates_and_paths_are_written_as_the_trash_expects() {
-        assert_eq!(deletion_date(UNIX_EPOCH + std::time::Duration::from_secs(1_765_200_000)), "2025-12-08T13:20:00");
-        let p = "/home/a/.local/share/iliada/removed/Δεδομένα Krita";
-        assert_eq!(percent_decode(&percent_encode(p)), p);
-        assert!(!percent_encode(p).contains(' '));
     }
 }
