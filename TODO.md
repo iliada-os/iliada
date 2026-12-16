@@ -143,8 +143,6 @@ they belong; keep each one short enough to act on.
   the Search window ask for one.
 - The Notification Center shows a check mark as the icon of Iliada's own
   notifications (they send emblem-ok-symbolic).
-- Clipboard history (Super+V): every row says "Clipboard" on its right,
-  which tells nothing there.
 - Empty search fields (agora, Homer) show their clear button.
 - The "Allow apps to take screenshots?" dialog shows a blank app icon.
 
