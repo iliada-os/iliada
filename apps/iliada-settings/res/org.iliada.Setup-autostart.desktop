@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
-Name=Setup Assistant
-Name[el]=Βοηθός ρύθμισης
+Name=Welcome
+Name[el]=Καλώς ορίσατε
 Exec=iliada-setup --first-run
 Icon=org.iliada.Setup
 NoDisplay=true
