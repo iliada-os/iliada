@@ -65,10 +65,6 @@ they belong; keep each one short enough to act on.
   banners while the last one has no size yet (push_notification's
   pending_notifications), so one that never gets a size would hold all.
 
-- Search, "wifi": offers both Turn Wi-Fi Off and Turn Wi-Fi On, even on a
-  computer with no Wi-Fi. Offer only the one that applies, and neither
-  without Wi-Fi.
-
 - Applications lists Welcome as "Setup Assistant" while its window says
   "Welcome". One name.
 

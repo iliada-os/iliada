@@ -323,7 +323,9 @@ impl Engine {
             }
         }
         for a in ACTIONS {
-            if let Some(s) = fz.close(a.title, &lower).or_else(|| fz.word(a.words, &lower)) {
+            if let Some(s) = fz.close(a.title, &lower).or_else(|| fz.word(a.words, &lower))
+                && a.applies()
+            {
                 let mut h = a.hit();
                 h.score = 950 + s + usage.boost(&h.key);
                 hits.push(h);
