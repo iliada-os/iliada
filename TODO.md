@@ -53,11 +53,11 @@ they belong; keep each one short enough to act on.
   Welcome is listed as "Setup Assistant" while its window says "Welcome".
   One group each, and one name.
 
-- Search: the first letters typed right after Super can still be lost
-  while the panel's surface is made (in the dev VM "calc" became "lc"
-  after the login warm-up; before it, all of it). Keep one surface for
-  the panel, shrunk to a pixel without the keyboard when hidden, and
-  grow it on Super (set_size, set_layer, set_keyboard_interactivity).
+- Search: letters typed within a few milliseconds of Super still reach
+  the window behind, because the panel's surface does not exist yet (at
+  a person's pace they now arrive). Keep one surface for the panel,
+  shrunk to a pixel without the keyboard when hidden, and grow it on
+  Super (set_size, set_layer, set_keyboard_interactivity).
 
 - Search on a Greek system: Greek words find nothing ("ρυθμίσεις" should
   find Settings, "υπολογ" Calculator), and results show English names
