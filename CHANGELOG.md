@@ -50,6 +50,8 @@
 - A computer in English starts with the US keyboard only, and the top bar
   shows the keyboard layout only when you have more than one, as on a Mac.
   Add Greek in Settings, Keyboard; a computer in Greek keeps both.
+- Welcome makes "Set up as new" the main choice, and if you skip backup
+  it tells you where to turn it on later.
 
 ## 0.2.14 (2026-12-14)
 

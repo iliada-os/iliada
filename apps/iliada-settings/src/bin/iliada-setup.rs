@@ -649,8 +649,9 @@ impl cosmic::Application for App {
                 fl!("setup-used-before"),
                 fl!("setup-used-before-body"),
                 vec![buttons(vec![
-                    widget::button::suggested(fl!("restore-from-backup")).on_press(Message::SignIn(Step::PickBackup)),
-                    widget::button::standard(fl!("set-up-as-new")).on_press(Message::Go(Step::Apps)),
+                    // Most people start fresh: that is the main button.
+                    widget::button::standard(fl!("restore-from-backup")).on_press(Message::SignIn(Step::PickBackup)),
+                    widget::button::suggested(fl!("set-up-as-new")).on_press(Message::Go(Step::Apps)),
                 ])],
             ),
             Step::SignIn { .. } => {
@@ -810,7 +811,10 @@ impl cosmic::Application for App {
                 if let Some(t) = self.status.as_ref().and_then(|s| s.backup.last_backup) {
                     content.push(widget::text::caption(fl!("last-backup-ago", ago = ago(t))).into());
                 }
-                content.push(widget::text::caption(fl!("change-in-settings")).into());
+                // Skipped backup: say where to turn it on later.
+                if self.status.as_ref().is_some_and(|s| s.backup.available && s.backup.repo.is_none()) {
+                    content.push(widget::text::caption(fl!("change-in-settings")).into());
+                }
                 content.push(widget::button::suggested(fl!("start-using")).on_press(Message::Finish).into());
                 self.page(fl!("all-set"), fl!("all-set-body"), content)
             }
