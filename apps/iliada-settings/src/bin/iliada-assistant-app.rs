@@ -884,13 +884,14 @@ impl cosmic::Application for App {
         if self.panel {
             return Vec::new();
         }
-        vec![
-            widget::search_input("Search conversations", &self.query)
-                .on_input(Message::Search)
-                .on_clear(Message::Search(String::new()))
-                .width(Length::Fixed(240.0))
-                .into(),
-        ]
+        // The clear button only once there is something to clear.
+        let mut search = widget::search_input("Search conversations", &self.query)
+            .on_input(Message::Search)
+            .width(Length::Fixed(240.0));
+        if !self.query.is_empty() {
+            search = search.on_clear(Message::Search(String::new()));
+        }
+        vec![search.into()]
     }
 
     fn header_end(&self) -> Vec<Element<'_, Message>> {
