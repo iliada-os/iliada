@@ -42,6 +42,12 @@ they belong; keep each one short enough to act on.
 
 ## To check
 
+- Search: the first letters typed right after Super can still be lost
+  while the panel's surface is made (in the dev VM "calc" became "lc"
+  after the login warm-up; before it, all of it). Keep one surface for
+  the panel, shrunk to a pixel without the keyboard when hidden, and
+  grow it on Super (set_size, set_layer, set_keyboard_interactivity).
+
 - Search on a Greek system: Greek words find nothing ("ρυθμίσεις" should
   find Settings, "υπολογ" Calculator), and results show English names
   (Settings, Dark Mode). Match and show the names in the person's

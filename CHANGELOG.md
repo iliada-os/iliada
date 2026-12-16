@@ -21,6 +21,8 @@
 - Permission questions give the reason in your language when Iliada wrote
   it (the folder reasons, and "didn't say why").
 - Installing an Iliada update no longer says it failed when it worked.
+- The first Search after you log in opens as fast as the others, and no
+  longer loses the letters you type straight away.
 - The "Iliada is available" notice opens the full Settings window again.
 - Asking Homer to open an app that is already open brings its window to
   the front instead of opening a second one.

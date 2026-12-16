@@ -178,6 +178,8 @@ enum Message {
     PreviewReady(u64, Option<iliada_search::preview::Preview>),
     /// Files (or text) dropped onto the panel.
     Dropped(String, Vec<u8>),
+    /// The login warm-up surface has done its job (see [`warm_up`]).
+    WarmedUp(window::Id),
     Nothing,
 }
 
@@ -779,6 +781,31 @@ fn extension_row(title: &str, text: String) -> Hit {
 
 /// The keyword and a space, nothing after it yet: what to type, and what
 /// the extension will see.
+/// Search's first open after login took seconds on slow computers: the
+/// graphics stack starts with the first surface, and letters typed before
+/// the panel appeared were lost. A one-pixel surface below the windows,
+/// without the keyboard, starts it at login instead, and is gone a moment
+/// later; the stack stays up for the panel.
+fn warm_up() -> Task<Message> {
+    let id = window::Id::unique();
+    let surface = get_layer_surface(SctkLayerSurfaceSettings {
+        id,
+        layer: Layer::Background,
+        keyboard_interactivity: KeyboardInteractivity::None,
+        anchor: Anchor::TOP | Anchor::LEFT,
+        output: IcedOutput::Active,
+        namespace: "iliada-search-warm-up".into(),
+        size: Some((Some(1), Some(1))),
+        exclusive_zone: 0,
+        ..Default::default()
+    });
+    let gone = cosmic::task::future(async move {
+        tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+        Message::WarmedUp(id)
+    });
+    Task::batch([surface, gone])
+}
+
 fn extension_ready(title: &str, keyword: &str, placeholder: Option<&str>) -> Hit {
     let text = match placeholder {
         Some(p) if !p.trim().is_empty() => p.to_owned(),
@@ -980,7 +1007,7 @@ impl cosmic::Application for App {
         });
         let shown = match show {
             Some(m) => app.show(m),
-            None => Task::none(),
+            None => warm_up(),
         };
         (app, Task::batch([homer, shown]))
     }
@@ -1183,6 +1210,7 @@ impl cosmic::Application for App {
                     }
                 }
             }
+            Message::WarmedUp(id) => return destroy_layer_surface(id),
             Message::Nothing => {}
         }
         Task::none()
