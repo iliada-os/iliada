@@ -307,7 +307,7 @@ impl Engine {
             hits.extend(found);
         }
         drop(apps);
-        for page in PAGES {
+        for page in PAGES.iter().filter(|p| p.shown()) {
             if let Some(s) = fz.close(page.title, &lower).or_else(|| fz.word(page.words, &lower)) {
                 let mut h = page.hit();
                 h.score = 1000 + s + usage.boost(&h.key);

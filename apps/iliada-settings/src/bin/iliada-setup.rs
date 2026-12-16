@@ -432,11 +432,16 @@ impl cosmic::Application for App {
                 }
                 self.status = s.ok();
             }
-            Message::Go(step) => {
+            Message::Go(mut step) => {
                 self.error = None;
                 if step == Step::Account {
-                    self.step = step;
-                    return self.account.refresh().map(account_action);
+                    let refresh = self.account.refresh().map(account_action);
+                    if !self.account.coming_soon() {
+                        self.step = step;
+                        return refresh;
+                    }
+                    // No Iliada accounts yet: nothing to show, on to the next step.
+                    step = Step::Choice;
                 }
                 if self.step == Step::Account && self.account.signed_in() {
                     self.summary.push(fl!("summary-account"));
