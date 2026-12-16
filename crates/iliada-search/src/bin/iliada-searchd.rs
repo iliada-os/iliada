@@ -502,6 +502,30 @@ fn main() -> Result<()> {
             }
         });
     }
+    // Exchange rates: the ones kept, then today's, then every six hours
+    // (the ECB publishes once each working day).
+    {
+        let engine = engine.clone();
+        let cache = iliada_search::currency::cache_path();
+        if let Some(kept) = cache.as_deref().and_then(iliada_search::currency::load) {
+            *engine.rates.write().unwrap_or_else(|e| e.into_inner()) = Some(kept);
+        }
+        std::thread::spawn(move || {
+            loop {
+                match iliada_search::currency::fetch() {
+                    Ok(rates) => {
+                        if let Some(c) = &cache {
+                            iliada_search::currency::save(c, &rates);
+                        }
+                        tracing::info!(date = %rates.date, "exchange rates");
+                        *engine.rates.write().unwrap_or_else(|e| e.into_inner()) = Some(rates);
+                    }
+                    Err(e) => tracing::warn!("exchange rates: {e:#}"),
+                }
+                std::thread::sleep(Duration::from_secs(6 * 3600));
+            }
+        });
+    }
     // agora: at start, then every six hours.
     {
         let engine = engine.clone();
