@@ -220,8 +220,8 @@ const PICKS: &[(&str, &str, bool, bool)] = &[
     ("org.debian.thunderbird", "pick-thunderbird", false, false),
     // VLC is left out until a player that opens in the sandbox replaces it
     // (TODO.md).
-    // Iliada comes with Photos and Document Reader: these are extras.
-    ("org.debian.loupe", "pick-loupe", false, false),
+    // Iliada comes with Photos and Document Reader. Document Viewer adds
+    // filling in PDF forms; another photo viewer would add nothing.
     ("org.debian.evince", "pick-evince", false, false),
     ("org.debian.gimp", "pick-gimp", false, false),
     ("org.debian.inkscape", "pick-inkscape", false, false),
