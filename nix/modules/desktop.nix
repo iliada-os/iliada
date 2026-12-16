@@ -144,6 +144,14 @@ in
         # The dock reads the installed apps once, at login: an app pinned as
         # it is installed (Google Chrome from Welcome) showed as a blank gear
         # until the next login. It now looks again when its favorites change.
+        # The top bar and dock redrew only what changed, trusting the
+        # graphics driver's buffer age. Some drivers (Intel HD Graphics,
+        # software rendering) report it wrongly, so the clear area beside
+        # the dock showed stale memory as coloured specks. They now redraw
+        # whole; they draw seldom, so it costs nothing people notice.
+        cosmic-panel = prev.cosmic-panel.overrideAttrs (old: {
+          patches = (old.patches or [ ]) ++ [ ../patches/cosmic-panel-full-redraw.patch ];
+        });
         cosmic-applets = prev.cosmic-applets.overrideAttrs (old: {
           patches = (old.patches or [ ]) ++ [ ../patches/cosmic-app-list-new-apps.patch ];
         });
