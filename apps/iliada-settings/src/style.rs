@@ -247,7 +247,11 @@ fn write_themes(style: Style, root: &Path) -> Result<()> {
         [(style.dark(), DARK_THEME_BUILDER_ID, DARK_THEME_ID), (style.light(), LIGHT_THEME_BUILDER_ID, LIGHT_THEME_ID)]
     {
         builder.write_entry(&Config::with_custom_path(builder_id, ThemeBuilder::VERSION, root.to_owned())?)?;
-        builder.build().write_entry(&Config::with_custom_path(theme_id, Theme::VERSION, root.to_owned())?)?;
+        let theme = builder.build();
+        theme.write_entry(&Config::with_custom_path(theme_id, Theme::VERSION, root.to_owned())?)?;
+        // Apps built on an older libcosmic (Document Reader) read the
+        // theme's version 1; without it they drew in COSMIC's own colours.
+        theme.write_entry(&Config::with_custom_path(theme_id, 1, root.to_owned())?)?;
     }
     Ok(())
 }
@@ -441,6 +445,8 @@ mod tests {
         apply(Style::Classic, &root, true, true).unwrap();
         let accent = std::fs::read_to_string(root.join("com.system76.CosmicTheme.Dark/v2/accent")).unwrap();
         assert!(accent.contains("#4CA0E0"), "{accent}");
+        let older = std::fs::read_to_string(root.join("com.system76.CosmicTheme.Dark/v1/accent")).unwrap();
+        assert_eq!(older, accent);
         assert_eq!(std::fs::read_to_string(root.join("com.system76.CosmicPanel.Panel/v1/anchor")).unwrap(), "Bottom");
         let bg = std::fs::read_to_string(root.join("com.system76.CosmicBackground/v1/all")).unwrap();
         assert!(bg.contains("iliada/ribbons.png"), "{bg}");

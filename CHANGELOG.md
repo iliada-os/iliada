@@ -81,6 +81,8 @@
 - Screenshots all go to Pictures → Screenshots, and the note after one
   says "Saved in Pictures" instead of the file's full path. Click it to
   open the picture.
+- Document Reader uses your style's colours, like the other apps, instead
+  of COSMIC's cyan.
 
 ## 0.2.14 (2026-12-14)
 

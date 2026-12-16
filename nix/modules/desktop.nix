@@ -669,6 +669,18 @@ in
             fi
           done
         done
+        # Apps built on an older libcosmic (Document Reader) read the theme's
+        # version 1. Iliada wrote only version 2, so they saved COSMIC's own
+        # theme there and drew in its cyan. Keep version 1 a copy of the
+        # person's theme.
+        for id in com.system76.CosmicTheme.Dark com.system76.CosmicTheme.Light; do
+          if [ -d "$base/$id/v2" ]; then
+            mkdir -p "$base/$id/v1"
+            for f in "$base/$id/v2"/*; do
+              if [ -f "$f" ]; then cp "$f" "$base/$id/v1"/; fi
+            done
+          fi
+        done
         # Dark mode for a new person. Leave a choice they already made.
         mode=$base/com.system76.CosmicTheme.Mode/v1
         sys_mode=$sys/com.system76.CosmicTheme.Mode/v1
