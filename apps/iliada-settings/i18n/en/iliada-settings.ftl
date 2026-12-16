@@ -523,6 +523,8 @@ wants-folder = access your { $folder } folder
 wants-notifications = show notifications
 wants-screen = record your screen
 wants-sound = play sound
+purpose-folder = To open and save files in your { $folder } folder.
+purpose-inferred = The app is able to use this but didn't say why.
 
 # Settings > Notifications
 page-notifications = Notifications

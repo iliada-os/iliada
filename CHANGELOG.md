@@ -6,7 +6,8 @@
   one) instead of English.
 - Maximised windows stop above the dock instead of going under it, on
   computers set up with an early version.
-
+- Permission questions give the reason in your language when Iliada wrote
+  it (the folder reasons, and "didn't say why").
 - Installing an Iliada update no longer says it failed when it worked.
 - The "Iliada is available" notice opens the full Settings window again.
 - Asking Homer to open an app that is already open brings its window to
