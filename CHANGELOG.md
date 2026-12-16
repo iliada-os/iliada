@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Until Iliada accounts are ready, Welcome and Settings no longer show a
+  page that only says they are coming soon.
 - No more coloured specks beside the dock on some computers (Intel
   graphics among them).
 - Search rounds unit answers for reading ("= 3.11 mi"), and settings and

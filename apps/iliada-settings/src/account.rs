@@ -127,6 +127,11 @@ fn text_err(e: anyhow::Error) -> String {
     }
 }
 
+/// Whether Settings shows the Iliada account page (see `iliada_account::offered`).
+pub fn offered() -> bool {
+    account::offered()
+}
+
 impl Account {
     /// Whether this computer can use an Iliada account at all (sign in, or
     /// already signed in from before).

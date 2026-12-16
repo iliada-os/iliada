@@ -203,6 +203,12 @@ pub const PAGES: &[Page] = &[
 ];
 
 impl Page {
+    /// Every page but the Iliada account, which Settings shows only while
+    /// accounts are offered (as `iliada_account::offered` decides).
+    pub fn shown(&self) -> bool {
+        self.args != ["iliada", "account"] || account_offered()
+    }
+
     pub fn hit(&self) -> Hit {
         let mut argv = vec!["cosmic-settings".to_owned()];
         argv.extend(self.args.iter().map(|a| (*a).to_owned()));
@@ -315,6 +321,16 @@ impl QuickAction {
         };
         Hit::new(Kind::Action, self.title, action).icon_name(self.icon).key(format!("action:{}", self.title))
     }
+}
+
+fn account_offered() -> bool {
+    if std::env::var("ILIADA_ACCOUNT_SERVER").is_ok_and(|s| !s.trim().is_empty()) {
+        return true;
+    }
+    let config = std::env::var_os("XDG_CONFIG_HOME")
+        .map(std::path::PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| std::path::Path::new(&h).join(".config")));
+    config.is_some_and(|c| c.join("iliada/account.json").exists())
 }
 
 #[cfg(test)]
