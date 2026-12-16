@@ -26,8 +26,8 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 use iliada_bundle::Bundle;
-use iliada_bundle::trash::{move_to_trash, percent_decode, percent_encode, unused};
 use iliada_bundle::policy::{Key, Value};
+use iliada_bundle::trash::{move_to_trash, percent_decode, percent_encode, unused};
 use serde::{Deserialize, Serialize};
 
 /// Where everything is, for one person.
