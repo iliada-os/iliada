@@ -1246,6 +1246,7 @@ dependencies = [
 name = "iliada-bundle"
 version = "0.2.14"
 dependencies = [
+ "chrono",
  "iliada-types",
  "serde",
  "serde_json",
