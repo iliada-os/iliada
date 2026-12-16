@@ -247,13 +247,54 @@ fn write_themes(style: Style, root: &Path) -> Result<()> {
         [(style.dark(), DARK_THEME_BUILDER_ID, DARK_THEME_ID), (style.light(), LIGHT_THEME_BUILDER_ID, LIGHT_THEME_ID)]
     {
         builder.write_entry(&Config::with_custom_path(builder_id, ThemeBuilder::VERSION, root.to_owned())?)?;
-        let theme = builder.build();
-        theme.write_entry(&Config::with_custom_path(theme_id, Theme::VERSION, root.to_owned())?)?;
-        // Apps built on an older libcosmic (Document Reader) read the
-        // theme's version 1; without it they drew in COSMIC's own colours.
-        theme.write_entry(&Config::with_custom_path(theme_id, 1, root.to_owned())?)?;
+        builder.build().write_entry(&Config::with_custom_path(theme_id, Theme::VERSION, root.to_owned())?)?;
+        write_older_theme(&root.join("cosmic"), theme_id)?;
     }
     Ok(())
+}
+
+/// Apps built on an older libcosmic (Document Reader) read the theme's
+/// version 1, with colours written as numbers rather than "#RRGGBBAA".
+/// Without it they drew in COSMIC's own colours (a cyan accent). The
+/// desktop's sign-in service (iliada-look) does the same.
+fn write_older_theme(root: &Path, id: &str) -> Result<()> {
+    for entry in std::fs::read_dir(root.join(id).join(format!("v{}", Theme::VERSION)))? {
+        let path = entry?.path();
+        let Some(key) = path.file_name().and_then(|n| n.to_str()) else { continue };
+        if key.starts_with('.') || !path.is_file() {
+            continue;
+        }
+        write_key(root, id, 1, key, &older_colours(&std::fs::read_to_string(&path)?))?;
+    }
+    Ok(())
+}
+
+/// `"#D6A257FF"` becomes `(red: 0.8392157, green: 0.63529414, blue: 0.34117648, alpha: 1.0)`.
+fn older_colours(ron: &str) -> String {
+    let mut out = String::with_capacity(ron.len() * 2);
+    let mut rest = ron;
+    while let Some(i) = rest.find("\"#") {
+        out.push_str(&rest[..i]);
+        let after = &rest[i + 2..];
+        let digits = after.bytes().take_while(u8::is_ascii_hexdigit).count();
+        if (digits == 6 || digits == 8) && after.as_bytes().get(digits) == Some(&b'"') {
+            let part = |k: usize| f32::from(u8::from_str_radix(&after[k..k + 2], 16).unwrap_or(0)) / 255.0;
+            let alpha = if digits == 8 { part(6) } else { 1.0 };
+            out.push_str(&format!(
+                "(red: {:?}, green: {:?}, blue: {:?}, alpha: {:?})",
+                part(0),
+                part(2),
+                part(4),
+                alpha
+            ));
+            rest = &after[digits + 1..];
+        } else {
+            out.push_str("\"#");
+            rest = after;
+        }
+    }
+    out.push_str(rest);
+    out
 }
 
 /// Dark mode, and it does not follow sunrise and sunset.
@@ -439,6 +480,14 @@ mod tests {
     }
 
     #[test]
+    fn older_apps_get_colours_as_numbers() {
+        assert_eq!(
+            older_colours("(base: \"#FF0000FF\", name: \"#dark\", on: \"#00FF00\")"),
+            "(base: (red: 1.0, green: 0.0, blue: 0.0, alpha: 1.0), name: \"#dark\", on: (red: 0.0, green: 1.0, blue: 0.0, alpha: 1.0))"
+        );
+    }
+
+    #[test]
     fn apply_writes_theme_layout_wallpaper_and_choice() {
         let config = temp("apply");
         let root = config.join("cosmic");
@@ -446,7 +495,7 @@ mod tests {
         let accent = std::fs::read_to_string(root.join("com.system76.CosmicTheme.Dark/v2/accent")).unwrap();
         assert!(accent.contains("#4CA0E0"), "{accent}");
         let older = std::fs::read_to_string(root.join("com.system76.CosmicTheme.Dark/v1/accent")).unwrap();
-        assert_eq!(older, accent);
+        assert!(older.contains("(red: ") && !older.contains('#'), "{older}");
         assert_eq!(std::fs::read_to_string(root.join("com.system76.CosmicPanel.Panel/v1/anchor")).unwrap(), "Bottom");
         let bg = std::fs::read_to_string(root.join("com.system76.CosmicBackground/v1/all")).unwrap();
         assert!(bg.contains("iliada/ribbons.png"), "{bg}");
