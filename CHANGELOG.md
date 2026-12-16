@@ -92,6 +92,8 @@
 - Homer answers "what's taking up space?" in seconds, in plain words (your
   folders, apps, Trash, the system), instead of searching the whole disk for
   minutes.
+- Homer's quick panel (Alt+Space), when he is off, is one line with the way
+  to turn him on, not a large empty box asking you to press Enter.
 
 ## 0.2.14 (2026-12-14)
 
