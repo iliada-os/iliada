@@ -54,6 +54,8 @@
   it tells you where to turn it on later.
 - The Notification Center shows each app's own icon beside its name, and
   Iliada's logo for Iliada's notes, instead of a check mark or a warning.
+- Search shows a calculator beside a sum's or a conversion's answer, not
+  a magnifying glass.
 
 ## 0.2.14 (2026-12-14)
 
