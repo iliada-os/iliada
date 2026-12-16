@@ -46,6 +46,10 @@
   switch to open windows: the services behind them started before the
   desktop and never found it. Text copied on a paired phone reaches the
   computer too.
+- The top bar shows the keyboard layout only when you have more than one.
+- A computer in English starts with the US keyboard only, and the top bar
+  shows the keyboard layout only when you have more than one, as on a Mac.
+  Add Greek in Settings, Keyboard; a computer in Greek keeps both.
 
 ## 0.2.14 (2026-12-14)
 
