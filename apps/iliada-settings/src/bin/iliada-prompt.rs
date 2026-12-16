@@ -96,16 +96,16 @@ fn translate(english: &str) -> Option<String> {
 /// (the folder reasons in agora's recipes, and the one for apps that gave
 /// none); an app's own words are shown as they came.
 fn purpose(english: &str) -> String {
-    let translated = if english == iliada_bundle::INFERRED_PURPOSE {
-        lookup("purpose-inferred")
-    } else {
-        english
-            .strip_prefix("To open and save files in your ")
-            .and_then(|r| r.strip_suffix(" folder."))
-            .and_then(|folder| lookup(&format!("folder-{}", folder.to_lowercase())))
-            .map(|name| fl!("purpose-folder", folder = name))
-    };
-    translated.unwrap_or_else(|| english.to_owned())
+    translate_purpose(english).unwrap_or_else(|| english.to_owned())
+}
+
+fn translate_purpose(english: &str) -> Option<String> {
+    if english == iliada_bundle::INFERRED_PURPOSE {
+        return lookup("purpose-inferred");
+    }
+    let folder = english.strip_prefix("To open and save files in your ")?.strip_suffix(" folder.")?;
+    let name = lookup(&format!("folder-{}", folder.to_lowercase()))?;
+    Some(fl!("purpose-folder", folder = name))
 }
 
 /// The question, as a sentence.
@@ -267,9 +267,9 @@ mod tests {
         assert_eq!(wants("juggle"), "juggle");
         for d in [KnownDir::Documents, KnownDir::Downloads, KnownDir::Music, KnownDir::Pictures, KnownDir::Videos] {
             let english = format!("To open and save files in your {} folder.", d.name());
-            assert_ne!(purpose(&english), english, "no words for {english:?}");
+            assert!(translate_purpose(&english).is_some(), "no words for {english:?}");
         }
-        assert_ne!(purpose(iliada_bundle::INFERRED_PURPOSE), "");
+        assert!(translate_purpose(iliada_bundle::INFERRED_PURPOSE).is_some());
         assert_eq!(purpose("To show your maps."), "To show your maps.");
     }
 }
