@@ -210,7 +210,8 @@ mod tests {
         for n in [iliada, chat, mail] {
             h.push(n);
         }
-        let icons: Vec<&str> = h.groups().iter().map(|g| g.icon.as_str()).collect();
+        let groups = h.groups();
+        let icons: Vec<&str> = groups.iter().map(|g| g.icon.as_str()).collect();
         assert_eq!(icons, ["/tmp/sender.png", "org.example.Chat", "iliada"]);
     }
 
