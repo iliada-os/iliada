@@ -683,13 +683,14 @@ impl cosmic::Application for App {
     fn view(&self) -> Element<'_, Message> {
         let spacing = cosmic::theme::spacing();
         let page = self.page();
+        // The clear button only once there is something to clear.
+        let mut search =
+            widget::text_input::search_input(fl!("search"), &self.search).on_input(Message::Search).width(Length::Fill);
+        if !self.search.is_empty() {
+            search = search.on_clear(Message::Search(String::new()));
+        }
         let header = widget::row::with_capacity(2)
-            .push(
-                widget::text_input::search_input(fl!("search"), &self.search)
-                    .on_input(Message::Search)
-                    .on_clear(Message::Search(String::new()))
-                    .width(Length::Fill),
-            )
+            .push(search)
             .push(widget::button::icon(widget::icon::from_name("view-refresh-symbolic")).on_press(Message::Refresh))
             .spacing(spacing.space_s)
             .align_y(Alignment::Center);
