@@ -105,6 +105,8 @@
 - New accounts no longer get a Projects folder in their home.
 - agora no longer offers to build an app from Debian with the same name as
   one Iliada comes with, such as GNOME's Text Editor.
+- Search offers Turn Wi-Fi Off only while Wi-Fi is on, Turn Wi-Fi On only
+  while it is off, and neither on a computer without Wi-Fi.
 
 ## 0.2.14 (2026-12-14)
 
