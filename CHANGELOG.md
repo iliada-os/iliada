@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- No more coloured specks beside the dock on some computers (Intel
+  graphics among them).
 - Search converts money, as on a Mac: "100 usd in eur", "$20 to £", at
   the European Central Bank's rates of the day.
 - Apps such as Calculator and Text Editor show your language (Greek, for
