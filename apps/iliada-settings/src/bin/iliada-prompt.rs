@@ -103,6 +103,16 @@ fn translate_purpose(english: &str) -> Option<String> {
     if english == iliada_bundle::INFERRED_PURPOSE {
         return lookup("purpose-inferred");
     }
+    // The reasons agora's recipes give, in the user's language.
+    let key = match english {
+        "To play sound." => Some("purpose-play-sound"),
+        "To record sound." => Some("purpose-record-sound"),
+        "To make video calls." => Some("purpose-video-calls"),
+        _ => None,
+    };
+    if let Some(key) = key {
+        return lookup(key);
+    }
     let folder = english.strip_prefix("To open and save files in your ")?.strip_suffix(" folder.")?;
     let name = lookup(&format!("folder-{}", folder.to_lowercase()))?;
     Some(fl!("purpose-folder", folder = name))
@@ -270,6 +280,9 @@ mod tests {
             assert!(translate_purpose(&english).is_some(), "no words for {english:?}");
         }
         assert!(translate_purpose(iliada_bundle::INFERRED_PURPOSE).is_some());
+        for english in ["To play sound.", "To record sound.", "To make video calls."] {
+            assert!(translate_purpose(english).is_some(), "no words for {english:?}");
+        }
         assert_eq!(purpose("To show your maps."), "To show your maps.");
     }
 }

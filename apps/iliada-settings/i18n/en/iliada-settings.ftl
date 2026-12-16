@@ -529,7 +529,10 @@ wants-notifications = show notifications
 wants-screen = record your screen
 wants-sound = play sound
 purpose-folder = To open and save files in your { $folder } folder.
-purpose-inferred = The app is able to use this but didn't say why.
+purpose-inferred = It didn't say why it needs this.
+purpose-play-sound = To play sound.
+purpose-record-sound = To record sound.
+purpose-video-calls = To make video calls.
 
 # Settings > Notifications
 page-notifications = Notifications

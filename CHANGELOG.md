@@ -71,6 +71,9 @@
 - Homer's "Set it up in Settings" brings Settings to the front, also when
   it is already open behind other windows.
 - agora's categories have icons in the sidebar, like its other pages.
+- When an app asks for the microphone or sound, its reason is in your
+  language too, and an app that gave no reason reads "It didn't say why
+  it needs this."
 
 ## 0.2.14 (2026-12-14)
 
