@@ -48,8 +48,10 @@ they belong; keep each one short enough to act on.
   language, and keep the English ones as keywords. Answers take under 1
   ms, so there is room.
 
-- Search: "100 usd in eur" (currency and units, as on a Mac) only offers
-  Homer and the web; "text" lists Text Editor twice.
+- Search: "text" lists Text Editor twice (COSMIC's editor, renamed
+  Text Editor, and GNOME's Text Editor from Welcome). Two apps with one
+  name confuse people anywhere they are listed: rename one, or offer
+  only one.
 
 - Start-up on a PC with a spinning disk: the sign-in screen comes 42 s
   after power on. cosmic-greeter-daemon takes 9 s to start and greetd

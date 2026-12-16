@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Search converts money, as on a Mac: "100 usd in eur", "$20 to £", at
+  the European Central Bank's rates of the day.
 - Apps such as Calculator and Text Editor show your language (Greek, for
   one) instead of English.
 - Maximised windows stop above the dock instead of going under it, on

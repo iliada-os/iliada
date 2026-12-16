@@ -37,6 +37,8 @@ pub struct Engine {
     pub show_windows: std::sync::atomic::AtomicBool,
     /// Installed Search extensions (on or off, with their keywords).
     pub extensions: RwLock<Vec<Extension>>,
+    /// Today's exchange rates, once fetched ("100 usd in eur").
+    pub rates: RwLock<Option<crate::currency::Rates>>,
 }
 
 /// Rows of each kind, at most.
@@ -204,6 +206,7 @@ impl Engine {
             windows: RwLock::new(Vec::new()),
             show_windows: std::sync::atomic::AtomicBool::new(true),
             extensions: RwLock::new(Vec::new()),
+            rates: RwLock::new(None),
         }
     }
 
@@ -259,6 +262,11 @@ impl Engine {
             hits.push(
                 Hit::new(Kind::Answer, shown, Action::Copy(copy)).subtitle("Enter copies the answer").score(100_000),
             );
+        } else if let Some(rates) = self.rates.read().unwrap_or_else(|e| e.into_inner()).as_ref()
+            && let Some((shown, copy)) = crate::currency::answer(q, rates)
+        {
+            let source = format!("European Central Bank rate of {} · Enter copies the answer", rates.date);
+            hits.push(Hit::new(Kind::Answer, shown, Action::Copy(copy)).subtitle(source).score(100_000));
         }
         let usage = self.usage.lock().unwrap_or_else(|e| e.into_inner());
         let mut fz = Fuzzy::new(q);
