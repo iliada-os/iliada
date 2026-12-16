@@ -46,9 +46,6 @@ they belong; keep each one short enough to act on.
   computer with no Wi-Fi. Offer only the one that applies, and neither
   without Wi-Fi.
 
-- Search lists folders in the home folder with "~" as their place, a sign
-  people don't know. Say "Home" (and "Home › Documents" deeper down).
-
 - Applications: Homer is in both the System and the Utilities groups, and
   Welcome is listed as "Setup Assistant" while its window says "Welcome".
   One group each, and one name.

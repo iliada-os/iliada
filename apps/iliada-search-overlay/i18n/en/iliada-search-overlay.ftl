@@ -31,6 +31,8 @@ ago-days = { $count ->
 kind-app = Application
 kind-folder = Folder
 kind-file = File
+# Where a file is: the home folder, as Files calls it.
+home-folder = Home
 kind-setting = Settings
 kind-action = Action
 kind-agora = agora
