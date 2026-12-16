@@ -231,9 +231,10 @@ pub fn all() -> Vec<Tool> {
             schema: obj(
                 json!({
                     "command": { "type": "string" },
+                    "purpose": { "type": "string", "description": "What it does, in a few plain words in the person's language, shown to them while it runs: \"Looking at what fills your Downloads\", not the command." },
                     "timeout_seconds": { "type": "integer", "minimum": 1, "maximum": 600, "description": "Default 120." }
                 }),
-                &["command"],
+                &["command", "purpose"],
             ),
             acts: true,
             full_access: true,
@@ -426,6 +427,17 @@ pub fn undo(name: &str, input: &Value) -> Option<(&'static str, Value)> {
         "set_do_not_disturb" => ("set_do_not_disturb", json!({ "on": input["on"].as_bool() != Some(true) })),
         _ => return None,
     })
+}
+
+/// How an action reads while it runs and once it is done: a command by
+/// its purpose ("Looking at what takes space"), which means something to
+/// people. Approval prompts and Activity show [`describe`], the command
+/// itself, so what is approved is exactly what runs.
+pub fn progress(name: &str, input: &Value) -> String {
+    match s(input, "purpose").trim() {
+        purpose if name == "run_command" && !purpose.is_empty() => purpose.trim_end_matches('.').to_owned(),
+        _ => describe(name, input),
+    }
 }
 
 /// How an action reads in an approval prompt.
@@ -1193,6 +1205,12 @@ mod tests {
         assert!(names(true).contains(&"run_command".to_owned()));
         assert!(needs_full_access("run_command") && !needs_full_access("set_appearance"));
         assert_eq!(describe("run_command", &json!({ "command": "ls ~" })), "Run the command: ls ~");
+        // While it runs: what it is for. The approval still shows the command.
+        let du = json!({ "command": "du -sh ~/Downloads", "purpose": "Looking at what fills your Downloads." });
+        assert_eq!(progress("run_command", &du), "Looking at what fills your Downloads");
+        assert_eq!(describe("run_command", &du), "Run the command: du -sh ~/Downloads");
+        assert_eq!(progress("run_command", &json!({ "command": "ls ~" })), "Run the command: ls ~");
+        assert_eq!(progress("set_appearance", &json!({ "dark": true })), "Switch to dark appearance");
     }
 
     #[test]

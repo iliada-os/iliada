@@ -352,6 +352,7 @@ impl Assistant {
                     let prepared = tools::prepare(name, input);
                     let input = &prepared;
                     let action = tools::describe(name, input);
+                    let doing = tools::progress(name, input);
                     let ask = tools::asks_first(name, self.mode, &self.on_its_own);
                     if ask && !ui.approve(&action).await {
                         audit(
@@ -365,7 +366,7 @@ impl Assistant {
                         );
                         Err(anyhow::anyhow!("the person declined: {action}"))
                     } else {
-                        ui.progress(&format!("{action}…"));
+                        ui.progress(&format!("{doing}…"));
                         let r = tools::run_in(&self.store, name, input, self.workdir.as_deref()).await;
                         // Takes effect in this conversation too, not only the next.
                         if name == "allow_on_its_own" && r.is_ok() {
@@ -385,8 +386,8 @@ impl Assistant {
                             if r.is_ok() { "done" } else { "failed" },
                         );
                         ui.progress(&match &r {
-                            Ok(_) => format!("✓ {action}"),
-                            Err(e) => format!("✗ {action}: {e:#}"),
+                            Ok(_) => format!("✓ {doing}"),
+                            Err(e) => format!("✗ {doing}: {e:#}"),
                         });
                         r
                     }
