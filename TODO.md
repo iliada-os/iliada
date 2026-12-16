@@ -54,11 +54,6 @@ they belong; keep each one short enough to act on.
   window opens (VLC: Music, then Videos). Ask once, listing them, with
   one answer for all and a way to choose each.
 
-- agora's Installed page has no way to remove an app (only Open): it is
-  done by moving the app to the Trash from Applications in Files, which
-  few people will guess. Add Remove there (to the Trash, so it can be
-  put back).
-
 - Notification banners in the dev VM show for a while, then stop: they
   reach COSMIC's banner program (it logs each) and none is drawn, even
   sent to it directly. On a real PC they show. A lead: it holds new
@@ -76,11 +71,6 @@ they belong; keep each one short enough to act on.
   (Settings, Dark Mode). Match and show the names in the person's
   language, and keep the English ones as keywords. Answers take under 1
   ms, so there is room.
-
-- Search: "text" lists Text Editor twice (COSMIC's editor, renamed
-  Text Editor, and GNOME's Text Editor from Welcome). Two apps with one
-  name confuse people anywhere they are listed: rename one, or offer
-  only one.
 
 - Start-up on a PC with a spinning disk: the sign-in screen comes 42 s
   after power on. cosmic-greeter-daemon takes 9 s to start and greetd
@@ -125,9 +115,15 @@ they belong; keep each one short enough to act on.
   when the panels restart (`src/shell/focus/order.rs` in cosmic-comp).
 - Google Chrome shows a plain globe in Welcome before it is installed: the
   catalog has no icon for apps built from their maker's download.
-- VLC in the catalog opens no window: it falls back to its text mode,
-  because VLC 3 draws its window through X11, which apps do not get. The
-  published VLC has the same problem; Welcome no longer offers it. Put a
+- VLC: the published build (3.0.23) opens its window, on a real PC and in
+  the dev VM. Debian's security update 3.0.24 (two fixes for crafted
+  media) built its Qt window without Wayland, so in the sandbox, which
+  gives apps no X11, it falls back to its text mode and exits. The catalog
+  keeps 3.0.23 until VLC can open again: that also holds back build 2
+  (its icon and name in Applications and the dock; the apps repo's recipe
+  already says build 2). Ways out: give one app X11 through its own
+  Xwayland inside the sandbox, or a player that speaks Wayland. Welcome
+  no longer offers VLC. Put a
   player back in Welcome's picks once one works. A Celluloid recipe (mpv, Wayland)
   is on the apps repo's `celluloid` branch: it starts, shows its window
   with its own dock icon and plays sound with the time moving, but the
@@ -158,6 +154,11 @@ they belong; keep each one short enough to act on.
   (camera, Music, Videos). Ask about all of an app's folders at once, or
   only when it first opens one.
 - A trashed app in Files shows its size as "1 item".
+- An app's data stays in the Trash if the app comes back and is opened
+  within a few seconds (before iliada-appd's next check): the app makes a
+  new, empty data folder, and appd only brings the data back when there
+  is none. Seen in the dev VM after a launch test replaced VLC. Bring it
+  back when the new folder is still nearly empty, or check on install.
 - Homer's own window is in English only: its words are written in the
   code, not in the translation files (Greek is missing).
 - Opening an app that is already open, from Search (a Settings page while

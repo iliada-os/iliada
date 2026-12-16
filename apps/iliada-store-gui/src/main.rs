@@ -87,6 +87,8 @@ enum Status {
     Failed(String),
     /// The app is installed but didn't start.
     OpenFailed(String),
+    /// The app couldn't be moved to the Trash.
+    TrashFailed(String),
 }
 
 // Messages are moved around once each; boxing the large one buys nothing.
@@ -99,6 +101,8 @@ enum Message {
     Install(String),
     Done(String, Result<(), String>),
     Open(String),
+    /// Move an installed app to the Trash, as Files does.
+    Trash(String),
     Refresh,
     System(Result<SystemStatus, String>),
     Change(String, Request),
@@ -122,6 +126,8 @@ struct App {
     system: Option<Result<SystemStatus, String>>,
     /// Desktop apps Debian has (search offers to build those not in agora).
     debian: Vec<DebianApp>,
+    /// The app last moved to the Trash, said at the top of Installed.
+    trashed: Option<String>,
 }
 
 impl App {
@@ -170,7 +176,7 @@ impl App {
                 Some(i) if i.version != app.version => {
                     widget::button::suggested(fl!("update")).on_press(Message::Install(app.id.clone())).into()
                 }
-                Some(_) => widget::button::standard(fl!("open")).on_press(Message::Open(app.id.clone())).into(),
+                Some(_) => self.open_buttons(&app.id),
                 None => widget::button::suggested(fl!("get")).on_press(Message::Install(app.id.clone())).into(),
             },
         };
@@ -187,6 +193,9 @@ impl App {
         }
         if let Some(Status::OpenFailed(e)) = self.status.get(&app.id) {
             col = col.push(widget::text::caption(fl!("open-failed", error = e.as_str())));
+        }
+        if let Some(Status::TrashFailed(e)) = self.status.get(&app.id) {
+            col = col.push(widget::text::caption(fl!("trash-failed", error = e.as_str())));
         }
         widget::container(col.spacing(spacing.space_xxs))
             .padding(spacing.space_s)
@@ -261,7 +270,7 @@ impl App {
                 .spacing(spacing.space_xs)
                 .align_y(Alignment::Center)
                 .into(),
-            (_, Some(id)) => widget::button::standard(fl!("open")).on_press(Message::Open(id)).into(),
+            (_, Some(id)) => self.open_buttons(&id),
             _ => widget::button::suggested(fl!("get")).on_press(Message::FromMaker(m.url)).into(),
         };
         let text = widget::column::with_capacity(3)
@@ -283,6 +292,60 @@ impl App {
         }
         if let Some(Status::OpenFailed(e)) = open_failed {
             col = col.push(widget::text::caption(fl!("open-failed", error = e.as_str())));
+        }
+        if let Some(Status::TrashFailed(e)) = open_failed {
+            col = col.push(widget::text::caption(fl!("trash-failed", error = e.as_str())));
+        }
+        widget::container(col.spacing(spacing.space_xxs))
+            .padding(spacing.space_s)
+            .class(cosmic::theme::Container::Card)
+            .width(Length::Fill)
+            .into()
+    }
+
+    /// Open, and on the Installed page also Move to Trash.
+    fn open_buttons(&self, id: &str) -> Element<'_, Message> {
+        let open = widget::button::standard(fl!("open")).on_press(Message::Open(id.to_owned()));
+        if self.page() != Page::Installed || !self.search.trim().is_empty() {
+            return open.into();
+        }
+        widget::row::with_capacity(2)
+            .push(widget::button::text(fl!("move-to-trash")).on_press(Message::Trash(id.to_owned())))
+            .push(open)
+            .spacing(cosmic::theme::spacing().space_xs)
+            .align_y(Alignment::Center)
+            .into()
+    }
+
+    /// An installed app agora doesn't list (built from Debian's package, or
+    /// dragged in): on the Installed page, so it can be opened or removed.
+    fn installed_row<'a>(&'a self, app: &'a Installed) -> Element<'a, Message> {
+        let spacing = cosmic::theme::spacing();
+        let icon: Element<_> = match bundle_icon(&app.path) {
+            Some(path) => widget::icon::icon(widget::icon::from_path(path)).size(56).into(),
+            None => icon_placeholder(),
+        };
+        let text = widget::column::with_capacity(2)
+            .push(widget::text::title4(app.name.as_str()))
+            .push(widget::text::caption(fl!("version", version = app.version.as_str())))
+            .spacing(spacing.space_xxxs)
+            .width(Length::Fill);
+        let mut col = widget::column::with_capacity(2).push(
+            widget::row::with_capacity(3)
+                .push(icon)
+                .push(text)
+                .push(self.open_buttons(&app.id))
+                .spacing(spacing.space_m)
+                .align_y(Alignment::Center),
+        );
+        match self.status.get(&app.id) {
+            Some(Status::OpenFailed(e)) => {
+                col = col.push(widget::text::caption(fl!("open-failed", error = e.as_str())))
+            }
+            Some(Status::TrashFailed(e)) => {
+                col = col.push(widget::text::caption(fl!("trash-failed", error = e.as_str())))
+            }
+            _ => {}
         }
         widget::container(col.spacing(spacing.space_xxs))
             .padding(spacing.space_s)
@@ -521,6 +584,7 @@ impl cosmic::Application for App {
             status: BTreeMap::new(),
             search,
             system: None,
+            trashed: None,
         };
         app.set_header_title(fl!("agora"));
         let title = match app.core.main_window_id() {
@@ -587,6 +651,7 @@ impl cosmic::Application for App {
             Message::Install(id) => {
                 let Some(Ok(catalog)) = &self.catalog else { return Task::none() };
                 let Some(app) = catalog.apps.iter().find(|a| a.id == id).cloned() else { return Task::none() };
+                self.trashed = None;
                 let what = if self.installed.contains_key(&id) { fl!("updating") } else { fl!("installing") };
                 self.status.insert(id.clone(), Status::Working(what));
                 let store = self.store.clone();
@@ -665,6 +730,16 @@ impl cosmic::Application for App {
                     }
                 }
             }
+            Message::Trash(id) => match self.store.trash(&id) {
+                Ok(name) => {
+                    self.status.remove(&id);
+                    self.trashed = Some(name);
+                    self.installed = self.store.installed();
+                }
+                Err(e) => {
+                    self.status.insert(id, Status::TrashFailed(format!("{e:#}")));
+                }
+            },
             Message::Refresh => {
                 self.installed = self.store.installed();
                 self.debian = translate::debian_apps();
@@ -764,10 +839,26 @@ impl cosmic::Application for App {
                     })
                     .filter(|m| needle.is_empty() || m.name.to_lowercase().contains(&needle))
                     .collect();
-                if apps.is_empty() && from_makers.is_empty() {
+                // On Installed, also the apps agora doesn't list.
+                let others: Vec<&Installed> = match &page {
+                    Page::Installed => self
+                        .installed
+                        .values()
+                        .filter(|i| !catalog.apps.iter().any(|a| a.id == i.id))
+                        .filter(|i| !makers().any(|m| m.name == i.name))
+                        .filter(|i| needle.is_empty() || i.name.to_lowercase().contains(&needle))
+                        .collect(),
+                    _ => Vec::new(),
+                };
+                let trashed = self.trashed.as_ref().filter(|_| page == Page::Installed);
+                if apps.is_empty() && from_makers.is_empty() && others.is_empty() && trashed.is_none() {
                     widget::container(widget::text::body(fl!("no-apps-here"))).center(Length::Fill).into()
                 } else {
-                    let mut list = widget::column::with_capacity(apps.len() + 2).spacing(spacing.space_s);
+                    let mut list =
+                        widget::column::with_capacity(apps.len() + others.len() + 3).spacing(spacing.space_s);
+                    if let Some(name) = trashed {
+                        list = list.push(widget::text::body(fl!("moved-to-trash", name = name.as_str())));
+                    }
                     if apps.iter().any(|a| a.permissions.is_none()) {
                         list = list.push(widget::text::caption(fl!("apps-ask-first")));
                     }
@@ -776,6 +867,9 @@ impl cosmic::Application for App {
                     }
                     for app in apps {
                         list = list.push(self.row(app));
+                    }
+                    for app in others {
+                        list = list.push(self.installed_row(app));
                     }
                     widget::scrollable(list.padding([0, SCROLLBAR_ROOM, 0, 0])).height(Length::Fill).into()
                 }
