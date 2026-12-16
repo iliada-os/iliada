@@ -24,7 +24,7 @@ index fad2df7..5f557b3 100644
  anyhow = "1.0"
  ashpd = { version = "0.12", default-features = false, features = [
 diff --git a/cosmic-settings/src/app.rs b/cosmic-settings/src/app.rs
-index b77f643..fbaf19f 100644
+index b77f643..59d72c7 100644
 --- a/cosmic-settings/src/app.rs
 +++ b/cosmic-settings/src/app.rs
 @@ -120,7 +120,9 @@ impl SettingsApp {
@@ -48,12 +48,15 @@ index b77f643..fbaf19f 100644
          }
      }
  
-@@ -214,10 +219,13 @@ impl cosmic::Application for SettingsApp {
+@@ -214,10 +219,16 @@ impl cosmic::Application for SettingsApp {
              context_title: None,
          };
  
 +        // Iliada: its pages among COSMIC's, in one Settings app.
-+        app.insert_page::<crate::pages::iliada::Account>();
++        // The Iliada account, once accounts are ready (or for someone signed in before).
++        if iliada_settings::account::offered() {
++            app.insert_page::<crate::pages::iliada::Account>();
++        }
          #[cfg(feature = "page-networking")]
          app.insert_page::<networking::Page>();
          #[cfg(feature = "page-bluetooth")]
@@ -62,7 +65,7 @@ index b77f643..fbaf19f 100644
          #[cfg(feature = "page-accessibility")]
          app.insert_page::<accessibility::Page>();
          let desktop_id = app.insert_page::<desktop::Page>().id();
-@@ -230,8 +238,16 @@ impl cosmic::Application for SettingsApp {
+@@ -230,8 +241,16 @@ impl cosmic::Application for SettingsApp {
          #[cfg(feature = "page-input")]
          app.insert_page::<input::Page>();
          app.insert_page::<applications::Page>();
@@ -79,7 +82,7 @@ index b77f643..fbaf19f 100644
  
          let active_id = match flags.sub_command {
              Some(p) => app.subtask_to_page(&p),
-@@ -401,6 +417,10 @@ impl cosmic::Application for SettingsApp {
+@@ -401,6 +420,10 @@ impl cosmic::Application for SettingsApp {
              }
  
              Message::PageMessage(message) => match message {
