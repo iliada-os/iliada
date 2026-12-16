@@ -89,6 +89,9 @@
 - Search says where a file is in words (Home › Documents) instead of
   "~/Documents".
 - Applications shows Homer once, in Utilities, instead of also in System.
+- Homer answers "what's taking up space?" in seconds, in plain words (your
+  folders, apps, Trash, the system), instead of searching the whole disk for
+  minutes.
 
 ## 0.2.14 (2026-12-14)
 
