@@ -63,6 +63,8 @@
   of "Working…", and Privacy no longer talks about sandboxes.
 - About Iliada shows the processor and memory, as a Mac does; where
   Iliada keeps its settings moved to Command-line tools.
+- Homer's window, while Homer is off, says who he is and what he does
+  instead of staying blank.
 
 ## 0.2.14 (2026-12-14)
 
