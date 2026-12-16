@@ -28,6 +28,18 @@ const SCROLLBAR_ROOM: u16 = 16;
 
 const CATEGORIES: [&str; 6] = ["Internet", "Office", "Graphics", "Media", "Utilities", "Games"];
 
+/// A category's icon in the sidebar, like the other pages there.
+fn category_icon(category: &str) -> &'static str {
+    match category {
+        "Internet" => "web-browser-symbolic",
+        "Office" => "x-office-document-symbolic",
+        "Graphics" => "applications-graphics-symbolic",
+        "Media" => "applications-multimedia-symbolic",
+        "Games" => "applications-games-symbolic",
+        _ => "applications-utilities-symbolic",
+    }
+}
+
 /// What an app could reach before it is installed, from the capabilities its
 /// recipe declares (ADR 0007): the same generated words as Settings → Privacy.
 /// Apps whose catalog entry lists none share one note above the list.
@@ -478,7 +490,10 @@ impl cosmic::Application for App {
             .data(Page::Discover)
             .activate();
         for c in CATEGORIES {
-            nav.insert().text(i18n::category(c)).data(Page::Category(c));
+            nav.insert()
+                .text(i18n::category(c))
+                .icon(widget::icon::from_name(category_icon(c)))
+                .data(Page::Category(c));
         }
         nav.insert()
             .text(fl!("software"))
