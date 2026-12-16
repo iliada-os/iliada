@@ -64,15 +64,15 @@ let
   # COSMIC's apps under plain names, in English and Greek (left out when a
   # system excludes the app).
   renamedApps = lib.filter (a: !(lib.elem a.pkg config.environment.cosmic.excludePackages)) [
-    { pkg = pkgs.cosmic-settings; id = "com.system76.CosmicSettings"; name = "Settings"; el = "Ρυθμίσεις"; }
-    { pkg = pkgs.cosmic-files; id = "com.system76.CosmicFiles"; name = "Files"; el = "Αρχεία"; }
-    { pkg = pkgs.cosmic-edit; id = "com.system76.CosmicEdit"; name = "Text Editor"; el = "Επεξεργασία κειμένου"; }
-    { pkg = pkgs.cosmic-term; id = "com.system76.CosmicTerm"; name = "Terminal"; el = "Τερματικό"; }
-    { pkg = pkgs.cosmic-player; id = "com.system76.CosmicPlayer"; name = "Media Player"; el = "Αναπαραγωγή πολυμέσων"; }
-    { pkg = pkgs.cosmic-viewer; id = "com.system76.CosmicViewer"; name = "Photos"; el = "Φωτογραφίες"; }
-    { pkg = pkgs.cosmic-monitor; id = "com.system76.CosmicMonitor"; name = "System Monitor"; el = "Εποπτεία συστήματος"; }
-    { pkg = pkgs.cosmic-reader; id = "com.system76.CosmicReader"; name = "Document Reader"; el = "Ανάγνωση εγγράφων"; }
-    { pkg = pkgs.cosmic-screenshot; id = "com.system76.CosmicScreenshot"; name = "Screenshot"; el = "Στιγμιότυπο οθόνης"; }
+    { pkg = pkgs.cosmic-settings; id = "com.system76.CosmicSettings"; name = "Settings"; el = "Ρυθμίσεις"; about = "Change how your computer looks and works"; aboutEl = "Αλλάξτε την εμφάνιση και τη λειτουργία του υπολογιστή"; }
+    { pkg = pkgs.cosmic-files; id = "com.system76.CosmicFiles"; name = "Files"; el = "Αρχεία"; about = "Find and open your files and folders"; aboutEl = "Βρείτε και ανοίξτε τα αρχεία και τους φακέλους σας"; }
+    { pkg = pkgs.cosmic-edit; id = "com.system76.CosmicEdit"; name = "Text Editor"; el = "Επεξεργασία κειμένου"; about = "Write and edit plain text"; aboutEl = "Γράψτε και επεξεργαστείτε απλό κείμενο"; }
+    { pkg = pkgs.cosmic-term; id = "com.system76.CosmicTerm"; name = "Terminal"; el = "Τερματικό"; about = "Type commands for your computer"; aboutEl = "Πληκτρολογήστε εντολές για τον υπολογιστή"; }
+    { pkg = pkgs.cosmic-player; id = "com.system76.CosmicPlayer"; name = "Media Player"; el = "Αναπαραγωγή πολυμέσων"; about = "Play videos and music"; aboutEl = "Αναπαραγωγή βίντεο και μουσικής"; }
+    { pkg = pkgs.cosmic-viewer; id = "com.system76.CosmicViewer"; name = "Photos"; el = "Φωτογραφίες"; about = "Look at your pictures"; aboutEl = "Δείτε τις εικόνες σας"; }
+    { pkg = pkgs.cosmic-monitor; id = "com.system76.CosmicMonitor"; name = "System Monitor"; el = "Εποπτεία συστήματος"; about = "See what is running and how busy your computer is"; aboutEl = "Δείτε τι τρέχει και πόσο απασχολημένος είναι ο υπολογιστής"; }
+    { pkg = pkgs.cosmic-reader; id = "com.system76.CosmicReader"; name = "Document Reader"; el = "Ανάγνωση εγγράφων"; about = "Read PDFs and other documents"; aboutEl = "Διαβάστε PDF και άλλα έγγραφα"; }
+    { pkg = pkgs.cosmic-screenshot; id = "com.system76.CosmicScreenshot"; name = "Screenshot"; el = "Στιγμιότυπο οθόνης"; about = "Take a picture of your screen"; aboutEl = "Τραβήξτε μια εικόνα της οθόνης σας"; }
   ];
 in
 {
@@ -452,17 +452,23 @@ in
         # shows Iliada's pages among its own, is "Settings".
         rename() {
           [ -f "$1" ] || return 0
-          # The app's own name in English ($2) and Greek ($3); its actions
-          # (New Window…) keep theirs.
-          awk -v name="$2" -v el="$3" '
+          # The app's own name in English ($2) and Greek ($3), and a few
+          # plain words about it ($4, $5; Search shows them) in place of
+          # COSMIC's ("... for the COSMIC desktop"). Its actions (New
+          # Window…) keep theirs.
+          awk -v name="$2" -v el="$3" -v about="$4" -v aboutel="$5" '
             /^\[/ { main = ($0 == "[Desktop Entry]") }
-            main && /^Name\[/ { next }
-            main && /^Name=/ { print "Name=" name; print "Name[el]=" el; next }
+            main && /^(Name|Comment|GenericName)(\[|=)/ && !/^Name=/ { next }
+            main && /^Name=/ {
+              print "Name=" name; print "Name[el]=" el
+              print "Comment=" about; print "Comment[el]=" aboutel
+              next
+            }
             { print }
           ' "$1" > $apps/$(basename "$1")
         }
-        ${lib.concatMapStrings ({ pkg, id, name, el }: ''
-          rename ${pkg}/share/applications/${id}.desktop "${name}" "${el}"
+        ${lib.concatMapStrings ({ pkg, id, name, el, about, aboutEl }: ''
+          rename ${pkg}/share/applications/${id}.desktop "${name}" "${el}" "${about}" "${aboutEl}"
         '') renamedApps}
         for icon in ${../branding/cosmic-icons}/*.svg; do
           id=$(basename "$icon" .svg)
