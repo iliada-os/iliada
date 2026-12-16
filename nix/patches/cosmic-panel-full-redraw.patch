@@ -1,0 +1,41 @@
+diff --git a/cosmic-panel-bin/src/space/render.rs b/cosmic-panel-bin/src/space/render.rs
+index 38e3e62..692fa12 100644
+--- a/cosmic-panel-bin/src/space/render.rs
++++ b/cosmic-panel-bin/src/space/render.rs
+@@ -136,7 +136,7 @@ impl PanelSpace {
+             };
+             let egl_surface = self.egl_surface.as_mut().unwrap();
+             _ = unsafe { renderer.egl_context().make_current_with_surface(egl_surface) };
+-            let age = egl_surface.buffer_age().unwrap_or_default() as usize;
++            let age = 0; // Iliada: some drivers report a wrong buffer age; redraw everything.
+             let mut f = renderer.bind(egl_surface)?;
+             // if not visible, just clear and exit early
+             let not_visible = self.config.autohide_enabled()
+@@ -333,8 +333,7 @@ impl PanelSpace {
+             } {
+                 tracing::warn!("{:?}", err);
+             }
+-            let age =
+-                p.popup.egl_surface.as_ref().unwrap().buffer_age().unwrap_or_default() as usize;
++            let age = 0; // Iliada: some drivers report a wrong buffer age; redraw everything.
+ 
+             let mut f = renderer.bind(p.popup.egl_surface.as_mut().unwrap())?;
+ 
+@@ -385,7 +384,7 @@ impl PanelSpace {
+             _ = unsafe {
+                 renderer.egl_context().make_current_with_surface(&subsurface.subsurface.egl_surface)
+             };
+-            let age = subsurface.subsurface.egl_surface.buffer_age().unwrap_or_default() as usize;
++            let age = 0; // Iliada: some drivers report a wrong buffer age; redraw everything.
+ 
+             let mut f = renderer.bind(&mut subsurface.subsurface.egl_surface)?;
+ 
+@@ -440,7 +439,7 @@ impl PanelSpace {
+             _ = unsafe {
+                 renderer.egl_context().make_current_with_surface(p.egl_surface.as_ref().unwrap())
+             };
+-            let age = p.egl_surface.as_ref().unwrap().buffer_age().unwrap_or_default() as usize;
++            let age = 0; // Iliada: some drivers report a wrong buffer age; redraw everything.
+ 
+             let mut f = renderer.bind(p.egl_surface.as_mut().unwrap())?;
+             let space = match section {
