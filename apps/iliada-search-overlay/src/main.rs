@@ -595,7 +595,7 @@ impl App {
         };
         let mut text = widget::column::with_capacity(2).push(widget::text::body(hit.title.as_str()));
         if !hit.subtitle.is_empty() {
-            text = text.push(widget::text::caption(hit.subtitle.as_str()));
+            text = text.push(widget::text::caption(place(&hit.subtitle)));
         }
         let mut row = widget::row::with_capacity(4)
             .push(icon)
@@ -713,6 +713,19 @@ impl App {
             .padding(spacing.space_s)
             .width(Length::Fixed(PREVIEW_WIDTH))
             .into()
+    }
+}
+
+/// A place in the home folder in words: "~/Documents/Taxes" reads
+/// "Home › Documents › Taxes". Anything else stays as it is.
+fn place(subtitle: &str) -> String {
+    let home = fl!("home-folder");
+    if subtitle == "~" {
+        home
+    } else if let Some(rest) = subtitle.strip_prefix("~/") {
+        std::iter::once(home.as_str()).chain(rest.split('/')).collect::<Vec<_>>().join(" › ")
+    } else {
+        subtitle.to_owned()
     }
 }
 
