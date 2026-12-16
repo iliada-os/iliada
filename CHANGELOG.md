@@ -52,6 +52,8 @@
   Add Greek in Settings, Keyboard; a computer in Greek keeps both.
 - Welcome makes "Set up as new" the main choice, and if you skip backup
   it tells you where to turn it on later.
+- The Notification Center shows each app's own icon beside its name, and
+  Iliada's logo for Iliada's notes, instead of a check mark or a warning.
 
 ## 0.2.14 (2026-12-14)
 
