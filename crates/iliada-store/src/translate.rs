@@ -7,6 +7,7 @@
 //! its status file. Most apps work this way; some don't (they need things a
 //! sandboxed app doesn't get), and the status says so.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -21,12 +22,60 @@ pub fn cache_dir() -> PathBuf {
     std::env::var_os("ILIADA_INGEST_CACHE").map(PathBuf::from).unwrap_or_else(|| "/var/cache/iliada-ingest".into())
 }
 
-/// Desktop apps Debian has (empty until the translator has fetched the list).
+/// Desktop apps Debian has (empty until the translator has fetched the list),
+/// without those named like an app this computer already has: GNOME's Text
+/// Editor is not offered next to Iliada's own Text Editor.
 pub fn debian_apps() -> Vec<DebianApp> {
-    std::fs::read(cache_dir().join(iliada_ingest::appstream::APPS_FILE))
+    let apps: Vec<DebianApp> = std::fs::read(cache_dir().join(iliada_ingest::appstream::APPS_FILE))
         .ok()
         .and_then(|b| serde_json::from_slice(&b).ok())
-        .unwrap_or_default()
+        .unwrap_or_default();
+    without_names(apps, &app_names(&data_dirs()))
+}
+
+fn without_names(mut apps: Vec<DebianApp>, names: &BTreeSet<String>) -> Vec<DebianApp> {
+    apps.retain(|a| !names.contains(&a.name.to_lowercase()));
+    apps
+}
+
+/// Where desktop apps are listed (`XDG_DATA_DIRS`).
+fn data_dirs() -> Vec<PathBuf> {
+    let dirs = std::env::var("XDG_DATA_DIRS").unwrap_or_default();
+    let dirs = if dirs.is_empty() { "/usr/local/share:/usr/share".to_owned() } else { dirs };
+    std::env::split_paths(&dirs).filter(|d| d.is_absolute()).collect()
+}
+
+/// The names (lower case) of the apps people see in Applications.
+fn app_names(dirs: &[PathBuf]) -> BTreeSet<String> {
+    dirs.iter()
+        .flat_map(|d| std::fs::read_dir(d.join("applications")).into_iter().flatten().flatten())
+        .filter(|e| e.path().extension().is_some_and(|x| x == "desktop"))
+        .filter_map(|e| std::fs::read_to_string(e.path()).ok())
+        .filter_map(|text| shown_name(&text))
+        .map(|n| n.to_lowercase())
+        .collect()
+}
+
+/// A desktop entry's name, unless it is hidden from Applications.
+fn shown_name(entry: &str) -> Option<String> {
+    let mut name = None;
+    let mut in_entry = false;
+    for line in entry.lines().map(str::trim) {
+        if line.starts_with('[') {
+            in_entry = line == "[Desktop Entry]";
+            continue;
+        }
+        if !in_entry {
+            continue;
+        }
+        match line.split_once('=').map(|(k, v)| (k.trim(), v.trim())) {
+            Some(("Name", v)) => name = Some(v.to_owned()),
+            Some(("NoDisplay" | "Hidden", "true")) => return None,
+            Some(("Type", t)) if t != "Application" => return None,
+            _ => {}
+        }
+    }
+    name
 }
 
 /// The name people type for an app: "GNU Image Manipulation Program" is
@@ -220,6 +269,30 @@ pub fn explain(error: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn debian_apps_named_like_ours_are_not_offered() {
+        let dir = tempfile::tempdir().unwrap();
+        let apps = dir.path().join("applications");
+        std::fs::create_dir_all(&apps).unwrap();
+        let entry = |file: &str, body: &str| std::fs::write(apps.join(file), body).unwrap();
+        entry("edit.desktop", "[Desktop Entry]\nType=Application\nName=Text Editor\nName[el]=Κειμενογράφος\n");
+        entry("hidden.desktop", "[Desktop Entry]\nName=Calculator\nNoDisplay=true\n");
+        entry("action.desktop", "[Desktop Entry]\nName=Files\n[Desktop Action new]\nName=Paint\n");
+        entry("notes.txt", "[Desktop Entry]\nName=Notes\n");
+        let names = app_names(&[dir.path().to_owned(), dir.path().join("missing")]);
+        assert_eq!(names, BTreeSet::from(["files".to_owned(), "text editor".to_owned()]));
+
+        let app = |name: &str| DebianApp {
+            package: name.to_lowercase().replace(' ', "-"),
+            name: name.to_owned(),
+            id: String::new(),
+            summary: String::new(),
+            categories: Vec::new(),
+        };
+        let left = without_names(vec![app("Text Editor"), app("Calculator"), app("Paint")], &names);
+        assert_eq!(left.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(), ["Calculator", "Paint"]);
+    }
 
     #[test]
     fn asking_again_takes_an_earlier_build_but_not_an_earlier_failure() {
