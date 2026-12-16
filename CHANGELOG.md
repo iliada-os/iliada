@@ -10,6 +10,10 @@
   the European Central Bank's rates of the day.
 - Search describes the built-in apps in plain words ("Type commands for
   your computer") instead of "Terminal emulator for the COSMIC desktop".
+- Settings, Privacy shows Clipboard history once, as one switch with its
+  explanation.
+- agora's lists keep their text clear of the scrollbar.
+
 - Apps such as Calculator and Text Editor show your language (Greek, for
   one) instead of English.
 - Maximised windows stop above the dock instead of going under it, on

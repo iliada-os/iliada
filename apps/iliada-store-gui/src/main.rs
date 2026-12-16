@@ -23,6 +23,9 @@ use iliada_store::{Installed, Store, StoreConfig};
 use iliada_system::protocol::{Request, Status as SystemStatus};
 use iliada_system::software::{CATALOG as SOFTWARE, Item, Kind};
 
+/// Room on the right of a scrolled list, so its scrollbar covers no text.
+const SCROLLBAR_ROOM: u16 = 16;
+
 const CATEGORIES: [&str; 6] = ["Internet", "Office", "Graphics", "Media", "Utilities", "Games"];
 
 /// What an app could reach before it is installed, from the capabilities its
@@ -363,7 +366,7 @@ impl App {
                 .center(Length::Fill)
                 .into();
         }
-        widget::scrollable(list).height(Length::Fill).into()
+        widget::scrollable(list.padding([0, SCROLLBAR_ROOM, 0, 0])).height(Length::Fill).into()
     }
 
     fn system_page(&self, kind: Kind) -> Element<'_, Message> {
@@ -388,7 +391,7 @@ impl App {
         }) {
             list = list.push(self.system_row(item, s));
         }
-        widget::scrollable(list).height(Length::Fill).into()
+        widget::scrollable(list.padding([0, SCROLLBAR_ROOM, 0, 0])).height(Length::Fill).into()
     }
 
     fn system_row<'a>(&'a self, item: &'a Item, s: &SystemStatus) -> Element<'a, Message> {
@@ -741,7 +744,7 @@ impl cosmic::Application for App {
                     for app in apps {
                         list = list.push(self.row(app));
                     }
-                    widget::scrollable(list).height(Length::Fill).into()
+                    widget::scrollable(list.padding([0, SCROLLBAR_ROOM, 0, 0])).height(Length::Fill).into()
                 }
             }
         };
