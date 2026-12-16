@@ -620,6 +620,19 @@ in
     # Someone who picks Light in Appearance: COSMIC sets
     # org.gnome.desktop.interface color-scheme to prefer-light, which GTK 4,
     # libadwaita and the portal follow.
+    # The folders a new account starts with. xdg-user-dirs also makes
+    # Projects, which a Mac does not have; this list leaves it out.
+    # Templates stays: Files offers its contents under New document.
+    environment.etc."xdg/user-dirs.defaults".text = ''
+      DESKTOP=Desktop
+      DOWNLOAD=Downloads
+      TEMPLATES=Templates
+      PUBLICSHARE=Public
+      DOCUMENTS=Documents
+      MUSIC=Music
+      PICTURES=Pictures
+      VIDEOS=Videos
+    '';
     environment.etc."xdg/gtk-3.0/settings.ini".text = ''
       [Settings]
       gtk-application-prefer-dark-theme=true
