@@ -718,7 +718,9 @@ impl Panel {
         let add = settings::section()
             .title(fl!("add-a-tool"))
             .add(info(fl!("page-tools"), Some(fl!("tools-desc"))))
-            .add(settings::item_row(vec![add.into()]));
+            .add(settings::item_row(vec![add.into()]))
+            // Where Iliada keeps its settings, for those who use the command line.
+            .add(info(fl!("configuration"), Some(fl!("configuration-value"))));
         settings::view_column(vec![installed.into(), add.into()]).into()
     }
 
@@ -1477,8 +1479,15 @@ impl Panel {
         let section = settings::section()
             .title(fl!("this-computer"))
             .add(settings::item(fl!("name"), widget::text::body(s.hostname.clone())))
-            .add(settings::item(fl!("iliada"), widget::text::body(s.version.clone())))
-            .add(settings::item(fl!("configuration"), widget::text::body(fl!("configuration-value"))));
+            .add(settings::item(fl!("iliada"), widget::text::body(s.version.clone())));
+        let section = match processor() {
+            Some(p) => section.add(settings::item(fl!("processor"), widget::text::body(p))),
+            None => section,
+        };
+        let section = match memory_gb() {
+            Some(gb) => section.add(settings::item(fl!("memory"), widget::text::body(fl!("memory-value", gb = gb)))),
+            None => section,
+        };
         let (description, control): (String, Element<'_, Message>) = match &self.report {
             None => {
                 (fl!("report-desc"), widget::button::standard(fl!("save-report")).on_press(Message::SaveReport).into())
@@ -1582,6 +1591,23 @@ fn info<'a>(title: impl Into<String>, description: Option<String>) -> Element<'a
         col = col.push(widget::text::caption(d));
     }
     settings::item_row(vec![col.spacing(2).width(Length::Fill).into()]).into()
+}
+
+/// The processor as it names itself ("Intel(R) Core(TM) i5-6500 CPU @ 3.20GHz").
+fn processor() -> Option<String> {
+    let info = std::fs::read_to_string("/proc/cpuinfo").ok()?;
+    info.lines()
+        .find_map(|l| l.strip_prefix("model name")?.split_once(':').map(|(_, v)| v.trim().to_owned()))
+        .filter(|n| !n.is_empty())
+}
+
+/// The memory, in whole gigabytes as sold (the kernel keeps a little for
+/// itself, so 8 GB reads as 7.6).
+fn memory_gb() -> Option<u64> {
+    let info = std::fs::read_to_string("/proc/meminfo").ok()?;
+    let kb: u64 =
+        info.lines().find_map(|l| l.strip_prefix("MemTotal:"))?.trim().trim_end_matches("kB").trim().parse().ok()?;
+    Some(kb.div_ceil(1024 * 1024))
 }
 
 /// A style's name and one line about it, as Settings → Style shows them.
