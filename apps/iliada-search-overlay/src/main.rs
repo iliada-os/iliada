@@ -604,13 +604,16 @@ impl App {
         if i == self.selected && more && self.extras_of.is_none() {
             row = row.push(widget::text::caption(fl!("tab-for-more")));
         }
-        // An extension's results are labelled with its title.
-        let label = if hit.kind == Kind::Extension && !hit.source.is_empty() {
-            hit.source.clone()
-        } else {
-            i18n::kind_label(hit.kind)
-        };
-        row = row.push(widget::text::caption(label));
+        // An extension's results are labelled with its title. In clipboard
+        // history every row is a copy: no label.
+        if !(self.mode == Mode::Clipboard && hit.kind == Kind::Clipboard) {
+            let label = if hit.kind == Kind::Extension && !hit.source.is_empty() {
+                hit.source.clone()
+            } else {
+                i18n::kind_label(hit.kind)
+            };
+            row = row.push(widget::text::caption(label));
+        }
         let selected = i == self.selected;
         let content = widget::container(row)
             .padding([spacing.space_xxs, spacing.space_s])
