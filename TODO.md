@@ -54,9 +54,6 @@ they belong; keep each one short enough to act on.
   window opens (VLC: Music, then Videos). Ask once, listing them, with
   one answer for all and a way to choose each.
 
-- Welcome offers Image Viewer and Document Viewer, though Iliada comes
-  with Photos and Document Reader. Offer one of each.
-
 - agora's Installed page has no way to remove an app (only Open): it is
   done by moving the app to the Trash from Applications in Files, which
   few people will guess. Add Remove there (to the Trash, so it can be
