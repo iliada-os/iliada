@@ -350,7 +350,7 @@ language-desc = Menus, apps and the login screen, for everyone on this computer.
 language-pending = Log out and back in to see Iliada in { $language }.
 log-out = Log out
 keyboard-layouts = Keyboard layouts
-keyboard-layouts-desc = English (US) and Greek. Press Super+Space to switch between them.
+keyboard-layouts-desc = Add or remove layouts in Keyboard settings. With more than one, Super+Space switches between them.
 keyboard-settings = Keyboard settings
 
 ## Dialogs

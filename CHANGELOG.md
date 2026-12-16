@@ -19,6 +19,9 @@
 - Welcome speaks plainer: no "sandbox", and a clearer note when agora
   can't be reached.
 - The top bar shows the keyboard layout only when you have more than one.
+- A computer in English starts with the US keyboard only, and the top bar
+  shows the keyboard layout only when you have more than one, as on a Mac.
+  Add Greek in Settings, Keyboard; a computer in Greek keeps both.
 - Apps such as Calculator and Text Editor show your language (Greek, for
   one) instead of English.
 - Maximised windows stop above the dock instead of going under it, on
