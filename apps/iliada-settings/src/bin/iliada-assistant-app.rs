@@ -554,7 +554,7 @@ impl App {
             // Off or not set up: who Homer is, above the way to turn him on.
             col = col.push(
                 widget::column::with_capacity(3)
-                    .push(widget::icon::from_name("iliada").size(72).icon())
+                    .push(widget::icon::from_name("org.iliada.Assistant").size(96).icon())
                     .push(widget::text::title3(iliada_settings::fl!("homer")))
                     .push(
                         widget::text::body(iliada_settings::fl!("use-homer-desc"))
