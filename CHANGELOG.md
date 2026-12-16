@@ -107,6 +107,8 @@
   one Iliada comes with, such as GNOME's Text Editor.
 - Search offers Turn Wi-Fi Off only while Wi-Fi is on, Turn Wi-Fi On only
   while it is off, and neither on a computer without Wi-Fi.
+- Welcome no longer offers a second photo viewer next to Photos, and says
+  what Document Viewer adds: filling in PDF forms.
 
 ## 0.2.14 (2026-12-14)
 
