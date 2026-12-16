@@ -54,6 +54,10 @@ they belong; keep each one short enough to act on.
   /..."). Say what he is doing ("Looking at what takes space") and keep
   the command for a details view.
 
+- An app that wants several folders asks one after another before its
+  window opens (VLC: Music, then Videos). Ask once, listing them, with
+  one answer for all and a way to choose each.
+
 - Notification banners stopped in the dev VM after a while: COSMIC's
   banner program received notifications (it logged them) but drew none,
   even sent to it directly; the Notification Center still listed them.
