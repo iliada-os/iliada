@@ -6,8 +6,6 @@
   graphics among them).
 - Search rounds unit answers for reading ("= 3.11 mi"), and settings and
   quick actions no longer say "Settings" or "Action" twice.
-- The first Search after you log in opens as fast as the others, and no
-  longer loses the letters you type straight away.
 - Search converts money, as on a Mac: "100 usd in eur", "$20 to £", at
   the European Central Bank's rates of the day.
 - Search describes the built-in apps in plain words ("Type commands for
@@ -19,6 +17,8 @@
 - Permission questions give the reason in your language when Iliada wrote
   it (the folder reasons, and "didn't say why").
 - Installing an Iliada update no longer says it failed when it worked.
+- The first Search after you log in opens as fast as the others, and no
+  longer loses the letters you type straight away.
 - The "Iliada is available" notice opens the full Settings window again.
 - Asking Homer to open an app that is already open brings its window to
   the front instead of opening a second one.
