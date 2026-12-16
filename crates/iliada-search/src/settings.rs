@@ -1,6 +1,8 @@
 //! Settings pages and quick actions, found by name or by what people call
 //! them ("wifi", "night", "volume").
 
+use std::path::{Path, PathBuf};
+
 use crate::{Action, Hit, Kind};
 
 /// A Settings page: its title, other words for it, its icon and the
@@ -313,6 +315,18 @@ pub const ACTIONS: &[QuickAction] = &[
 ];
 
 impl QuickAction {
+    /// Whether it makes sense on this computer now: Turn Wi-Fi Off only
+    /// while Wi-Fi is on, Turn Wi-Fi On only while it is off, and neither
+    /// without Wi-Fi.
+    pub fn applies(&self) -> bool {
+        match self.what {
+            Quick::Command(["nmcli", "radio", "wifi", turn]) => {
+                wifi_on(Path::new("/sys/class/net"), Path::new("/sys/class/rfkill")).is_some_and(|on| on == (*turn == "off"))
+            }
+            _ => true,
+        }
+    }
+
     pub fn hit(&self) -> Hit {
         let action = match self.what {
             Quick::Dark => Action::Appearance(true),
@@ -321,6 +335,34 @@ impl QuickAction {
         };
         Hit::new(Kind::Action, self.title, action).icon_name(self.icon).key(format!("action:{}", self.title))
     }
+}
+
+/// Wi-Fi on this computer: `None` without a Wi-Fi device, else whether it
+/// is on. NetworkManager takes the device down when Wi-Fi is turned off, and
+/// a Wi-Fi switch or key blocks it (rfkill).
+fn wifi_on(net: &Path, rfkill: &Path) -> Option<bool> {
+    let read = |p: PathBuf| std::fs::read_to_string(p).map(|s| s.trim().to_owned()).unwrap_or_default();
+    let devices: Vec<PathBuf> = std::fs::read_dir(net)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path())
+        .filter(|d| d.join("wireless").is_dir() || d.join("phy80211").exists())
+        .collect();
+    if devices.is_empty() {
+        return None;
+    }
+    let blocked = std::fs::read_dir(rfkill)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path())
+        .any(|r| read(r.join("type")) == "wlan" && (read(r.join("soft")) == "1" || read(r.join("hard")) == "1"));
+    let up = devices.iter().any(|d| {
+        let flags = read(d.join("flags"));
+        u32::from_str_radix(flags.trim_start_matches("0x"), 16).is_ok_and(|f| f & 1 == 1)
+    });
+    Some(up && !blocked)
 }
 
 fn account_offered() -> bool {
@@ -336,6 +378,38 @@ fn account_offered() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn wifi_actions_follow_the_wifi() {
+        let dir = tempfile::tempdir().unwrap();
+        let (net, rfkill) = (dir.path().join("net"), dir.path().join("rfkill"));
+        let dev = |name: &str, wireless: bool, flags: &str| {
+            let d = net.join(name);
+            std::fs::create_dir_all(&d).unwrap();
+            if wireless {
+                std::fs::create_dir_all(d.join("wireless")).unwrap();
+            }
+            std::fs::write(d.join("flags"), format!("{flags}\n")).unwrap();
+        };
+        // A wired computer: no Wi-Fi to turn on or off.
+        dev("eno1", false, "0x1003");
+        assert_eq!(wifi_on(&net, &rfkill), None);
+        // Wi-Fi turned off: the device is down.
+        dev("wlan0", true, "0x1002");
+        assert_eq!(wifi_on(&net, &rfkill), Some(false));
+        // On (up, even before it joins a network).
+        dev("wlan0", true, "0x1003");
+        assert_eq!(wifi_on(&net, &rfkill), Some(true));
+        // A Wi-Fi switch or key blocks it.
+        let r = rfkill.join("rfkill0");
+        std::fs::create_dir_all(&r).unwrap();
+        for (f, v) in [("type", "wlan"), ("soft", "1"), ("hard", "0")] {
+            std::fs::write(r.join(f), format!("{v}\n")).unwrap();
+        }
+        assert_eq!(wifi_on(&net, &rfkill), Some(false));
+        // Other actions always apply.
+        assert!(ACTIONS.iter().filter(|a| !a.title.contains("Wi-Fi")).all(QuickAction::applies));
+    }
 
     #[test]
     fn pages_open_settings() {
