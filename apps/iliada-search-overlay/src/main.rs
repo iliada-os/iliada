@@ -676,6 +676,10 @@ impl App {
                 .push(widget::divider::vertical::light())
                 .push(self.preview_pane())
                 .width(Length::Fixed(WIDTH + PREVIEW_WIDTH + 8.0))
+                // The divider asks to fill; left to it, the row would too,
+                // and the panel shrank to a fifth of the screen, cutting
+                // off the rows below.
+                .height(Length::Shrink)
                 .into()
         } else {
             list.into()
