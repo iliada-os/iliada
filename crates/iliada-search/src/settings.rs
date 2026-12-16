@@ -302,7 +302,7 @@ pub const ACTIONS: &[QuickAction] = &[
         title: "Take a Screenshot",
         words: "screenshot screen capture print",
         icon: "camera-photo-symbolic",
-        what: Quick::Command(&["cosmic-screenshot", "--interactive"]),
+        what: Quick::Command(&["iliada-screenshot", "--choose"]),
     },
     QuickAction {
         title: "Check for Updates",

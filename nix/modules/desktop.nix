@@ -23,6 +23,31 @@ let
   # sea (Troy and the Achaean ships in an evening haze; the default), Ribbons
   # (Classic), Dunes (Mac-like); and the original wine-dark sea at dusk.
   # The COSMIC style uses COSMIC's own nebula.
+  # Print (and ⌘⇧3/4/5 with Mac shortcuts): a picture of the screen in
+  # Pictures/Screenshots, then a note in plain words ("Saved in Pictures")
+  # that opens the picture when clicked. COSMIC's own note showed the file's
+  # full path, and its two ways saved to different folders.
+  screenshot = pkgs.writeShellApplication {
+    name = "iliada-screenshot";
+    runtimeInputs = [ pkgs.cosmic-screenshot pkgs.libnotify pkgs.xdg-utils pkgs.xdg-user-dirs ];
+    text = ''
+      # --choose: the bar to pick an area, a window or the screen.
+      interactive=false
+      if [ "''${1:-}" = "--choose" ]; then interactive=true; fi
+      pictures=$(xdg-user-dir PICTURES 2>/dev/null || true)
+      dir="''${pictures:-$HOME/Pictures}/Screenshots"
+      mkdir -p "$dir"
+      path=$(cosmic-screenshot --interactive="$interactive" --notify=false --save-dir "$dir") || exit 0
+      # Nothing saved: cancelled, or copied to the clipboard instead.
+      if [ -z "$path" ] || [ ! -e "$path" ]; then exit 0; fi
+      case "''${LANG:-}" in
+        el*) app="Στιγμιότυπο οθόνης"; saved="Αποθηκεύτηκε στις Εικόνες"; open="Άνοιγμα" ;;
+        *) app="Screenshot"; saved="Saved in Pictures"; open="Open" ;;
+      esac
+      action=$(notify-send --app-name="$app" --icon=com.system76.CosmicScreenshot --action="default=$open" "$saved" || true)
+      if [ "$action" = default ]; then xdg-open "$path"; fi
+    '';
+  };
   wallpaper = pkgs.runCommand "iliada-wallpaper" { nativeBuildInputs = [ pkgs.librsvg ]; } ''
     mkdir -p $out/share/backgrounds/iliada
     for w in calm-sea ribbons dunes wine-dark-sea; do
@@ -423,6 +448,7 @@ in
       desktopApps
       wallpaper
       stylePreviews
+      screenshot
       # Iliada's desktop defaults (users can still change them): Applications
       # in the Files sidebar; agora in the dock; the Iliad look.
       # hiPrio: they replace COSMIC's own defaults for the same settings.
@@ -515,7 +541,8 @@ in
         # clipboard history, Super+Escape stops Homer in an app. Tiling's "toggle orientation" moves from Super+O to
         # Super+Shift+O. Alt+Space still opens Homer's quick panel
         # (Super+Space stays the keyboard-layout switch). Super+N opens the
-        # Notification Center, Super+Shift+N switches Do Not Disturb. The dock's Search
+        # Notification Center, Super+Shift+N switches Do Not Disturb, Print
+        # takes a screenshot (iliada-screenshot). The dock's Search
         # button runs the launcher's desktop entry, replaced below.
         keys=$out/share/cosmic/com.system76.CosmicSettings.Shortcuts/v1
         mkdir -p $keys
@@ -530,6 +557,7 @@ in
             (modifiers: [Alt], key: "space"): Spawn("iliada-ask"),
             (modifiers: [Super], key: "n"): Spawn("iliada-notification-center toggle"),
             (modifiers: [Super, Shift], key: "n"): Spawn("iliada dnd toggle"),
+            (modifiers: [], key: "Print"): Spawn("iliada-screenshot --choose"),
         }
         EOF
         # Mac shortcuts (Settings, Keyboard, Keyboard shortcuts; off until
@@ -546,9 +574,9 @@ in
             (modifiers: [Super], key: "m"): Minimize,
             (modifiers: [Super], key: "h"): Minimize,
             (modifiers: [Super, Ctrl], key: "f"): Fullscreen,
-            (modifiers: [Super, Shift], key: "3"): Spawn("cosmic-screenshot --interactive=false"),
-            (modifiers: [Super, Shift], key: "4"): System(Screenshot),
-            (modifiers: [Super, Shift], key: "5"): System(Screenshot),
+            (modifiers: [Super, Shift], key: "3"): Spawn("iliada-screenshot"),
+            (modifiers: [Super, Shift], key: "4"): Spawn("iliada-screenshot --choose"),
+            (modifiers: [Super, Shift], key: "5"): Spawn("iliada-screenshot --choose"),
             (modifiers: [Super, Ctrl], key: "q"): System(LockScreen),
             (modifiers: [Super, Shift], key: "q"): System(LogOut),
             (modifiers: [Super, Alt], key: "Escape"): Close,
