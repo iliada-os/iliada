@@ -102,6 +102,7 @@
 - Computers set up before 0.2.8 get the Notification Center in the top bar
   (the time at the right, opening your notifications), and banners next to
   it, instead of COSMIC's notifications button and a clock in the middle.
+- New accounts no longer get a Projects folder in their home.
 
 ## 0.2.14 (2026-12-14)
 
