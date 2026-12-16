@@ -42,6 +42,17 @@ they belong; keep each one short enough to act on.
 
 ## To check
 
+- Search, "wifi": offers both Turn Wi-Fi Off and Turn Wi-Fi On, even on a
+  computer with no Wi-Fi. Offer only the one that applies, and neither
+  without Wi-Fi.
+
+- Search lists folders in the home folder with "~" as their place, a sign
+  people don't know. Say "Home" (and "Home › Documents" deeper down).
+
+- Applications: Homer is in both the System and the Utilities groups, and
+  Welcome is listed as "Setup Assistant" while its window says "Welcome".
+  One group each, and one name.
+
 - Search: the first letters typed right after Super can still be lost
   while the panel's surface is made (in the dev VM "calc" became "lc"
   after the login warm-up; before it, all of it). Keep one surface for
