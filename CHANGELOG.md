@@ -94,6 +94,9 @@
   minutes.
 - Homer's quick panel (Alt+Space), when he is off, is one line with the way
   to turn him on, not a large empty box asking you to press Enter.
+- While Homer works, he says what each step is for ("Looking at what fills
+  your Downloads") instead of showing the command; asking you first still
+  shows the exact command.
 
 ## 0.2.14 (2026-12-14)
 
