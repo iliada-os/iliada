@@ -155,6 +155,8 @@ enum Message {
     /// The panel has the keyboard: put the cursor in the field.
     Focused,
     Input(String),
+    /// A letter typed while the field did not have the cursor.
+    Typed(String),
     Up,
     Down,
     /// Enter: the chosen row (or this one, clicked).
@@ -1020,8 +1022,10 @@ impl cosmic::Application for App {
     }
 
     fn subscription(&self) -> Subscription<Message> {
-        let keys = cosmic::iced::event::listen_with(|event, _status, _window| match event {
-            cosmic::iced::Event::Keyboard(cosmic::iced::keyboard::Event::KeyPressed { key, modifiers, .. }) => {
+        let keys = cosmic::iced::event::listen_with(|event, status, _window| match event {
+            cosmic::iced::Event::Keyboard(cosmic::iced::keyboard::Event::KeyPressed {
+                key, modifiers, text, ..
+            }) => {
                 match key {
                     Key::Named(Named::Escape) => Some(Message::Back),
                     Key::Named(Named::ArrowUp) => Some(Message::Up),
@@ -1031,6 +1035,17 @@ impl cosmic::Application for App {
                     Key::Character(c) if c == " " && modifiers.is_empty() => Some(Message::TogglePreview(false)),
                     Key::Character(c) if c == " " && modifiers == Modifiers::SHIFT => {
                         Some(Message::TogglePreview(true))
+                    }
+                    // A letter the field did not take: it did not have the
+                    // cursor yet (the first letter after Super can arrive
+                    // before it does). Type it anyway.
+                    _ if status == cosmic::iced::event::Status::Ignored
+                        && !modifiers.control()
+                        && !modifiers.alt()
+                        && !modifiers.logo() =>
+                    {
+                        text.filter(|t| t.as_str() != " " && !t.chars().any(char::is_control))
+                            .map(|t| Message::Typed(t.to_string()))
                     }
                     _ => None,
                 }
@@ -1072,6 +1087,15 @@ impl cosmic::Application for App {
                     self.refresh();
                     let ask = self.ask_extension();
                     return Task::batch([self.request_preview(), ask]);
+                }
+            }
+            Message::Typed(t) => {
+                if self.surface.is_some() && self.extras_of.is_none() {
+                    let typed = self.update(Message::Input(format!("{}{t}", self.query)));
+                    let field = self.field.clone();
+                    let cursor =
+                        widget::text_input::focus(field.clone()).chain(widget::text_input::move_cursor_to_end(field));
+                    return Task::batch([typed, cursor]);
                 }
             }
             Message::Up => {
