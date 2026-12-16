@@ -50,10 +50,6 @@ they belong; keep each one short enough to act on.
   app's card wraps its text a word per line. Collapse the sidebar or
   stack the card on narrow windows.
 
-- Homer shows the commands he runs as they are ("du -h --max-depth=1
-  /..."). Say what he is doing ("Looking at what takes space") and keep
-  the command for a details view.
-
 - An app that wants several folders asks one after another before its
   window opens (VLC: Music, then Videos). Ask once, listing them, with
   one answer for all and a way to choose each.
