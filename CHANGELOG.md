@@ -86,6 +86,8 @@
 - Files, Text Editor, Terminal, Media Player, Photos and System Monitor
   show their plain names in window titles and About, as in the dock
   ("Files", not "COSMIC Files").
+- Search says where a file is in words (Home › Documents) instead of
+  "~/Documents".
 
 ## 0.2.14 (2026-12-14)
 

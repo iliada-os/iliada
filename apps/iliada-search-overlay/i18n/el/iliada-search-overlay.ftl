@@ -31,6 +31,8 @@ ago-days = { $count ->
 kind-app = Εφαρμογή
 kind-folder = Φάκελος
 kind-file = Αρχείο
+# Where a file is: the home folder, as Files calls it.
+home-folder = Προσωπικός φάκελος
 kind-setting = Ρυθμίσεις
 kind-action = Ενέργεια
 kind-agora = Αγορά
