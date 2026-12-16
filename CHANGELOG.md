@@ -10,12 +10,12 @@
   the European Central Bank's rates of the day.
 - Search describes the built-in apps in plain words ("Type commands for
   your computer") instead of "Terminal emulator for the COSMIC desktop".
-- agora says plainly what an app uses and what it could do if you allow
-  everything it asks for, in your language.
 - Apps such as Calculator and Text Editor show your language (Greek, for
   one) instead of English.
 - Maximised windows stop above the dock instead of going under it, on
   computers set up with an early version.
+- agora says plainly what an app uses and what it could do if you allow
+  everything it asks for, in your language.
 - Permission questions give the reason in your language when Iliada wrote
   it (the folder reasons, and "didn't say why").
 - Installing an Iliada update no longer says it failed when it worked.
