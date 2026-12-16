@@ -74,6 +74,8 @@
 - When an app asks for the microphone or sound, its reason is in your
   language too, and an app that gave no reason reads "It didn't say why
   it needs this."
+- Search's preview (Shift+Space) no longer cuts off the results below
+  the first two and the keys to use.
 
 ## 0.2.14 (2026-12-14)
 
