@@ -54,11 +54,6 @@ they belong; keep each one short enough to act on.
   window opens (VLC: Music, then Videos). Ask once, listing them, with
   one answer for all and a way to choose each.
 
-- agora's Installed page has no way to remove an app (only Open): it is
-  done by moving the app to the Trash from Applications in Files, which
-  few people will guess. Add Remove there (to the Trash, so it can be
-  put back).
-
 - Notification banners in the dev VM show for a while, then stop: they
   reach COSMIC's banner program (it logs each) and none is drawn, even
   sent to it directly. On a real PC they show. A lead: it holds new
@@ -76,11 +71,6 @@ they belong; keep each one short enough to act on.
   (Settings, Dark Mode). Match and show the names in the person's
   language, and keep the English ones as keywords. Answers take under 1
   ms, so there is room.
-
-- GNOME's Text Editor left the catalog (one Text Editor), but agora's and
-  the iliada command's "Not in agora yet" list still offers to build it
-  from Debian ("text editor"). Leave out of that list the Debian apps
-  that do what an app Iliada comes with does, under the same name.
 
 - Start-up on a PC with a spinning disk: the sign-in screen comes 42 s
   after power on. cosmic-greeter-daemon takes 9 s to start and greetd
@@ -164,6 +154,11 @@ they belong; keep each one short enough to act on.
   (camera, Music, Videos). Ask about all of an app's folders at once, or
   only when it first opens one.
 - A trashed app in Files shows its size as "1 item".
+- An app's data stays in the Trash if the app comes back and is opened
+  within a few seconds (before iliada-appd's next check): the app makes a
+  new, empty data folder, and appd only brings the data back when there
+  is none. Seen in the dev VM after a launch test replaced VLC. Bring it
+  back when the new folder is still nearly empty, or check on install.
 - Homer's own window is in English only: its words are written in the
   code, not in the translation files (Greek is missing).
 - Opening an app that is already open, from Search (a Settings page while
