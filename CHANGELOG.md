@@ -10,6 +10,8 @@
   the European Central Bank's rates of the day.
 - Search describes the built-in apps in plain words ("Type commands for
   your computer") instead of "Terminal emulator for the COSMIC desktop".
+- Welcome speaks plainer: no "sandbox", and a clearer note when agora
+  can't be reached.
 - Apps such as Calculator and Text Editor show your language (Greek, for
   one) instead of English.
 - Maximised windows stop above the dock instead of going under it, on
