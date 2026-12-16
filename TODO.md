@@ -65,9 +65,6 @@ they belong; keep each one short enough to act on.
   banners while the last one has no size yet (push_notification's
   pending_notifications), so one that never gets a size would hold all.
 
-- Applications lists Welcome as "Setup Assistant" while its window says
-  "Welcome". One name.
-
 - Search: letters typed within a few milliseconds of Super still reach
   the window behind, because the panel's surface does not exist yet (at
   a person's pace they now arrive). Keep one surface for the panel,

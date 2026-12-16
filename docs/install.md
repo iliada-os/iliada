@@ -60,7 +60,7 @@ internet during installation.
    erased (GPT: 1 GiB EFI partition + ext4 root), unless Iliada fits next
    to the system already on it (Windows, another Linux): then nothing else
    changes, and a boot menu lets you choose between them at every start.
-4. Restart and remove the USB stick. On first login the **Setup Assistant**
+4. Restart and remove the USB stick. On first login **Welcome**
    offers to restore a backup from GitHub or to start backing this computer up.
 
 The same installation from a terminal (what the installer runs):
@@ -127,7 +127,7 @@ as the computer starts).
 Settings → Backup → **Sign in with GitHub** (you approve a code in the
 browser), name the backup, done: `/etc/iliada` (your apps, tools, services
 and configuration) is pushed to the private repository `iliada_<name>`
-after every change and every hour. On a new computer the Setup Assistant (or
+after every change and every hour. On a new computer Welcome (or
 Settings → Backup → Restore) brings back its apps and settings; the new
 computer keeps its own hardware configuration. Backups sign in through
 Iliada's GitHub app (`iliada.system.githubClientId`; set it to your own app's
@@ -185,7 +185,7 @@ virtual machine.
 | `iliada.ux.hideFhs` | `true` | hide Unix folders in the file manager |
 | `iliada.ux.noSudo` | `false` | remove sudo entirely |
 | `iliada.system.githubClientId` | Iliada's app | GitHub OAuth app for backups (device flow); `null` turns backups off |
-| `iliada.desktop.setupAssistant` | `true` | Setup Assistant on each user's first login |
+| `iliada.desktop.setupAssistant` | `true` | Welcome (the Setup Assistant) on each user's first login |
 | `iliada.image.enable` | `false` | build the immutable appliance image instead |
 
 Any NixOS option works too (`services.printing.enable = true;` etc.).
