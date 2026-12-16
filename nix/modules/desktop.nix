@@ -153,7 +153,12 @@ in
           patches = (old.patches or [ ]) ++ [ ../patches/cosmic-panel-full-redraw.patch ];
         });
         cosmic-applets = prev.cosmic-applets.overrideAttrs (old: {
-          patches = (old.patches or [ ]) ++ [ ../patches/cosmic-app-list-new-apps.patch ];
+          patches = (old.patches or [ ]) ++ [
+            ../patches/cosmic-app-list-new-apps.patch
+            # As on a Mac, the top bar shows the keyboard layout ("us") only
+            # when there is more than one to switch between.
+            ../patches/cosmic-applets-input-sources-one-layout.patch
+          ];
         });
         cosmic-notifications = prev.cosmic-notifications.overrideAttrs (old: {
           patches = (old.patches or [ ]) ++ [ ../patches/cosmic-notifications-iliada.patch ];

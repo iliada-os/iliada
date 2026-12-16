@@ -18,6 +18,7 @@
   your computer") instead of "Terminal emulator for the COSMIC desktop".
 - Welcome speaks plainer: no "sandbox", and a clearer note when agora
   can't be reached.
+- The top bar shows the keyboard layout only when you have more than one.
 - Apps such as Calculator and Text Editor show your language (Greek, for
   one) instead of English.
 - Maximised windows stop above the dock instead of going under it, on
