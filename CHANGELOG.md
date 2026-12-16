@@ -88,6 +88,7 @@
   ("Files", not "COSMIC Files").
 - Search says where a file is in words (Home › Documents) instead of
   "~/Documents".
+- Applications shows Homer once, in Utilities, instead of also in System.
 
 ## 0.2.14 (2026-12-14)
 
