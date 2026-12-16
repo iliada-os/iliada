@@ -1,0 +1,16 @@
+diff --git a/cosmic-applet-input-sources/src/lib.rs b/cosmic-applet-input-sources/src/lib.rs
+index d22d3e7..538fbc9 100644
+--- a/cosmic-applet-input-sources/src/lib.rs
++++ b/cosmic-applet-input-sources/src/lib.rs
+@@ -219,6 +219,11 @@ impl cosmic::Application for Window {
+     }
+ 
+     fn view(&self) -> Element<'_, Self::Message> {
++        // Iliada: as on a Mac, the top bar shows the keyboard layout only
++        // when there is more than one to switch between.
++        if self.active_layouts.len() < 2 {
++            return autosize::autosize(widget::space::horizontal().width(0.0), AUTOSIZE_MAIN_ID.clone()).into();
++        }
+         let applet_text = if let Some(l) = self.active_layouts.get(self.current_layout) {
+             if !l.variant.is_empty() {
+                 format!("{} ({})", l.layout, l.variant)
