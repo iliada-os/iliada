@@ -74,6 +74,8 @@ enum Status {
     Idle,
     Working(String),
     Failed(String),
+    /// The app is installed but didn't start.
+    OpenFailed(String),
 }
 
 // Messages are moved around once each; boxing the large one buys nothing.
@@ -172,6 +174,9 @@ impl App {
         if let Some(Status::Failed(e)) = self.status.get(&app.id) {
             col = col.push(widget::text::caption(fl!("install-failed", error = e.as_str())));
         }
+        if let Some(Status::OpenFailed(e)) = self.status.get(&app.id) {
+            col = col.push(widget::text::caption(fl!("open-failed", error = e.as_str())));
+        }
         widget::container(col.spacing(spacing.space_xxs))
             .padding(spacing.space_s)
             .class(cosmic::theme::Container::Card)
@@ -237,6 +242,7 @@ impl App {
             None => widget::icon::from_name("web-browser").size(56).icon().into(),
         };
         let installed = installed.map(|i| i.id.clone());
+        let open_failed = installed.as_ref().and_then(|id| self.status.get(id));
         let action: Element<_> = match (self.status.get(m.url), installed) {
             (Some(Status::Working(what)), _) => widget::row::with_capacity(2)
                 .push(widget::progress_bar::circular::Circular::new().size(20.0))
@@ -264,6 +270,9 @@ impl App {
         if let Some(Status::Failed(e)) = self.status.get(m.url) {
             col = col.push(widget::text::caption(fl!("install-it-failed", error = e.as_str())));
         }
+        if let Some(Status::OpenFailed(e)) = open_failed {
+            col = col.push(widget::text::caption(fl!("open-failed", error = e.as_str())));
+        }
         widget::container(col.spacing(spacing.space_xxs))
             .padding(spacing.space_s)
             .class(cosmic::theme::Container::Card)
@@ -280,6 +289,7 @@ impl App {
             .values()
             .find(|i| i.id.ends_with(&suffix) || i.name.eq_ignore_ascii_case(&d.name))
             .map(|i| i.id.clone());
+        let open_failed = installed.as_ref().and_then(|id| self.status.get(id));
         let action: Element<_> = match (self.status.get(&d.package), installed) {
             (Some(Status::Working(what)), _) => widget::row::with_capacity(2)
                 .push(widget::progress_bar::circular::Circular::new().size(20.0))
@@ -306,6 +316,9 @@ impl App {
         );
         if let Some(Status::Failed(e)) = self.status.get(&d.package) {
             col = col.push(widget::text::caption(fl!("build-failed", error = e.as_str())));
+        }
+        if let Some(Status::OpenFailed(e)) = open_failed {
+            col = col.push(widget::text::caption(fl!("open-failed", error = e.as_str())));
         }
         widget::container(col.spacing(spacing.space_xxs))
             .padding(spacing.space_s)
@@ -627,7 +640,15 @@ impl cosmic::Application for App {
             }
             Message::Open(id) => {
                 if let Some(app) = self.installed.get(&id) {
-                    let _ = std::process::Command::new("iliada-run").arg(&app.path).spawn();
+                    match std::process::Command::new("iliada-run").arg(&app.path).spawn() {
+                        Ok(_) => {
+                            self.status.remove(&id);
+                        }
+                        // Say so on the app's card, instead of nothing happening.
+                        Err(e) => {
+                            self.status.insert(id, Status::OpenFailed(e.to_string()));
+                        }
+                    }
                 }
             }
             Message::Refresh => {

@@ -66,6 +66,7 @@ remove = Αφαίρεση
 turn-on = Ενεργοποίηση
 turn-off = Απενεργοποίηση
 install-failed = Δεν ήταν δυνατή η εγκατάσταση: { $error }
+open-failed = Δεν ήταν δυνατό το άνοιγμα: { $error }
 install-it-failed = Δεν ήταν δυνατή η εγκατάστασή της: { $error }
 build-failed = Δεν ήταν δυνατή η δημιουργία της: { $error }
 change-failed = Δεν ήταν δυνατή η αλλαγή: { $error }

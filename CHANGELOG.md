@@ -22,6 +22,8 @@
   the front instead of opening a second one.
 - Homer answers in the language you write in, also when the computer is
   set to Greek.
+- When an app from agora can't start, agora says so on its card instead
+  of doing nothing.
 
 ## 0.2.14 (2026-12-14)
 

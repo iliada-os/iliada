@@ -66,6 +66,7 @@ remove = Remove
 turn-on = Turn on
 turn-off = Turn off
 install-failed = Could not install: { $error }
+open-failed = Could not open it: { $error }
 install-it-failed = Could not install it: { $error }
 build-failed = Could not build it: { $error }
 change-failed = Could not change it: { $error }
