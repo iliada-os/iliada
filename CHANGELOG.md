@@ -97,6 +97,8 @@
 - While Homer works, he says what each step is for ("Looking at what fills
   your Downloads") instead of showing the command; asking you first still
   shows the exact command.
+- The dock's menu says Open and Keep in Dock, instead of Run and Pin to app
+  tray.
 
 ## 0.2.14 (2026-12-14)
 
