@@ -83,6 +83,9 @@
   open the picture.
 - Document Reader uses your style's colours, like the other apps, instead
   of COSMIC's cyan.
+- Files, Text Editor, Terminal, Media Player, Photos and System Monitor
+  show their plain names in window titles and About, as in the dock
+  ("Files", not "COSMIC Files").
 
 ## 0.2.14 (2026-12-14)
 
