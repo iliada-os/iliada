@@ -126,10 +126,6 @@ they belong; keep each one short enough to act on.
 - Homer with a real model on everyday tasks: write a paragraph in a new
   LibreOffice Writer document, add a line to a Google Doc (signed in),
   fill a web form. His hands were tested without a model in the dev VM.
-- A permission question in Greek still gives its reason in English: the
-  reasons come from the app's recipe ("To open and save files in your
-  Music folder.") or a fallback ("The app is able to use this but didn't
-  say why."). Translate the fallback and the folder reasons.
 - Celluloid asked three questions in a row before its first window
   (camera, Music, Videos). Ask about all of an app's folders at once, or
   only when it first opens one.
