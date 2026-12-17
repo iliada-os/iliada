@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.15 (2026-12-17)
+
 - No more coloured specks beside the dock on some computers (Intel
   graphics among them).
 - Search rounds unit answers for reading ("= 3.11 mi"), and settings and
