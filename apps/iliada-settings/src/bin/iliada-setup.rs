@@ -131,10 +131,17 @@ impl App {
         let selected = self.picked.contains(&p.name) && !p.installed;
         let icon: Element<_> = match self.icons.get(&p.key) {
             Some(h) => widget::icon::icon(h.clone()).size(40).into(),
-            None => widget::icon::from_name(if p.browser { "web-browser" } else { "application-x-executable" })
-                .size(40)
-                .icon()
-                .into(),
+            None => {
+                // Chrome has no catalog icon: show Chrome's own logo, not a globe.
+                let name = if p.key == CHROME {
+                    "google-chrome"
+                } else if p.browser {
+                    "web-browser"
+                } else {
+                    "application-x-executable"
+                };
+                widget::icon::from_name(name).size(40).icon().into()
+            }
         };
         let mark: Element<_> = if p.installed {
             widget::text::caption(fl!("installed")).into()

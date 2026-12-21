@@ -199,8 +199,6 @@ disk, the keyboard applet with two layouts, and a Greek top bar.
   dock until clicked (seen in the dev VM). COSMIC draws the bars over a
   full-screen window that does not have the keyboard; find what takes it
   when the panels restart (`src/shell/focus/order.rs` in cosmic-comp).
-- Google Chrome shows a plain globe in Welcome before it is installed: the
-  catalog has no icon for apps built from their maker's download.
 - VLC: the published build (3.0.23) opens its window, on a real PC and in
   the dev VM. Debian's security update 3.0.24 (two fixes for crafted
   media) built its Qt window without Wayland, so in the sandbox, which
