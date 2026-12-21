@@ -98,6 +98,7 @@ let
     { pkg = pkgs.cosmic-monitor; id = "com.system76.CosmicMonitor"; name = "System Monitor"; el = "Εποπτεία συστήματος"; about = "See what is running and how busy your computer is"; aboutEl = "Δείτε τι τρέχει και πόσο απασχολημένος είναι ο υπολογιστής"; }
     { pkg = pkgs.cosmic-reader; id = "com.system76.CosmicReader"; name = "Document Reader"; el = "Ανάγνωση εγγράφων"; about = "Read PDFs and other documents"; aboutEl = "Διαβάστε PDF και άλλα έγγραφα"; }
     { pkg = pkgs.cosmic-screenshot; id = "com.system76.CosmicScreenshot"; name = "Screenshot"; el = "Στιγμιότυπο οθόνης"; about = "Take a picture of your screen"; aboutEl = "Τραβήξτε μια εικόνα της οθόνης σας"; }
+    { pkg = pkgs.cosmic-workspaces-epoch; id = "com.system76.CosmicWorkspaces"; name = "Workspaces"; el = "Χώροι εργασίας"; about = "See and switch your workspaces"; aboutEl = "Δείτε και αλλάξτε τους χώρους εργασίας σας"; }
   ];
 in
 {
@@ -171,7 +172,18 @@ in
         cosmic-viewer = patchLibcosmic (plainName "s/COSMIC Viewer/Photos/; s/την Προβολή εικόνων COSMIC/τις Φωτογραφίες/; s/Προβολή εικόνων COSMIC/Φωτογραφίες/;" prev.cosmic-viewer);
         cosmic-monitor = patchLibcosmic (plainName "s/COSMIC Monitor/System Monitor/; s/Εποπτεία COSMIC/Εποπτεία συστήματος/;" prev.cosmic-monitor);
         # File dialogs (Open, Save) come from the desktop portal.
-        xdg-desktop-portal-cosmic = patchLibcosmic prev.xdg-desktop-portal-cosmic;
+        # The screenshot permission question shows COSMIC's camera, not a blank square.
+        xdg-desktop-portal-cosmic = patchLibcosmic (prev.xdg-desktop-portal-cosmic.overrideAttrs (old: {
+          patches = (old.patches or [ ]) ++ [ ../patches/cosmic-portal-screenshot-icon.patch ];
+        }));
+        # The portal that asks those questions has no Greek of its own.
+        xdg-desktop-portal = prev.xdg-desktop-portal.overrideAttrs (old: {
+          nativeBuildInputs = (old.nativeBuildInputs or [ ]) ++ [ final.gettext ];
+          postInstall = (old.postInstall or "") + ''
+            mkdir -p $out/share/locale/el/LC_MESSAGES
+            msgfmt -o $out/share/locale/el/LC_MESSAGES/xdg-desktop-portal.mo ${../i18n/xdg-desktop-portal-el.po}
+          '';
+        });
         # The Notification Center (ADR 0010): iliada-notifyd owns
         # org.freedesktop.Notifications and hands the banners to show to
         # COSMIC's notification daemon, which answers on
@@ -186,7 +198,12 @@ in
         # the dock showed stale memory as coloured specks. They now redraw
         # whole; they draw seldom, so it costs nothing people notice.
         cosmic-panel = prev.cosmic-panel.overrideAttrs (old: {
-          patches = (old.patches or [ ]) ++ [ ../patches/cosmic-panel-full-redraw.patch ];
+          patches = (old.patches or [ ]) ++ [
+            ../patches/cosmic-panel-full-redraw.patch
+            # A slow first sign-in can take longer than five seconds before
+            # the notification daemon is listening.
+            ../patches/cosmic-panel-notifications-wait.patch
+          ];
         });
         cosmic-applets = prev.cosmic-applets.overrideAttrs (old: {
           patches = (old.patches or [ ]) ++ [
@@ -209,7 +226,10 @@ in
           '';
         });
         cosmic-notifications = prev.cosmic-notifications.overrideAttrs (old: {
-          patches = (old.patches or [ ]) ++ [ ../patches/cosmic-notifications-iliada.patch ];
+          patches = (old.patches or [ ]) ++ [
+            ../patches/cosmic-notifications-iliada.patch
+            ../patches/cosmic-notifications-panel-wait.patch
+          ];
         });
         # A sandboxed app's window that does not name itself (Google Chrome's
         # first dialog) gets its app's desktop entry id from the sandbox, so
@@ -279,11 +299,18 @@ in
             ../patches/cosmic-settings-full-screen-button.patch
             # Keyboard shortcuts: Mac shortcuts, and ⌘ as Control in apps.
             ../patches/cosmic-settings-mac-shortcuts.patch
+            # The window title: "Desktop - Settings", not "COSMIC Settings".
+            ../patches/cosmic-settings-window-title.patch
           ];
           postPatch = (old.postPatch or "") + ''
             cp -r ${iliadaSource} iliada
             chmod -R u+w iliada
             cp ${../patches/cosmic-settings-iliada.Cargo.lock} Cargo.lock
+            # The window title: Settings, not COSMIC Settings.
+            sed -i 's/^app = COSMIC Settings/app = Settings/' i18n/en/cosmic_settings.ftl
+            sed -i 's/^app = Ρυθμίσεις COSMIC/app = Ρυθμίσεις/' i18n/el/cosmic_settings.ftl
+            # The Greek sidebar kept the English name.
+            sed -i 's/^bluetooth = Bluetooth$/bluetooth = Μπλουτούθ/' i18n/el/cosmic_settings.ftl
           '';
           cargoDeps = final.rustPlatform.importCargoLock {
             lockFile = ../patches/cosmic-settings-iliada.Cargo.lock;
@@ -407,6 +434,8 @@ in
       # Desktop entries are found as in the session (systemd's user
       # manager has no XDG_DATA_DIRS of its own).
       environment.XDG_DATA_DIRS = "%h/.local/share:%h/.nix-profile/share:/etc/profiles/per-user/%u/share:/run/current-system/sw/share:/var/lib/iliada-desktop";
+      environment.LANG = config.i18n.defaultLocale;
+      environment.LC_MESSAGES = config.i18n.defaultLocale;
       # curl: today's exchange rates ("100 usd in eur").
       path = [ pkgs.xdg-utils pkgs.wl-clipboard pkgs.wtype pkgs.lswt pkgs.poppler-utils pkgs.curl ];
       serviceConfig = {
@@ -450,7 +479,17 @@ in
       after = [ "graphical-session.target" ];
       # Accessibility, Chrome and the desktop portal all need the session's
       # usual tools and sockets.
-      path = [ pkgs.xdg-dbus-proxy pkgs.xdg-utils pkgs.libnotify ];
+      # iliada-run starts apps; wtype types; lswt lists windows; grim sees the screen.
+      path = [
+        pkgs.xdg-dbus-proxy
+        pkgs.xdg-utils
+        pkgs.libnotify
+        pkgs.grim
+        pkgs.wtype
+        pkgs.lswt
+        config.iliada.package
+        "/run/current-system/sw"
+      ];
       serviceConfig = {
         ExecStart = "${config.iliada.package}/bin/iliada-control serve";
         Restart = "on-failure";
@@ -464,6 +503,7 @@ in
       pkgs.wl-clipboard
       pkgs.wtype
       pkgs.lswt
+      pkgs.grim
       pkgs.poppler-utils
       # Filtered accessibility bus for sandboxed apps (Homer's app control).
       pkgs.xdg-dbus-proxy
@@ -544,6 +584,13 @@ in
               -o $out/share/icons/hicolor/''${sz}x''${sz}/apps/$id.png
           done
         done
+        # The screenshot permission dialog asks for applets-screenshooter-symbolic.
+        # COSMIC's icon lookup does not follow Pop on to Adwaita, where that
+        # camera lives, so it falls back to Pop's filled frame and paints it
+        # as a blank square. Give the name COSMIC's own camera.
+        camera=${pkgs.cosmic-icons}/share/icons/Cosmic/scalable/apps/accessories-screenshot-symbolic.svg
+        install -Dm644 "$camera" $out/share/icons/hicolor/symbolic/apps/applets-screenshooter-symbolic.svg
+        install -Dm644 "$camera" $out/share/icons/hicolor/scalable/apps/applets-screenshooter-symbolic.svg
         # Tools for the terminal and for Linux experts stay out of the app
         # library (they still run from a terminal).
         for id in htop btop nixos-manual qt5ct qt6ct gvim vim nm-connection-editor; do
@@ -689,19 +736,29 @@ in
         base=''${XDG_CONFIG_HOME:-$HOME/.config}/cosmic
         sys=/run/current-system/sw/share/cosmic
         saved=''${XDG_STATE_HOME:-$HOME/.local/state}/iliada/look
+        # Write each theme key the way cosmic-config does, so the running
+        # panel never sees an empty folder. Deleting the live theme and
+        # copying it back made the panel log a theme read error.
+        put_theme_key() {
+          mkdir -p "$2/.atomicwrite-iliada"
+          cp -L "$1" "$2/.atomicwrite-iliada/$(basename "$1")"
+          chmod u+w "$2/.atomicwrite-iliada/$(basename "$1")"
+          mv "$2/.atomicwrite-iliada/$(basename "$1")" "$2/$(basename "$1")"
+        }
         for id in ${themeIds}; do
           for v in v1 v2; do
             src=$sys/$id/$v
             [ -d "$src" ] || continue
             dst=$base/$id/$v
             was=$saved/$id/$v
-            mkdir -p "$dst"
+            mkdir -p "$dst" "$was"
             if [ -z "$(ls -A "$dst")" ] || { [ -d "$was" ] && diff -rq "$dst" "$was" >/dev/null; }; then
-              rm -rf "$dst" "$was"
-              mkdir -p "$dst" "$was"
-              cp -L "$src"/* "$dst"/
-              cp -L "$src"/* "$was"/
-              chmod -R u+w "$dst" "$was"
+              for f in "$src"/*; do
+                [ -f "$f" ] || continue
+                put_theme_key "$f" "$dst"
+                put_theme_key "$f" "$was"
+              done
+              rmdir "$dst/.atomicwrite-iliada" "$was/.atomicwrite-iliada" 2>/dev/null || true
             fi
           done
         done
@@ -752,6 +809,36 @@ in
           rmdir "$dockcfg/.atomicwrite-iliada"
         fi
         mkdir -p "$saved" && touch "$saved/dock-space"
+        # Files makes these on first open; if the large one is missing, the
+        # first pictures in a folder stay blank.
+        mkdir -p "$HOME/.cache/thumbnails/normal" "$HOME/.cache/thumbnails/large" \
+          "$HOME/.cache/thumbnails/x-large" "$HOME/.cache/thumbnails/xx-large"
+        # Mac shortcuts stay off until Settings turns them on, but the
+        # compositor must find the key: without it, it logs an error and
+        # Super+Space stays the layout switch. Workspaces also needs the
+        # rest of the compositor defaults; a missing key makes its load fail.
+        comp=$base/com.system76.CosmicComp/v1
+        sys_comp=$sys/com.system76.CosmicComp/v1
+        mkdir -p "$comp"
+        if [ -d "$sys_comp" ]; then
+          for src in "$sys_comp"/*; do
+            [ -f "$src" ] || continue
+            key=$(basename "$src")
+            case "$key" in .*) continue ;; esac
+            if [ ! -e "$comp/$key" ]; then
+              mkdir -p "$comp/.atomicwrite-iliada"
+              cp -L "$src" "$comp/.atomicwrite-iliada/$key"
+              mv "$comp/.atomicwrite-iliada/$key" "$comp/$key"
+              rmdir "$comp/.atomicwrite-iliada"
+            fi
+          done
+        fi
+        if [ ! -e "$comp/mac_shortcuts" ]; then
+          mkdir -p "$comp/.atomicwrite-iliada"
+          printf false > "$comp/.atomicwrite-iliada/mac_shortcuts"
+          mv "$comp/.atomicwrite-iliada/mac_shortcuts" "$comp/mac_shortcuts"
+          rmdir "$comp/.atomicwrite-iliada"
+        fi
         # Top bars saved before 0.2.8 kept COSMIC's notifications button and
         # its clock in the middle, so the clock didn't open the Notification
         # Center and banners came down from the middle of the screen. Every

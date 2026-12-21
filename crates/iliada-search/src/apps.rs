@@ -15,6 +15,11 @@ pub struct App {
     pub generic: String,
     pub comment: String,
     pub keywords: String,
+    /// Greek names from the desktop entry (`Name[el]=` and the rest).
+    pub name_el: String,
+    pub generic_el: String,
+    pub comment_el: String,
+    pub keywords_el: String,
     pub icon: Option<Icon>,
     pub exec: Vec<String>,
     /// File types it opens (`MimeType=`), for "Open With".
@@ -22,12 +27,27 @@ pub struct App {
 }
 
 impl App {
+    /// The name Search shows: Greek on a Greek system, English otherwise.
+    pub fn shown_name(&self) -> &str {
+        if crate::greek() && !self.name_el.is_empty() { &self.name_el } else { &self.name }
+    }
+
+    fn shown_generic(&self) -> &str {
+        if crate::greek() && !self.generic_el.is_empty() { &self.generic_el } else { &self.generic }
+    }
+
+    fn shown_comment(&self) -> &str {
+        if crate::greek() && !self.comment_el.is_empty() { &self.comment_el } else { &self.comment }
+    }
+
     pub fn hit(&self) -> Hit {
-        let subtitle = if self.comment.is_empty() { &self.generic } else { &self.comment };
+        let generic = self.shown_generic();
+        let comment = self.shown_comment();
+        let subtitle = if comment.is_empty() { generic } else { comment };
         Hit {
             kind: Kind::App,
-            title: self.name.clone(),
-            subtitle: subtitle.clone(),
+            title: self.shown_name().to_owned(),
+            subtitle: subtitle.to_owned(),
             icon: self.icon.clone(),
             action: Action::Run(self.exec.clone()),
             key: format!("app:{}", self.id),
@@ -100,6 +120,10 @@ pub fn parse_entry(id: &str, text: &str) -> Option<App> {
         generic: String::new(),
         comment: String::new(),
         keywords: String::new(),
+        name_el: String::new(),
+        generic_el: String::new(),
+        comment_el: String::new(),
+        keywords_el: String::new(),
         icon: None,
         exec: Vec::new(),
         mime: Vec::new(),
@@ -119,9 +143,13 @@ pub fn parse_entry(id: &str, text: &str) -> Option<App> {
         match k {
             "Type" => kind_ok = v == "Application",
             "Name" => app.name = v.to_owned(),
+            "Name[el]" => app.name_el = v.to_owned(),
             "GenericName" => app.generic = v.to_owned(),
+            "GenericName[el]" => app.generic_el = v.to_owned(),
             "Comment" => app.comment = v.to_owned(),
+            "Comment[el]" => app.comment_el = v.to_owned(),
             "Keywords" => app.keywords = v.replace(';', " ").trim().to_owned(),
+            "Keywords[el]" => app.keywords_el = v.replace(';', " ").trim().to_owned(),
             "Icon" if !v.is_empty() => {
                 app.icon = Some(if v.starts_with('/') { Icon::Path(v.into()) } else { Icon::Name(v.to_owned()) })
             }
@@ -185,6 +213,10 @@ fn bundle_app(path: &Path, name: String) -> App {
         generic: String::new(),
         comment: crate::tilde(path),
         keywords: String::new(),
+        name_el: String::new(),
+        generic_el: String::new(),
+        comment_el: String::new(),
+        keywords_el: String::new(),
         icon: Some(Icon::Name("application-x-executable".into())),
         exec: vec!["iliada-run".into(), path.display().to_string()],
         mime: Vec::new(),
@@ -211,6 +243,7 @@ mod tests {
         let text = "[Desktop Entry]\nType=Application\nName=Files\nName[el]=Αρχεία\nComment=Browse files\nIcon=com.system76.CosmicFiles\nExec=cosmic-files %U\nKeywords=folder;manager;\n[Desktop Action new]\nName=New Window\n";
         let a = parse_entry("com.system76.CosmicFiles", text).unwrap();
         assert_eq!(a.name, "Files");
+        assert_eq!(a.name_el, "Αρχεία");
         assert_eq!(a.exec, vec!["cosmic-files"]);
         assert_eq!(a.keywords, "folder manager");
         assert!(parse_entry("x", "[Desktop Entry]\nType=Application\nName=X\nExec=x\nNoDisplay=true\n").is_none());

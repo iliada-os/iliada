@@ -43,14 +43,16 @@ use tokio::sync::{Mutex, mpsc, oneshot};
 const GREETING: &str = "Μῆνιν ἄειδε, θεά…";
 const GREETING_ENGLISH: &str = "Sing, O goddess…";
 
-const SUGGESTIONS: [&str; 6] = [
-    "Switch to dark mode",
-    "Install Firefox",
-    "Set the volume to 40%",
-    "What's taking up space on my disk?",
-    "Turn on the SSH server",
-    "What changed on this computer this week?",
-];
+fn suggestions() -> [String; 6] {
+    [
+        iliada_settings::fl!("homer-suggest-dark"),
+        iliada_settings::fl!("homer-suggest-firefox"),
+        iliada_settings::fl!("homer-suggest-volume"),
+        iliada_settings::fl!("homer-suggest-disk"),
+        iliada_settings::fl!("homer-suggest-ssh"),
+        iliada_settings::fl!("homer-suggest-week"),
+    ]
+}
 
 #[derive(Debug, Clone, Default)]
 struct Flags {
@@ -163,7 +165,7 @@ enum Message {
     Ready(Result<AssistantSettings, String>),
     Input(String),
     Send,
-    Suggest(&'static str),
+    Suggest(String),
     Note(String),
     /// A piece of the answer as it is written.
     Piece(String),
@@ -339,7 +341,7 @@ impl App {
             return;
         }
         if let Err(e) = self.conversation.save() {
-            self.notice = Some(format!("This conversation could not be saved: {e:#}"));
+            self.notice = Some(iliada_settings::fl!("homer-save-failed", error = format!("{e:#}")));
         }
         if !self.panel {
             self.conversations = Conversation::list();
@@ -355,7 +357,7 @@ impl App {
         let new = self
             .nav
             .insert()
-            .text("New conversation")
+            .text(iliada_settings::fl!("homer-new"))
             .icon(widget::icon::from_name("list-add-symbolic"))
             .data(Nav::New);
         if self.page == Page::Chat && self.conversation.lines.is_empty() {
@@ -364,7 +366,7 @@ impl App {
         let act = self
             .nav
             .insert()
-            .text("Activity")
+            .text(iliada_settings::fl!("homer-activity"))
             .icon(widget::icon::from_name("document-open-recent-symbolic"))
             .data(Nav::Activity);
         if self.page == Page::Activity {
@@ -378,12 +380,12 @@ impl App {
         };
         let searching = !self.query.trim().is_empty();
         if searching && list.is_empty() {
-            self.nav.insert().text("No conversation matches").data(Nav::Heading).divider_above(true);
+            self.nav.insert().text(iliada_settings::fl!("homer-no-match")).data(Nav::Heading).divider_above(true);
         }
         if !ConversationStore::open().keeps() {
             self.nav
                 .insert()
-                .text("History is off")
+                .text(iliada_settings::fl!("homer-history-off"))
                 .icon(widget::icon::from_name("security-high-symbolic"))
                 .data(Nav::Heading)
                 .divider_above(true);
@@ -398,7 +400,7 @@ impl App {
         if !s.chats.is_empty() {
             self.nav
                 .insert()
-                .text("Chats")
+                .text(iliada_settings::fl!("homer-chats"))
                 .icon(widget::icon::from_name("chat-symbolic"))
                 .data(Nav::Heading)
                 .divider_above(true);
@@ -409,7 +411,7 @@ impl App {
         for (dir, list) in &s.terminal {
             self.nav
                 .insert()
-                .text(format!("Terminal · {}", short_path(dir)))
+                .text(iliada_settings::fl!("homer-terminal", dir = short_path(dir)))
                 .icon(widget::icon::from_name("utilities-terminal-symbolic"))
                 .data(Nav::Heading)
                 .divider_above(true);
@@ -422,7 +424,11 @@ impl App {
             let shown = self.show_tasks || searching || s.tasks.iter().any(|c| open == Some(c.id.as_str()));
             self.nav
                 .insert()
-                .text(format!("Tasks ({}) {}", s.tasks.len(), if shown { "▾" } else { "▸" }))
+                .text(iliada_settings::fl!(
+                    "homer-tasks",
+                    count = s.tasks.len().to_string(),
+                    mark = if shown { "▾" } else { "▸" }
+                ))
                 .icon(widget::icon::from_name("object-select-symbolic"))
                 .data(Nav::Tasks)
                 .divider_above(true);
@@ -522,10 +528,14 @@ impl App {
             Some(_) if self.assistant.is_none() => String::new(),
             Some(s) => {
                 let mode = match s.effective_mode() {
-                    AssistantMode::Ask => "asks first",
-                    AssistantMode::Auto => "acts on its own",
+                    AssistantMode::Ask => iliada_settings::fl!("homer-asks-first"),
+                    AssistantMode::Auto => iliada_settings::fl!("homer-acts"),
                 };
-                let full = if s.full_access { " · full access" } else { "" };
+                let full = if s.full_access {
+                    format!(" · {}", iliada_settings::fl!("homer-full-access"))
+                } else {
+                    String::new()
+                };
                 let spent = self.conversation.spent;
                 let cost = if spent > 0.0 { format!(" · ${spent:.4}") } else { String::new() };
                 format!("{} · {mode}{full}{cost}", model_name(&s.model))
@@ -539,13 +549,13 @@ impl App {
         let spacing = cosmic::theme::spacing();
         let off = matches!(&self.settings, Some(Ok(s)) if !s.enabled);
         let text = match (&self.notice, off) {
-            (_, true) => "Homer is off.".to_owned(),
+            (_, true) => iliada_settings::fl!("homer-off"),
             (Some(n), false) => n.clone(),
-            (None, false) => "Homer isn't ready yet.".to_owned(),
+            (None, false) => iliada_settings::fl!("homer-not-ready"),
         };
         widget::row::with_capacity(2)
             .push(widget::text::body(text))
-            .push(widget::button::suggested("Set it up in Settings").on_press(Message::OpenSettings))
+            .push(widget::button::suggested(iliada_settings::fl!("homer-set-up")).on_press(Message::OpenSettings))
             .spacing(spacing.space_s)
             .align_y(Alignment::Center)
             .into()
@@ -591,13 +601,14 @@ impl App {
                         .width(Length::Fill),
                 );
             }
-            col = col.push(widget::text::body(
-                "Ask in your own words. I can install and remove apps and software, change settings, turn \
-                 services on, send email and more. Everything I do is listed in Activity, and most of it \
-                 can be undone.",
-            ));
-            let chips: Vec<Element<_>> =
-                SUGGESTIONS.iter().map(|s| widget::button::standard(*s).on_press(Message::Suggest(s)).into()).collect();
+            col = col.push(widget::text::body(iliada_settings::fl!("homer-intro")));
+            let chips: Vec<Element<_>> = suggestions()
+                .into_iter()
+                .map(|s| {
+                    let label = s.clone();
+                    widget::button::standard(label).on_press(Message::Suggest(s)).into()
+                })
+                .collect();
             col = col.push(widget::flex_row(chips).row_spacing(spacing.space_xs).column_spacing(spacing.space_xs));
         }
         for l in lines {
@@ -607,11 +618,17 @@ impl App {
             col = col.push(
                 widget::container(
                     widget::column::with_capacity(2)
-                        .push(widget::text::heading(format!("May I? {action}")))
+                        .push(widget::text::heading(iliada_settings::fl!("homer-may-i", action = action.as_str())))
                         .push(
                             widget::row::with_capacity(2)
-                                .push(widget::button::standard("Don't Allow").on_press(Message::Answer(false)))
-                                .push(widget::button::suggested("Allow").on_press(Message::Answer(true)))
+                                .push(
+                                    widget::button::standard(iliada_settings::fl!("dont-allow"))
+                                        .on_press(Message::Answer(false)),
+                                )
+                                .push(
+                                    widget::button::suggested(iliada_settings::fl!("allow"))
+                                        .on_press(Message::Answer(true)),
+                                )
                                 .spacing(spacing.space_s),
                         )
                         .spacing(spacing.space_s),
@@ -624,7 +641,7 @@ impl App {
             col = col.push(
                 widget::row::with_capacity(2)
                     .push(widget::progress_bar::circular::Circular::new().size(18.0))
-                    .push(widget::text::caption("Working on it…"))
+                    .push(widget::text::caption(iliada_settings::fl!("homer-working-on")))
                     .spacing(spacing.space_xs)
                     .align_y(Alignment::Center),
             );
@@ -634,7 +651,11 @@ impl App {
 
     fn ask_field(&self, size: u16) -> Element<'_, Message> {
         let spacing = cosmic::theme::spacing();
-        let placeholder = if self.conversation.lines.is_empty() { "Ask Homer…" } else { "Reply…" };
+        let placeholder = if self.conversation.lines.is_empty() {
+            iliada_settings::fl!("homer-ask")
+        } else {
+            iliada_settings::fl!("homer-reply")
+        };
         widget::text_input(placeholder, &self.input)
             .id(self.field.clone())
             .on_input(Message::Input)
@@ -659,14 +680,15 @@ impl App {
             .spacing(spacing.space_s)
             .align_y(Alignment::Center);
         if !self.conversation.lines.is_empty() && !self.busy && ConversationStore::open().keeps() {
-            footer = footer.push(widget::button::text("Open in Homer").on_press(Message::OpenInApp));
+            footer = footer
+                .push(widget::button::text(iliada_settings::fl!("homer-open-in-app")).on_press(Message::OpenInApp));
         }
         let keys = if self.busy {
-            "Working…"
+            iliada_settings::fl!("homer-working")
         } else if self.assistant.is_some() {
-            "Enter to ask · Esc to close"
+            iliada_settings::fl!("homer-enter-ask")
         } else {
-            "Esc to close"
+            iliada_settings::fl!("homer-esc-close")
         };
         footer = footer.push(widget::text::caption(keys));
         let mut body = widget::column::with_capacity(3).push(top);
@@ -712,14 +734,17 @@ impl App {
         widget::container(
             widget::row::with_capacity(3)
                 .push(
-                    widget::text::body(format!(
-                        "Delete all {} conversations? This can't be undone.",
-                        self.conversations.len()
+                    widget::text::body(iliada_settings::fl!(
+                        "homer-delete-all",
+                        count = self.conversations.len().to_string()
                     ))
                     .width(Length::Fill),
                 )
-                .push(widget::button::standard("Cancel").on_press(Message::CancelClear))
-                .push(widget::button::destructive("Delete All").on_press(Message::ClearAllConfirmed))
+                .push(widget::button::standard(iliada_settings::fl!("cancel")).on_press(Message::CancelClear))
+                .push(
+                    widget::button::destructive(iliada_settings::fl!("homer-delete-all-button"))
+                        .on_press(Message::ClearAllConfirmed),
+                )
                 .spacing(spacing.space_s)
                 .align_y(Alignment::Center),
         )
@@ -749,27 +774,32 @@ impl App {
         if let Some(n) = &self.notice {
             items.push(self.banner(n));
         }
-        let mut done = settings::section().title("What Homer did");
+        let mut done = settings::section().title(iliada_settings::fl!("homer-what-did"));
         if self.activity.is_empty() {
             done = done
-                .add(settings::item_row(vec![widget::text::body("Nothing yet. What Homer does appears here.").into()]));
+                .add(settings::item_row(vec![widget::text::body(iliada_settings::fl!("homer-nothing-yet")).into()]));
         }
         for (i, a) in self.activity.iter().enumerate() {
             let outcome = match a.outcome.as_str() {
-                "done" => "Done",
-                "failed" => "Failed",
-                "declined" => "You didn't allow it",
-                "undone" => "Undone",
-                other => other,
+                "done" => iliada_settings::fl!("homer-done"),
+                "failed" => iliada_settings::fl!("homer-failed"),
+                "declined" => iliada_settings::fl!("homer-declined"),
+                "undone" => iliada_settings::fl!("homer-undone"),
+                other => other.to_owned(),
             };
             let first = a.action.lines().next().unwrap_or("").to_owned();
             let mut controls = widget::row::with_capacity(2).spacing(spacing.space_xs).align_y(Alignment::Center);
             if let Some(id) = a.conversation.clone().filter(|id| self.conversations.iter().any(|c| &c.id == id)) {
-                controls = controls.push(widget::button::text("Conversation").on_press(Message::Open(id)));
+                controls = controls
+                    .push(widget::button::text(iliada_settings::fl!("homer-conversation")).on_press(Message::Open(id)));
             }
             if a.can_undo {
                 let free = self.undoing.is_none() && !self.busy;
-                let label = if self.undoing == Some(i) { "Undoing…" } else { "Undo" };
+                let label = if self.undoing == Some(i) {
+                    iliada_settings::fl!("homer-undoing")
+                } else {
+                    iliada_settings::fl!("homer-undo")
+                };
                 controls =
                     controls.push(widget::button::standard(label).on_press_maybe(free.then_some(Message::Undo(i))));
             }
@@ -778,9 +808,12 @@ impl App {
             );
         }
         items.push(done.into());
-        let mut changes = settings::section().title("Changes to this computer");
+        let mut changes = settings::section().title(iliada_settings::fl!("homer-changes"));
         match &self.changes {
-            None => changes = changes.add(settings::item_row(vec![widget::text::body("Loading…").into()])),
+            None => {
+                changes =
+                    changes.add(settings::item_row(vec![widget::text::body(iliada_settings::fl!("loading")).into()]))
+            }
             Some(Err(e)) => changes = changes.add(settings::item_row(vec![widget::text::body(e.clone()).into()])),
             Some(Ok(list)) => {
                 for c in list {
@@ -794,9 +827,7 @@ impl App {
         }
         items.push(
             widget::column::with_capacity(2)
-                .push(widget::text::caption(
-                    "Everything that changed the system, made in Settings, agora, the terminal or by Homer.",
-                ))
+                .push(widget::text::caption(iliada_settings::fl!("homer-changes-note")))
                 .push(changes)
                 .spacing(spacing.space_xxs)
                 .into(),
@@ -864,7 +895,7 @@ impl cosmic::Application for App {
         }
         app.rebuild_nav();
         let title = match app.core.main_window_id() {
-            Some(id) => app.set_window_title("Homer".into(), id),
+            Some(id) => app.set_window_title(iliada_settings::fl!("homer"), id),
             None => Task::none(),
         };
         let load = cosmic::task::future(async {
@@ -897,7 +928,7 @@ impl cosmic::Application for App {
             return Vec::new();
         }
         // The clear button only once there is something to clear.
-        let mut search = widget::search_input("Search conversations", &self.query)
+        let mut search = widget::search_input(iliada_settings::fl!("homer-search"), &self.query)
             .on_input(Message::Search)
             .width(Length::Fixed(240.0));
         if !self.query.is_empty() {
@@ -916,7 +947,7 @@ impl cosmic::Application for App {
                 widget::tooltip(
                     widget::button::icon(widget::icon::from_name("edit-clear-all-symbolic"))
                         .on_press_maybe((!self.busy).then_some(Message::ClearAll)),
-                    widget::text::body("Clear history"),
+                    widget::text::body(iliada_settings::fl!("homer-clear-history")),
                     widget::tooltip::Position::Bottom,
                 )
                 .into(),
@@ -928,7 +959,7 @@ impl cosmic::Application for App {
         end.extend([widget::tooltip(
             widget::button::icon(widget::icon::from_name("edit-delete-symbolic"))
                 .on_press_maybe((!self.busy).then_some(Message::DeleteConversation)),
-            widget::text::body("Delete this conversation"),
+            widget::text::body(iliada_settings::fl!("homer-delete-this")),
             widget::tooltip::Position::Bottom,
         )
         .into()]);
@@ -981,7 +1012,7 @@ impl cosmic::Application for App {
             }
             Message::Suggest(text) => {
                 if !self.busy && self.assistant.is_some() {
-                    return self.ask(text.to_owned());
+                    return self.ask(text);
                 }
             }
             Message::Note(n) => {
@@ -1032,7 +1063,10 @@ impl cosmic::Application for App {
                         let _ = tx.send(allow);
                     }
                     if !allow {
-                        self.conversation.lines.push(Line::new(LineKind::Note, format!("You didn't allow: {action}")));
+                        self.conversation.lines.push(Line::new(
+                            LineKind::Note,
+                            iliada_settings::fl!("homer-did-not-allow", action = action.as_str()),
+                        ));
                     }
                 }
                 return self.to_end();
@@ -1081,7 +1115,7 @@ impl cosmic::Application for App {
             }
             Message::Open(id) => {
                 if self.busy {
-                    self.notice = Some("Wait for this answer to finish first.".into());
+                    self.notice = Some(iliada_settings::fl!("homer-wait"));
                     self.rebuild_nav();
                     return Task::none();
                 }
@@ -1136,8 +1170,8 @@ impl cosmic::Application for App {
                 }
                 self.undoing = None;
                 self.notice = Some(match r {
-                    Ok(what) => format!("Undone: {what}."),
-                    Err(e) => format!("Could not undo it: {e}"),
+                    Ok(what) => iliada_settings::fl!("homer-undone-what", what = what.as_str()),
+                    Err(e) => iliada_settings::fl!("homer-undo-failed", error = e.to_string()),
                 });
                 return self.load_activity();
             }
@@ -1160,7 +1194,7 @@ impl cosmic::Application for App {
                 self.confirm_clear = false;
                 if !self.busy {
                     if let Err(e) = ConversationStore::open().clear() {
-                        self.notice = Some(format!("Couldn't clear the history: {e:#}"));
+                        self.notice = Some(iliada_settings::fl!("homer-clear-failed", error = format!("{e:#}")));
                     }
                     self.conversations = Conversation::list();
                     return self.start_conversation(Conversation::from_source(&self.model(), self.source.clone()));

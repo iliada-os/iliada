@@ -1,8 +1,8 @@
 search-placeholder = Αναζήτηση εφαρμογών, αρχείων… ή ρωτήστε τον Όμηρο
 homer-placeholder = Ρωτήστε τον Όμηρο…
 clipboard-placeholder = Αναζήτηση στο ιστορικό προχείρου
-hint-search-empty = Γράψτε για αναζήτηση · αφήστε ένα αρχείο · το > εκτελεί εντολή · το ? αναζητά στον ιστό · το w δείχνει τα παράθυρα · το ~/ ανοίγει φακέλους
-hint-search = Enter για άνοιγμα · Tab για περισσότερα · Shift+Space για προεπισκόπηση · { $ms } ms
+hint-search-empty = Γράψτε για αναζήτηση
+hint-search = Enter για άνοιγμα · Tab για περισσότερα
 hint-homer = Enter για ερώτηση · Esc για κλείσιμο
 hint-clipboard = Enter για επικόλληση · Tab για περισσότερα · Space για προεπισκόπηση · Esc για κλείσιμο
 hint-extras = Enter για επιλογή · Esc για επιστροφή
