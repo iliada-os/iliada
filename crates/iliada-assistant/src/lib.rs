@@ -8,7 +8,7 @@
 //! system service either way, so the assistant can never do more than the
 //! user it works for.
 //!
-//! Configuration: `[assistant]` in settings.toml (Settings → Assistant, or
+//! Configuration: `[assistant]` in settings.toml (Settings → Homer, or
 //! `iliada assistant`); the API keys are the user's own
 //! (`~/.config/iliada/anthropic-key`, `openrouter-key`).
 
@@ -201,10 +201,10 @@ pub struct Assistant {
 impl Assistant {
     /// From the system's settings and the user's key for the model's provider.
     pub fn new(settings: &AssistantSettings) -> Result<Self> {
-        anyhow::ensure!(settings.enabled, "the assistant is off (Settings → Assistant)");
+        anyhow::ensure!(settings.enabled, "the assistant is off (Settings → Homer)");
         let provider = api::Provider::of(&settings.model);
         let key = api::load_key(provider)
-            .with_context(|| format!("no {} API key yet: add one in Settings → Assistant", provider.name()))?;
+            .with_context(|| format!("no {} API key yet: add one in Settings → Homer", provider.name()))?;
         let mut a = Self::with_parts(
             api::Api::new(key, settings.model.clone()),
             settings.effective_mode(),
@@ -354,7 +354,7 @@ impl Assistant {
                     continue;
                 }
                 let result = if tools::needs_full_access(name) && !self.full_access {
-                    Err(anyhow::anyhow!("{name} needs full access (Settings → Assistant)"))
+                    Err(anyhow::anyhow!("{name} needs full access (Settings → Homer)"))
                 } else if tools::acts(name) {
                     // What it needs to be undone later (a permission's old value).
                     let prepared = tools::prepare(name, input);

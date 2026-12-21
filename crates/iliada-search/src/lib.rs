@@ -212,6 +212,11 @@ impl Hit {
     }
 }
 
+/// A Search label in the session language.
+pub fn text(en: &'static str, el: &'static str) -> &'static str {
+    if greek() { el } else { en }
+}
+
 /// Whether this session is in Greek. Search matches Greek names either way;
 /// it shows them when the language is Greek.
 pub fn greek() -> bool {

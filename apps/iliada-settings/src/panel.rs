@@ -34,7 +34,7 @@ fn security_index(s: Security) -> usize {
     usize::from(s == Security::Starttls)
 }
 
-/// The email account being edited in Settings → Assistant.
+/// The email account being edited in Settings → Homer.
 #[derive(Debug, Default)]
 struct EmailForm {
     address: String,
