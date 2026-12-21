@@ -20,7 +20,7 @@ pub struct Tool {
     pub schema: Value,
     /// Changes something (needs approval in Ask mode).
     pub acts: bool,
-    /// Only with full access (Settings → Assistant).
+    /// Only with full access (Settings → Homer).
     pub full_access: bool,
 }
 

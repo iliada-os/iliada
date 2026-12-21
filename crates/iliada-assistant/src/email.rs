@@ -3,7 +3,7 @@
 //!
 //! The account is the user's: `~/.config/iliada/email.toml` (address,
 //! server) and `~/.config/iliada/email-password`, both readable only by
-//! them and never backed up. Set in Settings → Assistant → Email, or with
+//! them and never backed up. Set in Settings → Homer → Email, or with
 //! `iliada assistant email`.
 
 use std::io::Write as _;
@@ -238,7 +238,7 @@ fn build(account: &EmailAccount, email: &Email) -> Result<Message> {
 
 /// Send `email` from the saved account.
 pub async fn send(email: &Email) -> Result<()> {
-    let account = load().context("no email account is set up yet (Settings → Assistant → Email)")?;
+    let account = load().context("no email account is set up yet (Settings → Homer → Email)")?;
     send_with(&account, Files::user().and_then(|f| f.password()).as_deref(), email).await
 }
 
@@ -262,7 +262,7 @@ pub async fn send_with(account: &EmailAccount, password: Option<&str>, email: &E
     match (account.security, password) {
         (Security::None, _) => {}
         (_, Some(p)) => t = t.credentials(Credentials::new(account.username().to_owned(), p.to_owned())),
-        (_, None) => bail!("the email password is missing (Settings → Assistant → Email)"),
+        (_, None) => bail!("the email password is missing (Settings → Homer → Email)"),
     }
     t.build().send(message).await.context("the mail server did not accept the email")?;
     Ok(())

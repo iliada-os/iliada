@@ -515,16 +515,20 @@ impl App {
                     .icon_name("document-open-symbolic"),
             );
             hits.push(
-                Hit::new(Kind::Action, "Copy Path", Action::Copy(joined.clone())).icon_name("edit-copy-symbolic"),
+                Hit::new(Kind::Action, fl!("copy-path"), Action::Copy(joined.clone())).icon_name("edit-copy-symbolic"),
             );
             hits.push(
-                Hit::new(Kind::Action, "Move to", Action::MoveTo(paths[0].clone()))
-                    .subtitle("Choose a folder")
+                Hit::new(Kind::Action, fl!("move-to"), Action::MoveTo(paths[0].clone()))
+                    .subtitle(fl!("choose-a-folder"))
                     .icon_name("folder-symbolic"),
             );
             hits.push(
-                Hit::new(Kind::Action, "Ask Homer About It", Action::AskHomer(format!("About these files: {joined}")))
-                    .icon_name("org.iliada.Assistant"),
+                Hit::new(
+                    Kind::Action,
+                    fl!("ask-homer-about"),
+                    Action::AskHomer(format!("About these files: {joined}")),
+                )
+                .icon_name("org.iliada.Assistant"),
             );
         }
         if let Some(iliada_search::Response::Hits { hits: more, .. }) =
@@ -1262,12 +1266,12 @@ impl cosmic::Application for App {
                     if !text.is_empty() {
                         self.mode = Mode::Search;
                         self.hits = vec![
-                            Hit::new(Kind::Action, "Copy", Action::Copy(text.to_owned()))
+                            Hit::new(Kind::Action, fl!("copy"), Action::Copy(text.to_owned()))
                                 .subtitle(text.to_owned())
                                 .icon_name("edit-copy-symbolic"),
                             Hit::new(
                                 Kind::Action,
-                                "Ask Homer About It",
+                                fl!("ask-homer-about"),
                                 Action::AskHomer(format!("About this: {text}")),
                             )
                             .icon_name("org.iliada.Assistant"),

@@ -132,32 +132,41 @@ pub fn extras(hit: &Hit) -> Vec<Hit> {
     let parent = path.parent().unwrap_or(path);
     let p = path.display().to_string();
     let mut v = vec![
-        Hit::new(Kind::Action, "Open", Action::Open(path.to_owned())).icon_name("document-open-symbolic"),
+        Hit::new(Kind::Action, crate::text("Open", "Άνοιγμα"), Action::Open(path.to_owned()))
+            .icon_name("document-open-symbolic"),
         Hit::new(
             Kind::Action,
-            "Reveal in Files",
+            crate::text("Reveal in Files", "Εμφάνιση στα Αρχεία"),
             Action::Run(vec!["cosmic-files".into(), parent.display().to_string()]),
         )
         .subtitle(crate::tilde(parent))
         .icon_name("system-file-manager-symbolic"),
-        Hit::new(Kind::Action, "Copy Path", Action::Copy(p.clone()))
+        Hit::new(Kind::Action, crate::text("Copy Path", "Αντιγραφή διαδρομής"), Action::Copy(p.clone()))
             .subtitle(p.clone())
             .icon_name("edit-copy-symbolic"),
     ];
     if hit.kind == Kind::Folder {
         v.push(
-            Hit::new(Kind::Action, "Open in Terminal", Action::Run(vec!["cosmic-term".into(), "-w".into(), p.clone()]))
-                .icon_name("utilities-terminal-symbolic"),
+            Hit::new(
+                Kind::Action,
+                crate::text("Open in Terminal", "Άνοιγμα στο Τερματικό"),
+                Action::Run(vec!["cosmic-term".into(), "-w".into(), p.clone()]),
+            )
+            .icon_name("utilities-terminal-symbolic"),
         );
     }
     v.push(
-        Hit::new(Kind::Action, "Move to", Action::MoveTo(path.to_owned()))
-            .subtitle("Choose a folder")
+        Hit::new(Kind::Action, crate::text("Move to", "Μετακίνηση σε"), Action::MoveTo(path.to_owned()))
+            .subtitle(crate::text("Choose a folder", "Επιλέξτε φάκελο"))
             .icon_name("folder-symbolic"),
     );
     v.push(
-        Hit::new(Kind::Action, "Ask Homer About It", Action::AskHomer(format!("About the file {p}: ")))
-            .icon_name("org.iliada.Assistant"),
+        Hit::new(
+            Kind::Action,
+            crate::text("Ask Homer About It", "Ρωτήστε τον Όμηρο γι' αυτό"),
+            Action::AskHomer(format!("About the file {p}: ")),
+        )
+        .icon_name("org.iliada.Assistant"),
     );
     v
 }

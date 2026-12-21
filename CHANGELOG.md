@@ -37,6 +37,10 @@
   up before the desktop is ready.
 - On a Greek system, the question that lets apps take screenshots is in
   Greek.
+- Search shows an app from agora with that app's own icon, and the extra
+  actions on a file or a copied item are in Greek on a Greek system.
+- Homer's messages send you to Settings → Homer, the page's name now.
+- The sign-in and lock screens show a face when you have no picture yet.
 
 ## 0.2.15 (2026-12-17)
 

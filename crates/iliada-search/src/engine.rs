@@ -479,7 +479,9 @@ impl Engine {
             .map(|a| {
                 let mut argv = a.exec.clone();
                 argv.push(path.display().to_string());
-                Hit { action: Action::Run(argv), subtitle: "Open With".into(), ..a.hit() }
+                Hit {
+                    action: Action::Run(argv), subtitle: crate::text("Open With", "Άνοιγμα με").into(), ..a.hit()
+                }
             })
             .collect();
         v.sort_by(|a, b| a.title.cmp(&b.title));
