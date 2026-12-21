@@ -41,6 +41,8 @@
   actions on a file or a copied item are in Greek on a Greek system.
 - Homer's messages send you to Settings → Homer, the page's name now.
 - The sign-in and lock screens show a face when you have no picture yet.
+- agora and Welcome show Google Chrome with Chrome's logo, not a globe.
+- Search and Applications in the dock are sharp, like the other icons.
 
 ## 0.2.15 (2026-12-17)
 

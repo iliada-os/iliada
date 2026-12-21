@@ -256,10 +256,10 @@ impl App {
     fn maker_row<'a>(&'a self, m: &'static translate::FromMaker) -> Element<'a, Message> {
         let spacing = cosmic::theme::spacing();
         let installed = self.installed.values().find(|i| i.name == m.name);
-        // Its own icon once it is on this computer; until then, a browser.
+        // Its own icon once it is on this computer; until then, Chrome's.
         let icon: Element<_> = match installed.and_then(|i| bundle_icon(&i.path)) {
             Some(path) => widget::icon::icon(widget::icon::from_path(path)).size(56).into(),
-            None => widget::icon::from_name("web-browser").size(56).icon().into(),
+            None => widget::icon::from_name("google-chrome").size(56).icon().into(),
         };
         let installed = installed.map(|i| i.id.clone());
         let open_failed = installed.as_ref().and_then(|id| self.status.get(id));

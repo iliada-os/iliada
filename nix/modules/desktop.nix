@@ -214,6 +214,9 @@ in
             # As on a Mac, the top bar shows the keyboard layout ("us") only
             # when there is more than one to switch between.
             ../patches/cosmic-applets-input-sources-one-layout.patch
+            # Search and Applications asked the theme for a 24 px icon, then
+            # the dock drew it at 48, so those two looked soft.
+            ../patches/cosmic-panel-button-icon-size.patch
           ];
           # The dock's menu in a Mac's words: Open, not Run, and Keep in
           # Dock, not Pin to app tray.
@@ -589,6 +592,15 @@ in
             rsvg-convert -w $sz -h $sz "$icon" \
               -o $out/share/icons/hicolor/''${sz}x''${sz}/apps/$id.png
           done
+        done
+        # Chrome is offered before it is installed, and the catalog has no
+        # icon for it. Google's logo, so agora and Welcome show Chrome.
+        chrome=${../branding/google-chrome.svg}
+        install -Dm644 "$chrome" $out/share/icons/hicolor/scalable/apps/google-chrome.svg
+        for sz in 16 24 32 48 64 128 256 512; do
+          mkdir -p $out/share/icons/hicolor/''${sz}x''${sz}/apps
+          rsvg-convert -w $sz -h $sz "$chrome" \
+            -o $out/share/icons/hicolor/''${sz}x''${sz}/apps/google-chrome.png
         done
         # The screenshot permission dialog asks for applets-screenshooter-symbolic.
         # COSMIC's icon lookup does not follow Pop on to Adwaita, where that
