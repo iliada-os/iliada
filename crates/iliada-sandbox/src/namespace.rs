@@ -525,6 +525,14 @@ mod tests {
     }
 
     #[test]
+    fn an_activation_token_reaches_the_app() {
+        let (_t, mut spec) = fixture(NetworkPolicy::None, true);
+        spec.env.push(("XDG_ACTIVATION_TOKEN".into(), "token-1".into()));
+        let a = bwrap_args(&spec, &HostIsolationConfig::example(), &HostDesktop::default());
+        assert_eq!(after(&a, "--setenv", "XDG_ACTIVATION_TOKEN"), Some("token-1"));
+    }
+
+    #[test]
     fn the_accessibility_proxy_is_the_only_bus() {
         let (_t, mut spec) = fixture(NetworkPolicy::None, true);
         spec.grants.a11y = Some("/run/user/1000/iliada/a11y/x.sock".into());

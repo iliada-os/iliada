@@ -34,6 +34,7 @@ use cosmic::app::{Settings, Task};
 use cosmic::iced::clipboard::mime::AsMimeTypes;
 use cosmic::iced::keyboard::{Key, Modifiers, key::Named};
 use cosmic::iced::platform_specific::runtime::wayland::layer_surface::{IcedOutput, SctkLayerSurfaceSettings};
+use cosmic::iced::platform_specific::shell::commands::activation;
 use cosmic::iced::platform_specific::shell::commands::layer_surface::{
     Anchor, KeyboardInteractivity, Layer, destroy_layer_surface, get_layer_surface,
 };
@@ -44,6 +45,12 @@ use iliada_search::proto::{Client, Request};
 use iliada_search::{Action, Hit, Icon, Kind, actions};
 
 mod i18n;
+
+/// A result that opens a window, so it needs an activation token: an app
+/// that is already open then comes forward.
+fn opens_a_window(action: &Action) -> bool {
+    matches!(action, Action::Run(_) | Action::Open(_) | Action::OpenAll(_) | Action::Url(_) | Action::AskHomer(_))
+}
 
 /// Rows shown at most.
 const ROWS: usize = 9;
@@ -161,6 +168,8 @@ enum Message {
     Down,
     /// Enter: the chosen row (or this one, clicked).
     Activate(Option<usize>),
+    /// Open this result once its window has an activation token.
+    Launch(Action, Option<String>),
     /// Ctrl+Enter: reveal a file in Files.
     Reveal,
     /// Tab / →: what else the chosen file offers; Esc / ← goes back.
@@ -197,6 +206,7 @@ struct App {
     /// Whether Homer is on (a key is set), as last known.
     homer: bool,
     /// How long the last search took in the service, for the footer.
+    #[allow(dead_code)]
     micros: u64,
     client: Arc<Mutex<Option<Client>>>,
     field: widget::Id,
@@ -450,6 +460,12 @@ impl App {
                     }
                 }
             }
+            other if opens_a_window(other) => {
+                let action = other.clone();
+                let window = self.surface;
+                activation::request_token(Some(<Self as cosmic::Application>::APP_ID.to_owned()), window)
+                    .map(move |token| cosmic::Action::App(Message::Launch(action.clone(), token)))
+            }
             other => {
                 if let Err(e) = actions::perform(other) {
                     self.note = Some(format!("{e:#}"));
@@ -667,7 +683,7 @@ impl App {
                 (None, Mode::Homer) => fl!("hint-homer"),
                 (None, Mode::Clipboard) => fl!("hint-clipboard"),
                 (None, Mode::Search) if self.query.is_empty() => fl!("hint-search-empty"),
-                (None, Mode::Search) => fl!("hint-search", ms = format!("{:.1}", self.micros as f64 / 1000.0)),
+                (None, Mode::Search) => fl!("hint-search"),
             }
         };
         col = col.push(widget::text::caption(if self.preview_open { fl!("preview-close") } else { hint }));
@@ -1120,6 +1136,13 @@ impl cosmic::Application for App {
                     self.selected += 1;
                     return self.request_preview();
                 }
+            }
+            Message::Launch(action, token) => {
+                if let Err(e) = actions::perform_with(&action, token.as_deref()) {
+                    self.note = Some(format!("{e:#}"));
+                    return Task::none();
+                }
+                return self.hide();
             }
             Message::Activate(i) => {
                 if i.is_none()

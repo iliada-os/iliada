@@ -40,6 +40,100 @@ they belong; keep each one short enough to act on.
    on what they are for: nmap, Wireshark, Metasploit, Burp Suite, sqlmap,
    hashcat, John the Ripper, aircrack-ng, Ghidra (all in nixpkgs).
 
+## Found on the HP, 19 December 2026
+
+Iliada 0.2.15, Greek, Intel HD 530, 3.6 GB RAM, spinning disk, display
+stuck at 1024x768. Seen over SSH, Search queries, the journal,
+screenshots, Homer's saved conversations, and a second pass on 20
+December that opened Search and Settings on the live desktop. Fix these
+before the older "To check" items unless told otherwise.
+
+- **Homer says a page opened when it did not.** After `open_link` he
+  wrote that the Google search was in front of the person. Chrome was
+  still on a new tab. The default browser is Firefox, and Firefox was
+  not even running. The rebuilt VM now opens the named browser and
+  waits for its window. Check the same on this PC.
+
+- **Homer cannot read Chrome's window.** `read_ui` on Google Chrome
+  returns the frame and an empty child. The accessibility bus agrees:
+  Chrome's only child is `/org/a11y/atspi/null`. Everyday Chrome is
+  started without `--force-renderer-accessibility` (Homer's own Chrome
+  would pass that flag, but that Chrome never starts). He cannot read
+  the address bar, so he tries shell commands, waits 120 seconds on a
+  second Chrome, then stops: "I stopped because this was taking too
+  many steps." On the rebuilt VM, Chromium started with that flag, and
+  Homer read the address bar and the page. Check Chrome on this PC.
+
+- **Homer mixes Greek and English.** Asked in English, he answers in
+  Greek, or half of each. The rebuilt VM has the new language rule.
+  Check a real answer on this PC.
+
+- **Homer asks before using most apps.** Chrome is allowed. Firefox,
+  Calculator and the rest still have `controlled_by_homer = ask`, so
+  Auto mode and full access still stop for a yes. In Auto, changing a
+  permission also always asks.
+
+- **Two Homer windows at once.** The Homer app and the Homer panel
+  were both open, and Search listed Homer twice. Opening Homer again
+  should bring the one that is already there forward, or the panel
+  should be the only extra face.
+
+- **The keyboard layout applet crash still needs a check on this PC.**
+  The hide-when-one-layout patch now keeps the same button and only
+  blanks its text until two layouts are there. The English VM has one
+  layout, and the applet stayed up. This PC has two layouts (`us,gr`).
+
+- **Settings at 1024x768 is cramped.** The sidebar cuts off long Greek
+  names. The Homer model blurb wraps a word or two per line, and the
+  model menu sits on top of that text. Settings took several seconds
+  to appear on this spinning disk. Opening Settings again while it was
+  already open brought the same window forward: the double-open lock
+  held in this pass. The model menu is now stacked under its
+  description. Check that on a small screen with Homer turned on.
+
+- **This monitor gives no EDID, so the desktop is 1024x768.**
+  cosmic-comp logs `failed to get EDID for DP-3`. The only modes are
+  1024x768 and below; 640x480 is marked preferred. The whole screen,
+  icons included, is stretched. Issue #31 (blurry icons at 1080p) is
+  still open; tonight's session never reached 1080p. Already under
+  To check.
+
+- **The website still offers 0.2.14.** The latest OS is 0.2.15
+  (17 December). The site was last updated on 15 December, in the
+  separate `iliada-os/website` repo.
+
+- **Still to check on this PC.** Icons looking blurry on a 1080p
+  screen (tonight's session never reached 1080p). Window shadows as a
+  grid of bright pixels (already under To check). The Files applet
+  crash from issue #32 (the applet stayed up). Search feeling late on
+  a cold Super press: once the overlay was open, results appeared as
+  letters were typed.
+
+## Found on the VM, 20 December 2026
+
+Iliada 0.2.15, English, 1600x1000, on personalServerLocal. Welcome,
+Search, Settings, Homer, Files, agora, Applications, Calculator, and
+the journal. Same release as the HP. Fix these with the HP list.
+
+- **Two Homer windows at once.** The Homer app and the Homer panel
+  both open. Escape closes the panel.
+
+- **A notification did not show.** On one boot the first banner
+  process logged `Failed to setup panel dbus server I/O error: Broken
+  pipe`, and the panel had given up connecting after five seconds.
+  The rebuilt VM waits up to a minute, the first banner showed, and
+  that error was not in the journal.
+
+- **Settings took a few seconds to appear.** The process was up, then
+  the window. Opening Settings again kept one window.
+
+- **This VM cannot change the language.** `/etc/iliada` has no
+  `flake.nix`, so `iliada language el` fails with a git fetch error.
+  The HP can still be used for a full Greek desktop.
+
+Still for the HP: Intel shadows, 1024x768 with no EDID, the spinning
+disk, the keyboard applet with two layouts, and a Greek top bar.
+
 ## To check
 
 - Windows on a PC with Intel graphics have a dotted halo around them
@@ -54,23 +148,15 @@ they belong; keep each one short enough to act on.
   window opens (VLC: Music, then Videos). Ask once, listing them, with
   one answer for all and a way to choose each.
 
-- Notification banners in the dev VM show for a while, then stop: they
-  reach COSMIC's banner program (it logs each) and none is drawn, even
-  sent to it directly. On a real PC they show. A lead: it holds new
-  banners while the last one has no size yet (push_notification's
-  pending_notifications), so one that never gets a size would hold all.
+- Notification banners in the dev VM: one earlier boot showed none
+  until the banner program restarted. Later boots showed them, including
+  after look ran again. Watch the next real login.
 
 - Search: letters typed within a few milliseconds of Super still reach
   the window behind, because the panel's surface does not exist yet (at
   a person's pace they now arrive). Keep one surface for the panel,
   shrunk to a pixel without the keyboard when hidden, and grow it on
   Super (set_size, set_layer, set_keyboard_interactivity).
-
-- Search on a Greek system: Greek words find nothing ("ρυθμίσεις" should
-  find Settings, "υπολογ" Calculator), and results show English names
-  (Settings, Dark Mode). Match and show the names in the person's
-  language, and keep the English ones as keywords. Answers take under 1
-  ms, so there is room.
 
 - Start-up on a PC with a spinning disk: the sign-in screen comes 42 s
   after power on. cosmic-greeter-daemon takes 9 s to start and greetd
@@ -159,13 +245,6 @@ they belong; keep each one short enough to act on.
   new, empty data folder, and appd only brings the data back when there
   is none. Seen in the dev VM after a launch test replaced VLC. Bring it
   back when the new folder is still nearly empty, or check on install.
-- Homer's own window is in English only: its words are written in the
-  code, not in the translation files (Greek is missing).
-- Opening an app that is already open, from Search (a Settings page while
-  Settings is behind other windows), may leave it behind: Search's
-  actions run in iliada-searchd, with no activation token. Check, and let
-  the Search window ask for one.
-- The "Allow apps to take screenshots?" dialog shows a blank app icon.
 
 - A monitor on VGA may not tell the computer its resolution (no EDID), and
   then the only choices are 1024x768 and below, stretched and blurry on

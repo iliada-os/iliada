@@ -199,8 +199,16 @@ pub fn all() -> Vec<Tool> {
         },
         Tool {
             name: "open_link",
-            description: "Open a web address (http or https) in the default browser, or a mailto: link in the mail app.",
-            schema: obj(json!({ "url": { "type": "string" } }), &["url"]),
+            description: "Open a web address (http or https) in a browser, or a mailto: link in the mail app. \
+                If the person named a browser, pass it as browser (Chrome, Firefox). The answer names the window \
+                that actually opened: do not say the page is in front unless that window is there.",
+            schema: obj(
+                json!({
+                    "url": { "type": "string" },
+                    "browser": { "type": "string", "description": "Browser the person named, e.g. Chrome or Firefox" }
+                }),
+                &["url"],
+            ),
             acts: true,
             full_access: false,
         },
@@ -577,6 +585,57 @@ fn find_installed(app: &str) -> Result<iliada_bundle::Bundle> {
         .with_context(|| format!("{app:?} is not installed"))
 }
 
+/// A browser the person named: "Chrome" matches Google Chrome.
+fn find_browser(name: &str) -> Result<iliada_bundle::Bundle> {
+    if let Ok(b) = find_installed(name) {
+        return Ok(b);
+    }
+    let needle = name.to_lowercase();
+    installed_bundles()
+        .into_iter()
+        .find(|b| {
+            let id = b.info.id.as_str().to_lowercase();
+            let title = b.info.name.to_lowercase();
+            (id.contains("chrome") || id.contains("firefox") || id.contains("chromium") || title.contains("browser"))
+                && (id.contains(&needle)
+                    || title.contains(&needle)
+                    || needle.contains("chrome") && id.contains("chrome"))
+        })
+        .with_context(|| format!("{name:?} is not installed"))
+}
+
+fn is_browser_window(app_id: &str, wanted: &str) -> bool {
+    let id = app_id.to_lowercase();
+    let browser = id.contains("chrome") || id.contains("firefox") || id.contains("chromium");
+    if wanted.is_empty() {
+        return browser;
+    }
+    let w = wanted.to_lowercase();
+    browser && (id.contains(&w) || (w.contains("chrome") && id.contains("chrome")))
+}
+
+/// Wait until a browser window is on screen, so Homer does not say a page
+/// opened when nothing came up.
+async fn wait_for_browser(wanted: &str) -> Option<iliada_types::toplevel::Toplevel> {
+    for _ in 0..20 {
+        if let Some(w) = list_windows().await.into_iter().find(|t| is_browser_window(&t.app_id, wanted)) {
+            return Some(w);
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+    }
+    None
+}
+
+async fn list_windows() -> Vec<iliada_types::toplevel::Toplevel> {
+    let Ok(o) = tokio::process::Command::new("lswt").arg("-j").stdin(std::process::Stdio::null()).output().await else {
+        return Vec::new();
+    };
+    if !o.status.success() {
+        return Vec::new();
+    }
+    iliada_types::toplevel::parse_lswt(&String::from_utf8_lossy(&o.stdout))
+}
+
 /// Names this app's windows go by: its launchers' `StartupWMClass`, their
 /// names, and its id.
 fn window_classes(b: &iliada_bundle::Bundle) -> Vec<String> {
@@ -879,14 +938,46 @@ pub async fn run_in(store: &Store, name: &str, input: &Value, cwd: Option<&std::
                     && !url.chars().any(char::is_whitespace),
                 "only http, https and mailto links can be opened"
             );
-            tokio::process::Command::new("xdg-open")
-                .arg(url)
-                .stdin(std::process::Stdio::null())
-                .stdout(std::process::Stdio::null())
-                .stderr(std::process::Stdio::null())
-                .spawn()
-                .context("opening the link")?;
-            json!({ "opened": url })
+            let browser = s(input, "browser").trim();
+            if url.starts_with("mailto:") {
+                let st = tokio::process::Command::new("xdg-open")
+                    .arg(url)
+                    .stdin(std::process::Stdio::null())
+                    .stdout(std::process::Stdio::null())
+                    .stderr(std::process::Stdio::null())
+                    .status()
+                    .await
+                    .context("opening the mail link")?;
+                anyhow::ensure!(st.success(), "the mail app did not open the link");
+                json!({ "opened": url })
+            } else {
+                if !browser.is_empty() {
+                    let b = find_browser(browser)?;
+                    tokio::process::Command::new("iliada-run")
+                        .arg(b.layout.root())
+                        .arg("--")
+                        .arg(url)
+                        .stdin(std::process::Stdio::null())
+                        .stdout(std::process::Stdio::null())
+                        .stderr(std::process::Stdio::null())
+                        .spawn()
+                        .context("starting the browser")?;
+                } else {
+                    let st = tokio::process::Command::new("xdg-open")
+                        .arg(url)
+                        .stdin(std::process::Stdio::null())
+                        .stdout(std::process::Stdio::null())
+                        .stderr(std::process::Stdio::null())
+                        .status()
+                        .await
+                        .context("opening the link")?;
+                    anyhow::ensure!(st.success(), "the default browser did not open the link");
+                }
+                let window = wait_for_browser(browser).await;
+                anyhow::ensure!(window.is_some(), "the link was handed over, but no browser window appeared");
+                let w = window.unwrap();
+                json!({ "opened": url, "browser": w.app_id, "window": w.title })
+            }
         }
         "send_email" => {
             let email = crate::email::Email {
@@ -1108,6 +1199,14 @@ mod tests {
         for c in ["org.gnome.Calculator", "gnome-calculator", "org.debian.gnome-calculator"] {
             assert!(classes.iter().any(|x| x == c), "{c} in {classes:?}");
         }
+    }
+
+    #[test]
+    fn a_named_browser_matches_its_window() {
+        assert!(is_browser_window("google-chrome", "Chrome"));
+        assert!(is_browser_window("org.mozilla.firefox", ""));
+        assert!(!is_browser_window("org.mozilla.firefox", "Chrome"));
+        assert!(!is_browser_window("com.system76.CosmicFiles", ""));
     }
 
     #[test]

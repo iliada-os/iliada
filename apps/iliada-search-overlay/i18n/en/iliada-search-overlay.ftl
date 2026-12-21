@@ -1,8 +1,8 @@
 search-placeholder = Search apps, files, settings… or ask Homer
 homer-placeholder = Ask Homer…
 clipboard-placeholder = Search clipboard history
-hint-search-empty = Type to search · drop a file · > runs a command · ? searches the web · w lists windows · ~/ browses folders
-hint-search = Enter to open · Tab for more · Shift+Space previews · { $ms } ms
+hint-search-empty = Type to search
+hint-search = Enter to open · Tab for more
 hint-homer = Enter to ask · Esc to close
 hint-clipboard = Enter pastes · Tab for more · Space previews · Esc to close
 hint-extras = Enter to choose · Esc to go back

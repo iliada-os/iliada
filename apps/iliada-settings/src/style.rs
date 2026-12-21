@@ -313,8 +313,52 @@ pub fn write_defaults(dir: &Path, wallpapers: &Path) -> Result<()> {
         write_key(&root, id, version, key, &value)?;
     }
     let wallpaper = wallpaper_entry(&wallpapers.join(Style::Iliada.wallpaper()));
-    write_key(&root, "com.system76.CosmicBackground", 1, "all", &wallpaper)
+    write_key(&root, "com.system76.CosmicBackground", 1, "all", &wallpaper)?;
+    // Off until Settings turns Mac shortcuts on. Written so the compositor
+    // finds the key instead of logging that it is missing.
+    write_key(&root, "com.system76.CosmicComp", 1, "mac_shortcuts", "false")?;
+    // Workspaces loads the whole compositor config at once. A missing key
+    // makes that load fail, even though the compositor itself uses defaults.
+    for (key, value) in COMP_DEFAULTS {
+        write_key(&root, "com.system76.CosmicComp", 1, key, value)?;
+    }
+    Ok(())
 }
+
+/// COSMIC's compositor defaults, as cosmic-config writes them. Workspaces
+/// still reads `cursor_hide_timeout`; the compositor reads `cursor_hide`.
+/// Both are written so each program finds what it asks for.
+const COMP_DEFAULTS: &[(&str, &str)] = &[
+    (
+        "workspaces",
+        "(workspace_mode:OutputBound,workspace_layout:Vertical,action_on_typing:None,workspace_wraparound:true)",
+    ),
+    ("pinned_workspaces", "[]"),
+    ("input_default", "(state:Enabled)"),
+    ("input_touchpad_override", "None"),
+    ("input_devices", "{}"),
+    ("keyboard_config", "(numlock_state:BootOff)"),
+    ("autotile", "false"),
+    ("autotile_behavior", "Global"),
+    ("active_hint", "true"),
+    ("focus_follows_cursor", "false"),
+    ("cursor_follows_focus", "false"),
+    ("focus_follows_cursor_delay", "250"),
+    ("descale_xwayland", "fractional"),
+    ("xwayland_eavesdropping", "(keyboard:None,pointer:false)"),
+    ("edge_snap_threshold", "0"),
+    (
+        "accessibility_zoom",
+        "(start_on_login:false,show_overlay:true,increment:50,view_moves:Continuously,enable_mouse_zoom_shortcuts:true)",
+    ),
+    ("appearance_settings", "(clip_floating_windows:true,clip_tiled_windows:true,shadow_tiled_windows:false)"),
+    ("cursor_hide_timeout", "None"),
+    ("cursor_hide", "(idle_timeout:None,fullscreen_idle_timeout:Some(3),while_typing:false,after_touch:true)"),
+    ("cursor_shake_to_find", "true"),
+    ("activation_policy", "Focus"),
+    ("decoration_preference", "ClientSide"),
+    ("mac_gestures", "false"),
+];
 
 /// This person's COSMIC settings folder (`~/.config/cosmic`).
 pub fn user_config_root() -> PathBuf {
@@ -580,6 +624,18 @@ mod tests {
         let bg = std::fs::read_to_string(root.join("com.system76.CosmicBackground/v1/all")).unwrap();
         assert!(bg.contains("/nix/store/x-wallpapers/share/backgrounds/iliada/calm-sea.png"), "{bg}");
         assert!(root.join("com.system76.CosmicPanel/v1/entries").exists());
+        assert_eq!(
+            std::fs::read_to_string(root.join("com.system76.CosmicComp/v1/mac_shortcuts")).unwrap().trim(),
+            "false"
+        );
+        assert_eq!(
+            std::fs::read_to_string(root.join("com.system76.CosmicComp/v1/workspaces")).unwrap().trim(),
+            "(workspace_mode:OutputBound,workspace_layout:Vertical,action_on_typing:None,workspace_wraparound:true)"
+        );
+        assert_eq!(
+            std::fs::read_to_string(root.join("com.system76.CosmicComp/v1/cursor_hide_timeout")).unwrap().trim(),
+            "None"
+        );
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

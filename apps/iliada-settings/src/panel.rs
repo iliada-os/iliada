@@ -961,12 +961,22 @@ impl Panel {
             );
             let selected = MODELS.iter().position(|m| *m == a.model);
             let model_a = a.clone();
-            let model =
-                settings::section().add(settings::item::builder(fl!("model")).description(fl!("model-desc")).control(
-                    widget::dropdown(&MODEL_NAMES[..], selected, move |i| {
-                        Message::AssistantSet(AssistantSettings { model: MODELS[i].to_owned(), ..model_a.clone() })
-                    }),
-                ));
+            // The menu sits under the words, so a narrow window does not
+            // squeeze the description into a word or two a line.
+            let model = settings::section().add(settings::item_row(vec![
+                widget::column::with_capacity(3)
+                    .push(widget::text::heading(fl!("model")))
+                    .push(widget::text::body(fl!("model-desc")).width(Length::Fill))
+                    .push(
+                        widget::dropdown(&MODEL_NAMES[..], selected, move |i| {
+                            Message::AssistantSet(AssistantSettings { model: MODELS[i].to_owned(), ..model_a.clone() })
+                        })
+                        .width(Length::Fill),
+                    )
+                    .spacing(cosmic::theme::spacing().space_xs)
+                    .width(Length::Fill)
+                    .into(),
+            ]));
             // Set up first: the model and its key, without which Homer can't work.
             items.push(model.into());
             items.push(self.key_section(&a.model));

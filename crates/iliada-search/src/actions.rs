@@ -9,18 +9,21 @@ use anyhow::{Context, Result};
 use crate::{Action, Hit, Kind};
 
 /// Start a program on its own (its own process group, no output to us),
-/// and reap it when it ends.
+/// and reap it when it ends. `token` is a Wayland activation token, so a
+/// window that is already open comes forward.
 pub fn spawn(argv: &[String]) -> Result<()> {
+    spawn_with(argv, None)
+}
+
+pub fn spawn_with(argv: &[String], token: Option<&str>) -> Result<()> {
     use std::os::unix::process::CommandExt;
     let (prog, args) = argv.split_first().context("nothing to run")?;
-    let mut child = Command::new(prog)
-        .args(args)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .process_group(0)
-        .spawn()
-        .with_context(|| format!("starting {prog}"))?;
+    let mut cmd = Command::new(prog);
+    cmd.args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).process_group(0);
+    if let Some(token) = token.filter(|t| !t.is_empty()) {
+        cmd.env("XDG_ACTIVATION_TOKEN", token);
+    }
+    let mut child = cmd.spawn().with_context(|| format!("starting {prog}"))?;
     std::thread::spawn(move || child.wait());
     Ok(())
 }
@@ -53,21 +56,26 @@ pub fn terminal_command(cmd: &str) -> Vec<String> {
 /// Do `action`. Copying needs the overlay's clipboard: this falls back to
 /// `wl-copy`.
 pub fn perform(action: &Action) -> Result<()> {
+    perform_with(action, None)
+}
+
+/// Do `action`, handing `token` to anything that opens a window.
+pub fn perform_with(action: &Action, token: Option<&str>) -> Result<()> {
     match action {
-        Action::Run(argv) => spawn(argv),
-        Action::Open(path) => spawn(&open_command(path)),
+        Action::Run(argv) => spawn_with(argv, token),
+        Action::Open(path) => spawn_with(&open_command(path), token),
         Action::OpenAll(paths) => {
             let mut first_err = None;
             for path in paths {
-                if let Err(e) = spawn(&open_command(path)) {
+                if let Err(e) = spawn_with(&open_command(path), token) {
                     first_err = first_err.or(Some(e));
                 }
             }
             first_err.map_or(Ok(()), Err)
         }
-        Action::Url(url) => spawn(&["xdg-open".into(), url.clone()]),
-        Action::Copy(text) => spawn(&["wl-copy".into(), "--".into(), text.clone()]),
-        Action::AskHomer(text) => spawn(&homer_command(text)),
+        Action::Url(url) => spawn_with(&["xdg-open".into(), url.clone()], token),
+        Action::Copy(text) => spawn_with(&["wl-copy".into(), "--".into(), text.clone()], None),
+        Action::AskHomer(text) => spawn_with(&homer_command(text), token),
         Action::Appearance(dark) => set_dark(*dark),
         Action::RestoreClipboard { id, paste } => restore_clipboard(*id, *paste),
         Action::FocusWindow { identifier } => focus_window(identifier),
