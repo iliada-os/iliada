@@ -63,3 +63,6 @@ experience: calm defaults, plain words, nothing a normal person has to learn.
 - No em dashes and no double dashes as punctuation in docs, workflow text
   or commit messages.
 - The interface is in English and Greek: add both translations.
+- Do not put personal machine names, addresses, logins, or a test
+  computer's hardware inventory in the repo, in TODO.md, or in commit
+  messages.

@@ -35,7 +35,7 @@ passwords, assistant conversations or app data.
 3. A new group becomes a **GitHub issue** in iliada-os/iliada (labels
    `report`, `hardware`/`app`/`update`), through a GitHub App that can only
    create and comment on issues. Later reports of the same problem add a
-   comment ("+3 computers, a typical office PC") instead of new issues.
+   comment ("+3 computers, same model") instead of new issues.
 4. Reports with a way to reach the person keep that contact on the server
    only; the public issue never shows it.
 

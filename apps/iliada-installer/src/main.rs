@@ -878,7 +878,7 @@ mod tests {
     }
 
     #[test]
-    /// A 500 GB disk with ChromeOS Flex on it (as on an an office PC),
+    /// A 500 GB disk with ChromeOS Flex on it (as on a typical office PC),
     /// with and without room next to it; the USB stick is left out.
     fn disks_and_what_they_hold() {
         let flex = |state_size: u64| {
