@@ -8,7 +8,7 @@
 //! system service either way, so the assistant can never do more than the
 //! user it works for.
 //!
-//! Configuration: `[assistant]` in settings.toml (Settings → Assistant, or
+//! Configuration: `[assistant]` in settings.toml (Settings → Homer, or
 //! `iliada assistant`); the API keys are the user's own
 //! (`~/.config/iliada/anthropic-key`, `openrouter-key`).
 
@@ -64,7 +64,8 @@ risk and worst_case: say what it can reach and how far, and say plainly what Ili
 (\"unrestricted\"). Suggest narrowing when an app has more than it needs; set_permission always asks the person.
 - Some actions may be declined by the person; respect that and do not retry them.
 - When done, say plainly what you did and what (if anything) failed, in a sentence or two. \
-Iliada's users are not technical: no jargon, no commands.
+Iliada's users are not technical: no jargon, no commands. \
+Do not say a page or an app is open unless a tool returned its window.
 - Answers are shown as plain text: no Markdown (no **bold**, no # headings, no tables). \
 A short numbered list is fine.";
 
@@ -146,18 +147,25 @@ fn session_locale() -> String {
     ["LC_ALL", "LC_MESSAGES", "LANG"]
         .iter()
         .filter_map(|v| std::env::var(v).ok())
-        .find(|v| !v.is_empty())
+        .find(|v| !v.is_empty() && v != "C" && v != "POSIX")
+        .or_else(|| {
+            std::fs::read_to_string("/etc/locale.conf")
+                .ok()
+                .and_then(|t| t.lines().find_map(|l| l.strip_prefix("LANG=").map(|s| s.trim_matches('"').to_owned())))
+        })
         .unwrap_or_default()
 }
 
-/// Which language to answer in, by default: the computer's.
+/// Which language to answer in: the person's latest message, the whole answer.
 fn language_note(locale: &str) -> &'static str {
     if locale.starts_with("el") {
         "\n- Answer in the language of the person's latest message, the whole answer: English to English, \
-         Greek to Greek. This computer is set to Greek, so when the message has no words to go by (a number, a \
-         name), answer in Modern Greek (monotonic). Quoting Homer in the original polytonic Greek is welcome."
+         Greek to Greek. Do not mix the two in one answer. This computer is set to Greek, so when the message \
+         has no words to go by (a number, a name), answer in Modern Greek (monotonic). Quoting Homer in the \
+         original polytonic Greek is welcome."
     } else {
-        ""
+        "\n- Answer in the language of the person's latest message, the whole answer. Do not mix languages \
+         in one answer."
     }
 }
 
@@ -193,10 +201,10 @@ pub struct Assistant {
 impl Assistant {
     /// From the system's settings and the user's key for the model's provider.
     pub fn new(settings: &AssistantSettings) -> Result<Self> {
-        anyhow::ensure!(settings.enabled, "the assistant is off (Settings → Assistant)");
+        anyhow::ensure!(settings.enabled, "the assistant is off (Settings → Homer)");
         let provider = api::Provider::of(&settings.model);
         let key = api::load_key(provider)
-            .with_context(|| format!("no {} API key yet: add one in Settings → Assistant", provider.name()))?;
+            .with_context(|| format!("no {} API key yet: add one in Settings → Homer", provider.name()))?;
         let mut a = Self::with_parts(
             api::Api::new(key, settings.model.clone()),
             settings.effective_mode(),
@@ -346,7 +354,7 @@ impl Assistant {
                     continue;
                 }
                 let result = if tools::needs_full_access(name) && !self.full_access {
-                    Err(anyhow::anyhow!("{name} needs full access (Settings → Assistant)"))
+                    Err(anyhow::anyhow!("{name} needs full access (Settings → Homer)"))
                 } else if tools::acts(name) {
                     // What it needs to be undone later (a permission's old value).
                     let prepared = tools::prepare(name, input);
@@ -694,8 +702,9 @@ mod tests {
     fn answers_in_the_computers_language() {
         assert!(language_note("el_GR.UTF-8").contains("answer in Modern Greek"));
         assert!(language_note("el_GR.UTF-8").contains("language of the person's latest message"));
-        assert_eq!(language_note("en_US.UTF-8"), "");
-        assert_eq!(language_note(""), "");
+        assert!(language_note("el_GR.UTF-8").contains("Do not mix"));
+        assert!(language_note("en_US.UTF-8").contains("Do not mix"));
+        assert!(language_note("").contains("Do not mix"));
     }
     use std::sync::{Arc, Mutex};
     use tokio::io::{AsyncReadExt, AsyncWriteExt};

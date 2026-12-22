@@ -215,7 +215,7 @@ impl Page {
         let mut argv = vec!["cosmic-settings".to_owned()];
         argv.extend(self.args.iter().map(|a| (*a).to_owned()));
         // No subtitle: the row's label already says "Settings", translated.
-        Hit::new(Kind::Setting, self.title, Action::Run(argv))
+        Hit::new(Kind::Setting, self.shown_title(), Action::Run(argv))
             .icon_name(self.icon)
             .key(format!("settings:{}", self.args.join("/")))
     }
@@ -334,7 +334,7 @@ impl QuickAction {
             Quick::Light => Action::Appearance(false),
             Quick::Command(argv) => Action::Run(argv.iter().map(|a| (*a).to_owned()).collect()),
         };
-        Hit::new(Kind::Action, self.title, action).icon_name(self.icon).key(format!("action:{}", self.title))
+        Hit::new(Kind::Action, self.shown_title(), action).icon_name(self.icon).key(format!("action:{}", self.title))
     }
 }
 
@@ -374,6 +374,96 @@ fn account_offered() -> bool {
         .map(std::path::PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|h| std::path::Path::new(&h).join(".config")));
     config.is_some_and(|c| c.join("iliada/account.json").exists())
+}
+
+impl Page {
+    /// The title Search shows: Greek on a Greek system.
+    pub fn shown_title(&self) -> &'static str {
+        if crate::greek() { self.title_el() } else { self.title }
+    }
+
+    pub fn title_el(&self) -> &'static str {
+        let t = greek_page(self.title).0;
+        if t.is_empty() { self.title } else { t }
+    }
+
+    pub fn words_el(&self) -> &'static str {
+        greek_page(self.title).1
+    }
+}
+
+impl QuickAction {
+    pub fn shown_title(&self) -> &'static str {
+        if crate::greek() { self.title_el() } else { self.title }
+    }
+
+    pub fn title_el(&self) -> &'static str {
+        let t = greek_action(self.title).0;
+        if t.is_empty() { self.title } else { t }
+    }
+
+    pub fn words_el(&self) -> &'static str {
+        greek_action(self.title).1
+    }
+}
+
+fn greek_page(title: &str) -> (&'static str, &'static str) {
+    match title {
+        "Wi-Fi" => ("Wi-Fi", "wifi ασύρματο δίκτυο διαδίκτυο"),
+        "Network" => ("Δίκτυο", "δίκτυο ethernet καλώδιο διαδίκτυο"),
+        "VPN" => ("VPN", "vpn"),
+        "Bluetooth" => ("Μπλουτούθ", "bluetooth μπλουτούθ ακουστικά συσκευές"),
+        "Appearance" => ("Εμφάνιση", "εμφάνιση θέμα σκούρο ανοιχτό χρώματα"),
+        "Wallpaper" => ("Ταπετσαρία", "ταπετσαρία φόντο εικόνα επιφάνεια"),
+        "Dock" => ("Dock", "dock γραμμή εφαρμογών"),
+        "Panel" => ("Γραμμή συστήματος", "γραμμή συστήματος πάνω μπάρα"),
+        "Workspaces" => ("Χώροι εργασίας", "χώροι εργασίας εικονικές επιφάνειες"),
+        "Window Management" => ("Διαχείριση παραθύρων", "παράθυρα παράθεση εστίαση"),
+        "Displays" => ("Οθόνες", "οθόνη ανάλυση κλίμακα φωτεινότητα νυχτερινό"),
+        "Sound" => ("Ήχος", "ήχος ένταση ηχεία μικρόφωνο"),
+        "Power & Battery" => ("Ενέργεια και μπαταρία", "μπαταρία ενέργεια ύπνος αναστολή"),
+        "Keyboard" => ("Πληκτρολόγιο", "πληκτρολόγιο διάταξη γλώσσα πληκτρολόγηση"),
+        "Keyboard Shortcuts" => ("Συντομεύσεις πληκτρολογίου", "συντομεύσεις πλήκτρα"),
+        "Mouse" => ("Ποντίκι", "ποντίκι δείκτης ταχύτητα"),
+        "Touchpad" => ("Επιφάνεια αφής", "επιφάνεια αφής χειρονομίες κύλιση"),
+        "Users" => ("Χρήστες", "χρήστες λογαριασμοί κωδικός σύνδεση"),
+        "Date & Time" => ("Ημερομηνία και ώρα", "ώρα ρολόι ζώνη ημερομηνία"),
+        "Region & Language" => ("Περιοχή και γλώσσα", "γλώσσα περιοχή μορφές"),
+        "Default Apps" => ("Προεπιλεγμένες εφαρμογές", "προεπιλογή εφαρμογές περιηγητής"),
+        "Startup Apps" => ("Εφαρμογές εκκίνησης", "εκκίνηση σύνδεση αυτόματη"),
+        "Accessibility" => ("Προσβασιμότητα", "προσβασιμότητα μεγέθυνση ανάγνωση αντίθεση"),
+        "Style" => ("Στυλ", "στυλ εμφάνιση mac κλασικό dock"),
+        "Phone" => ("Τηλέφωνο", "τηλέφωνο android iphone σύζευξη πρόχειρο"),
+        "Notifications" => ("Ειδοποιήσεις", "ειδοποιήσεις μην ενοχλείτε"),
+        "Language" => ("Γλώσσα", "γλώσσα ελληνικά αγγλικά μετάφραση"),
+        "Iliada Account" => ("Λογαριασμός Ιλιάδας", "λογαριασμός σύνδεση συγχρονισμός"),
+        "Privacy" => ("Απόρρητο", "απόρρητο άδειες κάμερα μικρόφωνο αρχεία"),
+        "Homer" => ("Όμηρος", "όμηρος βοηθός μοντέλο κλειδί"),
+        "Updates" => ("Ενημερώσεις", "ενημερώσεις έκδοση αναβάθμιση"),
+        "Backup" => ("Αντίγραφα ασφαλείας", "αντίγραφα ασφαλείας επαναφορά github"),
+        "Services" => ("Υπηρεσίες", "υπηρεσίες ssh διακομιστής"),
+        "Command-Line Tools" => ("Εργαλεία γραμμής εντολών", "εργαλεία τερματικό πακέτα"),
+        "About This Computer" => ("Σχετικά με αυτόν τον υπολογιστή", "σχετικά σύστημα έκδοση υλικό μνήμη δίσκος"),
+        _ => ("", ""),
+    }
+}
+
+fn greek_action(title: &str) -> (&'static str, &'static str) {
+    match title {
+        "Dark Mode" => ("Σκούρο θέμα", "σκούρο θέμα νύχτα εμφάνιση"),
+        "Light Mode" => ("Ανοιχτό θέμα", "ανοιχτό θέμα μέρα εμφάνιση"),
+        "Lock Screen" => ("Κλείδωμα οθόνης", "κλείδωμα οθόνη"),
+        "Sleep" => ("Αναστολή", "αναστολή ύπνος"),
+        "Restart…" => ("Επανεκκίνηση…", "επανεκκίνηση"),
+        "Shut Down…" => ("Τερματισμός…", "τερματισμός σβήσιμο"),
+        "Log Out…" => ("Αποσύνδεση…", "αποσύνδεση"),
+        "Mute / Unmute" => ("Σίγαση", "σίγαση ήχος ένταση"),
+        "Turn Wi-Fi Off" => ("Απενεργοποίηση Wi-Fi", "wifi απενεργοποίηση ασύρματο"),
+        "Turn Wi-Fi On" => ("Ενεργοποίηση Wi-Fi", "wifi ενεργοποίηση ασύρματο"),
+        "Take a Screenshot" => ("Στιγμιότυπο οθόνης", "στιγμιότυπο οθόνη"),
+        "Check for Updates" => ("Έλεγχος για ενημερώσεις", "ενημέρωση έλεγχος"),
+        _ => ("", ""),
+    }
 }
 
 #[cfg(test)]

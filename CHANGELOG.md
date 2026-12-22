@@ -2,6 +2,48 @@
 
 ## Unreleased
 
+- Homer can use apps, type, and see the screen: his control service finds
+  the tools it needs, and screenshots work.
+- Search on a Greek system finds apps and Settings pages by their Greek
+  names ("ρυθμίσεις", "αρχεία", "υπολογ"), and shows those names, Ask Homer,
+  and Search the web in Greek.
+- Search's hints are plain: type to search, Enter to open, Tab for more.
+- The Homer panel speaks Greek on a Greek system.
+- Settings' window is titled Settings, not COSMIC Settings.
+- The top bar's Workspaces button is Χώροι εργασίας on a Greek system.
+- The keyboard layout indicator no longer crashes at login when you have
+  two layouts.
+- The compositor finds the Mac shortcuts setting, so it no longer logs
+  that the setting is missing. Mac shortcuts stay off until you turn them
+  on.
+- Homer opens the browser you named, and says a page is open only when
+  that window is there.
+- Everyday Chrome describes its page, so Homer can read it.
+- Homer answers in the language of your latest message, without mixing
+  Greek and English.
+- Files can make its large picture previews on first open.
+- Workspaces finds the compositor settings it needs, so it no longer logs
+  that they are missing.
+- On a Greek system, Settings shows Μπλουτούθ in the sidebar.
+- Settings, Homer keeps the model menu clear of its description on a small
+  screen.
+- Homer's window speaks Greek on a Greek system.
+- Opening something from Search brings its window forward, even when it
+  was already open behind others.
+- The question that lets apps take screenshots shows a camera, not a
+  blank square.
+- The top bar keeps its colours when the look is applied again.
+- Notification banners wait for a slow first sign-in, instead of giving
+  up before the desktop is ready.
+- On a Greek system, the question that lets apps take screenshots is in
+  Greek.
+- Search shows an app from agora with that app's own icon, and the extra
+  actions on a file or a copied item are in Greek on a Greek system.
+- Homer's messages send you to Settings → Homer, the page's name now.
+- The sign-in and lock screens show a face when you have no picture yet.
+- agora and Welcome show Google Chrome with Chrome's logo, not a globe.
+- Search and Applications in the dock are sharp, like the other icons.
+
 ## 0.2.15 (2026-12-17)
 
 - No more coloured specks beside the dock on some computers (Intel

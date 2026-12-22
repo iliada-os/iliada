@@ -45,9 +45,13 @@ fn value(s: &str) -> String {
 /// Fields copied from the app's own desktop entry (shipped in `Resources/`).
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Upstream {
+    pub name_el: Option<String>,
     pub comment: Option<String>,
+    pub comment_el: Option<String>,
     pub generic_name: Option<String>,
+    pub generic_name_el: Option<String>,
     pub keywords: Option<String>,
+    pub keywords_el: Option<String>,
     /// The Wayland app id / X11 class its windows use. Lets the desktop
     /// connect a running window to this entry (icon, dock pinning).
     pub wm_class: Option<String>,
@@ -76,9 +80,13 @@ pub fn upstream_entry(b: &Bundle) -> Upstream {
         let Some((k, v)) = line.split_once('=').filter(|_| main) else { continue };
         let v = Some(value(v.trim()));
         match k.trim() {
+            "Name[el]" => u.name_el = v,
             "Comment" => u.comment = v,
+            "Comment[el]" => u.comment_el = v,
             "GenericName" => u.generic_name = v,
+            "GenericName[el]" => u.generic_name_el = v,
             "Keywords" => u.keywords = v,
+            "Keywords[el]" => u.keywords_el = v,
             "StartupWMClass" => u.wm_class = v,
             _ => {}
         }
@@ -109,9 +117,13 @@ pub fn desktop_entry(b: &Bundle, iliada_run: &Path, icon: Option<&Path>) -> Stri
     }
     let up = upstream_entry(b);
     for (key, v) in [
+        ("Name[el]", &up.name_el),
         ("Comment", &up.comment),
+        ("Comment[el]", &up.comment_el),
         ("GenericName", &up.generic_name),
+        ("GenericName[el]", &up.generic_name_el),
         ("Keywords", &up.keywords),
+        ("Keywords[el]", &up.keywords_el),
         ("StartupWMClass", &up.wm_class),
     ] {
         if let Some(v) = v {
@@ -245,7 +257,7 @@ mod tests {
         if gui {
             fs::write(
                 l.resources().join("org.gnome.Calculator.desktop"),
-                "[Desktop Entry]\nName=Calculator\nComment=Perform arithmetic\nKeywords=math;sum;\n[Desktop Action x]\nComment=ignored\n",
+                "[Desktop Entry]\nName=Calculator\nName[el]=Αριθμομηχανή\nComment=Perform arithmetic\nComment[el]=Υπολογισμοί\nKeywords=math;sum;\nKeywords[el]=υπολογισμός;άθροισμα;\n[Desktop Action x]\nComment=ignored\nName[el]=ignored\n",
             )
             .unwrap();
         }
@@ -285,6 +297,10 @@ mod tests {
         assert!(text.contains("Categories=Utility;"));
         assert!(text.contains("Comment=Perform arithmetic\n"), "only [Desktop Entry] keys are copied");
         assert!(text.contains("Keywords=math;sum;"));
+        assert!(text.contains("Name[el]=Αριθμομηχανή\n"), "Greek names stay on the exported launcher");
+        assert!(text.contains("Comment[el]=Υπολογισμοί\n"));
+        assert!(text.contains("Keywords[el]=υπολογισμός;άθροισμα;\n"));
+        assert!(!text.contains("Name[el]=ignored"), "desktop actions are not copied");
         assert!(text.contains("StartupWMClass=org.gnome.Calculator"), "window ↔ entry matching");
         assert!(
             text.contains(&format!("Icon={}", calc.join("Contents/Resources/icon.svg").display())),

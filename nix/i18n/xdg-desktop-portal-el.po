@@ -1,0 +1,249 @@
+# Greek translation for xdg-desktop-portal.
+# Iliada, 2026.
+msgid ""
+msgstr ""
+"Project-Id-Version: xdg-desktop-portal\n"
+"Report-Msgid-Bugs-To: \n"
+"PO-Revision-Date: 2026-12-21 00:00+0200\n"
+"Last-Translator: Iliada\n"
+"Language-Team: Greek\n"
+"Language: el\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#: src/background.c:941
+#, c-format
+msgid "Allow %s to Run in the Background?"
+msgstr "Να επιτρέπεται στο %s να εκτελείται στο παρασκήνιο;"
+
+#: src/background.c:945
+#, c-format
+msgid "%s wants to be started automatically and run in the background"
+msgstr "Το %s θέλει να ξεκινά αυτόματα και να εκτελείται στο παρασκήνιο"
+
+#: src/background.c:947
+#, c-format
+msgid "%s wants to run in the background"
+msgstr "Το %s θέλει να εκτελείται στο παρασκήνιο"
+
+#: src/background.c:948
+msgid ""
+"The ‘run in background’ permission can be changed at any time from the app "
+"settings"
+msgstr ""
+"Η άδεια εκτέλεσης στο παρασκήνιο αλλάζει όποτε θέλετε από τις ρυθμίσεις της "
+"εφαρμογής"
+
+#: src/background.c:952
+msgid "Don't allow"
+msgstr "Να μην επιτρέπεται"
+
+#: src/background.c:953 src/screenshot.c:275 src/wallpaper.c:192
+msgid "Allow"
+msgstr "Να επιτρέπεται"
+
+#: src/camera.c:105
+#, c-format
+msgid "Allow %s to Use the Camera?"
+msgstr "Να επιτρέπεται στο %s να χρησιμοποιεί την κάμερα;"
+
+#: src/camera.c:106
+#, c-format
+msgid "%s wants to access the camera"
+msgstr "Το %s θέλει πρόσβαση στην κάμερα"
+
+#: src/camera.c:110
+msgid "Allow Apps to Use the Camera?"
+msgstr "Να επιτρέπεται στις εφαρμογές να χρησιμοποιούν την κάμερα;"
+
+#: src/camera.c:111
+msgid "An app wants to access the camera"
+msgstr "Μια εφαρμογή θέλει πρόσβαση στην κάμερα"
+
+#: src/camera.c:114 src/screenshot.c:327 src/wallpaper.c:208
+msgid "This permission can be changed at any time from the privacy settings"
+msgstr "Αυτή η άδεια αλλάζει όποτε θέλετε από τις ρυθμίσεις απορρήτου"
+
+#: src/dynamic-launcher.c:127
+#, c-format
+msgid "Desktop file id missing .desktop suffix: %s"
+msgstr "Λείπει η κατάληξη .desktop από το αναγνωριστικό: %s"
+
+#: src/dynamic-launcher.c:138
+#, c-format
+msgid "Desktop file id is not valid"
+msgstr "Το αναγνωριστικό του αρχείου επιφάνειας εργασίας δεν είναι έγκυρο"
+
+#: src/dynamic-launcher.c:316
+#, c-format
+msgid "Desktop entry given to Install() not a valid key file"
+msgstr "Η καταχώριση που δόθηκε στο Install() δεν είναι έγκυρο αρχείο κλειδιών"
+
+#: src/dynamic-launcher.c:329
+#, c-format
+msgid "Desktop entry given to Install() must have exactly one group"
+msgstr "Η καταχώριση που δόθηκε στο Install() πρέπει να έχει ακριβώς μία ομάδα"
+
+#: src/dynamic-launcher.c:368
+#, c-format
+msgid "Token given is invalid: %s"
+msgstr "Το διακριτικό δεν είναι έγκυρο: %s"
+
+#: src/dynamic-launcher.c:411
+#, c-format
+msgid "Desktop entry given to Install() not valid"
+msgstr "Η καταχώριση που δόθηκε στο Install() δεν είναι έγκυρη"
+
+#: src/dynamic-launcher.c:420 src/dynamic-launcher.c:896
+#: src/dynamic-launcher.c:945
+#, c-format
+msgid "Desktop file exceeds max size (%d): %s"
+msgstr "Το αρχείο επιφάνειας εργασίας ξεπερνά το μέγιστο μέγεθος (%d): %s"
+
+#: src/dynamic-launcher.c:618
+#, c-format
+msgid "Given URI is invalid: %s"
+msgstr "Το URI δεν είναι έγκυρο: %s"
+
+#: src/dynamic-launcher.c:640
+#, c-format
+msgid "Invalid launcher type: %x"
+msgstr "Μη έγκυρος τύπος εκκινητή: %x"
+
+#: src/dynamic-launcher.c:647
+#, c-format
+msgid "Unsupported launcher type: %x"
+msgstr "Μη υποστηριζόμενος τύπος εκκινητή: %x"
+
+#: src/dynamic-launcher.c:713 src/dynamic-launcher.c:788
+msgid "Dynamic launcher icon failed validation"
+msgstr "Το εικονίδιο του εκκινητή δεν πέρασε τον έλεγχο"
+
+#: src/dynamic-launcher.c:806
+#, c-format
+msgid "RequestInstallToken() not allowed for app id %s"
+msgstr "Το RequestInstallToken() δεν επιτρέπεται για το αναγνωριστικό %s"
+
+#: src/dynamic-launcher.c:985
+#, c-format
+msgid "Desktop file '%s' icon at unrecognized path"
+msgstr "Το εικονίδιο του αρχείου '%s' είναι σε άγνωστη διαδρομή"
+
+#: src/dynamic-launcher.c:1008
+#, c-format
+msgid "Desktop file '%s' icon failed to serialize"
+msgstr "Το εικονίδιο του αρχείου '%s' δεν αποθηκεύτηκε"
+
+#: src/dynamic-launcher.c:1047
+#, c-format
+msgid "No dynamic launcher exists with id '%s'"
+msgstr "Δεν υπάρχει εκκινητής με αναγνωριστικό '%s'"
+
+#: src/dynamic-launcher.c:1066
+#, c-format
+msgid "Failed to create GDesktopAppInfo for launcher with id '%s'"
+msgstr "Αποτυχία δημιουργίας GDesktopAppInfo για τον εκκινητή '%s'"
+
+#: src/location.c:555
+msgid "Deny Access"
+msgstr "Άρνηση πρόσβασης"
+
+#: src/location.c:557
+msgid "Grant Access"
+msgstr "Παραχώρηση πρόσβασης"
+
+#: src/location.c:563
+#, c-format
+msgid "Allow %s to Access Your Location?"
+msgstr "Να επιτρέπεται στο %s να βλέπει την τοποθεσία σας;"
+
+#: src/location.c:573
+#, c-format
+msgid "%s wants to use your location"
+msgstr "Το %s θέλει να χρησιμοποιήσει την τοποθεσία σας"
+
+#: src/location.c:579
+msgid "Allow Apps to Access Your Location?"
+msgstr "Να επιτρέπεται στις εφαρμογές να βλέπουν την τοποθεσία σας;"
+
+#: src/location.c:580
+msgid "An app wants to use your location"
+msgstr "Μια εφαρμογή θέλει να χρησιμοποιήσει την τοποθεσία σας"
+
+#: src/location.c:583
+msgid "Location access can be changed at any time from the privacy settings"
+msgstr "Η πρόσβαση στην τοποθεσία αλλάζει όποτε θέλετε από τις ρυθμίσεις απορρήτου"
+
+#: src/screenshot.c:273 src/wallpaper.c:190
+msgid "Deny"
+msgstr "Άρνηση"
+
+#: src/screenshot.c:299
+#, c-format
+msgid "Allow %s to Take Screenshots?"
+msgstr "Να επιτρέπεται στο %s να τραβά στιγμιότυπα οθόνης;"
+
+#: src/screenshot.c:300
+#, c-format
+msgid "%s wants to take screenshots at any time"
+msgstr "Το %s θέλει να τραβά στιγμιότυπα οθόνης όποτε θέλει"
+
+#: src/screenshot.c:304
+#, c-format
+msgid "Allow %s to Take a Screenshot?"
+msgstr "Να επιτρέπεται στο %s να τραβήξει στιγμιότυπο οθόνης;"
+
+#: src/screenshot.c:305
+#, c-format
+msgid "%s wants to take a screenshot"
+msgstr "Το %s θέλει να τραβήξει στιγμιότυπο οθόνης"
+
+#. Note: this will set the screenshot permission for all unsandboxed
+#. * apps for which an app ID can't be determined.
+#.
+#: src/screenshot.c:316
+msgid "Allow Apps to Take Screenshots?"
+msgstr "Να επιτρέπεται στις εφαρμογές να τραβούν στιγμιότυπα οθόνης;"
+
+#: src/screenshot.c:317
+msgid "An app wants to take screenshots at any time"
+msgstr "Μια εφαρμογή θέλει να τραβά στιγμιότυπα οθόνης όποτε θέλει"
+
+#: src/screenshot.c:321
+msgid "Allow to Take a Screenshot?"
+msgstr "Να επιτρέπεται να τραβηχτεί στιγμιότυπο οθόνης;"
+
+#: src/screenshot.c:322
+msgid "An app wants to take a screenshot"
+msgstr "Μια εφαρμογή θέλει να τραβήξει στιγμιότυπο οθόνης"
+
+#: src/settings.c:196 src/settings.c:235
+msgid "Requested setting not found"
+msgstr "Η ρύθμιση που ζητήθηκε δεν βρέθηκε"
+
+#: src/usb.c:1333
+msgid "Device not available"
+msgstr "Η συσκευή δεν είναι διαθέσιμη"
+
+#: src/usb.c:1347
+msgid "Not allowed"
+msgstr "Δεν επιτρέπεται"
+
+#: src/wallpaper.c:198
+#, c-format
+msgid "Allow %s to Set Backgrounds?"
+msgstr "Να επιτρέπεται στο %s να αλλάζει το φόντο;"
+
+#: src/wallpaper.c:199
+#, c-format
+msgid "%s wants to change the background image"
+msgstr "Το %s θέλει να αλλάξει την εικόνα φόντου"
+
+#: src/wallpaper.c:204
+msgid "Allow Apps to Set Backgrounds?"
+msgstr "Να επιτρέπεται στις εφαρμογές να αλλάζουν το φόντο;"
+
+#: src/wallpaper.c:205
+msgid "An app wants to change the background image"
+msgstr "Μια εφαρμογή θέλει να αλλάξει την εικόνα φόντου"

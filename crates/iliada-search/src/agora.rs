@@ -22,15 +22,34 @@ pub struct Offer {
 
 impl Offer {
     pub fn hit(&self) -> Hit {
-        let summary = if self.summary.is_empty() { "In agora".to_owned() } else { self.summary.clone() };
-        Hit::new(
+        let summary = if self.summary.is_empty() {
+            crate::text("In agora", "Στην Αγορά").to_owned()
+        } else {
+            self.summary.clone()
+        };
+        let install = crate::text("Install from agora", "Εγκατάσταση από την Αγορά");
+        let mut hit = Hit::new(
             Kind::Agora,
             self.name.clone(),
             Action::Run(vec!["iliada-search".into(), "install".into(), self.id.clone(), self.name.clone()]),
         )
-        .subtitle(format!("{summary} · Install from agora"))
-        .icon_name("org.iliada.Agora")
+        .subtitle(format!("{summary} · {install}"));
+        hit.icon = Some(offer_icon(&self.id));
+        hit
     }
+}
+
+/// The app's own icon, once agora has downloaded it. Until then, agora's.
+fn offer_icon(id: &str) -> crate::Icon {
+    if let Some(dir) = crate::cache_dir().map(|d| d.join("agora-icons")) {
+        for ext in ["svg", "png"] {
+            let path = dir.join(format!("{id}.{ext}"));
+            if path.is_file() {
+                return crate::Icon::Path(path);
+            }
+        }
+    }
+    crate::Icon::Name("org.iliada.Agora".into())
 }
 
 pub fn cache_path() -> Option<PathBuf> {

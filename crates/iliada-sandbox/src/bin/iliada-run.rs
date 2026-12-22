@@ -51,6 +51,11 @@ fn data_dir(app: &str) -> Result<PathBuf> {
     Ok(base.join("iliada/apps").join(app))
 }
 
+fn chromium_app(id: &str) -> bool {
+    let id = id.to_lowercase();
+    id.contains("google-chrome") || id.contains("chromium")
+}
+
 fn wayland_socket() -> Option<PathBuf> {
     let display = std::env::var_os("WAYLAND_DISPLAY")?;
     let path = PathBuf::from(display);
@@ -350,6 +355,10 @@ async fn main() -> Result<()> {
     let args: Vec<String> =
         args.into_iter().map(|a| a.strip_prefix("file://").map(str::to_owned).unwrap_or(a)).collect();
     spec.args = bundle.info.args.iter().cloned().chain(args).collect();
+    // Everyday Chrome must describe its page, or Homer can only see the frame.
+    if chromium_app(bundle.info.id.as_str()) && !spec.args.iter().any(|a| a == "--force-renderer-accessibility") {
+        spec.args.insert(0, "--force-renderer-accessibility".into());
+    }
     spec.grants = granted;
     // Readable by screen readers and Homer, unless the person said no to
     // Homer using it (kept running until the app ends).
@@ -363,6 +372,12 @@ async fn main() -> Result<()> {
     };
     spec.grants.a11y = _a11y.as_ref().map(|p| p.socket.clone());
     spec.env.extend(bundle.info.env.iter().map(|(k, v)| (k.clone(), v.clone())));
+    // Search (and anyone else who started this app) may have asked the
+    // compositor to bring the new window forward. The sandbox starts empty,
+    // so the token has to be copied in.
+    if let Some(token) = std::env::var("XDG_ACTIVATION_TOKEN").ok().filter(|t| !t.is_empty()) {
+        spec.env.push(("XDG_ACTIVATION_TOKEN".into(), token));
+    }
 
     let backend = backend_for(tier, &host);
     let mut handle = backend.launch(&spec).await?;
