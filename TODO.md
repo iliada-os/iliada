@@ -7,68 +7,64 @@ they belong; keep each one short enough to act on.
 
 ## Next
 
-1. **Default look: minimal and macOS-like.** The default desktop should
-   be a calm, minimal, macOS-like theme. Other styles stay in Settings,
-   Style, for people who want them.
-
-2. **Homer still asks before using most apps.** Chrome is allowed.
+1. **Homer still asks before using most apps.** Chrome is allowed.
    Firefox, Calculator and the rest still ask, even in Auto with full
    access. In Auto, changing a permission also always asks.
 
-3. **Two Homer windows at once.** The Homer app and the Homer panel can
+2. **Two Homer windows at once.** The Homer app and the Homer panel can
    both be open, and Search lists Homer twice. Opening Homer again should
    bring the one that is already there forward, or the panel should be
    the only extra face.
 
-4. **The desktop still feels late.** Search on a cold Super press,
+3. **The desktop still feels late.** Search on a cold Super press,
    Settings taking several seconds to appear, the first sign-in, and a
    4 GB computer with a spinning disk (issue #33: the login screen's
    start, two people logged in at once).
 
-5. **Blurry icons, and a screen stuck at 1024x768.** Issue #31: icons
+4. **Blurry icons, and a screen stuck at 1024x768.** Issue #31: icons
    look blurry on a 1080p screen. Search and Applications in the dock
    were made sharp in 0.2.16; check the rest. A monitor that gives no
    EDID only offers 1024x768 and below, and the whole screen is
    stretched. The website screenshots still look soft.
 
-6. **Small screens.** Settings at 1024x768 cuts off long Greek names in
+5. **Small screens.** Settings at 1024x768 cuts off long Greek names in
    the sidebar. agora's sidebar takes almost half the window, and an
    app's card wraps its text a word per line.
 
-7. **Search should feel automatic.** Letters typed as soon as Super is
+6. **Search should feel automatic.** Letters typed as soon as Super is
    pressed still reach the window behind. Search should take those
    letters, and results should appear as they are typed.
 
-8. **Keep the website on the latest release.** After a release, the
+7. **Keep the website on the latest release.** After a release, the
    download on iliada-os.com should match it the same day, in the
    separate `iliada-os/website` repo. Replace the screenshots with sharp
    ones from the current desktop.
 
-9. **COSMIC 1.12.** Released upstream on 20 November 2026; nixpkgs is still
+8. **COSMIC 1.12.** Released upstream on 20 November 2026; nixpkgs is still
    at 1.11. Wait for nixpkgs or package it ourselves, then carry Iliada's
    COSMIC patches forward.
 
-10. **Phone link, more.** Send files both ways and show the phone's
-    notifications on the computer (the KDE Connect share and notification
-    packets), each with its own switch in Settings, Phone.
+9. **Phone link, more.** Send files both ways and show the phone's
+   notifications on the computer (the KDE Connect share and notification
+   packets), each with its own switch in Settings, Phone.
 
-11. **Homer's controls for other AI apps (MCP).** Offer what Homer can do
+10. **Homer's controls for other AI apps (MCP).** Offer what Homer can do
     with apps (read and use windows, Chrome, the screen) to AI apps the
     person chooses, as an MCP server, through the same gate: per-app
     answers, a yes before anything that sends or deletes, the Stop key, the
     banner and the log. Off until the person turns it on in Settings, Homer.
 
-12. **Send feedback.** In Settings, About and through Homer ("this is
+11. **Send feedback.** In Settings, About and through Homer ("this is
     broken"): a short text, and if the person agrees, the recent error log
     with names and paths taken out. A small service receives it (a
     Cloudflare Worker next to the website) and files a private issue.
 
-13. **Error reports, if the person agrees.** Asked once in the Setup
+12. **Error reports, if the person agrees.** Asked once in the Setup
     Assistant, off until then, changeable in Settings, Privacy. When an
     app or part of the system crashes, send what crashed, the version and
     the last error lines, without names, paths or addresses.
 
-14. **Security tools, a pack.** A "Security tools" choice in the Setup
+13. **Security tools, a pack.** A "Security tools" choice in the Setup
     Assistant's software step and in agora, off by default, with one line
     on what they are for: nmap, Wireshark, Metasploit, Burp Suite, sqlmap,
     hashcat, John the Ripper, aircrack-ng, Ghidra (all in nixpkgs).

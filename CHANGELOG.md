@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- A calmer desktop to start with, familiar from a Mac: window buttons on
+  the left, a dock with only your apps, Search by the clock, and a quiet
+  wallpaper. A computer where nobody picked a style gets it with this
+  update. For the look you had, pick Iliada in Settings, Style.
+- The Mac-like style is easier on the eyes: solid windows with a thin grey
+  edge in place of a thick blue one, and softer colours in its wallpaper.
+  If you had already picked it, pick it again in Settings, Style.
+- The Terminal is no longer in the dock, unless you have changed your dock.
+  It is still in Applications, and you can keep it in the dock.
+
 ## 0.2.16 (2026-12-22)
 
 - Homer can use apps, type, and see the screen: his control service finds

@@ -24,14 +24,14 @@ pub const WALLPAPERS: &str = "/run/current-system/sw/share/backgrounds";
 /// One of Iliada's looks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Style {
-    /// Calm neutral greys with Iliada's bronze as the accent (the default).
+    /// Calm neutral greys with Iliada's bronze as the accent.
     Iliada,
     /// COSMIC as System76 ships it.
     Cosmic,
     /// Familiar from Windows: a taskbar at the bottom, a clear blue accent.
     Classic,
-    /// Familiar from macOS: a top bar and a dock, a bright blue accent,
-    /// and frosted glass.
+    /// Familiar from macOS, and the default: a top bar and a dock of
+    /// frosted glass, solid windows with a thin grey edge, a blue accent.
     Mac,
 }
 
@@ -76,7 +76,11 @@ pub struct Layout {
 }
 
 impl Style {
-    pub const ALL: [Style; 4] = [Style::Iliada, Style::Cosmic, Style::Classic, Style::Mac];
+    /// The style of everyone who has not picked one.
+    pub const DEFAULT: Style = Style::Mac;
+
+    /// In the order Settings shows them: the default first.
+    pub const ALL: [Style; 4] = [Style::Mac, Style::Iliada, Style::Classic, Style::Cosmic];
 
     pub fn id(self) -> &'static str {
         match self {
@@ -93,34 +97,47 @@ impl Style {
 
     pub fn dark(self) -> ThemeBuilder {
         let b = ThemeBuilder::dark();
-        self.finish(match self {
-            Style::Iliada => b.accent(rgb(0xD6A257)),
-            Style::Cosmic => return b,
-            Style::Classic => b.accent(rgb(0x4CA0E0)).bg_color(rgba(0x202020)),
-            Style::Mac => b.accent(rgb(0x0A84FF)).bg_color(rgba(0x1E1E1E)),
-        })
+        self.finish(
+            match self {
+                Style::Iliada => b.accent(rgb(0xD6A257)),
+                Style::Cosmic => return b,
+                Style::Classic => b.accent(rgb(0x4CA0E0)).bg_color(rgba(0x202020)),
+                Style::Mac => b.accent(rgb(0x0A84FF)).bg_color(rgba(0x1E1E1E)),
+            },
+            0x5A5A5A,
+        )
     }
 
     pub fn light(self) -> ThemeBuilder {
         let b = ThemeBuilder::light();
-        self.finish(match self {
-            Style::Iliada => b.accent(rgb(0x9A5F1C)),
-            Style::Cosmic => return b,
-            Style::Classic => b.accent(rgb(0x0067C0)).bg_color(rgba(0xF3F3F3)),
-            Style::Mac => b.accent(rgb(0x007AFF)).bg_color(rgba(0xECECEC)),
-        })
+        self.finish(
+            match self {
+                Style::Iliada => b.accent(rgb(0x9A5F1C)),
+                Style::Cosmic => return b,
+                Style::Classic => b.accent(rgb(0x0067C0)).bg_color(rgba(0xF3F3F3)),
+                Style::Mac => b.accent(rgb(0x007AFF)).bg_color(rgba(0xECECEC)),
+            },
+            0xB4B4B4,
+        )
     }
 
-    /// The window outline in the accent colour. Frosted glass (the desktop
-    /// blurred behind the bar, dock, menus and windows) only in the Mac-like
-    /// style, whose look it is: solid surfaces are calmer and easier to read.
-    fn finish(self, mut b: ThemeBuilder) -> ThemeBuilder {
-        let glass = self == Style::Mac;
-        b.window_hint = b.accent;
-        b.frosted_panel = glass;
-        b.frosted_applets = glass;
-        b.frosted_system_interface = glass;
-        b.frosted_windows = glass;
+    /// The outline of the window in use: the accent colour, or in the
+    /// Mac-like style a thin line in `edge`, a grey. Frosted glass (the
+    /// desktop blurred behind the bar, dock and menus) only in the Mac-like
+    /// style, whose look it is. Windows are solid in every style: calmer,
+    /// and easier to read.
+    fn finish(self, mut b: ThemeBuilder, edge: u32) -> ThemeBuilder {
+        let mac = self == Style::Mac;
+        if mac {
+            b.window_hint = Some(rgb(edge));
+            b.active_hint = 1;
+        } else {
+            b.window_hint = b.accent;
+        }
+        b.frosted_panel = mac;
+        b.frosted_applets = mac;
+        b.frosted_system_interface = mac;
+        b.frosted_windows = false;
         b
     }
 
@@ -307,12 +324,12 @@ pub fn default_mode() -> ThemeMode {
 /// `wallpapers` is where the wallpapers are at build time.
 pub fn write_defaults(dir: &Path, wallpapers: &Path) -> Result<()> {
     let root = dir.join("cosmic");
-    write_themes(Style::Iliada, dir)?;
+    write_themes(Style::DEFAULT, dir)?;
     default_mode().write_entry(&Config::with_custom_path(THEME_MODE_ID, ThemeMode::VERSION, dir.to_owned())?)?;
-    for (id, version, key, value) in layout_files(&Style::Iliada.layout()) {
+    for (id, version, key, value) in layout_files(&Style::DEFAULT.layout()) {
         write_key(&root, id, version, key, &value)?;
     }
-    let wallpaper = wallpaper_entry(&wallpapers.join(Style::Iliada.wallpaper()));
+    let wallpaper = wallpaper_entry(&wallpapers.join(Style::DEFAULT.wallpaper()));
     write_key(&root, "com.system76.CosmicBackground", 1, "all", &wallpaper)?;
     // Off until Settings turns Mac shortcuts on. Written so the compositor
     // finds the key instead of logging that it is missing.
@@ -397,16 +414,21 @@ const MAC_BEHAVIOURS: [(&str, &str); 3] = [
 ];
 
 /// Whether this person wants the Mac-like style's behaviours with it (the
-/// "Also use Mac behaviour" tick; on until they untick it).
+/// "Also use Mac behaviour" tick). Until they say, on for someone who picked
+/// a style, and off for someone who never did: the default style is the look
+/// only, so no key does something new on a computer that was only updated.
 pub fn mac_behaviour_wanted(root: &Path) -> bool {
-    read_key(root, "org.iliada.Style", "mac_behaviour").is_none_or(|v| v != "false")
+    match read_key(root, "org.iliada.Style", "mac_behaviour") {
+        Some(v) => v != "false",
+        None => current(root).is_some(),
+    }
 }
 
 /// The "Also use Mac behaviour" tick: remembered, and applied at once when
 /// the Mac-like style is the one in use.
 pub fn choose_mac_behaviour(root: &Path, on: bool) -> Result<()> {
     write_key(root, "org.iliada.Style", 1, "mac_behaviour", &on.to_string())?;
-    if current(root) == Some(Style::Mac) {
+    if current(root).unwrap_or(Style::DEFAULT) == Style::Mac {
         set_mac_behaviour(root, on)?;
     }
     Ok(())
@@ -500,7 +522,39 @@ mod tests {
         assert!(Style::Mac.light().build().accent_color().blue > 0.9);
         assert!(!Style::Iliada.dark().frosted_panel && !Style::Iliada.dark().frosted_windows);
         assert!(!Style::Classic.light().frosted_panel);
-        assert!(Style::Mac.light().frosted_windows && Style::Mac.dark().frosted_panel);
+        assert!(Style::Mac.light().frosted_applets && Style::Mac.dark().frosted_panel);
+        assert!(Style::ALL.iter().all(|s| *s == Style::Cosmic || !s.dark().frosted_windows));
+    }
+
+    #[test]
+    fn the_default_is_mac_like_with_a_thin_grey_window_edge() {
+        assert_eq!(Style::DEFAULT, Style::Mac);
+        assert_eq!(Style::ALL[0], Style::DEFAULT);
+        for b in [Style::Mac.dark(), Style::Mac.light()] {
+            let edge = b.window_hint.unwrap();
+            assert!(edge.red == edge.green && edge.green == edge.blue, "a grey, got {edge:?}");
+            assert_eq!(b.active_hint, 1);
+        }
+        assert_eq!(Style::Iliada.dark().window_hint, Style::Iliada.dark().accent);
+    }
+
+    #[test]
+    fn someone_who_never_picked_a_style_keeps_their_keys() {
+        let config = temp("never-picked");
+        let root = config.join("cosmic");
+        assert!(!mac_behaviour_wanted(&root), "the default style is the look only");
+        // The tick works on the default style too, before any style is picked.
+        choose_mac_behaviour(&root, true).unwrap();
+        assert!(mac_behaviour_wanted(&root));
+        assert_eq!(read_key(&root, "com.system76.CosmicComp", "mac_shortcuts").as_deref(), Some("true"));
+        choose_mac_behaviour(&root, false).unwrap();
+        assert_eq!(read_key(&root, "com.system76.CosmicComp", "mac_shortcuts").as_deref(), Some("false"));
+        std::fs::remove_dir_all(&config).unwrap();
+
+        // Someone who picked another style is offered them with the Mac-like one.
+        apply(Style::Classic, &root, false, false).unwrap();
+        assert!(mac_behaviour_wanted(&root));
+        std::fs::remove_dir_all(&config).unwrap();
     }
 
     #[test]
@@ -622,7 +676,8 @@ mod tests {
         let is_dark = std::fs::read_to_string(root.join("com.system76.CosmicTheme.Mode/v1/is_dark")).unwrap();
         assert_eq!(is_dark.trim(), "true");
         let bg = std::fs::read_to_string(root.join("com.system76.CosmicBackground/v1/all")).unwrap();
-        assert!(bg.contains("/nix/store/x-wallpapers/share/backgrounds/iliada/calm-sea.png"), "{bg}");
+        assert!(bg.contains("/nix/store/x-wallpapers/share/backgrounds/iliada/dunes.png"), "{bg}");
+        assert_eq!(read_key(&root, "com.system76.CosmicTk", "mac_window_buttons").as_deref(), Some("true"));
         assert!(root.join("com.system76.CosmicPanel/v1/entries").exists());
         assert_eq!(
             std::fs::read_to_string(root.join("com.system76.CosmicComp/v1/mac_shortcuts")).unwrap().trim(),
