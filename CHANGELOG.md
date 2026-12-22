@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.16 (2026-12-22)
+
 - Homer can use apps, type, and see the screen: his control service finds
   the tools it needs, and screenshots work.
 - Search on a Greek system finds apps and Settings pages by their Greek
