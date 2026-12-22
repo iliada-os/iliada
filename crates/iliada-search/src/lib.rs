@@ -212,6 +212,28 @@ impl Hit {
     }
 }
 
+/// A Search label in the session language.
+pub fn text(en: &'static str, el: &'static str) -> &'static str {
+    if greek() { el } else { en }
+}
+
+/// Whether this session is in Greek. Search matches Greek names either way;
+/// it shows them when the language is Greek.
+pub fn greek() -> bool {
+    for key in ["LC_ALL", "LC_MESSAGES", "LANG"] {
+        if let Ok(v) = std::env::var(key) {
+            let v = v.trim();
+            if !v.is_empty() && v != "C" && v != "POSIX" {
+                return v.starts_with("el");
+            }
+        }
+    }
+    std::fs::read_to_string("/etc/locale.conf")
+        .ok()
+        .and_then(|t| t.lines().find_map(|l| l.strip_prefix("LANG=").map(|s| s.trim_matches('"').to_owned())))
+        .is_some_and(|l| l.starts_with("el"))
+}
+
 /// `$XDG_RUNTIME_DIR`, where the sockets live.
 pub fn runtime_dir() -> Option<PathBuf> {
     std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from)

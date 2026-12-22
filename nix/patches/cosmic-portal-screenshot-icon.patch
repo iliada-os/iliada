@@ -1,0 +1,30 @@
+diff --git a/src/access.rs b/src/access.rs
+index 94fac33..a8e6d79 100644
+--- a/src/access.rs
++++ b/src/access.rs
+@@ -200,15 +200,16 @@ pub(crate) fn view(portal: &CosmicPortal) -> cosmic::Element<'_, Msg> {
+         .spacing(spacing.space_xxs as f32) // space_l
+         .align_x(Alignment::Center);
+ 
+-    let icon = icon::Icon::from(
+-        icon::from_name(
+-            args.options
+-                .icon
+-                .as_ref()
+-                .map_or("image-missing", |name| name.as_str()),
+-        )
+-        .size(64),
+-    );
++    let icon_name = args.options.icon.as_deref().unwrap_or("image-missing");
++    // The screenshot question asks for a GNOME name. COSMIC's own camera
++    // is the icon this desktop actually ships.
++    let icon_name = match icon_name {
++        "applets-screenshooter-symbolic" | "applets-screenshooter" => {
++            "accessories-screenshot-symbolic"
++        }
++        other => other,
++    };
++    let icon = icon::Icon::from(icon::from_name(icon_name).size(64));
+ 
+     let control = column![text(args.body.as_str()), options].spacing(spacing.space_m as f32);
+ 

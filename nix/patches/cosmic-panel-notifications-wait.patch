@@ -1,0 +1,27 @@
+diff --git a/cosmic-panel-bin/src/main.rs b/cosmic-panel-bin/src/main.rs
+index 8b0923d..f5380a6 100644
+--- a/cosmic-panel-bin/src/main.rs
++++ b/cosmic-panel-bin/src/main.rs
+@@ -210,8 +210,12 @@ fn main() -> Result<()> {
+                 .await;
+             let _ = process_manager.set_max_restarts(999999).await;
+ 
++            // Iliada: a slow first sign-in can take longer than five seconds
++            // before the notification daemon is listening. Wait for it, so
++            // the panel does not close the socket and leave banners without
++            // a connection.
+             let mut notifications_proxy =
+-                match tokio::time::timeout(Duration::from_secs(5), notifications_conn()).await {
++                match tokio::time::timeout(Duration::from_secs(60), notifications_conn()).await {
+                     Ok(Ok(p)) => Some(p),
+                     _ => {
+                         error!("Failed to connect to the notifications daemon.");
+@@ -236,7 +240,7 @@ fn main() -> Result<()> {
+                     ) => {
+                         let Some(proxy) = notifications_proxy.as_mut() else {
+                             notifications_proxy = match tokio::time::timeout(
+-                                Duration::from_secs(1),
++                                Duration::from_secs(30),
+                                 notifications_conn(),
+                             )
+                             .await

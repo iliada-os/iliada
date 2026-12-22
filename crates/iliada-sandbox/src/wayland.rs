@@ -58,6 +58,22 @@ fn socket_name(app_id: &str) -> String {
     format!("wayland-{id}-{}", std::process::id())
 }
 
+/// Remove display sockets left by an earlier run whose process is gone.
+fn sweep_stale(dir: &Path) {
+    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    for e in entries.flatten() {
+        let name = e.file_name();
+        let Some(name) = name.to_str() else { continue };
+        let Some(pid) = name.rsplit_once('-').and_then(|(_, p)| p.parse::<u32>().ok()) else { continue };
+        if !name.starts_with("wayland-") {
+            continue;
+        }
+        if !std::path::Path::new(&format!("/proc/{pid}")).exists() {
+            let _ = std::fs::remove_file(e.path());
+        }
+    }
+}
+
 struct State;
 
 impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for State {
@@ -109,6 +125,7 @@ pub fn secure_display(host: &Path, dir: &Path, app_id: &str) -> Result<SecureDis
         globals.bind(&qh, 1..=1, ()).context("the display offers no security contexts (wp_security_context_v1)")?;
 
     std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
+    sweep_stale(dir);
     let path = dir.join(socket_name(app_id));
     let _ = std::fs::remove_file(&path);
     let listener = UnixListener::bind(&path).with_context(|| format!("creating {}", path.display()))?;
@@ -140,6 +157,18 @@ mod tests {
         let n = socket_name("org.debian/../x y");
         assert!(n.starts_with("wayland-org.debian_.._x_y-"));
         assert!(!n.contains('/'));
+    }
+
+    #[test]
+    fn stale_sockets_of_dead_processes_are_removed() {
+        let dir = tempfile::tempdir().unwrap();
+        let dead = dir.path().join("wayland-org.debian.google-chrome-stable-999999");
+        let live = dir.path().join(format!("wayland-org.debian.google-chrome-stable-{}", std::process::id()));
+        std::fs::write(&dead, "").unwrap();
+        std::fs::write(&live, "").unwrap();
+        sweep_stale(dir.path());
+        assert!(!dead.exists(), "a socket whose process is gone is removed");
+        assert!(live.exists(), "this process's socket stays");
     }
 
     #[test]

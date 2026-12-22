@@ -1,0 +1,22 @@
+diff --git a/cosmic-panel-button/src/lib.rs b/cosmic-panel-button/src/lib.rs
+index 68c55af..3d6096a 100644
+--- a/cosmic-panel-button/src/lib.rs
++++ b/cosmic-panel-button/src/lib.rs
+@@ -169,8 +169,15 @@ impl cosmic::Application for Button {
+                 cosmic::Element::from(
+                     self.core.applet.applet_tooltip::<Msg>(
+                         self.icon_button_from_handle(
+-                            cosmic::widget::icon::from_name(self.desktop.icon.clone().unwrap())
+-                                .handle(),
++                            {
++                                // Iliada: look the icon up at the panel size.
++                                // With no size the theme returns 24 px, and the
++                                // dock then draws that at 48.
++                                let name = self.desktop.icon.clone().unwrap();
++                                let symbolic = name.ends_with("-symbolic");
++                                let size = self.core.applet.suggested_size(symbolic).0;
++                                cosmic::widget::icon::from_name(name).size(size).handle()
++                            },
+                         )
+                         .on_press_down(Msg::Press),
+                         self.desktop.name.clone(),

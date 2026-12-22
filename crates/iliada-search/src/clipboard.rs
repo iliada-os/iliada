@@ -466,23 +466,34 @@ impl Store {
     pub fn extras(&self, id: u64) -> Vec<Hit> {
         let Some(item) = self.get(id) else { return Vec::new() };
         let mut v = vec![
-            Hit::new(Kind::Action, "Paste", Action::RestoreClipboard { id, paste: true })
+            Hit::new(Kind::Action, crate::text("Paste", "Επικόλληση"), Action::RestoreClipboard { id, paste: true })
                 .icon_name("edit-paste-symbolic"),
-            Hit::new(Kind::Action, "Copy", Action::RestoreClipboard { id, paste: false })
+            Hit::new(Kind::Action, crate::text("Copy", "Αντιγραφή"), Action::RestoreClipboard { id, paste: false })
                 .icon_name("edit-copy-symbolic"),
         ];
         if item.pinned {
             v.push(
-                Hit::new(Kind::Action, "Unpin", Action::ClipboardPin { id, pinned: false })
-                    .icon_name("view-pin-symbolic"),
+                Hit::new(
+                    Kind::Action,
+                    crate::text("Unpin", "Ξεκαρφίτσωμα"),
+                    Action::ClipboardPin { id, pinned: false },
+                )
+                .icon_name("view-pin-symbolic"),
             );
         } else {
             v.push(
-                Hit::new(Kind::Action, "Pin", Action::ClipboardPin { id, pinned: true }).icon_name("view-pin-symbolic"),
+                Hit::new(Kind::Action, crate::text("Pin", "Καρφίτσωμα"), Action::ClipboardPin { id, pinned: true })
+                    .icon_name("view-pin-symbolic"),
             );
         }
-        v.push(Hit::new(Kind::Action, "Delete", Action::ClipboardDelete(id)).icon_name("edit-delete-symbolic"));
-        v.push(Hit::new(Kind::Action, "Clear All", Action::ClipboardClear).icon_name("edit-clear-all-symbolic"));
+        v.push(
+            Hit::new(Kind::Action, crate::text("Delete", "Διαγραφή"), Action::ClipboardDelete(id))
+                .icon_name("edit-delete-symbolic"),
+        );
+        v.push(
+            Hit::new(Kind::Action, crate::text("Clear All", "Καθαρισμός όλων"), Action::ClipboardClear)
+                .icon_name("edit-clear-all-symbolic"),
+        );
         v
     }
 

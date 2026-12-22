@@ -236,7 +236,7 @@ impl Api {
         if !status.is_success() {
             let msg = v["error"]["message"].as_str().unwrap_or("unknown error").to_owned();
             match status.as_u16() {
-                401 => bail!("the {who} API key was not accepted (Settings → Assistant)"),
+                401 => bail!("the {who} API key was not accepted (Settings → Homer)"),
                 402 => bail!("the {who} account is out of credit ({msg})"),
                 429 => bail!("{who} is busy or the account's limit was reached; try again shortly ({msg})"),
                 _ => bail!("{who} returned an error ({status}): {msg}"),

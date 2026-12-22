@@ -1,0 +1,47 @@
+diff --git a/src/greeter.rs b/src/greeter.rs
+index 852e219..7245920 100644
+--- a/src/greeter.rs
++++ b/src/greeter.rs
+@@ -840,10 +840,12 @@ impl App {
+                                     .align_x(Alignment::Center),
+                                 );
+                             } else {
+-                                // Empty transparent box for users without icons
++                                // Iliada: a person with no picture still gets a face.
+                                 column = column.push(
+                                     widget::container(
+-                                        widget::space::horizontal().width(Length::Fixed(78.0)),
++                                        widget::icon::from_name("avatar-default")
++                                            .size(78)
++                                            .icon(),
+                                     )
+                                     .padding(0.0)
+                                     .width(Length::Fill)
+diff --git a/src/locker.rs b/src/locker.rs
+index ce1b3d1..33df9f1 100644
+--- a/src/locker.rs
++++ b/src/locker.rs
+@@ -522,13 +522,17 @@ impl App {
+                     .align_x(Alignment::Center),
+                 );
+             } else {
+-                // Empty transparent box for users without icons
++                // Iliada: a person with no picture still gets a face.
+                 column = column.push(
+-                    widget::container(widget::space::horizontal().width(Length::Fixed(78.0)))
+-                        .padding(0.0)
+-                        .width(Length::Fill)
+-                        .height(Length::Fixed(78.0))
+-                        .align_x(Alignment::Center),
++                    widget::container(
++                        widget::icon::from_name("avatar-default")
++                            .size(78)
++                            .icon(),
++                    )
++                    .padding(0.0)
++                    .width(Length::Fill)
++                    .height(Length::Fixed(78.0))
++                    .align_x(Alignment::Center),
+                 );
+             }
+ 

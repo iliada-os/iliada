@@ -114,7 +114,7 @@ fn last_part(id: &str) -> &str {
 
 /// A result for an open window: its title, its app's name and icon.
 pub fn window_hit(w: &Window, app: Option<&App>) -> Hit {
-    let name = app.map_or_else(|| w.app_id.clone(), |a| a.name.clone());
+    let name = app.map_or_else(|| w.app_id.clone(), |a| a.shown_name().to_owned());
     let title = if w.title.trim().is_empty() { name.clone() } else { w.title.clone() };
     let icon = app.and_then(|a| a.icon.clone()).unwrap_or_else(|| {
         Icon::Name(if w.app_id.is_empty() { "application-x-executable".into() } else { w.app_id.clone() })
@@ -170,6 +170,9 @@ impl Fuzzy {
     }
     /// A description or keywords: only when a word starts with the query.
     fn word(&mut self, text: &str, lower: &str) -> Option<i64> {
+        if text.is_empty() {
+            return None;
+        }
         let w = word_start(text, lower);
         if w < 250 {
             return None;
@@ -180,6 +183,10 @@ impl Fuzzy {
 
 /// Extra points when the query starts the name or one of its words
 /// ("term" → Terminal, "edit" → Text Editor).
+fn close_name(fz: &mut Fuzzy, text: &str, lower: &str) -> Option<i64> {
+    if text.is_empty() { None } else { fz.close(text, lower) }
+}
+
 fn word_start(name: &str, q: &str) -> i64 {
     let n = name.to_lowercase();
     if n.starts_with(q) {
@@ -281,8 +288,8 @@ impl Engine {
 
         let apps = self.apps.read().unwrap_or_else(|e| e.into_inner());
         for app in apps.iter() {
-            let name = fz.close(&app.name, &lower);
-            let other = [&app.generic, &app.keywords, &app.comment]
+            let name = close_name(&mut fz, &app.name, &lower).max(close_name(&mut fz, &app.name_el, &lower));
+            let other = [&app.generic, &app.keywords, &app.comment, &app.generic_el, &app.keywords_el, &app.comment_el]
                 .iter()
                 .filter(|t| !t.is_empty())
                 .filter_map(|t| fz.word(t, &lower))
@@ -316,14 +323,21 @@ impl Engine {
         }
         drop(apps);
         for page in PAGES.iter().filter(|p| p.shown()) {
-            if let Some(s) = fz.close(page.title, &lower).or_else(|| fz.word(page.words, &lower)) {
+            if let Some(s) = close_name(&mut fz, page.title, &lower)
+                .max(close_name(&mut fz, page.title_el(), &lower))
+                .or_else(|| fz.word(page.words, &lower))
+                .or_else(|| fz.word(page.words_el(), &lower))
+            {
                 let mut h = page.hit();
                 h.score = 1000 + s + usage.boost(&h.key);
                 hits.push(h);
             }
         }
         for a in ACTIONS {
-            if let Some(s) = fz.close(a.title, &lower).or_else(|| fz.word(a.words, &lower))
+            if let Some(s) = close_name(&mut fz, a.title, &lower)
+                .max(close_name(&mut fz, a.title_el(), &lower))
+                .or_else(|| fz.word(a.words, &lower))
+                .or_else(|| fz.word(a.words_el(), &lower))
                 && a.applies()
             {
                 let mut h = a.hit();
@@ -465,7 +479,9 @@ impl Engine {
             .map(|a| {
                 let mut argv = a.exec.clone();
                 argv.push(path.display().to_string());
-                Hit { action: Action::Run(argv), subtitle: "Open With".into(), ..a.hit() }
+                Hit {
+                    action: Action::Run(argv), subtitle: crate::text("Open With", "Άνοιγμα με").into(), ..a.hit()
+                }
             })
             .collect();
         v.sort_by(|a, b| a.title.cmp(&b.title));
@@ -511,9 +527,17 @@ fn mime_type(path: &Path) -> Option<String> {
 }
 
 pub fn homer_hit(q: &str) -> Hit {
-    Hit::new(Kind::Homer, format!("Ask Homer “{q}”"), Action::AskHomer(q.to_owned()))
-        .subtitle("Homer answers, or does it for you")
-        .icon_name("org.iliada.Assistant")
+    let title = if crate::greek() {
+        format!("Ρωτήστε τον Όμηρο «{q}»")
+    } else {
+        format!("Ask Homer “{q}”")
+    };
+    let subtitle = if crate::greek() {
+        "Ο Όμηρος απαντά, ή το κάνει για εσάς"
+    } else {
+        "Homer answers, or does it for you"
+    };
+    Hit::new(Kind::Homer, title, Action::AskHomer(q.to_owned())).subtitle(subtitle).icon_name("org.iliada.Assistant")
 }
 
 pub fn web_hit(q: &str) -> Hit {
@@ -525,7 +549,17 @@ pub fn web_hit(q: &str) -> Hit {
             _ => url.push_str(&format!("%{b:02X}")),
         }
     }
-    let title = if q.is_empty() { "Search the web".to_owned() } else { format!("Search the web for “{q}”") };
+    let title = if crate::greek() {
+        if q.is_empty() {
+            "Αναζήτηση στον ιστό".to_owned()
+        } else {
+            format!("Αναζήτηση στον ιστό για «{q}»")
+        }
+    } else if q.is_empty() {
+        "Search the web".to_owned()
+    } else {
+        format!("Search the web for “{q}”")
+    };
     Hit::new(Kind::Web, title, Action::Url(url)).subtitle("DuckDuckGo").icon_name("web-browser").score(-1)
 }
 
@@ -581,16 +615,20 @@ mod tests {
             files.insert(&Path::new("/home/a").join(p), d);
         }
         let apps = [
-            "Terminal|cosmic-term|Use the command line",
-            "Files|cosmic-files|Browse files",
-            "Firefox|firefox|Web Browser",
+            "Terminal|cosmic-term|Use the command line|Τερματικό",
+            "Files|cosmic-files|Browse files|Αρχεία",
+            "Settings|cosmic-settings|Change settings|Ρυθμίσεις",
+            "Firefox|firefox|Web Browser|",
         ]
         .iter()
         .map(|s| {
             let p: Vec<_> = s.split('|').collect();
             parse_entry(
                 p[1],
-                &format!("[Desktop Entry]\nType=Application\nName={}\nExec={}\nComment={}\n", p[0], p[1], p[2]),
+                &format!(
+                    "[Desktop Entry]\nType=Application\nName={}\nName[el]={}\nExec={}\nComment={}\n",
+                    p[0], p[3], p[1], p[2]
+                ),
             )
             .unwrap()
         })
@@ -643,6 +681,9 @@ mod tests {
         assert_eq!(answer.icon, Some(Icon::Name("accessories-calculator".into())));
         assert_eq!(titles(&e, "wifi", false)[0], "Wi-Fi");
         assert!(titles(&e, "dark", false).contains(&"Dark Mode".to_owned()));
+        assert_eq!(titles(&e, "ρυθμίσεις", false)[0], "Settings");
+        assert_eq!(titles(&e, "αρχεία", false)[0], "Files");
+        assert_eq!(titles(&e, "όμηρος", false)[0], "Homer");
     }
 
     #[test]
