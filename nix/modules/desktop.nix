@@ -19,9 +19,10 @@ let
     root = ../..;
     fileset = lib.fileset.unions [ ../../Cargo.toml ../../Cargo.lock ../../crates ../../apps ];
   };
-  # Iliada's wallpapers (nix/branding/wallpaper), one per style: the calm
-  # sea (Troy and the Achaean ships in an evening haze; the default), Ribbons
-  # (Classic), Dunes (Mac-like); and the original wine-dark sea at dusk.
+  # Iliada's wallpapers (nix/branding/wallpaper), one per style: Dunes
+  # (Mac-like; the default), the calm sea (Iliada: Troy and the Achaean ships
+  # in an evening haze), Ribbons (Classic); and the original wine-dark sea at
+  # dusk.
   # The COSMIC style uses COSMIC's own nebula.
   # Print (and ⌘⇧3/4/5 with Mac shortcuts): a picture of the screen in
   # Pictures/Screenshots, then a note in plain words ("Saved in Pictures")
@@ -73,6 +74,10 @@ let
       fi
       args+=(-fill "$3" -draw "roundrectangle 64,42 372,214 10,10")
       args+=(-fill '#FFFFFF14' -draw "roundrectangle 72,64 160,206 6,6")
+      if [ "$1" = mac ]; then
+        args+=(-fill '#FF5F57' -draw "circle 76,53 79,53" -fill '#FEBC2E' -draw "circle 87,53 90,53")
+        args+=(-fill '#28C840' -draw "circle 98,53 101,53")
+      fi
       args+=(-fill "$4" -draw "roundrectangle 78,76 154,88 4,4")
       for y in 96 112 128 144; do args+=(-fill '#FFFFFF40' -draw "roundrectangle 78,$y 140,$((y+6)) 3,3"); done
       for y in 76 96 116 136 156 176; do args+=(-fill '#FFFFFF30' -draw "roundrectangle 172,$y 356,$((y+8)) 3,3"); done
@@ -83,7 +88,7 @@ let
     preview iliada $w/calm-sea.png '#1B1B1BF2' '#D6A257' dock
     preview cosmic ${pkgs.cosmic-wallpapers}/share/backgrounds/cosmic/orion_nebula_nasa_heic0601a.jpg '#1B1B1BF2' '#63D0DF' dock
     preview classic $w/ribbons.png '#202020F2' '#4CA0E0' taskbar
-    preview mac $w/dunes.png '#1E1E1ED0' '#0A84FF' dock
+    preview mac $w/dunes.png '#1E1E1EF2' '#0A84FF' dock
   '';
   themeIds = "com.system76.CosmicTheme.Dark com.system76.CosmicTheme.Light com.system76.CosmicTheme.Dark.Builder com.system76.CosmicTheme.Light.Builder";
   # COSMIC's apps under plain names, in English and Greek (left out when a
@@ -533,11 +538,11 @@ in
         mkdir -p $out/share/cosmic
         cp -r ${pkgs.cosmic-panel.src}/data/default_schema/. $out/share/cosmic/
         chmod -R u+w $out/share/cosmic
-        # Iliada's style (iliada_settings::style): neutral greys with bronze
-        # as the accent, solid surfaces, dark mode,
-        # the top bar and dock (the Notification Center at the right end of
-        # the bar, in place of COSMIC's clock in the middle), and the calm
-        # sea wallpaper. People pick other styles in Settings → Style.
+        # The default style (iliada_settings::style): Mac-like, with dark
+        # mode, window buttons on the left, a top bar and dock of frosted
+        # glass (the Notification Center at the right end of the bar, in
+        # place of COSMIC's clock in the middle), and the Dunes wallpaper.
+        # People pick other styles in Settings → Style.
         ${desktopApps}/bin/iliada-theme $out/share ${wallpaper}/share/backgrounds
         files=$out/share/cosmic/com.system76.CosmicFiles/v1
         dock=$out/share/cosmic/com.system76.CosmicAppList/v1
@@ -621,7 +626,6 @@ in
             "org.iliada.Assistant",
             "com.system76.CosmicSettings",
             "com.system76.CosmicEdit",
-            "com.system76.CosmicTerm",
         ]
         EOF
         # Iliada's search (Spotlight for Iliada) in place of COSMIC's
@@ -763,6 +767,12 @@ in
           chmod u+w "$2/.atomicwrite-iliada/$(basename "$1")"
           mv "$2/.atomicwrite-iliada/$(basename "$1")" "$2/$(basename "$1")"
         }
+        # Someone who picked a style keeps it: only the default style's own
+        # theme follows a newer Iliada. (Their theme can be the same as the
+        # one saved here, if it was the default when they picked it.)
+        style=$(tr -d '"[:space:]' < "$base/org.iliada.Style/v1/style" 2>/dev/null || true)
+        follows=true
+        case "$style" in ""|mac) ;; *) follows=false ;; esac
         for id in ${themeIds}; do
           for v in v1 v2; do
             src=$sys/$id/$v
@@ -770,7 +780,7 @@ in
             dst=$base/$id/$v
             was=$saved/$id/$v
             mkdir -p "$dst" "$was"
-            if [ -z "$(ls -A "$dst")" ] || { [ -d "$was" ] && diff -rq "$dst" "$was" >/dev/null; }; then
+            if [ -z "$(ls -A "$dst")" ] || { $follows && [ -d "$was" ] && diff -rq "$dst" "$was" >/dev/null; }; then
               for f in "$src"/*; do
                 [ -f "$f" ] || continue
                 put_theme_key "$f" "$dst"
