@@ -1,7 +1,7 @@
 //! Iliada's looks (see iliada_settings::style).
 //!
 //!   iliada-theme <dir> <wallpapers>     write the system defaults under
-//!                                       <dir>/cosmic: the Iliada style, dark
+//!                                       <dir>/cosmic: the default style, dark
 //!                                       mode, the top bar and dock, and the
 //!                                       wallpaper (from <wallpapers>, the
 //!                                       built share/backgrounds)

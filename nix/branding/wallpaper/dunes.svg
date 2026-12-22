@@ -1,26 +1,29 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3840 2160" width="3840" height="2160">
-  <title>Dunes: soft hills of colour at dusk (Iliada's Mac-like style)</title>
+  <title>Dunes: soft, quiet hills at dusk (the Mac-like style, Iliada's default)</title>
   <defs>
-    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="2160" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#1B1F4B"/>
-      <stop offset="0.5" stop-color="#4B3A8C"/>
-      <stop offset="1" stop-color="#E58FA8"/>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1300" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#2A3A52"/>
+      <stop offset="0.55" stop-color="#5D7390"/>
+      <stop offset="1" stop-color="#D3BFAE"/>
     </linearGradient>
     <linearGradient id="h1" x1="0" y1="900" x2="0" y2="2160" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#F2A27E"/>
-      <stop offset="1" stop-color="#B9577F"/>
+      <stop offset="0" stop-color="#8E9DB2"/>
+      <stop offset="1" stop-color="#5C6E88"/>
     </linearGradient>
     <linearGradient id="h2" x1="0" y1="1200" x2="0" y2="2160" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#7A57C9"/>
-      <stop offset="1" stop-color="#3A2A7A"/>
+      <stop offset="0" stop-color="#587090"/>
+      <stop offset="1" stop-color="#34465F"/>
     </linearGradient>
     <linearGradient id="h3" x1="0" y1="1500" x2="0" y2="2160" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#3D6FE0"/>
-      <stop offset="1" stop-color="#1C2C6E"/>
+      <stop offset="0" stop-color="#34496A"/>
+      <stop offset="1" stop-color="#182437"/>
     </linearGradient>
-    <radialGradient id="glow" cx="2500" cy="1150" r="1100" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#FFD9B8" stop-opacity="0.75"/>
-      <stop offset="1" stop-color="#FFD9B8" stop-opacity="0"/>
+    <radialGradient id="glow" cx="2500" cy="1200" r="1700" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#F6E2CC" stop-opacity="0.6"/>
+      <stop offset="0.25" stop-color="#F6E2CC" stop-opacity="0.34"/>
+      <stop offset="0.5" stop-color="#F6E2CC" stop-opacity="0.13"/>
+      <stop offset="0.75" stop-color="#F6E2CC" stop-opacity="0.03"/>
+      <stop offset="1" stop-color="#F6E2CC" stop-opacity="0"/>
     </radialGradient>
   </defs>
   <rect width="3840" height="2160" fill="url(#sky)"/>

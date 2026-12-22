@@ -1714,8 +1714,8 @@ impl Panel {
         }
         if self.page() == Page::Style {
             let root = looks::user_config_root();
-            // Never chosen: the default, Iliada.
-            self.style = Some(looks::current(&root).unwrap_or(Style::Iliada));
+            // Never chosen: the default.
+            self.style = Some(looks::current(&root).unwrap_or(Style::DEFAULT));
             // A wallpaper of the person's own stays unless they ask.
             self.style_wallpaper = looks::wallpaper_is_from_a_style(&root);
             self.style_mac_behaviour = looks::mac_behaviour_wanted(&root);
