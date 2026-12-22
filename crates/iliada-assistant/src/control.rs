@@ -235,17 +235,33 @@ pub fn answer(v: &Value) -> Answer {
 
 /// Runs a control tool. `confirmed` is a token from a question the person
 /// said yes to. Anything the model put in the input under `ctx` is ignored:
-/// only the assistant says which conversation and mode this is.
-pub async fn call(name: &str, input: &Value, session: &str, auto: bool, confirmed: Option<&str>) -> Answer {
-    match request(&call_request(name, input, session, auto, confirmed)).await {
+/// only the assistant says which conversation and mode this is, and whether
+/// the person gave Homer full access.
+pub async fn call(
+    name: &str,
+    input: &Value,
+    session: &str,
+    auto: bool,
+    full_access: bool,
+    confirmed: Option<&str>,
+) -> Answer {
+    match request(&call_request(name, input, session, auto, full_access, confirmed)).await {
         Ok(v) => answer(&v),
         Err(e) => Answer::Failed(format!("{e:#}")),
     }
 }
 
-fn call_request(name: &str, input: &Value, session: &str, auto: bool, confirmed: Option<&str>) -> Value {
+fn call_request(
+    name: &str,
+    input: &Value,
+    session: &str,
+    auto: bool,
+    full_access: bool,
+    confirmed: Option<&str>,
+) -> Value {
     json!({ "tool": name, "input": input,
-            "ctx": { "session": session, "mode": if auto { "auto" } else { "ask" }, "confirmed": confirmed } })
+            "ctx": { "session": session, "mode": if auto { "auto" } else { "ask" },
+                     "full_access": full_access, "confirmed": confirmed } })
 }
 
 /// A new message from the person: Stop no longer holds.
@@ -333,11 +349,14 @@ mod tests {
             }
         });
         let input = json!({ "tab": "t1", "element": "3" });
-        let first =
-            answer(&request_at(&path, &call_request("browser_click", &input, "conv", true, None)).await.unwrap());
+        let first = answer(
+            &request_at(&path, &call_request("browser_click", &input, "conv", true, false, None)).await.unwrap(),
+        );
         let Answer::Confirm { token, .. } = first else { panic!("{first:?}") };
         let second = answer(
-            &request_at(&path, &call_request("browser_click", &input, "conv", true, Some(&token))).await.unwrap(),
+            &request_at(&path, &call_request("browser_click", &input, "conv", true, false, Some(&token)))
+                .await
+                .unwrap(),
         );
         assert_eq!(second, Answer::Done { text: "clicked".into(), image: None });
         server.await.unwrap();

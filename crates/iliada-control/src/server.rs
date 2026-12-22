@@ -4,7 +4,7 @@
 //!
 //! ```json
 //! {"tool": "browser_click", "input": {"tab": "t1", "element": "12"},
-//!  "ctx": {"session": "<conversation>", "mode": "ask", "confirmed": null}}
+//!  "ctx": {"session": "<conversation>", "mode": "ask", "full_access": false, "confirmed": null}}
 //! ```
 //!
 //! answered by one JSON line: `{"text": …, "image": …}`, `{"error": …}`,
@@ -116,6 +116,8 @@ impl Config {
 pub struct Ctx {
     pub session: String,
     pub ask_mode: bool,
+    /// The person gave Homer full access (Settings → Homer).
+    pub full_access: bool,
     pub confirmed: Option<String>,
 }
 
@@ -250,6 +252,7 @@ impl Server {
         let ctx = Ctx {
             session: s(c, "session").to_owned(),
             ask_mode: s(c, "mode") != "auto",
+            full_access: c["full_access"] == true,
             confirmed: c["confirmed"].as_str().map(str::to_owned),
         };
         match tool.as_str() {
@@ -434,6 +437,11 @@ impl Server {
                     app.name
                 )));
             }
+            // In Auto with full access he may already do anything the person
+            // can, so an app nobody decided about needs no question. Nothing
+            // is saved: without full access he asks again. The whole screen
+            // (every app at once) is still asked.
+            Control::Ask if !ctx.ask_mode && ctx.full_access && app.key != SCREEN => {}
             Control::Ask if !approved_now => {
                 if ctx.ask_mode {
                     ask.push(format!("Let Homer use {} for this request (read it, click and type in it)", app.name));
@@ -966,7 +974,7 @@ mod tests {
     }
 
     fn ctx(ask: bool) -> Ctx {
-        Ctx { session: "c1".into(), ask_mode: ask, confirmed: None }
+        Ctx { session: "c1".into(), ask_mode: ask, full_access: false, confirmed: None }
     }
 
     fn tok(tool: &str, input: &Value, grants: Vec<Grant>) -> Token {
@@ -1037,6 +1045,34 @@ mod tests {
         std::fs::write(t.path().join("system-permissions.toml"), "[homer]\ncontrol = false\n").unwrap();
         let screen = AppRef::screen();
         assert!(matches!(srv.gate(&mut st2, &ctx(false), "click", &json!({}), &screen, None), Err(Fail::Refuse(_))));
+    }
+
+    #[tokio::test]
+    async fn auto_with_full_access_uses_apps_without_asking() {
+        let t = tempfile::tempdir().unwrap();
+        let srv = server(t.path(), no_chrome());
+        let app = AppRef { key: "firefox".into(), name: "Firefox".into() };
+        let input = json!({});
+        let full = |ask: bool| Ctx { full_access: true, ..ctx(ask) };
+        let mut st = State::default();
+        assert!(srv.gate(&mut st, &full(false), "read_ui", &input, &app, None).is_ok());
+        // Nothing was saved or remembered: without full access he asks.
+        assert!(!t.path().join("permissions.toml").exists());
+        assert!(matches!(srv.gate(&mut st, &ctx(false), "read_ui", &input, &app, None), Err(Fail::Confirm(..))));
+        // Ask mode asks, whatever the access.
+        assert!(matches!(srv.gate(&mut st, &full(true), "read_ui", &input, &app, None), Err(Fail::Confirm(..))));
+        // Sending still waits for a yes, and so does the whole screen.
+        let send = Some(("send", "Click “Send”"));
+        assert!(matches!(srv.gate(&mut st, &full(false), "act_ui", &input, &app, send), Err(Fail::Confirm(..))));
+        let screen = AppRef::screen();
+        assert!(matches!(srv.gate(&mut st, &full(false), "click", &input, &screen, None), Err(Fail::Confirm(..))));
+        // A no stays a no, and Iliada's own questions stay out of reach.
+        let mut p = ControlPolicy::default();
+        p.set("firefox", Control::Deny);
+        p.save(&t.path().join("permissions.toml")).unwrap();
+        assert!(matches!(srv.gate(&mut st, &full(false), "read_ui", &input, &app, None), Err(Fail::Refuse(_))));
+        let prompt = AppRef { key: "host:iliada-prompt".into(), name: "Permission".into() };
+        assert!(matches!(srv.gate(&mut st, &full(false), "read_ui", &input, &prompt, None), Err(Fail::Refuse(_))));
     }
 
     #[tokio::test]

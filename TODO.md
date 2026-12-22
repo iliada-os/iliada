@@ -7,9 +7,10 @@ they belong; keep each one short enough to act on.
 
 ## Next
 
-1. **Homer still asks before using most apps.** Chrome is allowed.
-   Firefox, Calculator and the rest still ask, even in Auto with full
-   access. In Auto, changing a permission also always asks.
+1. **Homer asks before every permission change, even in Auto.** Using apps
+   no longer asks with full access. Decide whether a change of permission
+   should: the question is there so that an email or a web page Homer reads
+   cannot talk him into giving an app more freedom.
 
 2. **Two Homer windows at once.** The Homer app and the Homer panel can
    both be open, and Search lists Homer twice. Opening Homer again should
@@ -70,6 +71,22 @@ they belong; keep each one short enough to act on.
     hashcat, John the Ripper, aircrack-ng, Ghidra (all in nixpkgs).
 
 ## To check
+
+- GTK apps from agora (Calculator) keep their close button on the right in
+  the Mac-like style, and stay light in dark mode (seen in the dev VM). The
+  sandbox hides the desktop's settings from them. Chrome reads its own.
+
+- The first sign-in after an install takes about 4 minutes in the dev VM to
+  copy the theme (`iliada-look`, one small program after another for each
+  of about 240 files). Write them all from one program, then time a real
+  computer.
+
+- After picking Classic, the old dock stays above the taskbar for some
+  seconds before it goes.
+
+- Homer cannot read COSMIC's own apps (Text Editor, Files), as they do not
+  describe their windows. He needs the whole screen for them, which he asks
+  for once.
 
 - After 0.2.16, on a real Greek desktop: Homer opens the browser that
   was named and says a page is open only when it is; Homer can read

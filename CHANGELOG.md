@@ -11,6 +11,10 @@
   If you had already picked it, pick it again in Settings, Style.
 - The Terminal is no longer in the dock, unless you have changed your dock.
   It is still in Applications, and you can keep it in the dock.
+- When Homer acts on his own with full access, he uses Firefox, Calculator
+  and your other apps without asking about each one first. An app you said
+  no to stays off limits, and he still asks before he sends, deletes or
+  pays for anything.
 
 ## 0.2.16 (2026-12-22)
 
