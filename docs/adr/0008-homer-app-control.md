@@ -49,6 +49,10 @@ The same `~/.config/iliada/permissions.toml` (ADR 0007) holds:
   built-in programs that otherwise say `all = "unrestricted"`. This is
   decided for every app, even if the app does not declare it: it is about
   what Homer may do, not what the app asks for. The default is `ask`.
+  In Auto mode with full access, `ask` means yes: Homer may already run
+  any command as the person there, so the question protected nothing.
+  That yes is not saved, `deny` still wins, and the whole screen is
+  still asked.
 
 `/etc/iliada/permissions.toml` can only narrow: `[homer] control = false`
 or `controlled_by_homer = "deny"` for one app or `[all]`. A "no" there

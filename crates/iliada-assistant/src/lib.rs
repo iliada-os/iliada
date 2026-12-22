@@ -472,7 +472,7 @@ impl Assistant {
         }
         let mut token: Option<String> = None;
         for _ in 0..3 {
-            match control::call(name, &input, &session, auto, token.as_deref()).await {
+            match control::call(name, &input, &session, auto, self.full_access, token.as_deref()).await {
                 control::Answer::Confirm { question, token: t } => {
                     if !ui.approve(&question).await {
                         self.audit(name, &input, "declined");

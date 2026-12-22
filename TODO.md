@@ -11,9 +11,10 @@ they belong; keep each one short enough to act on.
    be a calm, minimal, macOS-like theme. Other styles stay in Settings,
    Style, for people who want them.
 
-2. **Homer still asks before using most apps.** Chrome is allowed.
-   Firefox, Calculator and the rest still ask, even in Auto with full
-   access. In Auto, changing a permission also always asks.
+2. **Homer asks before every permission change, even in Auto.** Using apps
+   no longer asks with full access. Decide whether a change of permission
+   should: the question is there so that an email or a web page Homer reads
+   cannot talk him into giving an app more freedom.
 
 3. **Two Homer windows at once.** The Homer app and the Homer panel can
    both be open, and Search lists Homer twice. Opening Homer again should

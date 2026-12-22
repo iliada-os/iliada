@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- When Homer acts on his own with full access, he uses Firefox, Calculator
+  and your other apps without asking about each one first. An app you said no to stays off
+  limits, and he still asks before he sends, deletes or pays for anything.
+
 ## 0.2.16 (2026-12-22)
 
 - Homer can use apps, type, and see the screen: his control service finds
