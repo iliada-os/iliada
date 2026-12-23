@@ -67,6 +67,20 @@ they belong; keep each one short enough to act on.
 
 ## To check
 
+- LibreOffice Writer shows blank pictures in its sidebar and message bar
+  (seen in the dev VM). The app has no SVG image loader: add
+  `librsvg2-common` to the LibreOffice recipes in the apps repo and look
+  again.
+
+- An app installed while Applications is open does not show up in it until
+  it is opened again.
+
+- Homer's small panel has a doubled outline at its corners in the Mac-like
+  style: his own rounded edge and the window's do not match.
+
+- agora's cards in a narrow window, and the Welcome page's cards, wrap an
+  app's name over two lines.
+
 - GTK apps from agora (Calculator) keep their close button on the right in
   the Mac-like style, and stay light in dark mode (seen in the dev VM). The
   sandbox hides the desktop's settings from them. Chrome reads its own.
@@ -88,9 +102,6 @@ they belong; keep each one short enough to act on.
   Chrome; Homer answers in the language of the latest message; the
   keyboard layout indicator stays up with two layouts; Search and
   Applications in the dock are sharp; a Greek top bar.
-
-- Opening Settings again while it is already open should keep one
-  window. The lock held in the last pass; check it again by clicking.
 
 - Windows on a PC with Intel graphics have a dotted halo around them
   where their shadow should be (agora, Chrome, Calculator). Probably the
@@ -166,9 +177,6 @@ they belong; keep each one short enough to act on.
 - Adding a person in Settings took about 30 seconds in the dev VM with no
   sign of progress: show that it is working. Check the time on real
   hardware.
-
-- The Welcome window (Setup Assistant) opened at every sign-in in the dev
-  VM. Make sure it stops once setup is finished.
 
 - The first sign-in takes 2 to 3 minutes before the bar and dock appear in
   the VM. Check on real hardware.

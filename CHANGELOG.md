@@ -19,6 +19,16 @@
   Alt+Space, brings the one that is open to the front, and a conversation
   in his small panel goes on in the app. Search lists him once, and his
   page in Settings is called Homer Settings there.
+- Applications shows all your apps on one page. An app you had just
+  installed could be hidden in a group such as Office. Groups you made
+  yourself stay.
+- Opening agora again brings its window forward instead of opening another,
+  and its list is easier to read: what an app could reach is under Details.
+- In Welcome, the button to install the apps you chose stays in view.
+- With no internet, Homer says so in plain words. His panel shows the same
+  picture of him as the dock.
+- File dialogs, screenshots and dark mode work in apps right after you sign
+  in; the part of the system behind them stopped at every start.
 
 ## 0.2.16 (2026-12-22)
 

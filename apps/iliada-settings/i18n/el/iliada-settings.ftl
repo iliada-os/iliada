@@ -553,6 +553,7 @@ homer-clear-history = Εκκαθάριση ιστορικού
 homer-delete-this = Διαγραφή αυτής της συνομιλίας
 homer-save-failed = Αυτή η συνομιλία δεν αποθηκεύτηκε: { $error }
 homer-did-not-allow = Δεν επιτρέψατε: { $action }
+homer-cant-connect = Δεν μπορώ να συνδεθώ με { $who }. Ελέγξτε τη σύνδεση στο διαδίκτυο και ρωτήστε ξανά.
 homer-wait = Περιμένετε πρώτα να τελειώσει αυτή η απάντηση.
 homer-undone-what = Αναιρέθηκε: { $what }.
 homer-undo-failed = Δεν αναιρέθηκε: { $error }

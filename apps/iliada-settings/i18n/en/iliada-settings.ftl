@@ -553,6 +553,7 @@ homer-clear-history = Clear history
 homer-delete-this = Delete this conversation
 homer-save-failed = This conversation could not be saved: { $error }
 homer-did-not-allow = You didn't allow: { $action }
+homer-cant-connect = I can't connect to { $who }. Check your internet connection, then ask again.
 homer-wait = Wait for this answer to finish first.
 homer-undone-what = Undone: { $what }.
 homer-undo-failed = Could not undo it: { $error }

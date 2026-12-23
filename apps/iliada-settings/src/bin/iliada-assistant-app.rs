@@ -384,6 +384,14 @@ fn show_requests() -> impl futures_util::Stream<Item = Message> {
     })
 }
 
+/// What went wrong, as the person reads it.
+fn said(e: &anyhow::Error) -> String {
+    match e.downcast_ref::<iliada_assistant::api::CantConnect>() {
+        Some(c) => iliada_settings::fl!("homer-cant-connect", who = c.0),
+        None => format!("{e:#}"),
+    }
+}
+
 fn ago(t: u64) -> String {
     iliada_settings::ago(t)
 }
@@ -573,7 +581,7 @@ impl App {
                         tokio::spawn(async move {
                             let ui = Window { tx: tx.clone() };
                             let mut a = assistant.lock().await;
-                            let r = a.send(&text, &ui).await.map_err(|e| format!("{e:#}"));
+                            let r = a.send(&text, &ui).await.map_err(|e| said(&e));
                             let _ = tx.send(Message::Reply(r, a.spent(), a.messages().to_vec()));
                         });
                         rx
@@ -692,7 +700,7 @@ impl App {
                 // The Iliad's first words, as Homer sang them, in every
                 // language; in English with a quiet translation below.
                 let mut welcome = widget::column::with_capacity(4)
-                    .push(widget::icon::from_name("iliada").size(72).icon())
+                    .push(widget::icon::from_name("org.iliada.Assistant").size(72).icon())
                     .push(widget::text::title3(GREETING));
                 if !iliada_settings::i18n::is_greek() {
                     welcome = welcome.push(widget::text::caption(GREETING_ENGLISH));
@@ -774,7 +782,7 @@ impl App {
         let spacing = cosmic::theme::spacing();
         let field = if self.assistant.is_some() { self.ask_field(20) } else { self.not_ready() };
         let top = widget::row::with_capacity(2)
-            .push(widget::icon::from_name("iliada").size(40).icon())
+            .push(widget::icon::from_name("org.iliada.Assistant").size(40).icon())
             .push(field)
             .spacing(spacing.space_s)
             .align_y(Alignment::Center);

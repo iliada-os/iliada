@@ -15,7 +15,8 @@ iliada-catalog.workspace = true
 iliada-bundle.workspace = true
 reqwest.workspace = true
 tokio.workspace = true
-libcosmic.workspace = true
+# One agora window: opening it again brings it forward.
+libcosmic = { workspace = true, features = ["single-instance"] }
 iliada-system.workspace = true
 iliada-settings = { path = "../iliada-settings" }
 futures-util.workspace = true
