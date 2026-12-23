@@ -13,6 +13,10 @@
 - In Settings, Services, printing comes first, apart from the services for
   developers.
 - agora starts with the apps most people look for.
+- Safer: an app can no longer trick Iliada into writing outside the app's
+  own folder when it starts.
+- Apps know where your Videos, Music and other folders are, when you let
+  them use these: HandBrake saves to Videos.
 - An open agora notices apps you get elsewhere, such as in Welcome, and
   Search lists agora once.
 

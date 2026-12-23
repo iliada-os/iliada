@@ -9,6 +9,8 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::appdir::Folder;
+
 /// Where an app finds `gtk-3.0/settings.ini` and `gtk-4.0/settings.ini`
 /// (first in its `XDG_CONFIG_DIRS`).
 pub const GUEST_CONFIG: &str = "/run/iliada/config";
@@ -50,30 +52,30 @@ impl Look {
         Some(Self { dark, buttons })
     }
 
-    /// The files' folder in an app's own data.
-    pub fn dir(data_dir: &Path) -> PathBuf {
-        data_dir.join(".cache/iliada/look")
+    /// The files' folder in `base`: where Iliada keeps files for the app
+    /// (`appdir::host_files`), or its own data when it runs in a VM.
+    pub fn dir(base: &Path) -> PathBuf {
+        base.join(".cache/iliada/look")
     }
 
     /// Writes them for the app whose files are at `root`.
-    pub fn write(&self, data_dir: &Path, root: &Path) -> std::io::Result<()> {
-        let dir = Self::dir(data_dir);
+    pub fn write(&self, base: &Path, root: &Path) -> std::io::Result<()> {
         // LibreOffice picks its dark icons only when the portal says dark:
         // it would draw black icons on a dark window. It stays light.
         let dark = self.dark && !root.join("usr/lib/libreoffice").exists();
         let ini =
             format!("[Settings]\ngtk-application-prefer-dark-theme={dark}\ngtk-decoration-layout={}\n", self.buttons);
         for gtk in ["gtk-3.0", "gtk-4.0"] {
-            std::fs::create_dir_all(dir.join("config").join(gtk))?;
-            std::fs::write(dir.join("config").join(gtk).join("settings.ini"), &ini)?;
+            Folder::make(base, &format!(".cache/iliada/look/config/{gtk}"))?.write("settings.ini", ini.as_bytes())?;
         }
-        std::fs::write(
-            dir.join("defaults"),
+        Folder::make(base, ".cache/iliada/look")?.write(
+            "defaults",
             format!(
                 "[org/gnome/desktop/interface]\ncolor-scheme='{}'\n\n[org/gnome/desktop/wm/preferences]\nbutton-layout='{}'\n",
                 if dark { "prefer-dark" } else { "default" },
                 self.buttons
-            ),
+            )
+            .as_bytes(),
         )
     }
 }

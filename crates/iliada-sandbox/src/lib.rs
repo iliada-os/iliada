@@ -17,6 +17,7 @@
 //! exercised in the Linux CI job and the dev VM.
 
 pub mod a11y;
+pub mod appdir;
 pub mod cloud_hypervisor;
 pub mod host;
 pub mod look;
@@ -84,6 +85,13 @@ pub struct Grants {
     /// A filtered proxy to the accessibility bus (`a11y.rs`): screen
     /// readers and Homer can read the app's controls.
     pub a11y: Option<PathBuf>,
+}
+
+impl Grants {
+    /// The folders the app may use, by their names in its home.
+    pub fn folder_names(&self) -> impl Iterator<Item = &str> {
+        self.folders.iter().chain(&self.read_only_folders).map(|(_, name)| name.as_str())
+    }
 }
 
 /// The user's sound server sockets, as found on the host.

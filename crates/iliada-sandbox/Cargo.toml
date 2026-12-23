@@ -22,6 +22,8 @@ wayland-client = "0.31"
 wayland-protocols = { version = "0.32", features = ["client", "staging"] }
 # The accessibility proxy's "stop when I go" pipe (a11y.rs).
 command-fds = "0.3"
+# Writing into an app's folder without following its links (appdir.rs).
+rustix = { version = "1", features = ["fs"] }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }

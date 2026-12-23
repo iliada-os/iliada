@@ -17,6 +17,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result, bail};
 use iliada_bundle::policy::{self, AppFacts, Key, Policy, Value};
 use iliada_bundle::{Bundle, IsolationTier};
+use iliada_sandbox::appdir::Folder;
 use iliada_sandbox::cloud_hypervisor::CloudHypervisorBackend;
 use iliada_sandbox::{Grants, HostIsolationConfig, NetworkPolicy, SandboxSpec, SoundSockets, backend_for};
 use iliada_types::KnownDir;
@@ -339,8 +340,9 @@ async fn main() -> Result<()> {
     let data = data_dir(bundle.info.id.as_str())?;
     // The usual folders of a home, so apps that create only the last level
     // (gnome-sudoku's ~/.local/share/gnome-sudoku) can save.
+    std::fs::create_dir_all(&data).with_context(|| format!("creating {}", data.display()))?;
     for d in [".config", ".cache", ".local/share", ".local/state"] {
-        let _ = std::fs::create_dir_all(data.join(d));
+        let _ = Folder::make(&data, d);
     }
     let mut spec = SandboxSpec::from_bundle(&bundle, &host, network, data)?;
     // The app's own display socket, so COSMIC knows it is sandboxed (no

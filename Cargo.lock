@@ -1440,6 +1440,7 @@ dependencies = [
  "iliada-bundle",
  "iliada-ipc",
  "iliada-types",
+ "rustix",
  "serde",
  "serde_json",
  "tempfile",
