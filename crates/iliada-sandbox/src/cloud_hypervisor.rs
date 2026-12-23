@@ -107,6 +107,7 @@ fn resolved_desktop() -> HostDesktop {
         mime: r(d.mime),
         opengl_driver: r(d.opengl_driver),
         locale: d.locale,
+        look: d.look,
     }
 }
 
@@ -398,6 +399,9 @@ impl IsolationBackend for CloudHypervisorBackend {
         }
         tokio::fs::create_dir_all(&spec.data_dir).await?;
         crate::namespace::write_identity(&spec.data_dir)?;
+        if let Some(look) = crate::look::Look::for_session() {
+            look.write(&spec.data_dir, &spec.bundle.join("Contents/Root"))?;
+        }
         // The user running the app owns its data directory. Inside the VM
         // the app runs as that user too, not as root: an app's own sandbox
         // (Firefox's, Chromium's) can then create its user namespaces,
