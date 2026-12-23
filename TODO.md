@@ -67,6 +67,11 @@ they belong; keep each one short enough to act on.
 
 ## To check
 
+- LibreOffice stays light in dark mode: it picks its dark icons only when
+  the desktop portal says it is dark, and apps cannot reach the portal. A
+  filtered bus with only the portal's settings would fix it, and let open
+  apps follow a change of mode at once.
+
 - LibreOffice Writer shows blank pictures in its sidebar and message bar
   (seen in the dev VM). The app has no SVG image loader: add
   `librsvg2-common` to the LibreOffice recipes in the apps repo and look

@@ -55,12 +55,14 @@ impl Look {
         data_dir.join(".cache/iliada/look")
     }
 
-    pub fn write(&self, data_dir: &Path) -> std::io::Result<()> {
+    /// Writes them for the app whose files are at `root`.
+    pub fn write(&self, data_dir: &Path, root: &Path) -> std::io::Result<()> {
         let dir = Self::dir(data_dir);
-        let ini = format!(
-            "[Settings]\ngtk-application-prefer-dark-theme={}\ngtk-decoration-layout={}\n",
-            self.dark, self.buttons
-        );
+        // LibreOffice picks its dark icons only when the portal says dark:
+        // it would draw black icons on a dark window. It stays light.
+        let dark = self.dark && !root.join("usr/lib/libreoffice").exists();
+        let ini =
+            format!("[Settings]\ngtk-application-prefer-dark-theme={dark}\ngtk-decoration-layout={}\n", self.buttons);
         for gtk in ["gtk-3.0", "gtk-4.0"] {
             std::fs::create_dir_all(dir.join("config").join(gtk))?;
             std::fs::write(dir.join("config").join(gtk).join("settings.ini"), &ini)?;
@@ -69,7 +71,7 @@ impl Look {
             dir.join("defaults"),
             format!(
                 "[org/gnome/desktop/interface]\ncolor-scheme='{}'\n\n[org/gnome/desktop/wm/preferences]\nbutton-layout='{}'\n",
-                if self.dark { "prefer-dark" } else { "default" },
+                if dark { "prefer-dark" } else { "default" },
                 self.buttons
             ),
         )
@@ -103,12 +105,19 @@ mod tests {
     #[test]
     fn the_files_say_dark_and_which_side() {
         let data = tempfile::tempdir().unwrap();
-        Look { dark: true, buttons: "close,minimize,maximize:".into() }.write(data.path()).unwrap();
+        let root = tempfile::tempdir().unwrap();
+        let look = Look { dark: true, buttons: "close,minimize,maximize:".into() };
+        look.write(data.path(), root.path()).unwrap();
         let read = |f: &str| std::fs::read_to_string(Look::dir(data.path()).join(f)).unwrap();
         for gtk in ["gtk-3.0", "gtk-4.0"] {
             let ini = read(&format!("config/{gtk}/settings.ini"));
             assert!(ini.contains("prefer-dark-theme=true") && ini.contains("layout=close,minimize,maximize:"));
         }
         assert!(read("defaults").contains("color-scheme='prefer-dark'"));
+        // LibreOffice: light, with its buttons on the same side.
+        std::fs::create_dir_all(root.path().join("usr/lib/libreoffice")).unwrap();
+        look.write(data.path(), root.path()).unwrap();
+        let ini = read("config/gtk-3.0/settings.ini");
+        assert!(ini.contains("prefer-dark-theme=false") && ini.contains("layout=close,minimize,maximize:"));
     }
 }

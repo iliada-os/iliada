@@ -170,6 +170,9 @@ fn bwrap_prefix(spec: &SandboxSpec, host: &HostIsolationConfig, desktop: &HostDe
             push(&["--ro-bind-try", &p(&look.join("defaults")), look::GUEST_DEFAULTS]);
         }
         push(&["--setenv", "GSETTINGS_BACKEND", "keyfile"]);
+        // libadwaita asks only the portal, which apps cannot reach, unless
+        // it is told to read these settings.
+        push(&["--setenv", "ADW_DISABLE_PORTAL", "1"]);
     }
     if spec.network == NetworkPolicy::Nat {
         // Name resolution and TLS roots from the host, read-only.
@@ -388,7 +391,7 @@ impl IsolationBackend for NamespaceBackend {
         tokio::fs::create_dir_all(&spec.data_dir).await?;
         write_identity(&spec.data_dir)?;
         if let Some(look) = &self.desktop.look {
-            look.write(&spec.data_dir)?;
+            look.write(&spec.data_dir, &spec.bundle.join("Contents/Root"))?;
         }
         let mut spec = spec.clone();
         run_triggers(&mut spec, &self.host, &self.desktop)?;
