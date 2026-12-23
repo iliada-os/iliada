@@ -9,6 +9,15 @@
 - Settings, Wallpaper shows the wallpaper you have, not a black screen, and
   Window management shows what the Super key does.
 - With no internet, Settings no longer says that Homer's key does not work.
+- The clock follows 24-hour time in Settings, Date & time.
+- In Settings, Services, printing comes first, apart from the services for
+  developers.
+- agora starts with the apps most people look for.
+- An open agora notices apps you get elsewhere, such as in Welcome, and
+  Search lists agora once.
+
+## 0.2.17 (2026-12-23)
+
 - A calmer desktop to start with, familiar from a Mac: window buttons on
   the left, a dock with only your apps, Search by the clock, and a quiet
   wallpaper. A computer where nobody picked a style gets it with this
@@ -31,9 +40,6 @@
   yourself stay.
 - Opening agora again brings its window forward instead of opening another,
   and its list is easier to read: what an app could reach is under Details.
-- agora starts with the apps most people look for.
-- An open agora notices apps you get elsewhere, such as in Welcome, and
-  Search lists agora once.
 - In Welcome, the button to install the apps you chose stays in view.
 - With no internet, Homer says so in plain words. His panel shows the same
   picture of him as the dock.

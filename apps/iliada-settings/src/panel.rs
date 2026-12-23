@@ -16,7 +16,9 @@ use cosmic::widget::{self, settings};
 use futures_util::StreamExt;
 use iliada_bundle::policy::{self, AppFacts, Entry, Key, Policy, Rule, Value};
 use iliada_system::client;
-use iliada_system::protocol::{AssistantMode, AssistantSettings, Backup, Event, Provider, Request, Status, model_name};
+use iliada_system::protocol::{
+    AssistantMode, AssistantSettings, Backup, Event, Provider, Request, ServiceInfo, Status, model_name,
+};
 
 /// Models offered in Settings (the first is the default). Claude models use
 /// an Anthropic key; "vendor/model" ones an OpenRouter key.
@@ -725,9 +727,25 @@ impl Panel {
     }
 
     fn services(&self, s: &Status) -> Element<'_, Message> {
+        // Printing is for everyone; the rest is what developers look for.
+        let everyday = |svc: &ServiceInfo| svc.name == "printing";
+        settings::view_column(vec![
+            self.service_section(settings::section(), s.services.iter().filter(|svc| everyday(svc))),
+            self.service_section(
+                settings::section().title(fl!("for-developers")),
+                s.services.iter().filter(|svc| !everyday(svc)),
+            ),
+        ])
+        .into()
+    }
+
+    fn service_section<'a, 's>(
+        &self,
+        mut section: settings::Section<'a, Message>,
+        services: impl Iterator<Item = &'s ServiceInfo>,
+    ) -> Element<'a, Message> {
         let ok = self.can_change();
-        let mut section = settings::section();
-        for svc in &s.services {
+        for svc in services {
             let name = svc.name.clone();
             let toggle = ok.then_some(move |on| Message::Run(Request::SetService { name: name.clone(), on }));
             section = section.add(
@@ -753,7 +771,7 @@ impl Panel {
                 );
             }
         }
-        settings::view_column(vec![section.into()]).into()
+        section.into()
     }
 
     /// Read the permissions file again, and keep its summaries current
