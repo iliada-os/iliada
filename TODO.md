@@ -67,6 +67,11 @@ they belong; keep each one short enough to act on.
 
 ## To check
 
+- Discord and Zoom from their makers, as agora offers Google Chrome. Both
+  can be packaged, but neither opens: Discord downloads its real app on the
+  first start, and that one misses libraries (`libnspr4.so`); Zoom quits
+  with no message. They work in the browser meanwhile.
+
 - LibreOffice stays light in dark mode: it picks its dark icons only when
   the desktop portal says it is dark, and apps cannot reach the portal. A
   filtered bus with only the portal's settings would fix it, and let open
