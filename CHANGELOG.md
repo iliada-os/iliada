@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.17 (2026-12-23)
+
 - A calmer desktop to start with, familiar from a Mac: window buttons on
   the left, a dock with only your apps, Search by the clock, and a quiet
   wallpaper. A computer where nobody picked a style gets it with this
