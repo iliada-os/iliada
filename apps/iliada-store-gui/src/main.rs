@@ -157,9 +157,9 @@ struct App {
 
 /// Says when something is added to, removed from or renamed in a folder
 /// (and once at the start). Quiet otherwise, so agora is not redrawn.
-fn watch(dir: &PathBuf) -> impl Stream<Item = Message> + use<> {
+fn watch(dir: &Path) -> impl Stream<Item = Message> + use<> {
     let seen: Option<Option<SystemTime>> = None;
-    futures_util::stream::unfold((dir.clone(), seen), |(dir, seen)| async move {
+    futures_util::stream::unfold((dir.to_owned(), seen), |(dir, seen)| async move {
         loop {
             let now = tokio::fs::metadata(&dir).await.and_then(|m| m.modified()).ok();
             if seen != Some(now) {
@@ -660,7 +660,7 @@ impl cosmic::Application for App {
 
     /// An app installed somewhere else shows as installed here too.
     fn subscription(&self) -> Subscription<Message> {
-        Subscription::run_with(self.apps_dir.clone(), watch)
+        Subscription::run_with(self.apps_dir.clone(), |dir| watch(dir))
     }
 
     fn on_nav_select(&mut self, id: nav_bar::Id) -> Task<Message> {
