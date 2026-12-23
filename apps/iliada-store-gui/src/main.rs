@@ -9,14 +9,15 @@ mod i18n;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::{Duration, SystemTime};
 
 use cosmic::app::{CosmicFlags, Settings, Task};
 use cosmic::dbus_activation::{self, Details};
 use cosmic::iced::platform_specific::shell::commands::activation;
-use cosmic::iced::{Alignment, Length, Size};
+use cosmic::iced::{Alignment, Length, Size, Subscription};
 use cosmic::widget::{self, nav_bar};
 use cosmic::{ApplicationExt, Core, Element, executor};
-use futures_util::StreamExt;
+use futures_util::{Stream, StreamExt};
 use iliada_bundle::policy::{AppFacts, Policy};
 use iliada_catalog::{AppEntry, Catalog};
 use iliada_settings::Progress;
@@ -123,6 +124,8 @@ enum Message {
     /// Move an installed app to the Trash, as Files does.
     Trash(String),
     Refresh,
+    /// Apps came or went, here or elsewhere (Welcome, Files, Homer).
+    LookAgain,
     System(Result<SystemStatus, String>),
     Change(String, Request),
     Changed(String, Progress),
@@ -139,6 +142,7 @@ struct App {
     store: Arc<Store>,
     catalog: Option<Result<Catalog, String>>,
     installed: BTreeMap<String, Installed>,
+    apps_dir: PathBuf,
     icons: BTreeMap<String, widget::icon::Handle>,
     status: BTreeMap<String, Status>,
     search: String,
@@ -149,6 +153,21 @@ struct App {
     debian: Vec<DebianApp>,
     /// The app last moved to the Trash, said at the top of Installed.
     trashed: Option<String>,
+}
+
+/// Says when something is added to, removed from or renamed in a folder
+/// (and once at the start). Quiet otherwise, so agora is not redrawn.
+fn watch(dir: &PathBuf) -> impl Stream<Item = Message> + use<> {
+    let seen: Option<Option<SystemTime>> = None;
+    futures_util::stream::unfold((dir.clone(), seen), |(dir, seen)| async move {
+        loop {
+            let now = tokio::fs::metadata(&dir).await.and_then(|m| m.modified()).ok();
+            if seen != Some(now) {
+                return Some((Message::LookAgain, (dir, Some(now))));
+            }
+            tokio::time::sleep(Duration::from_secs(2)).await;
+        }
+    })
 }
 
 impl App {
@@ -597,11 +616,13 @@ impl cosmic::Application for App {
             .data(Page::Installed);
 
         let cfg = StoreConfig::from_env().expect("built-in catalog key");
+        let apps_dir = cfg.apps_dir.clone();
         let store = Arc::new(Store::new(cfg).expect("store"));
         let mut app = App {
             core,
             nav,
             installed: store.installed(),
+            apps_dir,
             debian: translate::debian_apps(),
             store,
             catalog: None,
@@ -635,6 +656,11 @@ impl cosmic::Application for App {
             (Some(id), None) => cosmic::iced::window::gain_focus(id),
             (None, _) => Task::none(),
         }
+    }
+
+    /// An app installed somewhere else shows as installed here too.
+    fn subscription(&self) -> Subscription<Message> {
+        Subscription::run_with(self.apps_dir.clone(), watch)
     }
 
     fn on_nav_select(&mut self, id: nav_bar::Id) -> Task<Message> {
@@ -724,7 +750,7 @@ impl cosmic::Application for App {
                 };
                 self.status.insert(url.to_owned(), Status::Working(fl!("downloading-setting-up")));
                 return cosmic::task::future(async move {
-                    let r = translate::wait_url(url, again, std::time::Duration::from_secs(30 * 60), &|_| {}).await;
+                    let r = translate::wait_url(url, again, Duration::from_secs(30 * 60), &|_| {}).await;
                     Message::Built(url.to_owned(), r.map_err(|e| format!("{e:#}")))
                 });
             }
@@ -742,7 +768,7 @@ impl cosmic::Application for App {
                 };
                 self.status.insert(package.clone(), Status::Working(fl!("building")));
                 return cosmic::task::future(async move {
-                    let r = translate::wait(&package, again, std::time::Duration::from_secs(30 * 60), &|_| {}).await;
+                    let r = translate::wait(&package, again, Duration::from_secs(30 * 60), &|_| {}).await;
                     Message::Built(package, r.map_err(|e| format!("{e:#}")))
                 });
             }
@@ -779,6 +805,7 @@ impl cosmic::Application for App {
                     self.status.insert(id, Status::TrashFailed(format!("{e:#}")));
                 }
             },
+            Message::LookAgain => self.installed = self.store.installed(),
             Message::Refresh => {
                 self.installed = self.store.installed();
                 self.debian = translate::debian_apps();
