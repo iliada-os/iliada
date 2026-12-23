@@ -73,6 +73,9 @@ they belong; keep each one short enough to act on.
   own (`needs_more` in `iliada-ingest`), also with `full_closure`. It should
   start from the script's interpreter and bring the libraries its typelibs
   name.
+- A camera app for agora: Cheese opens in the sandbox, but nobody has taken
+  a picture with it yet (needs a computer with a camera). OBS Studio would
+  need the desktop portal to record the screen.
 - Discord and Zoom from their makers, as agora offers Google Chrome. Both
   can be packaged, but neither opens: Discord downloads its real app on the
   first start, and that one misses libraries (`libnspr4.so`); Zoom quits
