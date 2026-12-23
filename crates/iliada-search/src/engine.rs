@@ -93,6 +93,10 @@ fn file_icon(path: &Path, dir: bool) -> Icon {
     Icon::Name(name.into())
 }
 
+/// Apps that are open once at most: opening one brings its window forward,
+/// so an ordinary search shows the app alone, not its window as well.
+const OPEN_ONCE: &[&str] = &["org.iliada.Assistant"];
+
 /// The app a window belongs to: its desktop entry's id is the window's
 /// app id, or ends with it (`firefox` → `org.mozilla.firefox`), or the
 /// other way round.
@@ -311,6 +315,9 @@ impl Engine {
                     continue;
                 }
                 let app = app_for(&apps, &w.app_id);
+                if app.is_some_and(|a| OPEN_ONCE.contains(&a.id.as_str())) {
+                    continue;
+                }
                 let mut h = window_hit(w, app);
                 let Some(best) = fz.close(&w.title, &lower).max(fz.close(&h.subtitle, &lower)) else { continue };
                 let boost = app.map_or(0, |a| usage.boost(&format!("app:{}", a.id)));
@@ -683,7 +690,7 @@ mod tests {
         assert!(titles(&e, "dark", false).contains(&"Dark Mode".to_owned()));
         assert_eq!(titles(&e, "ρυθμίσεις", false)[0], "Settings");
         assert_eq!(titles(&e, "αρχεία", false)[0], "Files");
-        assert_eq!(titles(&e, "όμηρος", false)[0], "Homer");
+        assert_eq!(titles(&e, "όμηρος", false)[0], "Homer Settings");
     }
 
     #[test]
@@ -772,6 +779,21 @@ mod tests {
         // Search's own prefixes win, whatever an extension claims.
         *e.extensions.write().unwrap() = vec![extension("bad", "w", true, None)];
         assert_eq!(route("w firefox"), None);
+    }
+
+    #[test]
+    fn homer_is_listed_once() {
+        let e = engine();
+        let entry = "[Desktop Entry]\nType=Application\nName=Homer\nExec=iliada-assistant-app\n";
+        e.apps.write().unwrap().push(parse_entry("org.iliada.Assistant", entry).unwrap());
+        *e.windows.write().unwrap() = vec![window("Homer", "org.iliada.Assistant", "h1", 1)];
+        let h = e.search("homer", false, 8);
+        assert_eq!(h[0].kind, Kind::App);
+        assert_eq!(h.iter().filter(|h| h.title == "Homer").count(), 1);
+        // His Settings page says that it is one.
+        assert!(h.iter().any(|h| h.kind == Kind::Setting && h.title == "Homer Settings"));
+        // Asked for the open windows, his is there.
+        assert_eq!(e.search("w homer", false, 8)[0].kind, Kind::Window);
     }
 
     #[test]

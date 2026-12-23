@@ -15,6 +15,10 @@
   and your other apps without asking about each one first. An app you said
   no to stays off limits, and he still asks before he sends, deletes or
   pays for anything.
+- There is one Homer at a time. Opening him again, from the dock, Search or
+  Alt+Space, brings the one that is open to the front, and a conversation
+  in his small panel goes on in the app. Search lists him once, and his
+  page in Settings is called Homer Settings there.
 
 ## 0.2.16 (2026-12-22)
 

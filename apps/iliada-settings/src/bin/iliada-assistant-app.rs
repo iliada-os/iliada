@@ -17,8 +17,13 @@
 //! field above. History can be turned off in Settings → Homer.
 //!
 //! In Ask mode each action appears as a card with Allow / Don't Allow; in
-//! Auto mode actions run and are listed as they happen. One window of each
-//! kind runs: starting it again brings it forward.
+//! Auto mode actions run and are listed as they happen.
+//!
+//! One Homer is open at a time. Starting him again brings the open one
+//! forward: the app takes what the panel would have been asked, as a new
+//! conversation, and a panel hands its conversation to the app and closes
+//! (or comes forward itself while he is in the middle of something, or
+//! when history is off and only the panel has the conversation).
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -82,6 +87,11 @@ fn parse_flags() -> Flags {
 /// A request line that asks a question (the rest of the line) rather than
 /// opening a conversation.
 const ASK: &str = "ask\t";
+/// A request line to the panel: the app is starting and takes over. The
+/// panel answers with one line: [`BUSY`], or the conversation it had open
+/// (empty: none) just before it closes.
+const TAKE_OVER: &str = "app\t";
+const BUSY: &str = "busy\t";
 
 /// The running window listens here; a later start asks it to come forward
 /// (and to open a conversation).
@@ -94,9 +104,31 @@ fn socket_path(panel: bool) -> Option<PathBuf> {
 /// quick second start can't open a second one.
 static LISTENER: std::sync::OnceLock<std::os::unix::net::UnixListener> = std::sync::OnceLock::new();
 
-/// `false`: one is open already (and was asked to come forward).
-fn claim_instance(flags: &Flags) -> bool {
+/// What a later start sends: the request, then the activation token it was
+/// started with (empty: none), which lets the open window come to the front.
+fn request_lines(request: &str) -> String {
+    let token = std::env::var("XDG_ACTIVATION_TOKEN").unwrap_or_default();
+    format!("{request}\n{}\n", token.replace(['\n', '\r'], ""))
+}
+
+/// The request for a window that is already open: ask, or open a conversation.
+fn show_request(flags: &Flags) -> String {
+    match &flags.ask {
+        Some(q) => format!("{ASK}{q}"),
+        None => flags.open.clone().unwrap_or_default(),
+    }
+}
+
+/// Sends `request` to the window listening at `path`; `None` when none is.
+fn send(path: &std::path::Path, request: &str) -> Option<std::os::unix::net::UnixStream> {
     use std::io::Write;
+    let mut s = std::os::unix::net::UnixStream::connect(path).ok()?;
+    s.write_all(request_lines(request).as_bytes()).ok()?;
+    Some(s)
+}
+
+/// `false`: one of this kind is open already (and was asked to come forward).
+fn claim_instance(flags: &Flags) -> bool {
     let Some(path) = socket_path(flags.panel) else { return true };
     for _ in 0..2 {
         match std::os::unix::net::UnixListener::bind(&path) {
@@ -106,15 +138,7 @@ fn claim_instance(flags: &Flags) -> bool {
                 return true;
             }
             Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => {
-                if let Ok(mut s) = std::os::unix::net::UnixStream::connect(&path) {
-                    match &flags.ask {
-                        Some(q) => {
-                            let _ = writeln!(s, "{ASK}{q}");
-                        }
-                        None => {
-                            let _ = writeln!(s, "{}", flags.open.as_deref().unwrap_or(""));
-                        }
-                    }
+                if send(&path, &show_request(flags)).is_some() {
                     return false;
                 }
                 // Left over from one that was stopped: take it over.
@@ -126,13 +150,65 @@ fn claim_instance(flags: &Flags) -> bool {
     true
 }
 
+/// What the panel said when the app asked to take over.
+#[derive(Debug, PartialEq)]
+enum TakeOver {
+    /// No panel is open any more; its conversation, if it had one.
+    Free(Option<String>),
+    /// The panel stays, and came forward: he is in the middle of something,
+    /// or its conversation is saved nowhere.
+    Busy,
+}
+
+fn take_over(panel: &std::path::Path) -> TakeOver {
+    use std::io::BufRead;
+    let Some(s) = send(panel, TAKE_OVER) else { return TakeOver::Free(None) };
+    // A panel that does not answer never keeps the app from opening.
+    let _ = s.set_read_timeout(Some(std::time::Duration::from_secs(3)));
+    let mut line = String::new();
+    let _ = std::io::BufReader::new(s).read_line(&mut line);
+    if line.starts_with(BUSY) {
+        return TakeOver::Busy;
+    }
+    TakeOver::Free(Some(line.trim().to_owned()).filter(|l| !l.is_empty()))
+}
+
+/// Makes this the one Homer. `false`: another is open and came forward.
+fn only_one(flags: &mut Flags) -> bool {
+    if flags.panel {
+        if socket_path(false).is_some_and(|app| send(&app, &show_request(flags)).is_some()) {
+            return false;
+        }
+        return claim_instance(flags);
+    }
+    if !claim_instance(flags) {
+        return false;
+    }
+    match socket_path(true).map(|panel| take_over(&panel)) {
+        Some(TakeOver::Busy) => {
+            if let Some(p) = socket_path(false) {
+                let _ = std::fs::remove_file(p);
+            }
+            false
+        }
+        Some(TakeOver::Free(conversation)) => {
+            // Asked for one of its own, it opens that.
+            if flags.open.is_none() && flags.ask.is_none() {
+                flags.open = conversation;
+            }
+            true
+        }
+        None => true,
+    }
+}
+
 /// The quick panel's size (Alt+Space).
 const PANEL_WIDTH: f32 = 760.0;
 const PANEL_HEIGHT: f32 = 560.0;
 
 fn main() -> cosmic::iced::Result {
-    let flags = parse_flags();
-    if !claim_instance(&flags) {
+    let mut flags = parse_flags();
+    if !only_one(&mut flags) {
         return Ok(());
     }
     let size = if flags.panel { Size::new(PANEL_WIDTH, PANEL_HEIGHT) } else { Size::new(1040.0, 720.0) };
@@ -141,6 +217,9 @@ fn main() -> cosmic::iced::Result {
 
 /// The approval the assistant is waiting for.
 type Pending = Arc<std::sync::Mutex<Option<oneshot::Sender<bool>>>>;
+
+/// The later start waiting for an answer.
+type Caller = Arc<std::os::unix::net::UnixStream>;
 
 /// What a sidebar entry opens.
 #[derive(Debug, Clone, PartialEq)]
@@ -199,10 +278,13 @@ enum Message {
     CancelClear,
     /// Esc (the panel).
     Close,
-    /// Started again: come forward (and open this conversation).
-    Show(Option<String>),
+    /// Started again: come forward (and open this conversation), with the
+    /// activation token of that start.
+    Show(Option<String>, Option<String>),
     /// Started again with a question: come forward and ask it.
-    AskNow(String),
+    AskNow(String, Option<String>),
+    /// The app is starting (the panel): hand over and close, or say busy.
+    HandOver(Caller, Option<String>),
 }
 
 struct App {
@@ -276,15 +358,26 @@ fn show_requests() -> impl futures_util::Stream<Item = Message> {
                 _ => std::future::pending().await,
             },
         };
-        let mut message = Message::Show(None);
+        let mut message = Message::Show(None, None);
         if let Ok((stream, _)) = listener.accept().await {
-            let mut line = String::new();
+            let (mut line, mut token) = (String::new(), String::new());
             let mut reader = tokio::io::BufReader::new(stream);
-            let read = reader.read_line(&mut line);
+            let read = async {
+                reader.read_line(&mut line).await?;
+                reader.read_line(&mut token).await
+            };
             let _ = tokio::time::timeout(std::time::Duration::from_secs(1), read).await;
-            message = match line.strip_prefix(ASK) {
-                Some(q) => Message::AskNow(q.trim().to_owned()),
-                None => Message::Show(Some(line.trim().to_owned()).filter(|l| !l.is_empty())),
+            let given = |s: &str| Some(s.trim().to_owned()).filter(|s| !s.is_empty());
+            let token = given(&token);
+            message = if let Some(q) = line.strip_prefix(ASK) {
+                Message::AskNow(q.trim().to_owned(), token)
+            } else if line.starts_with(TAKE_OVER) {
+                match reader.into_inner().into_std() {
+                    Ok(s) => Message::HandOver(Arc::new(s), token),
+                    Err(_) => Message::Show(None, token),
+                }
+            } else {
+                Message::Show(given(&line), token)
             };
         }
         Some((message, Some(listener)))
@@ -298,6 +391,17 @@ fn ago(t: u64) -> String {
 impl App {
     fn settings_ok(&self) -> Option<&AssistantSettings> {
         self.settings.as_ref().and_then(|s| s.as_ref().ok())
+    }
+
+    /// Brings this window to the front. The compositor lets a window do so
+    /// with the token of the start that asked for it.
+    fn come_forward(&self, token: Option<String>) -> Task<Message> {
+        use cosmic::iced::platform_specific::shell::commands::activation;
+        match (self.core.main_window_id(), token) {
+            (Some(id), Some(token)) => activation::activate(id, token),
+            (Some(id), None) => cosmic::iced::window::gain_focus(id),
+            (None, _) => Task::none(),
+        }
     }
 
     /// A fresh assistant for the current conversation (continuing it).
@@ -989,7 +1093,7 @@ impl cosmic::Application for App {
                 }
                 self.connect();
                 if let Some(q) = self.pending.take() {
-                    return self.update(Message::AskNow(q));
+                    return self.update(Message::AskNow(q, None));
                 }
                 // Off or not set up, the panel has one line to show: as
                 // tall as that, not an empty box.
@@ -1135,6 +1239,11 @@ impl cosmic::Application for App {
                 }
             }
             Message::OpenInApp => {
+                // In the middle of something the panel stays, and one Homer is enough.
+                if self.busy {
+                    self.notice = Some(iliada_settings::fl!("homer-wait"));
+                    return Task::none();
+                }
                 self.save();
                 let _ =
                     std::process::Command::new("iliada-assistant-app").args(["--open", &self.conversation.id]).spawn();
@@ -1209,12 +1318,15 @@ impl cosmic::Application for App {
                     std::process::exit(0);
                 }
             }
-            Message::AskNow(q) => {
-                let mut tasks = Vec::new();
-                if let Some(id) = self.core.main_window_id() {
-                    tasks.push(cosmic::iced::window::gain_focus(id));
-                }
+            Message::AskNow(q, token) => {
+                let mut tasks = vec![self.come_forward(token)];
                 if self.assistant.is_some() && !self.busy {
+                    // In the app a question from elsewhere is a conversation
+                    // of its own, not the next line of the one being read.
+                    if !self.panel && (self.page != Page::Chat || !self.conversation.lines.is_empty()) {
+                        let new = Conversation::from_source(&self.model(), self.source.clone());
+                        tasks.push(self.start_conversation(new));
+                    }
                     tasks.push(self.ask(q));
                 } else if self.settings.is_none() {
                     // Not ready yet: asked once it is.
@@ -1222,20 +1334,37 @@ impl cosmic::Application for App {
                 } else {
                     // Busy, or Homer is off: the question waits in the field.
                     self.input = q;
+                    if self.page != Page::Chat {
+                        self.page = Page::Chat;
+                        self.rebuild_nav();
+                    }
                     tasks.push(widget::text_input::focus(self.field.clone()));
                 }
                 return Task::batch(tasks);
             }
-            Message::Show(open) => {
+            Message::Show(open, token) => {
                 let mut tasks = Vec::new();
                 if let Some(id) = open {
                     tasks.push(self.update(Message::Open(id)));
                 }
-                if let Some(id) = self.core.main_window_id() {
-                    tasks.push(cosmic::iced::window::gain_focus(id));
-                    tasks.push(widget::text_input::focus(self.field.clone()));
-                }
+                tasks.push(self.come_forward(token));
+                tasks.push(widget::text_input::focus(self.field.clone()));
                 return Task::batch(tasks);
+            }
+            Message::HandOver(caller, token) => {
+                use std::io::Write;
+                let _ = caller.set_nonblocking(false);
+                // With history off nothing is saved for the app to go on
+                // with: the panel keeps its conversation.
+                let only_here = !self.conversation.lines.is_empty() && !ConversationStore::open().keeps();
+                if self.busy || only_here {
+                    let _ = writeln!(&*caller, "{BUSY}");
+                    return self.come_forward(token);
+                }
+                self.save();
+                let id = if self.conversation.lines.is_empty() { "" } else { self.conversation.id.as_str() };
+                let _ = writeln!(&*caller, "{id}");
+                return self.update(Message::Close);
             }
         }
         Task::none()
@@ -1295,6 +1424,46 @@ fn plain(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use super::{ASK, BUSY, Flags, TAKE_OVER, TakeOver, show_request, take_over};
+    use std::io::{BufRead, Write};
+
+    #[test]
+    fn a_later_start_passes_on_its_question_or_conversation() {
+        let ask = Flags { panel: true, ask: Some("what time is it".into()), ..Flags::default() };
+        assert_eq!(show_request(&ask), format!("{ASK}what time is it"));
+        assert_eq!(show_request(&Flags { open: Some("c1".into()), ..Flags::default() }), "c1");
+        assert_eq!(show_request(&Flags::default()), "");
+    }
+
+    #[test]
+    fn the_app_takes_over_from_the_panel_unless_he_is_busy() {
+        let dir = std::env::temp_dir().join(format!("iliada-homer-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("panel.sock");
+        assert_eq!(take_over(&path), TakeOver::Free(None), "no panel");
+        let answers = [
+            (format!("{BUSY}\n"), TakeOver::Busy),
+            ("c1\n".to_owned(), TakeOver::Free(Some("c1".into()))),
+            ("\n".to_owned(), TakeOver::Free(None)),
+            // It closed without a word.
+            (String::new(), TakeOver::Free(None)),
+        ];
+        for (answer, expected) in answers {
+            let _ = std::fs::remove_file(&path);
+            let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
+            let panel = std::thread::spawn(move || {
+                let (s, _) = listener.accept().unwrap();
+                let mut line = String::new();
+                std::io::BufReader::new(&s).read_line(&mut line).unwrap();
+                (&s).write_all(answer.as_bytes()).unwrap();
+                line
+            });
+            assert_eq!(take_over(&path), expected);
+            assert_eq!(panel.join().unwrap().trim_end_matches('\n'), TAKE_OVER);
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
     #[test]
     fn formatting_marks_are_dropped() {
         assert_eq!(
