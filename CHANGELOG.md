@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- New icons for Files, Settings, agora, Homer and the rest: plain colours
+  and familiar pictures, sharp at every size.
+- Homer greets you and talks in plain words. If you wrote your own voice
+  for him, it stays.
 - A calmer desktop to start with, familiar from a Mac: window buttons on
   the left, a dock with only your apps, Search by the clock, and a quiet
   wallpaper. A computer where nobody picked a style gets it with this

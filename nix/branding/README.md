@@ -13,18 +13,13 @@ the same hand-authored helmet and crest paths, so they always match.
 | `iliada-mono.svg` | Single-color mark using `currentColor`. Legible down to 16 px. |
 | `iliada-lockup.svg` | Mark plus "Iliada" wordmark, for light backgrounds. |
 | `iliada-lockup-dark.svg` | Same lockup, for dark backgrounds. |
-| `apps/iliada-store-gui/res/org.iliada.Agora.svg` | The agora icon: a stoa of the marketplace (pediment, meander, columns, amphorae) on the navy squircle. |
-| `apps/iliada-settings/res/org.iliada.Assistant.svg` | Homer (the assistant): his bearded profile with a red fillet on a bronze coin, eye closed (Homer was blind). |
-| `apps/iliada-settings/res/org.iliada.Settings.svg` | Settings: a bronze gear with a meander ring and a red boss. |
-| `apps/iliada-settings/res/org.iliada.Setup.svg` | The Setup Assistant: a laurel wreath around a red alpha (the beginning). |
-| `apps/iliada-installer/res/org.iliada.Installer.svg` | The installer: a Greek ship with a red-striped sail setting out. |
 | `wallpaper/wine-dark-sea.svg` | The default wallpaper: the wine-dark sea at dusk, Troy on its hill (left), the Achaean ships (right). Rendered to a 3840 px PNG at build time (nix/modules/desktop.nix). |
 | `logo.txt` | fastfetch ASCII art. `$1` is the crest color, `$2` the helmet color. |
 | `fastfetch.jsonc` | fastfetch config that uses `logo.txt`. |
 | `png/` | Raster exports: icon at 16 to 1024 px, mark and mono mark at 512 px, lockups at 1600 px wide. PNG sizes for the icon theme are built at install (`rsvg-convert`). |
-| `glyphs/` | The picture for each app icon. `tools/app_icons.py` sizes each one and adds the drop shadow. |
 | `tools/generate.py` | Regenerates all SVGs, PNGs and `logo.txt` (needs `cairosvg` and `pillow`). |
-| `tools/app_icons.py` | Freestanding icon layout (size balancing, drop shadow) plus the app and COSMIC icon list. |
+| `cosmic-icons/`, `apps/*/res/` | The app icons, drawn by `tools/app_icons.py`. |
+| `tools/app_icons.py` | Draws every app icon (needs nothing but Python). |
 
 The wordmark is drawn as geometric outlines, so no font is needed.
 
@@ -50,14 +45,12 @@ The wordmark is drawn as geometric outlines, so no font is needed.
 * Use `iliada.svg` wherever the OS logo appears on its own; use `iliada-icon.svg`
   where a launcher or agora expects a filled tile. The named `iliada` icon in
   the icon theme is the tile (About, the greeter, the launcher).
-* Every Iliada app icon (agora, Settings, Homer, Setup Assistant, the
-  installer, Files, Text Editor, Terminal, Media Player, Photos, Document
-  Reader, Screenshot, Search, System Monitor, the app library, Workspaces,
-  updates) is a freestanding bronze and red shape with a soft drop
-  shadow, no tile behind it, readable from 16 to 512 px on light and dark
-  backgrounds. Apps installed as `.app` bundles keep their own icon; only a
-  plain square picture gets a soft rounded tile when `iliada-appd` exports
-  it.
+* App icons (Files, Settings, agora, Homer and the rest) do not use the
+  helmet, bronze or Greek motifs. Each is a rounded tile in one plain colour
+  with one familiar picture, such as a gear or a folder, so anyone knows what
+  it is. No blur, readable from 16 to 512 px on light and dark backgrounds.
+  Apps installed as `.app` bundles keep their own icon; only a plain square
+  picture gets a soft rounded tile when `iliada-appd` exports it.
 * Use `iliada-mono.svg` for tiny sizes, the boot splash, panel / tray icons and
   anywhere only one color is allowed. Set the color with CSS `color` (or the
   `color` attribute on the `<svg>`).

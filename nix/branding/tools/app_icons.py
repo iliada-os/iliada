@@ -1,239 +1,168 @@
-# Iliada app and system icons: freestanding bronze-and-red shapes with a soft
-# drop shadow, no tile behind them. Called from generate.py. Glyphs live in
-# nix/branding/glyphs/.
+#!/usr/bin/env python3
+"""Iliada's app and system icons.
+
+One family: a rounded tile in one plain colour with one familiar picture on
+it (a gear, a folder, a shopping bag), so anyone knows what it is at a
+glance. No blur or filters, so they stay sharp at 16 px and in every
+toolkit. Run it alone (no packages needed) or through generate.py:
+
+    python3 nix/branding/tools/app_icons.py
+"""
+import math
 from pathlib import Path
 
-EXTRA = {
-    "agora": """
-    <linearGradient id="col" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0" stop-color="#A5671F"/>
-      <stop offset="0.35" stop-color="#F6D38E"/>
-      <stop offset="0.7" stop-color="#DDA34E"/>
-      <stop offset="1" stop-color="#8A5418"/>
-    </linearGradient>""",
-    "homer": """
-    <linearGradient id="hm-face" x1="104" y1="70" x2="152" y2="132" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#FFF1CC"/>
-      <stop offset="0.45" stop-color="#F6D38E"/>
-      <stop offset="1" stop-color="#D49A45"/>
-    </linearGradient>
-    <linearGradient id="hm-hair" x1="96" y1="50" x2="160" y2="150" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#C58A3A"/>
-      <stop offset="1" stop-color="#7A4612"/>
-    </linearGradient>
-    <linearGradient id="hm-neck" x1="0" y1="120" x2="0" y2="156" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#A5671F"/>
-      <stop offset="1" stop-color="#DDA34E"/>
-    </linearGradient>
-    <linearGradient id="hm-drape" x1="70" y1="150" x2="190" y2="200" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#F6D38E"/>
-      <stop offset="0.5" stop-color="#DDA34E"/>
-      <stop offset="1" stop-color="#A5671F"/>
-    </linearGradient>
-    <linearGradient id="hm-base" x1="0" y1="196" x2="0" y2="206" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#F6D38E"/>
-      <stop offset="1" stop-color="#A5671F"/>
-    </linearGradient>""",
-    "search": """
-    <radialGradient id="sp-glass" cx="96" cy="92" r="72" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#3A6BB0"/>
-      <stop offset="0.55" stop-color="#22396A"/>
-      <stop offset="1" stop-color="#14254A"/>
-    </radialGradient>
-    <linearGradient id="sp-handle" x1="150" y1="210" x2="210" y2="150" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#8A5418"/>
-      <stop offset="0.5" stop-color="#DDA34E"/>
-      <stop offset="1" stop-color="#F6D38E"/>
-    </linearGradient>""",
-    "installer": """
-    <linearGradient id="sail" x1="0" y1="64" x2="0" y2="140" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#FFF8EA"/><stop offset="1" stop-color="#E9DCC2"/>
-    </linearGradient>""",
+
+def squircle(cx, cy, r, n=5.0, seg=64):
+    """A rounded square with smooth corners (a superellipse), as a path."""
+    pts = []
+    for i in range(seg):
+        t = 2 * math.pi * i / seg
+        c, s = math.cos(t), math.sin(t)
+        pts.append((cx + r * math.copysign(abs(c) ** (2 / n), c), cy + r * math.copysign(abs(s) ** (2 / n), s)))
+    # Catmull-Rom through the points, written as curves.
+    d = f"M{pts[0][0]:.1f} {pts[0][1]:.1f}"
+    for i in range(seg):
+        p0, p1, p2, p3 = (pts[(i + k) % seg] for k in (-1, 0, 1, 2))
+        c1 = (p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6)
+        c2 = (p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6)
+        d += f"C{c1[0]:.1f} {c1[1]:.1f} {c2[0]:.1f} {c2[1]:.1f} {p2[0]:.1f} {p2[1]:.1f}"
+    return d + "Z"
+
+
+def gear(cx, cy, teeth, outer, inner, hole):
+    """A gear with a round hole, as one path."""
+    pts = []
+    for i in range(teeth):
+        a = 2 * math.pi * i / teeth
+        step = 2 * math.pi / teeth
+        for r, at in ((inner, -0.29), (outer, -0.19), (outer, 0.19), (inner, 0.29)):
+            pts.append((cx + r * math.cos(a + at * step), cy + r * math.sin(a + at * step)))
+    d = "M" + "L".join(f"{x:.1f} {y:.1f}" for x, y in pts) + "Z"
+    return d + f"M{cx - hole} {cy}a{hole} {hole} 0 1 0 {2 * hole} 0a{hole} {hole} 0 1 0 {-2 * hole} 0Z"
+
+
+def line(d, width=14, colour="#fff", extra=""):
+    return (
+        f'<path fill="none" stroke="{colour}" stroke-width="{width}" stroke-linecap="round" '
+        f'stroke-linejoin="round" d="{d}"{extra}/>'
+    )
+
+
+BLUE, SKY, INDIGO = ("#4AA3FF", "#0A66E0"), ("#5CC4FF", "#1585E8"), ("#8086F5", "#4B4FD6")
+GREEN, TEAL, PURPLE = ("#55D27A", "#1E9E4B"), ("#3CCFC4", "#0E8F92"), ("#B07CF7", "#6B3FE0")
+RED, ORANGE = ("#FF7A6E", "#E0342F"), ("#FFB54A", "#F07A12")
+GREY, DARK, LIGHT = ("#9AA3AF", "#5B6472"), ("#4A4F59", "#22252B"), ("#FFFFFF", "#E3E7ED")
+
+
+def grid():
+    colours = ["#FF6B5E", "#FFB13D", "#4CCB72", "#3FA2FF", "#8A7BF4", "#FF6FA5", "#34C3BE", "#F58A3C", "#6C7686"]
+    return "".join(
+        f'<rect x="{61 + i % 3 * 49}" y="{61 + i // 3 * 49}" width="36" height="36" rx="10" fill="{c}"/>'
+        for i, c in enumerate(colours)
+    )
+
+
+# name -> (title, tile colours, picture)
+ICONS = {
+    "settings": ("Settings", GREY, f'<path fill="#fff" stroke="#fff" stroke-width="7" stroke-linejoin="round" fill-rule="evenodd" d="{gear(128, 128, 8, 72, 53, 27)}"/>'),
+    "files": ("Files", SKY, (
+        '<path fill="#D3EAFF" d="M58 88a14 14 0 0 1 14-14h34a14 14 0 0 1 10 4l12 12h56a14 14 0 0 1 14 14v20H58Z"/>'
+        '<path fill="#fff" d="M58 112h140v58a14 14 0 0 1-14 14H72a14 14 0 0 1-14-14Z"/>'
+    )),
+    "agora": ("agora", BLUE, (
+        '<path fill="#fff" d="M72 98h112l9 78a14 14 0 0 1-14 16H77a14 14 0 0 1-14-16Z"/>'
+        + line("M99 112V88a29 29 0 0 1 58 0v24", 13)
+        + line("M99 104v10M157 104v10", 13, "#1B74E8")
+    )),
+    "homer": ("Homer", PURPLE, (
+        '<path fill="#fff" d="M118 66c7 38 20 51 58 58c-38 7-51 20-58 58c-7-38-20-51-58-58c38-7 51-20 58-58Z"/>'
+        '<path fill="#fff" fill-opacity=".85" d="M179 62c3 15 8 20 23 23c-15 3-20 8-23 23c-3-15-8-20-23-23c15-3 20-8 23-23Z"/>'
+    )),
+    "setup": ("Welcome", INDIGO, line("M82 132l32 32l62-70", 20)),
+    "installer": ("Install Iliada", GREEN, line("M128 66v78M96 114l32 32l32-32", 17) + line("M68 150v24a14 14 0 0 0 14 14h92a14 14 0 0 0 14-14v-24", 17)),
+    "edit": ("Text Editor", LIGHT, (
+        line("M70 88h84M70 118h60M70 148h40M70 178h30", 11, "#AEB7C4")
+        + '<path fill="#FFB02E" d="M171 96l26 26l-62 62l-26-26Z"/>'
+        '<path fill="#F4D7A8" d="M109 158l26 26l-37 11Z"/><path fill="#3A3F48" d="M102 181l10 10l-14 4Z"/>'
+        '<path fill="#F2685C" d="M180 87a8 8 0 0 1 11 0l15 15a8 8 0 0 1 0 11l-9 9l-26-26Z"/>'
+    )),
+    "term": ("Terminal", DARK, line("M76 92l36 36l-36 36", 16) + line("M130 168h50", 16)),
+    "player": ("Media Player", ORANGE, '<path fill="#fff" stroke="#fff" stroke-width="16" stroke-linejoin="round" d="M103 82l74 46l-74 46Z"/>'),
+    "photos": ("Photos", LIGHT, (
+        '<clipPath id="p"><rect x="56" y="68" width="144" height="120" rx="16"/></clipPath>'
+        '<g clip-path="url(#p)"><path fill="#8FD0FF" d="M56 68h144v120H56Z"/><circle cx="162" cy="102" r="15" fill="#FFC93C"/>'
+        '<path fill="#2FA866" d="M112 188l46-52l60 60Z"/><path fill="#46C97F" d="M40 192l60-78l66 78Z"/></g>'
+    )),
+    "reader": ("Document Reader", RED, (
+        '<path fill="#fff" d="M80 72a14 14 0 0 1 14-14h46l36 36v90a14 14 0 0 1-14 14H94a14 14 0 0 1-14-14Z"/>'
+        '<path fill="#FFC2BC" d="M140 58l36 36h-26a10 10 0 0 1-10-10Z"/>'
+        + line("M100 120h56M100 143h56M100 166h34", 10, "#E8605A")
+    )),
+    "screenshot": ("Screenshot", TEAL, (
+        line("M66 98V80a14 14 0 0 1 14-14h18M158 66h18a14 14 0 0 1 14 14v18M190 158v18a14 14 0 0 1-14 14h-18M98 190H80a14 14 0 0 1-14-14v-18", 14)
+        + '<circle cx="128" cy="128" r="29" fill="#fff"/>'
+    )),
+    "search": ("Search", GREY, '<circle cx="116" cy="116" r="42" fill="#fff" fill-opacity=".25" stroke="#fff" stroke-width="16"/>' + line("M149 149l36 36", 20)),
+    "monitor": ("System Monitor", DARK, line("M56 132h32l18-46l28 88l20-54l10 12h36", 13, "#5BE08A")),
+    "updates": ("Updates", GREEN, line("M182 112a57 57 0 0 0-103-12M74 144a57 57 0 0 0 103 12", 15) + line("M76 68v34h34M180 188v-34h-34", 15)),
+    "apps": ("Applications", LIGHT, grid()),
+    "workspaces": ("Workspaces", INDIGO, (
+        '<rect x="88" y="66" width="108" height="78" rx="14" fill="#fff" fill-opacity=".45"/>'
+        '<rect x="60" y="100" width="118" height="88" rx="14" fill="#fff"/>'
+    )),
 }
 
-# glyph name -> (title, extra-defs key or None)
-GLYPHS = {
-    "agora": ("agora", "agora"),
-    "settings": ("Iliada Settings", None),
-    "homer": ("Homer, the Iliada assistant", "homer"),
-    "setup": ("Iliada Setup Assistant", None),
-    "installer": ("Install Iliada", "installer"),
-    "files": ("Files", None),
-    "edit": ("Text Editor", None),
-    "term": ("Terminal", None),
-    "player": ("Media Player", None),
-    "photos": ("Photos", None),
-    "reader": ("Document Reader", None),
-    "screenshot": ("Screenshot", None),
-    "search": ("Search", "search"),
-    "monitor": ("System Monitor", None),
-    "updates": ("Updates", None),
-}
-
-# Where each named icon is installed (repo-relative). Same glyph can land in two files.
+COSMIC = "nix/branding/cosmic-icons/com.system76.Cosmic"
+# Where each icon goes (from the top of the repository).
 TARGETS = [
-    ("agora", "apps/iliada-store-gui/res/org.iliada.Agora.svg", "org.iliada.Agora"),
-    ("settings", "apps/iliada-settings/res/org.iliada.Settings.svg", "org.iliada.Settings"),
-    ("settings", "nix/branding/cosmic-icons/com.system76.CosmicSettings.svg", "com.system76.CosmicSettings"),
-    ("homer", "apps/iliada-settings/res/org.iliada.Assistant.svg", "org.iliada.Assistant"),
-    ("setup", "apps/iliada-settings/res/org.iliada.Setup.svg", "org.iliada.Setup"),
-    ("installer", "apps/iliada-installer/res/org.iliada.Installer.svg", "org.iliada.Installer"),
-    ("files", "nix/branding/cosmic-icons/com.system76.CosmicFiles.svg", "com.system76.CosmicFiles"),
-    ("edit", "nix/branding/cosmic-icons/com.system76.CosmicEdit.svg", "com.system76.CosmicEdit"),
-    ("term", "nix/branding/cosmic-icons/com.system76.CosmicTerm.svg", "com.system76.CosmicTerm"),
-    ("player", "nix/branding/cosmic-icons/com.system76.CosmicPlayer.svg", "com.system76.CosmicPlayer"),
-    ("photos", "nix/branding/cosmic-icons/com.system76.CosmicViewer.svg", "com.system76.CosmicViewer"),
-    ("reader", "nix/branding/cosmic-icons/com.system76.CosmicReader.svg", "com.system76.CosmicReader"),
-    ("screenshot", "nix/branding/cosmic-icons/com.system76.CosmicScreenshot.svg", "com.system76.CosmicScreenshot"),
-    ("search", "nix/branding/cosmic-icons/com.system76.CosmicLauncher.svg", "com.system76.CosmicLauncher"),
-    ("monitor", "nix/branding/cosmic-icons/com.system76.CosmicMonitor.svg", "com.system76.CosmicMonitor"),
-    ("apps", "nix/branding/cosmic-icons/com.system76.CosmicAppLibrary.svg", "com.system76.CosmicAppLibrary"),
-    ("workspaces", "nix/branding/cosmic-icons/com.system76.CosmicWorkspaces.svg", "com.system76.CosmicWorkspaces"),
-    ("updates", "nix/branding/cosmic-icons/software-update-available.svg", "software-update-available"),
+    ("agora", "apps/iliada-store-gui/res/org.iliada.Agora.svg"),
+    ("settings", "apps/iliada-settings/res/org.iliada.Settings.svg"),
+    ("homer", "apps/iliada-settings/res/org.iliada.Assistant.svg"),
+    ("setup", "apps/iliada-settings/res/org.iliada.Setup.svg"),
+    ("installer", "apps/iliada-installer/res/org.iliada.Installer.svg"),
+    ("settings", COSMIC + "Settings.svg"),
+    ("files", COSMIC + "Files.svg"),
+    ("edit", COSMIC + "Edit.svg"),
+    ("term", COSMIC + "Term.svg"),
+    ("player", COSMIC + "Player.svg"),
+    ("photos", COSMIC + "Viewer.svg"),
+    ("reader", COSMIC + "Reader.svg"),
+    ("screenshot", COSMIC + "Screenshot.svg"),
+    ("search", COSMIC + "Launcher.svg"),
+    ("monitor", COSMIC + "Monitor.svg"),
+    ("apps", COSMIC + "AppLibrary.svg"),
+    ("workspaces", COSMIC + "Workspaces.svg"),
+    ("updates", "nix/branding/cosmic-icons/software-update-available.svg"),
 ]
 
 
-def apps_glyph(squircle):
-    """A floor mosaic: nine tesserae in Greek tile colours, cut a little
-    unevenly by hand."""
-    blue, red, ochre = ("#2F5D9E", "#5E8AC7"), ("#C4522E", "#E07A52"), ("#E3A94C", "#F6D38E")
-    colours = [blue, red, blue, red, ochre, red, blue, red, blue]
-    # corner offsets (x, y) per tessera: irregular, but the same every build
-    jitter = [
-        (-2, 1, 2, -1, 1, 2, -1, -2), (1, -2, -1, 1, 2, 1, -2, 2), (2, 2, -2, -1, -1, 1, 1, -2),
-        (-1, -2, 1, 2, -2, 1, 2, -1), (2, -1, -1, -2, 1, 2, -2, 1), (-2, 2, 2, 1, -1, -2, 1, -1),
-        (1, 1, -2, 2, 2, -1, -1, -2), (-1, 2, 1, -2, -2, -1, 2, 1), (2, -2, -1, 1, 1, 2, -2, -1),
-    ]
-    parts = []
-    for i, ((dark, light), j) in enumerate(zip(colours, jitter)):
-        cx, cy = 78 + (i % 3) * 50, 78 + (i // 3) * 50
-        h = 17
-        pts = [(cx - h + j[0] / 2, cy - h + j[1] / 2), (cx + h + j[2] / 2, cy - h + j[3] / 2),
-               (cx + h + j[4] / 2, cy + h + j[5] / 2), (cx - h + j[6] / 2, cy + h + j[7] / 2)]
-        d = "M" + " L".join(f"{x} {y}" for x, y in pts) + " Z"
-        top = f"M{pts[0][0] + 3} {pts[0][1] + 4} L{pts[1][0] - 3} {pts[1][1] + 4}"
-        parts.append(
-            f'<path fill="{dark}" stroke="{dark}" stroke-width="6" stroke-linejoin="round" d="{d}"/>'
-            f'<path fill="none" stroke="{light}" stroke-width="4" stroke-linecap="round" d="{top}"/>'
-        )
-    return "\n  ".join(parts)
+def icon(name):
+    title, (top, bottom), picture = ICONS[name]
+    # A light tile needs an edge to show on a light desktop, a dark one on a
+    # dark dock.
+    edge = {LIGHT: ' stroke="#000" stroke-opacity=".12" stroke-width="2"',
+            DARK: ' stroke="#fff" stroke-opacity=".22" stroke-width="3"'}.get((top, bottom), "")
+    return f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <title>{title}</title>
+  <defs><linearGradient id="t" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{top}"/><stop offset="1" stop-color="{bottom}"/></linearGradient></defs>
+  <path fill="#000" fill-opacity=".16" d="{squircle(128, 132, 108)}"/>
+  <path fill="url(#t)"{edge} d="{squircle(128, 128, 108)}"/>
+  {picture}
+</svg>
+'''
 
 
-def workspaces_glyph(squircle):
-    """A row of four Doric columns on a stepped base; the first, the
-    workspace you are on, is red."""
-    parts = [
-        "<defs>",
-        '  <linearGradient id="ws-col" x1="0" y1="0" x2="1" y2="0">',
-        '    <stop offset="0" stop-color="#A5671F"/><stop offset="0.35" stop-color="#F6D38E"/>',
-        '    <stop offset="0.7" stop-color="#DDA34E"/><stop offset="1" stop-color="#8A5418"/>',
-        "  </linearGradient>",
-        '  <linearGradient id="ws-active" x1="0" y1="0" x2="1" y2="0">',
-        '    <stop offset="0" stop-color="#9E1F18"/><stop offset="0.35" stop-color="#EE5442"/>',
-        '    <stop offset="0.7" stop-color="#CF3228"/><stop offset="1" stop-color="#7E1812"/>',
-        "  </linearGradient>",
-        "</defs>",
-    ]
-    for i in range(4):
-        x = 46 + i * 44
-        shaft = "url(#ws-active)" if i == 0 else "url(#ws-col)"
-        parts += [
-            f'<rect x="{x - 4}" y="50" width="40" height="12" rx="2" fill="#F6D38E" stroke="#8A5418" stroke-width="1.5"/>',
-            f'<path fill="#DDA34E" stroke="#8A5418" stroke-width="1.2" d="M{x} 62 H{x + 32} L{x + 27} 72 H{x + 5} Z"/>',
-            f'<rect x="{x + 3}" y="72" width="26" height="104" fill="{shaft}"/>',
-            f'<path stroke="#5A3410" stroke-width="1.8" opacity="0.45" d="M{x + 10} 74 V174 M{x + 16} 74 V174 M{x + 22} 74 V174"/>',
-        ]
-    parts += [
-        '<rect x="34" y="176" width="188" height="12" rx="2" fill="url(#il-bronze)" stroke="#8A5418" stroke-width="1.5"/>',
-        '<rect x="24" y="188" width="208" height="14" rx="2" fill="#A5671F" stroke="#8A5418" stroke-width="1.5"/>',
-    ]
-    return "\n  ".join(parts)
-
-
-# ---- freestanding layout ----
-# A few glyphs only read because the old navy tile sat behind them. They get
-# their own body here, drawn under the glyph.
-UNDERLAY = {
-    # temple: a dark cella wall behind the columns
-    "agora": '<rect x="52" y="110" width="152" height="80" fill="#14254A"/>',
-    # screenshot: a screen inside the corner brackets
-    "screenshot": '<rect x="72" y="80" width="112" height="96" rx="12" fill="#14254A"/>',
-}
-
-# Every glyph is scaled so its longest side is TARGET units of the 256 box,
-# times this factor: wide rectangles and tall shapes look heavier than round
-# ones at the same size.
-OPTICAL = {
-    "settings": 0.95, "updates": 0.95, "search": 0.95,
-    "term": 0.92, "photos": 0.92, "monitor": 0.92, "files": 0.93,
-    "agora": 0.95, "edit": 0.96, "installer": 0.97, "screenshot": 0.94,
-    "player": 0.88, "apps": 0.86, "workspaces": 0.92,
-}
-TARGET = 204
-CENTER = (128, 124)  # a little high, the shadow sits underneath
-
-DROP_DEFS = """
-    <filter id="il-drop" filterUnits="userSpaceOnUse" x="-20" y="-20" width="296" height="300">
-      <feGaussianBlur in="SourceAlpha" stdDeviation="7" result="b1"/>
-      <feOffset in="b1" dy="8" result="o1"/>
-      <feComponentTransfer in="o1" result="s1"><feFuncA type="linear" slope="0.42"/></feComponentTransfer>
-      <feGaussianBlur in="SourceAlpha" stdDeviation="1.6" result="b2"/>
-      <feOffset in="b2" dy="2" result="o2"/>
-      <feComponentTransfer in="o2" result="s2"><feFuncA type="linear" slope="0.35"/></feComponentTransfer>
-      <feMerge><feMergeNode in="s1"/><feMergeNode in="s2"/><feMergeNode in="SourceGraphic"/></feMerge>
-    </filter>"""
-
-
-def ink_box(svg_text):
-    """Bounding box of everything drawn, in 256-unit icon space."""
-    import io
-    import cairosvg
-    from PIL import Image
-
-    png = cairosvg.svg2png(bytestring=svg_text.encode(), output_width=512, output_height=512)
-    alpha = Image.open(io.BytesIO(png)).getchannel("A").point(lambda a: 255 if a > 24 else 0)
-    x0, y0, x1, y1 = alpha.getbbox()
-    return x0 / 2, y0 / 2, x1 / 2, y1 / 2
-
-
-def freestanding(name, title, body, extra_defs, svg, icon_defs):
-    """The glyph alone, sized to the icon box, with a soft drop shadow."""
-    if name in UNDERLAY:
-        body = f"  {UNDERLAY[name]}\n  {body}"
-    defs = icon_defs + extra_defs
-    x0, y0, x1, y1 = ink_box(svg((0, 0, 256, 256), body, defs))
-    s = TARGET * OPTICAL.get(name, 1.0) / max(x1 - x0, y1 - y0)
-    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
-    tf = f"translate({CENTER[0]} {CENTER[1]}) scale({s:.4f}) translate({-cx:.2f} {-cy:.2f})"
-    out = f'  <g filter="url(#il-drop)">\n    <g transform="{tf}">\n{body}\n    </g>\n  </g>'
-    return svg((0, 0, 256, 256), out, defs + DROP_DEFS, title)
-
-
-def glyph(name, glyphs_dir, squircle):
-    """(body, title, extra_defs) for one named glyph."""
-    if name == "apps":
-        return apps_glyph(squircle), "Applications", ""
-    if name == "workspaces":
-        return workspaces_glyph(squircle), "Workspaces", ""
-    title, extra = GLYPHS[name]
-    body = (Path(glyphs_dir) / f"{name}.svg.part").read_text()
-    return body, title, EXTRA.get(extra or "", "")
-
-
-def icon(name, branding, squircle, svg, icon_defs):
-    body, title, extra_defs = glyph(name, Path(branding) / "glyphs", squircle)
-    return freestanding(name, title, body, extra_defs, svg, icon_defs)
-
-
-def generate(branding, repo, squircle, svg, icon_defs):
-    """Write every app / system SVG. Returns [(svg_path, icon_id), ...]."""
+def generate(repo):
+    """Write every icon. Returns [(path, icon id), ...]."""
     written = []
-    cache = {}
-    for name, rel, icon_id in TARGETS:
-        if name not in cache:
-            cache[name] = icon(name, branding, squircle, svg, icon_defs)
+    for name, rel in TARGETS:
         out = Path(repo) / rel
         out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_text(cache[name])
-        written.append((str(out), icon_id))
+        out.write_text(icon(name))
+        written.append((str(out), out.stem))
     return written
+
+
+if __name__ == "__main__":
+    for path, _ in generate(Path(__file__).resolve().parents[3]):
+        print(path)
