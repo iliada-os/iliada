@@ -67,6 +67,12 @@ they belong; keep each one short enough to act on.
 
 ## To check
 
+- Apps written only in JavaScript or Python (Weather, Sound Recorder,
+  Drawing, Foliate) are packaged without what runs them: the app builder
+  follows an app's dependencies only when it has compiled programs of its
+  own (`needs_more` in `iliada-ingest`), also with `full_closure`. It should
+  start from the script's interpreter and bring the libraries its typelibs
+  name.
 - Discord and Zoom from their makers, as agora offers Google Chrome. Both
   can be packaged, but neither opens: Discord downloads its real app on the
   first start, and that one misses libraries (`libnspr4.so`); Zoom quits
