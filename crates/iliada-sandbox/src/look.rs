@@ -1,0 +1,114 @@
+//! The desktop's look, for apps: dark or light, and which side the window
+//! buttons are on.
+//!
+//! GTK apps ask the desktop portal or its settings service, and a sandboxed
+//! app has neither, so it was white in dark mode with its close button on
+//! the other side. It gets these few facts in small read-only files where
+//! GTK and GLib look anyway, and nothing else of the desktop's settings.
+//! They are read when an app starts.
+
+use std::path::{Path, PathBuf};
+
+/// Where an app finds `gtk-3.0/settings.ini` and `gtk-4.0/settings.ini`
+/// (first in its `XDG_CONFIG_DIRS`).
+pub const GUEST_CONFIG: &str = "/run/iliada/config";
+/// Where GLib's settings files look for the system's defaults.
+pub const GUEST_DEFAULTS: &str = "/etc/glib-2.0/settings/defaults";
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Look {
+    pub dark: bool,
+    /// As GTK writes it: `close,minimize,maximize:` is all on the left.
+    pub buttons: String,
+}
+
+impl Look {
+    /// The person's settings, then the system's (as COSMIC reads them).
+    pub fn for_session() -> Option<Self> {
+        let user = std::env::var_os("XDG_CONFIG_HOME")
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+            .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))?;
+        Self::read(&[&user.join("cosmic"), Path::new("/run/current-system/sw/share/cosmic")])
+    }
+
+    /// `None` when no folder says whether it is dark: not a COSMIC desktop.
+    fn read(folders: &[&Path]) -> Option<Self> {
+        let key =
+            |k: &str| folders.iter().find_map(|f| std::fs::read_to_string(f.join(k)).ok()?.trim().parse::<bool>().ok());
+        let dark = key("com.system76.CosmicTheme.Mode/v1/is_dark")?;
+        let tk = |k: &str, default| key(&format!("com.system76.CosmicTk/v1/{k}")).unwrap_or(default);
+        let (minimize, maximize) = (tk("show_minimize", true), tk("show_maximize", true));
+        let mut middle = Vec::new();
+        middle.extend(minimize.then_some("minimize"));
+        middle.extend(maximize.then_some("maximize"));
+        let buttons = if tk("mac_window_buttons", false) {
+            format!("{}:", [vec!["close"], middle].concat().join(","))
+        } else {
+            format!(":{}", [middle, vec!["close"]].concat().join(","))
+        };
+        Some(Self { dark, buttons })
+    }
+
+    /// The files' folder in an app's own data.
+    pub fn dir(data_dir: &Path) -> PathBuf {
+        data_dir.join(".cache/iliada/look")
+    }
+
+    pub fn write(&self, data_dir: &Path) -> std::io::Result<()> {
+        let dir = Self::dir(data_dir);
+        let ini = format!(
+            "[Settings]\ngtk-application-prefer-dark-theme={}\ngtk-decoration-layout={}\n",
+            self.dark, self.buttons
+        );
+        for gtk in ["gtk-3.0", "gtk-4.0"] {
+            std::fs::create_dir_all(dir.join("config").join(gtk))?;
+            std::fs::write(dir.join("config").join(gtk).join("settings.ini"), &ini)?;
+        }
+        std::fs::write(
+            dir.join("defaults"),
+            format!(
+                "[org/gnome/desktop/interface]\ncolor-scheme='{}'\n\n[org/gnome/desktop/wm/preferences]\nbutton-layout='{}'\n",
+                if self.dark { "prefer-dark" } else { "default" },
+                self.buttons
+            ),
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn put(root: &Path, key: &str, value: &str) {
+        let p = root.join(key);
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(p, value).unwrap();
+    }
+
+    #[test]
+    fn the_persons_settings_come_before_the_systems() {
+        let (user, system) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let read = || Look::read(&[user.path(), system.path()]);
+        assert_eq!(read(), None, "not a COSMIC desktop");
+        put(system.path(), "com.system76.CosmicTheme.Mode/v1/is_dark", "true");
+        assert_eq!(read(), Some(Look { dark: true, buttons: ":minimize,maximize,close".into() }));
+        put(system.path(), "com.system76.CosmicTk/v1/mac_window_buttons", "true");
+        put(user.path(), "com.system76.CosmicTheme.Mode/v1/is_dark", "false\n");
+        assert_eq!(read(), Some(Look { dark: false, buttons: "close,minimize,maximize:".into() }));
+        put(user.path(), "com.system76.CosmicTk/v1/show_minimize", "false");
+        assert_eq!(read().unwrap().buttons, "close,maximize:");
+    }
+
+    #[test]
+    fn the_files_say_dark_and_which_side() {
+        let data = tempfile::tempdir().unwrap();
+        Look { dark: true, buttons: "close,minimize,maximize:".into() }.write(data.path()).unwrap();
+        let read = |f: &str| std::fs::read_to_string(Look::dir(data.path()).join(f)).unwrap();
+        for gtk in ["gtk-3.0", "gtk-4.0"] {
+            let ini = read(&format!("config/{gtk}/settings.ini"));
+            assert!(ini.contains("prefer-dark-theme=true") && ini.contains("layout=close,minimize,maximize:"));
+        }
+        assert!(read("defaults").contains("color-scheme='prefer-dark'"));
+    }
+}

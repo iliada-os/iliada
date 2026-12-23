@@ -81,10 +81,6 @@ they belong; keep each one short enough to act on.
 - agora's cards in a narrow window, and the Welcome page's cards, wrap an
   app's name over two lines.
 
-- GTK apps from agora (Calculator) keep their close button on the right in
-  the Mac-like style, and stay light in dark mode (seen in the dev VM). The
-  sandbox hides the desktop's settings from them. Chrome reads its own.
-
 - The first sign-in after an install takes about 4 minutes in the dev VM to
   copy the theme (`iliada-look`, one small program after another for each
   of about 240 files). Write them all from one program, then time a real

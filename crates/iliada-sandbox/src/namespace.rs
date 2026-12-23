@@ -31,6 +31,7 @@ use iliada_ipc::transport;
 use iliada_types::AppId;
 use tokio::process::{Child, Command};
 
+use crate::look::{self, Look};
 use crate::{HostIsolationConfig, IsolationBackend, NetworkPolicy, SandboxHandle, SandboxSpec};
 
 pub const GUEST_BROKER_SOCKET: &str = "/run/iliada/broker.sock";
@@ -47,6 +48,8 @@ pub struct HostDesktop {
     pub opengl_driver: PathBuf,
     /// The person's language; without it apps run in `C.UTF-8` (English).
     pub locale: Option<HostLocale>,
+    /// Dark or light and the window buttons' side, for GTK apps.
+    pub look: Option<Look>,
 }
 
 /// The person's language, for apps.
@@ -68,6 +71,7 @@ impl Default for HostDesktop {
             mime: "/run/current-system/sw/share/mime".into(),
             opengl_driver: "/run/opengl-driver".into(),
             locale: None,
+            look: None,
         }
     }
 }
@@ -79,7 +83,7 @@ impl HostDesktop {
         let lang = ["LC_ALL", "LANG"].into_iter().find_map(var).filter(|l| languages(l).is_some());
         let archive = var("LOCALE_ARCHIVE").and_then(|a| std::fs::canonicalize(a).ok());
         let locale = lang.zip(archive).map(|(lang, archive)| HostLocale { lang, archive });
-        Self { locale, ..Self::default() }
+        Self { locale, look: Look::for_session(), ..Self::default() }
     }
 }
 
@@ -156,6 +160,17 @@ fn bwrap_prefix(spec: &SandboxSpec, host: &HostIsolationConfig, desktop: &HostDe
     let id = identity_dir(&spec.data_dir);
     push(&["--ro-bind-try", &p(&id.join("passwd")), "/etc/passwd"]);
     push(&["--ro-bind-try", &p(&id.join("group")), "/etc/group"]);
+    if desktop.look.is_some() && spec.display.is_some() {
+        let look = Look::dir(&spec.data_dir);
+        push(&["--ro-bind-try", &p(&look.join("config")), look::GUEST_CONFIG]);
+        push(&["--setenv", "XDG_CONFIG_DIRS", &format!("{}:/etc/xdg", look::GUEST_CONFIG)]);
+        // GLib keeps an app's own settings in its data folder, over these
+        // defaults. (An app that brings this folder has it read-only.)
+        if !root.join("etc/glib-2.0").exists() {
+            push(&["--ro-bind-try", &p(&look.join("defaults")), look::GUEST_DEFAULTS]);
+        }
+        push(&["--setenv", "GSETTINGS_BACKEND", "keyfile"]);
+    }
     if spec.network == NetworkPolicy::Nat {
         // Name resolution and TLS roots from the host, read-only.
         for f in ["resolv.conf", "hosts", "ssl"] {
@@ -372,6 +387,9 @@ impl IsolationBackend for NamespaceBackend {
         anyhow::ensure!(cfg!(target_os = "linux"), "namespace sandboxes need Linux");
         tokio::fs::create_dir_all(&spec.data_dir).await?;
         write_identity(&spec.data_dir)?;
+        if let Some(look) = &self.desktop.look {
+            look.write(&spec.data_dir)?;
+        }
         let mut spec = spec.clone();
         run_triggers(&mut spec, &self.host, &self.desktop)?;
         let child = Command::new(&self.host.bwrap)
@@ -540,6 +558,23 @@ mod tests {
         assert_eq!(after(&a, "--ro-bind", "/run/user/1000/iliada/a11y/x.sock"), Some("/run/user/app/at-spi/bus"));
         assert_eq!(after(&a, "--setenv", "AT_SPI_BUS_ADDRESS"), Some("unix:path=/run/user/app/at-spi/bus"));
         assert!(!a.iter().any(|x| x.contains("/run/user/1000/bus")), "no host D-Bus session bus");
+    }
+
+    #[test]
+    fn windows_match_the_desktop() {
+        let look = Look { dark: true, buttons: "close,minimize,maximize:".into() };
+        let desktop = HostDesktop { look: Some(look), ..HostDesktop::default() };
+        let (_d, spec) = fixture(NetworkPolicy::None, true);
+        let a = bwrap_args(&spec, &HostIsolationConfig::example(), &desktop);
+        let files = Look::dir(&spec.data_dir);
+        assert_eq!(after(&a, "--ro-bind-try", &files.join("config").display().to_string()), Some(look::GUEST_CONFIG));
+        let defaults = files.join("defaults").display().to_string();
+        assert_eq!(after(&a, "--ro-bind-try", &defaults), Some(look::GUEST_DEFAULTS));
+        assert_eq!(after(&a, "--setenv", "GSETTINGS_BACKEND"), Some("keyfile"));
+        // No window, nothing to match.
+        let (_d, spec) = fixture(NetworkPolicy::None, false);
+        let a = bwrap_args(&spec, &HostIsolationConfig::example(), &desktop);
+        assert_eq!(after(&a, "--setenv", "GSETTINGS_BACKEND"), None);
     }
 
     #[test]
