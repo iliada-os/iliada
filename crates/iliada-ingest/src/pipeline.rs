@@ -284,31 +284,18 @@ impl Ingestor {
         let mut deps = DepState::default();
         let mut dep_roots = control.depends();
         let mut included = Vec::new();
-        // What Debian would also have installed for a GTK app: the SVG image
-        // loader (icons, game tiles, artwork). Not a dependency there, but
-        // installed on every desktop.
         let mut includes: Vec<(String, bool)> = self.cfg.include.iter().map(|n| (n.clone(), true)).collect();
-        let uses_gtk = dep_roots
-            .iter()
-            .flatten()
-            .any(|d| d.starts_with("libgtk-3-0") || d.starts_with("libgtk-4-1") || d.starts_with("libgdk-pixbuf"));
-        if uses_gtk && !includes.iter().any(|(n, _)| n == "librsvg2-common") {
-            includes.push(("librsvg2-common".into(), false));
-        }
-        // Qt apps likewise need Qt's Wayland plugin (a separate package in
-        // Debian, which installs it on every Wayland desktop).
-        for (lib, plugin) in [("libqt5gui5", "qtwayland5"), ("libqt6gui6", "qt6-wayland")] {
-            let uses = dep_roots.iter().flatten().any(|d| d.starts_with(lib));
-            if uses && !includes.iter().any(|(n, _)| n == plugin) {
-                includes.push((plugin.into(), false));
-            }
-        }
+        // What an included package needs counts too: LibreOffice's GTK part
+        // is one.
+        add_companions(&mut includes, &dep_roots);
         if !includes.is_empty() {
             let idx = self.index(&arch).await?;
-            for (name, asked) in &includes {
-                let Some(e) = idx.get(name) else {
+            let mut next = 0;
+            while let Some((name, asked)) = includes.get(next).cloned() {
+                next += 1;
+                let Some(e) = idx.get(&name) else {
                     // Asked for in the recipe: an error. Added by Iliada: skipped.
-                    ensure!(!*asked, "included package {name:?} not found");
+                    ensure!(!asked, "included package {name:?} not found");
                     continue;
                 };
                 let url = idx.url_for(&e);
@@ -323,6 +310,7 @@ impl Ingestor {
                 })
                 .await?;
                 dep_roots.extend(e.depends.iter().cloned());
+                add_companions(&mut includes, &dep_roots);
                 let rec = PackageRecord {
                     name: e.name.clone(),
                     version: e.version.clone(),
@@ -1073,6 +1061,23 @@ mod tests {
     use crate::deb::tests::build_deb;
 
     #[test]
+    fn companions_come_once_and_for_included_packages_too() {
+        let deps = |names: &[&str]| names.iter().map(|n| vec![n.to_string()]).collect::<Vec<_>>();
+        // LibreOffice Writer's recipe: the app itself does not name GTK.
+        let mut includes = vec![("libreoffice-gtk3".to_string(), true)];
+        add_companions(&mut includes, &deps(&["libreoffice-core", "libc6"]));
+        assert_eq!(includes.len(), 1);
+        // Its included part does.
+        let all = deps(&["libreoffice-core", "libc6", "libgtk-3-0t64", "libgdk-pixbuf-2.0-0"]);
+        add_companions(&mut includes, &all);
+        add_companions(&mut includes, &all);
+        assert_eq!(includes[1..], [("librsvg2-common".to_string(), false)]);
+        let mut includes = Vec::new();
+        add_companions(&mut includes, &deps(&["libqt6gui6"]));
+        assert_eq!(includes, [("qt6-wayland".to_string(), false)]);
+    }
+
+    #[test]
     fn copyright_files_are_kept() {
         let d = tempfile::tempdir().unwrap();
         let src = d.path().join("doc");
@@ -1181,6 +1186,25 @@ mod write_tests {
         std::os::unix::fs::symlink(outside.path(), root.path().join("out")).unwrap();
         assert!(write_within(root.path(), "out/x", "x").is_err());
         assert!(!outside.path().join("x").exists());
+    }
+}
+
+/// What Debian would also have installed on a desktop, though nothing says
+/// it is needed: the SVG picture loader for GTK apps (icons, game tiles,
+/// artwork) and the Wayland plugin for Qt apps. Added to `includes` once,
+/// and skipped when the index has no such package.
+fn add_companions(includes: &mut Vec<(String, bool)>, depends: &[Vec<String>]) {
+    for (library, companion) in [
+        ("libgtk-3-0", "librsvg2-common"),
+        ("libgtk-4-1", "librsvg2-common"),
+        ("libgdk-pixbuf", "librsvg2-common"),
+        ("libqt5gui5", "qtwayland5"),
+        ("libqt6gui6", "qt6-wayland"),
+    ] {
+        let uses = depends.iter().flatten().any(|d| d.starts_with(library));
+        if uses && !includes.iter().any(|(n, _)| n == companion) {
+            includes.push((companion.into(), false));
+        }
     }
 }
 

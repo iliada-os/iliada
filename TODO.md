@@ -67,10 +67,14 @@ they belong; keep each one short enough to act on.
 
 ## To check
 
-- LibreOffice Writer shows blank pictures in its sidebar and message bar
-  (seen in the dev VM). The app has no SVG image loader: add
-  `librsvg2-common` to the LibreOffice recipes in the apps repo and look
-  again.
+- LibreOffice stays light in dark mode: it picks its dark icons only when
+  the desktop portal says it is dark, and apps cannot reach the portal. A
+  filtered bus with only the portal's settings would fix it, and let open
+  apps follow a change of mode at once.
+
+- LibreOffice's blank pictures (sidebar and message bar): the app builder
+  now adds the SVG image loader. Once the build server has this version,
+  raise `build` in the LibreOffice recipes in the apps repo and look again.
 
 - An app installed while Applications is open does not show up in it until
   it is opened again.
@@ -80,10 +84,6 @@ they belong; keep each one short enough to act on.
 
 - agora's cards in a narrow window, and the Welcome page's cards, wrap an
   app's name over two lines.
-
-- GTK apps from agora (Calculator) keep their close button on the right in
-  the Mac-like style, and stay light in dark mode (seen in the dev VM). The
-  sandbox hides the desktop's settings from them. Chrome reads its own.
 
 - The first sign-in after an install takes about 4 minutes in the dev VM to
   copy the theme (`iliada-look`, one small program after another for each

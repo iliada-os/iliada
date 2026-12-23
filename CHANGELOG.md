@@ -29,6 +29,10 @@
   picture of him as the dock.
 - File dialogs, screenshots and dark mode work in apps right after you sign
   in; the part of the system behind them stopped at every start.
+- Apps from agora match your desktop: dark when it is dark, with their
+  window buttons on the same side. Calculator was bright white in dark
+  mode. An app that is open changes the next time you open it, and
+  LibreOffice stays light for now.
 
 ## 0.2.16 (2026-12-22)
 

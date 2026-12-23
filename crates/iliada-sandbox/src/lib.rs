@@ -19,6 +19,7 @@
 pub mod a11y;
 pub mod cloud_hypervisor;
 pub mod host;
+pub mod look;
 pub mod namespace;
 pub mod wayland;
 
