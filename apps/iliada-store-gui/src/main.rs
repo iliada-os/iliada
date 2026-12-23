@@ -10,7 +10,9 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use cosmic::app::{Settings, Task};
+use cosmic::app::{CosmicFlags, Settings, Task};
+use cosmic::dbus_activation::{self, Details};
+use cosmic::iced::platform_specific::shell::commands::activation;
 use cosmic::iced::{Alignment, Length, Size};
 use cosmic::widget::{self, nav_bar};
 use cosmic::{ApplicationExt, Core, Element, executor};
@@ -67,7 +69,22 @@ fn main() -> cosmic::iced::Result {
     // agora" intent, links from elsewhere).
     let args: Vec<String> = std::env::args().collect();
     let search = args.iter().position(|a| a == "--search").and_then(|i| args.get(i + 1)).cloned().unwrap_or_default();
-    cosmic::app::run::<App>(settings, search)
+    // One agora: started again, the open one comes forward (with that search).
+    cosmic::app::run_single_instance::<App>(settings, Flags { search })
+}
+
+#[derive(Debug, Clone, Default)]
+struct Flags {
+    search: String,
+}
+
+impl CosmicFlags for Flags {
+    /// What to search for.
+    type SubCommand = String;
+    type Args = Vec<String>;
+    fn action(&self) -> Option<&String> {
+        Some(&self.search).filter(|s| !s.trim().is_empty())
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -98,6 +115,8 @@ enum Message {
     Loaded(Result<Catalog, String>),
     Icon(String, Option<Vec<u8>>, bool),
     Search(String),
+    /// Show or hide what an app could reach.
+    Details(String),
     Install(String),
     Done(String, Result<(), String>),
     Open(String),
@@ -123,6 +142,8 @@ struct App {
     icons: BTreeMap<String, widget::icon::Handle>,
     status: BTreeMap<String, Status>,
     search: String,
+    /// The app whose details are showing.
+    details: Option<String>,
     system: Option<Result<SystemStatus, String>>,
     /// Desktop apps Debian has (search offers to build those not in agora).
     debian: Vec<DebianApp>,
@@ -160,7 +181,11 @@ impl App {
             text = text.push(widget::text::caption(line));
         }
         if let Some(line) = capabilities(app) {
-            text = text.push(widget::text::caption(line));
+            if self.details.as_ref() == Some(&app.id) {
+                text = text.push(widget::text::caption(line));
+            }
+            let label = if self.details.as_ref() == Some(&app.id) { fl!("details-hide") } else { fl!("details") };
+            text = text.push(widget::button::link(label).padding(0).on_press(Message::Details(app.id.clone())));
         }
         let text = text.spacing(spacing.space_xxxs).width(Length::Fill);
 
@@ -534,7 +559,7 @@ impl App {
 
 impl cosmic::Application for App {
     type Executor = executor::Default;
-    type Flags = String;
+    type Flags = Flags;
     type Message = Message;
     const APP_ID: &'static str = "org.iliada.Agora";
 
@@ -545,7 +570,7 @@ impl cosmic::Application for App {
         &mut self.core
     }
 
-    fn init(core: Core, search: String) -> (Self, Task<Message>) {
+    fn init(core: Core, Flags { search }: Flags) -> (Self, Task<Message>) {
         let mut nav = nav_bar::Model::default();
         nav.insert()
             .text(fl!("discover"))
@@ -583,6 +608,7 @@ impl cosmic::Application for App {
             icons: BTreeMap::new(),
             status: BTreeMap::new(),
             search,
+            details: None,
             system: None,
             trashed: None,
         };
@@ -597,6 +623,18 @@ impl cosmic::Application for App {
 
     fn nav_model(&self) -> Option<&nav_bar::Model> {
         Some(&self.nav)
+    }
+
+    /// Started again: come forward, with the search it was started for.
+    fn dbus_activation(&mut self, msg: dbus_activation::Message) -> Task<Message> {
+        if let Details::ActivateAction { action, .. } = msg.msg {
+            self.search = action;
+        }
+        match (self.core.main_window_id(), msg.activation_token) {
+            (Some(id), Some(token)) => activation::activate(id, token),
+            (Some(id), None) => cosmic::iced::window::gain_focus(id),
+            (None, _) => Task::none(),
+        }
     }
 
     fn on_nav_select(&mut self, id: nav_bar::Id) -> Task<Message> {
@@ -648,6 +686,7 @@ impl cosmic::Application for App {
             }
             Message::Icon(_, None, _) => {}
             Message::Search(s) => self.search = s,
+            Message::Details(id) => self.details = if self.details.as_ref() == Some(&id) { None } else { Some(id) },
             Message::Install(id) => {
                 let Some(Ok(catalog)) = &self.catalog else { return Task::none() };
                 let Some(app) = catalog.apps.iter().find(|a| a.id == id).cloned() else { return Task::none() };

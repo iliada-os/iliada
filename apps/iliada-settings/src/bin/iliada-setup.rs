@@ -178,7 +178,7 @@ impl App {
         body: impl Into<String>,
         content: Vec<Element<'a, Message>>,
     ) -> Element<'a, Message> {
-        self.page_with(title, body, content, 520.0)
+        self.page_with(title, body, content, 520.0, None)
     }
 
     fn page_with<'a>(
@@ -187,6 +187,8 @@ impl App {
         body: impl Into<String>,
         content: Vec<Element<'a, Message>>,
         width: f32,
+        // Stays in view under a page that scrolls.
+        footer: Option<Element<'a, Message>>,
     ) -> Element<'a, Message> {
         let spacing = cosmic::theme::spacing();
         let mut col = widget::column::with_capacity(content.len() + 3)
@@ -206,9 +208,18 @@ impl App {
             col = col.push(c);
         }
         // Scrolls when it doesn't fit (a recovery key and its explanation).
-        widget::container(widget::scrollable(widget::container(col).center_x(Length::Fill).padding(spacing.space_l)))
-            .center_y(Length::Fill)
-            .into()
+        let page = widget::container(widget::scrollable(
+            widget::container(col).center_x(Length::Fill).padding(spacing.space_l),
+        ))
+        .center_y(Length::Fill);
+        match footer {
+            None => page.into(),
+            Some(f) => widget::column::with_capacity(3)
+                .push(page)
+                .push(widget::divider::horizontal::default())
+                .push(widget::container(f).center_x(Length::Fill).padding(spacing.space_s))
+                .into(),
+        }
     }
 }
 
@@ -719,6 +730,7 @@ impl cosmic::Application for App {
             Step::Apps => {
                 // After the apps: the backup, when there can be one.
                 let mut content: Vec<Element<_>> = Vec::new();
+                let mut footer = None;
                 match &self.picks {
                     None => {
                         content.push(widget::progress_bar::circular::Circular::new().size(24.0).into());
@@ -753,25 +765,28 @@ impl cosmic::Application for App {
                         }
                         let chosen = self.chosen();
                         let size: u64 = picks.iter().filter(|p| chosen.contains(&p.name)).map(|p| p.size).sum();
-                        content.push(
-                            widget::text::caption(if chosen.is_empty() {
-                                fl!("nothing-to-download")
-                            } else {
-                                fl!("to-download", size = download_size(size))
-                            })
-                            .into(),
+                        let size = widget::text::caption(if chosen.is_empty() {
+                            fl!("nothing-to-download")
+                        } else {
+                            fl!("to-download", size = download_size(size))
+                        });
+                        let next = widget::button::suggested(if chosen.is_empty() {
+                            fl!("continue")
+                        } else {
+                            fl!("install-and-continue")
+                        })
+                        .on_press(Message::InstallApps);
+                        footer = Some(
+                            widget::row::with_capacity(2)
+                                .push(size)
+                                .push(next)
+                                .spacing(spacing.space_m)
+                                .align_y(Alignment::Center)
+                                .into(),
                         );
-                        content.push(buttons(vec![
-                            widget::button::suggested(if chosen.is_empty() {
-                                fl!("continue")
-                            } else {
-                                fl!("install-and-continue")
-                            })
-                            .on_press(Message::InstallApps),
-                        ]));
                     }
                 }
-                self.page_with(fl!("choose-apps"), fl!("choose-apps-body"), content, 760.0)
+                self.page_with(fl!("choose-apps"), fl!("choose-apps-body"), content, 760.0, footer)
             }
             Step::NameBackup => {
                 let signed_in = self.status.as_ref().and_then(|s| s.backup.account.clone());

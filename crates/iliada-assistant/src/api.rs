@@ -15,6 +15,19 @@ use anyhow::{Context, Result, bail};
 pub use iliada_system::protocol::Provider;
 use serde_json::{Value, json};
 
+/// The model's service could not be reached (its name): most often there is
+/// no internet. The app says so in the person's language.
+#[derive(Debug)]
+pub struct CantConnect(pub &'static str);
+
+impl std::fmt::Display for CantConnect {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Homer can't connect to {}. Check your internet connection, then ask again.", self.0)
+    }
+}
+
+impl std::error::Error for CantConnect {}
+
 const ANTHROPIC_URL: &str = "https://api.anthropic.com/v1/messages";
 const OPENROUTER_URL: &str = "https://openrouter.ai/api/v1/chat/completions";
 const VERSION: &str = "2026-10-21";
@@ -218,11 +231,11 @@ impl Api {
             }
         };
         let who = self.provider.name();
-        let r = req
-            .json(&body)
-            .send()
-            .await
-            .with_context(|| format!("the assistant can't reach {who}; check the internet connection"))?;
+        let r = req.json(&body).send().await.map_err(|e| {
+            // The details are for the log, not for the person.
+            eprintln!("homer: {:#}", anyhow::Error::new(e));
+            CantConnect(who)
+        })?;
         let status = r.status();
         let streamed = r
             .headers()

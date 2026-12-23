@@ -619,6 +619,12 @@ in
         for id in htop btop nixos-manual qt5ct qt6ct gvim vim nm-connection-editor; do
           printf '[Desktop Entry]\nType=Application\nName=%s\nExec=true\nNoDisplay=true\n' $id > $apps/$id.desktop
         done
+        # Applications shows every app on its first page. COSMIC puts many
+        # away in Office, System and Utilities groups, so an app just
+        # installed seemed to be missing. Groups people make are theirs.
+        library=$out/share/cosmic/com.system76.CosmicAppLibrary/v1
+        mkdir -p $library
+        echo '[]' > $library/groups
         cat > $dock/favorites <<'EOF'
         [
             "com.system76.CosmicFiles",
@@ -731,6 +737,16 @@ in
       wants = [ "org.freedesktop.impl.portal.desktop.cosmic.service" ];
       after = [ "org.freedesktop.impl.portal.desktop.cosmic.service" ];
     };
+    # Something asks for the portal before the desktop is up, and COSMIC's
+    # crashed without a screen, taking the portal with it (no file dialogs
+    # or dark mode for apps, for minutes). It waits until there is one.
+    systemd.user.services."org.freedesktop.impl.portal.desktop.cosmic".serviceConfig.ExecStartPre =
+      pkgs.writeShellScript "wait-for-the-desktop" ''
+        for _ in $(${pkgs.coreutils}/bin/seq 100); do
+          ${pkgs.systemd}/bin/systemctl --user show-environment | ${pkgs.gnugrep}/bin/grep -q '^WAYLAND_DISPLAY=' && exit 0
+          ${pkgs.coreutils}/bin/sleep 0.2
+        done
+      '';
     # ⌘⇧3 (Mac shortcuts) takes a picture of the whole screen at once, so the
     # portal would ask whether "apps" may take screenshots. Programs that
     # are part of the system may, as a Mac's own keys do; apps from agora
