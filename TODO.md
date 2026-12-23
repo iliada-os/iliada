@@ -72,10 +72,9 @@ they belong; keep each one short enough to act on.
   filtered bus with only the portal's settings would fix it, and let open
   apps follow a change of mode at once.
 
-- LibreOffice Writer shows blank pictures in its sidebar and message bar
-  (seen in the dev VM). The app has no SVG image loader: add
-  `librsvg2-common` to the LibreOffice recipes in the apps repo and look
-  again.
+- LibreOffice's blank pictures (sidebar and message bar): the app builder
+  now adds the SVG image loader. Once the build server has this version,
+  raise `build` in the LibreOffice recipes in the apps repo and look again.
 
 - An app installed while Applications is open does not show up in it until
   it is opened again.
