@@ -6,6 +6,9 @@
   and familiar pictures, sharp at every size.
 - Homer greets you and talks in plain words. If you wrote your own voice
   for him, it stays.
+- Settings, Wallpaper shows the wallpaper you have, not a black screen, and
+  Window management shows what the Super key does.
+- With no internet, Settings no longer says that Homer's key does not work.
 - A calmer desktop to start with, familiar from a Mac: window buttons on
   the left, a dock with only your apps, Search by the clock, and a quiet
   wallpaper. A computer where nobody picked a style gets it with this

@@ -298,6 +298,7 @@ homers-voice = Homer's voice
 homers-voice-desc = How he talks: plainly and briefly. It is a text file you can change; delete it to go back to this.
 api-key = API key
 checking-key = Checking the key…
+key-not-checked = Can't connect to { $service } to check your key. Check your internet connection.
 key-does-not-work = This key does not work: { $error }.
 key-private = Only you can read it; it is never backed up.
 replace = Replace

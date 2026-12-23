@@ -1,0 +1,35 @@
+diff --git a/cosmic-settings/src/pages/desktop/wallpaper/mod.rs b/cosmic-settings/src/pages/desktop/wallpaper/mod.rs
+index 00e0423..91ba47b 100644
+--- a/cosmic-settings/src/pages/desktop/wallpaper/mod.rs
++++ b/cosmic-settings/src/pages/desktop/wallpaper/mod.rs
+@@ -510,7 +510,7 @@ impl Page {
+         self.selection
+             .paths
+             .iter()
+-            .find(|(_id, wallpaper)| *wallpaper == path)
++            .find(|(_id, wallpaper)| same_picture(path, wallpaper))
+             .map(|(id, _)| id)
+     }
+ 
+@@ -956,7 +956,7 @@ impl Page {
+                                     .selection
+                                     .paths
+                                     .iter()
+-                                    .find(|(_key, valid_path)| path == valid_path.as_path())
++                                    .find(|(_key, valid_path)| same_picture(path, valid_path))
+                                     .map(|(key, _)| Choice::Wallpaper(key))
+                                     .unwrap_or_default(),
+                                 Source::Path(_) => Choice::Slideshow,
+@@ -1386,6 +1386,12 @@ pub fn settings() -> Section<crate::pages::Message> {
+ }
+ 
+ // // TODO: Reuse with the appearance page
++/// The same picture, also when one of the paths goes through a link: the
++/// system's wallpapers are listed through links to where they are kept.
++fn same_picture(a: &Path, b: &Path) -> bool {
++    a == b || matches!((a.canonicalize(), b.canonicalize()), (Ok(a), Ok(b)) if a == b)
++}
++
+ // pub fn color_picker_view<Message: Clone + 'static>(
+ //     model: &ColorPickerModel,
+ //     on_drag: Message,

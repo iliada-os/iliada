@@ -1346,7 +1346,7 @@ impl Panel {
                 let status = match &self.key_check {
                     Some(KeyCheck::Checking) => fl!("checking-key"),
                     Some(KeyCheck::Works(s)) => s.clone(),
-                    Some(KeyCheck::Failed(e)) => fl!("key-does-not-work", error = e.as_str()),
+                    Some(KeyCheck::Failed(e)) => e.clone(),
                     None => fl!("key-private"),
                 };
                 let buttons = widget::row::with_capacity(2)
@@ -1417,7 +1417,13 @@ impl Panel {
         };
         self.key_check = Some(KeyCheck::Checking);
         cosmic::task::future(async move {
-            Message::KeyChecked(iliada_assistant::api::check_key(provider, &key).await.map_err(|e| format!("{e:#}")))
+            Message::KeyChecked(iliada_assistant::api::check_key(provider, &key).await.map_err(|e| {
+                // No internet says nothing about the key itself.
+                match e.downcast_ref::<iliada_assistant::api::CantConnect>() {
+                    Some(service) => fl!("key-not-checked", service = service.0),
+                    None => fl!("key-does-not-work", error = format!("{e:#}")),
+                }
+            }))
         })
     }
 
