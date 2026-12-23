@@ -167,7 +167,7 @@ pub const PAGES: &[Page] = &[
         args: &["iliada", "privacy"],
     },
     Page {
-        title: "Homer",
+        title: "Homer Settings",
         words: "homer assistant ai model api key",
         icon: "org.iliada.Assistant",
         args: &["iliada", "homer"],
@@ -438,7 +438,7 @@ fn greek_page(title: &str) -> (&'static str, &'static str) {
         "Language" => ("Γλώσσα", "γλώσσα ελληνικά αγγλικά μετάφραση"),
         "Iliada Account" => ("Λογαριασμός Ιλιάδας", "λογαριασμός σύνδεση συγχρονισμός"),
         "Privacy" => ("Απόρρητο", "απόρρητο άδειες κάμερα μικρόφωνο αρχεία"),
-        "Homer" => ("Όμηρος", "όμηρος βοηθός μοντέλο κλειδί"),
+        "Homer Settings" => ("Ρυθμίσεις του Ομήρου", "όμηρος βοηθός μοντέλο κλειδί"),
         "Updates" => ("Ενημερώσεις", "ενημερώσεις έκδοση αναβάθμιση"),
         "Backup" => ("Αντίγραφα ασφαλείας", "αντίγραφα ασφαλείας επαναφορά github"),
         "Services" => ("Υπηρεσίες", "υπηρεσίες ssh διακομιστής"),
@@ -504,7 +504,7 @@ mod tests {
 
     #[test]
     fn pages_open_settings() {
-        let h = PAGES.iter().find(|p| p.title == "Homer").unwrap().hit();
+        let h = PAGES.iter().find(|p| p.title == "Homer Settings").unwrap().hit();
         assert_eq!(h.action, Action::Run(vec!["cosmic-settings".into(), "iliada".into(), "homer".into()]));
         assert_eq!(h.key, "settings:iliada/homer");
     }
