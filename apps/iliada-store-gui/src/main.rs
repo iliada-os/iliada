@@ -253,6 +253,23 @@ fn load_system() -> Task<Message> {
     cosmic::task::future(async { Message::System(iliada_system::client::status().await.map_err(|e| format!("{e:#}"))) })
 }
 
+/// What most people look for first, in this order: the top of Discover.
+const POPULAR: &[&str] = &[
+    "org.debian.firefox-esr",
+    "org.debian.libreoffice-writer",
+    "org.debian.libreoffice-calc",
+    "org.debian.vlc-bin",
+    "org.debian.thunderbird",
+    "org.debian.gimp",
+    "org.debian.rhythmbox",
+    "org.debian.kdenlive",
+];
+
+/// An app's place among [`POPULAR`], after all of them if it is not there.
+fn popularity(id: &str) -> usize {
+    POPULAR.iter().position(|p| *p == id).unwrap_or(POPULAR.len())
+}
+
 /// Apps whose makers don't let them be shared (Google Chrome): offered on
 /// the processors they're made for.
 fn makers() -> impl Iterator<Item = &'static translate::FromMaker> {
@@ -880,7 +897,7 @@ impl cosmic::Application for App {
             .into(),
             Some(Ok(catalog)) => {
                 let needle = self.search.to_lowercase();
-                let apps: Vec<&AppEntry> = catalog
+                let mut apps: Vec<&AppEntry> = catalog
                     .apps
                     .iter()
                     .filter(|a| match &page {
@@ -895,6 +912,10 @@ impl cosmic::Application for App {
                             || a.summary.to_lowercase().contains(&needle)
                     })
                     .collect();
+                let discover = page == Page::Discover;
+                if discover {
+                    apps.sort_by_key(|a| popularity(&a.id));
+                }
                 // Apps from their makers (Google Chrome): with the browsers.
                 let from_makers: Vec<_> = makers()
                     .filter(|m| match &page {
@@ -928,10 +949,18 @@ impl cosmic::Application for App {
                     if apps.iter().any(|a| a.permissions.is_none()) {
                         list = list.push(widget::text::caption(fl!("apps-ask-first")));
                     }
+                    if discover {
+                        list = list.push(widget::text::title4(fl!("popular")));
+                    }
                     for m in from_makers {
                         list = list.push(self.maker_row(m));
                     }
+                    let mut more = false;
                     for app in apps {
+                        if discover && !more && popularity(&app.id) == POPULAR.len() {
+                            more = true;
+                            list = list.push(widget::text::title4(fl!("more-apps")));
+                        }
                         list = list.push(self.row(app));
                     }
                     for app in others {

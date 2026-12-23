@@ -28,6 +28,7 @@
   yourself stay.
 - Opening agora again brings its window forward instead of opening another,
   and its list is easier to read: what an app could reach is under Details.
+- agora starts with the apps most people look for.
 - An open agora notices apps you get elsewhere, such as in Welcome, and
   Search lists agora once.
 - In Welcome, the button to install the apps you chose stays in view.
