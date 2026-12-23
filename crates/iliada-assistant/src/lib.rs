@@ -681,7 +681,7 @@ mod tests {
     #[test]
     fn the_voice_is_the_persons_file_without_notes_and_comes_before_the_rules() {
         let default = voice(None);
-        assert!(default.contains("Sing, O Muse") && !default.contains('#'), "{default}");
+        assert!(default.contains("plain-spoken") && !default.contains('#'), "{default}");
         assert_eq!(voice(Some("   \n".into())), default, "an empty file means the default");
         assert_eq!(voice(Some("# my note\nSpeak like a pirate.".into())), "Speak like a pirate.");
         assert_eq!(voice(Some("x".repeat(9000))).len(), MAX_VOICE);
