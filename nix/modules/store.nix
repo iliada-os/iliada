@@ -42,6 +42,8 @@ in
       description = "agora: install and update apps";
       wants = [ "network-online.target" ];
       after = [ "network-online.target" ];
+      # An update of Iliada doesn't stop downloads, or wait for them.
+      restartIfChanged = false;
       serviceConfig = {
         Type = "oneshot";
         ExecStart = "${config.iliada.package}/bin/iliada-store sync";

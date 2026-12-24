@@ -1,0 +1,10 @@
+# Released versions the update test starts from, by exact commit (their
+# programs come from cache.iliada-os.com). After a release, add it on top:
+# docs/releasing.md says how. Old ones stay: people update from them too.
+[
+  { version = "0.2.18"; rev = "51a7e03b49312cbbd3fc1dd54e6041bff6b41e7a"; narHash = "sha256-LH7bU4YU847wtavEzynn3CM1CZUVu8xlFfwjeQWOIYY="; }
+  { version = "0.2.17"; rev = "de184daef57a9720eb691c0357099f86fbdff379"; narHash = "sha256-4zBQyCP6XDhTWA39zRB+KhIxJvWtWUO4YwMMSgBTQrs="; }
+  { version = "0.2.16"; rev = "587929a879c9631ffb7a02ddee92e9009e9cce1f"; narHash = "sha256-K6aHI6BNDFRmFXqCFySLPB+dicU6QgRTifRzGwQ5Dyw="; }
+  { version = "0.2.14"; rev = "275d06788d100edb796bcd0d9da9c9da239e2c43"; narHash = "sha256-zFzlLkQEX4sJ0WR5QCjsXsZUolg1xipW9fcTkcL+vqU="; }
+  { version = "0.2.8"; rev = "d1237fa4e07f0ca26b6e2f4d442441ed8a184381"; narHash = "sha256-proLGuHKTZelc+2wYrh9Lb0jdwldur2lKSwMRH1nPbY="; }
+]

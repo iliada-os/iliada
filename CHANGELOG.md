@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Updates finish by themselves. An update could wait for ever when an
+  "Iliada is available" notice from an earlier version was still on the
+  screen.
+
 ## 0.2.18 (2026-12-24)
 
 - New icons for Files, Settings, agora, Homer and the rest: plain colours

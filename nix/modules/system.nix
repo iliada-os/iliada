@@ -125,8 +125,12 @@ in
       unitConfig.ConditionUser = "!@system";
       # The whole system: the notice opens Settings (cosmic-settings).
       path = [ config.iliada.package pkgs.libnotify "/run/current-system/sw" ];
+      # It runs until the person answers the notice. An update must neither
+      # restart it nor wait for it: up to 0.2.18 it did, and with a notice
+      # left from an earlier version the update never finished.
+      restartIfChanged = false;
       serviceConfig = {
-        Type = "oneshot";
+        Type = "exec";
         ExecStart = "${config.iliada.package}/bin/iliada system notify";
         # Iliada Settings, opened from the notice, outlives this job.
         KillMode = "process";

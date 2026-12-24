@@ -7,6 +7,8 @@
 #   desktop (COSMIC patches, the apps). It builds the patched COSMIC
 #   programs without link-time optimisation (iliada.desktop.quickBuild),
 #   which compiles in a fraction of the time.
+# - update: every pull request that changes Iliada's programs or system, and
+#   main. Real older releases (nix/tests/releases.nix) update to this code.
 #
 # Whatever a run builds goes to cache.iliada-os.com at the end, even when
 # the test fails or runs out of time, so the next run (a fix, a pull request
@@ -46,7 +48,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        test: [system-core, system-desktop]
+        test: [system-core, system-desktop, system-update]
     steps:
       - uses: actions/checkout@v4
 
