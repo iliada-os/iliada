@@ -30,6 +30,8 @@
   and Ctrl+C still stops a command. The clipboard history moves to ⌘⇧V and
   the Notification Center to ⌃⌘N.
 - Settings has fewer technical words.
+- Esc closes the menus of the bar, and pointing at the clock no longer covers
+  the time.
 - Search no longer offers windows that are gone, and finds the open ones
   again if the desktop had to restart.
 - The notice about an update goes away once it is installed.

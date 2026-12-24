@@ -14,7 +14,7 @@ use cosmic::iced::{Alignment, Length, Subscription};
 use cosmic::widget;
 use cosmic::{Core, Element};
 use iliada_notification_center::clock::Clock;
-use iliada_notification_center::{fl, i18n, tell_panel};
+use iliada_notification_center::tell_panel;
 use iliada_notify::dnd::{self, Why};
 
 fn main() -> cosmic::iced::Result {
@@ -85,10 +85,7 @@ impl cosmic::Application for Applet {
     }
 
     fn view(&self) -> Element<'_, Message> {
-        let (icon, tip) = match self.dnd {
-            Some(why) => ("weather-clear-night-symbolic", i18n::dnd_status(Some(why))),
-            None => ("notification-symbolic", fl!("notifications")),
-        };
+        let icon = if self.dnd.is_some() { "weather-clear-night-symbolic" } else { "notification-symbolic" };
         let size = self.core.applet.suggested_size(true);
         let pad = self.core.applet.suggested_padding(true);
         let content = widget::row::with_capacity(2)
@@ -102,8 +99,8 @@ impl cosmic::Application for Applet {
             .on_press_down(Message::Toggle)
             .class(cosmic::theme::Button::AppletIcon);
         // Sized to fit the bell and the time (an applet otherwise gets a
-        // square, icon-sized slot in the bar, which cuts the time off).
-        let tooltip = widget::tooltip(button, widget::text::body(tip), widget::tooltip::Position::Bottom);
-        self.core.applet.autosize_window(tooltip).into()
+        // square, icon-sized slot in the bar, which cuts the time off). No
+        // label when pointing at it: inside the bar it covers the time.
+        self.core.applet.autosize_window(button).into()
     }
 }

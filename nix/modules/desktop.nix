@@ -284,6 +284,8 @@ in
             # Mac shortcuts: ⌘C, ⌘V, ⌘W... in every app, with the real Ctrl
             # key left alone (Ctrl+C still stops a command in a terminal).
             ../patches/cosmic-comp-mac-app-keys.patch
+            # Esc closes an open menu of the bar or the dock.
+            ../patches/cosmic-comp-esc-closes-menus.patch
           ];
           env = (old.env or { }) // { CARGO_PROFILE_RELEASE_LTO = "thin"; };
           # On a PC with a graphics chip, GTK 4 apps (Calculator, Text Editor,
