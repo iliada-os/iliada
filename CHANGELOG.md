@@ -33,6 +33,9 @@
 - The dock's menus: right-clicking another icon opens its menu at once, a
   menu closes as soon as you choose something, and Settings, agora and Homer
   no longer offer a second window.
+- Saving is simpler: a new text document comes with a name, the technical
+  details stay out of the way, and the Save window no longer adds a grey gear
+  to the dock.
 - Search in the top bar is a magnifier.
 - Esc closes the menus of the bar, and pointing at the clock no longer covers
   the time.

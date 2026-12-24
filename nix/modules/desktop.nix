@@ -171,7 +171,14 @@ in
         cosmic-files = patchLibcosmic (plainName "" (prev.cosmic-files.overrideAttrs (old: {
           patches = (old.patches or [ ]) ++ [ ../patches/cosmic-files-app-bundles.patch ];
         })));
-        cosmic-edit = patchLibcosmic (plainName "" prev.cosmic-edit);
+        # A new document is offered a name to save it under.
+        cosmic-edit = patchLibcosmic (plainName "" (prev.cosmic-edit.overrideAttrs (old: {
+          postPatch = (old.postPatch or "") + ''
+            substituteInPlace src/main.rs --replace-fail \
+              'None => (String::new(), None),' \
+              'None => (format!("{}.txt", fl!("new-document")), None),'
+          '';
+        })));
         cosmic-term = patchLibcosmic (plainName "" prev.cosmic-term);
         cosmic-player = patchLibcosmic (plainName "" prev.cosmic-player);
         cosmic-viewer = patchLibcosmic (plainName "s/COSMIC Viewer/Photos/; s/την Προβολή εικόνων COSMIC/τις Φωτογραφίες/; s/Προβολή εικόνων COSMIC/Φωτογραφίες/;" prev.cosmic-viewer);
@@ -228,7 +235,8 @@ in
             ../patches/cosmic-app-list-new-apps.patch
             # The dock's menus: another icon's opens at the first click, they
             # close once something is chosen, and an app that has only one
-            # window does not offer a new one.
+            # window does not offer a new one. Open and Save windows and the
+            # system's questions get no icon of their own.
             ../patches/cosmic-app-list-one-menu.patch
             # As on a Mac, the top bar shows the keyboard layout ("us") only
             # when there is more than one to switch between.
@@ -607,6 +615,9 @@ in
             Videos,
         ]
         EOF
+        # Open and Save windows without the details panel (kinds of file,
+        # who may read them); their menu still has it.
+        echo '(show_details: false)' > $files/dialog
         apps=$out/share/applications
         mkdir -p $apps
         # COSMIC's apps by plain names ("Files", not "COSMIC Files"), and
