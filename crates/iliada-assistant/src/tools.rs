@@ -728,11 +728,10 @@ pub async fn run_in(store: &Store, name: &str, input: &Value, cwd: Option<&std::
                 .collect();
             if !q.is_empty() {
                 let debian = iliada_store::translate::debian_apps();
-                let in_store = |name: &str| catalog.apps.iter().any(|a| a.name.eq_ignore_ascii_case(name));
                 found.extend(
                     iliada_store::translate::search(&debian, &q)
                         .into_iter()
-                        .filter(|d| !in_store(&d.name))
+                        .filter(|d| !iliada_store::translate::in_agora(&catalog.apps, d))
                         .take(8)
                         .map(|d| json!({ "name": d.name, "id": d.package, "summary": d.summary, "from": "debian" })),
                 );

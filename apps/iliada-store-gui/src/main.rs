@@ -494,9 +494,9 @@ impl App {
             }
         }
         // Not in agora yet: Debian has it, and Iliada can build it.
-        let in_store = |name: &str| matches!(&self.catalog, Some(Ok(c)) if c.apps.iter().any(|a| a.name.eq_ignore_ascii_case(name)));
+        let in_store = |d: &DebianApp| matches!(&self.catalog, Some(Ok(c)) if translate::in_agora(&c.apps, d));
         let more: Vec<_> =
-            translate::search(&self.debian, &needle).into_iter().filter(|d| !in_store(&d.name)).take(20).collect();
+            translate::search(&self.debian, &needle).into_iter().filter(|d| !in_store(d)).take(20).collect();
         if !more.is_empty() {
             list = list
                 .push(widget::text::title4(fl!("not-in-agora")))

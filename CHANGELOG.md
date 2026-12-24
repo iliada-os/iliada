@@ -17,6 +17,8 @@
   own folder when it starts.
 - Apps know where your Videos, Music and other folders are, when you let
   them use these: HandBrake saves to Videos.
+- Searching agora shows an app once: Solitaire no longer comes up again as
+  something to build from Debian.
 - An open agora notices apps you get elsewhere, such as in Welcome, and
   Search lists agora once.
 

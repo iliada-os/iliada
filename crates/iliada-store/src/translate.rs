@@ -13,6 +13,7 @@ use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
 use iliada_applist::value;
+use iliada_catalog::AppEntry;
 pub use iliada_ingest::appstream::DebianApp;
 pub use iliada_ingest::serve::{BuildState, BuildStatus};
 
@@ -31,6 +32,14 @@ pub fn debian_apps() -> Vec<DebianApp> {
         .and_then(|b| serde_json::from_slice(&b).ok())
         .unwrap_or_default();
     without_names(apps, &app_names(&data_dirs()))
+}
+
+/// Whether agora has this app already, by its name or by the package it is
+/// made from: Debian's "Aisleriot Solitaire" is agora's Solitaire.
+pub fn in_agora(agora: &[AppEntry], app: &DebianApp) -> bool {
+    agora.iter().any(|a| {
+        a.name.eq_ignore_ascii_case(&app.name) || a.id.strip_prefix("org.debian.").is_some_and(|p| p == app.package)
+    })
 }
 
 fn without_names(mut apps: Vec<DebianApp>, names: &BTreeSet<String>) -> Vec<DebianApp> {
@@ -292,6 +301,25 @@ mod tests {
         };
         let left = without_names(vec![app("Text Editor"), app("Calculator"), app("Paint")], &names);
         assert_eq!(left.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(), ["Calculator", "Paint"]);
+    }
+
+    #[test]
+    fn an_app_agora_has_is_known_by_its_package_too() {
+        let agora: Vec<AppEntry> = serde_json::from_value(serde_json::json!([
+            { "id": "org.debian.aisleriot", "name": "Solitaire", "summary": "", "category": "Games", "version": "1" },
+            { "id": "org.debian.vlc-bin", "name": "VLC", "summary": "", "category": "Media", "version": "1" },
+        ]))
+        .unwrap();
+        let app = |package: &str, name: &str| DebianApp {
+            package: package.to_owned(),
+            name: name.to_owned(),
+            id: String::new(),
+            summary: String::new(),
+            categories: Vec::new(),
+        };
+        assert!(in_agora(&agora, &app("aisleriot", "Aisleriot Solitaire")));
+        assert!(in_agora(&agora, &app("vlc", "vlc")));
+        assert!(!in_agora(&agora, &app("pegsolitaire", "Peg Solitaire")));
     }
 
     #[test]
