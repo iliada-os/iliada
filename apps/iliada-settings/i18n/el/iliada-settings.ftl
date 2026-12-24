@@ -517,6 +517,7 @@ homer-asks-first = ρωτά πρώτα
 homer-acts = ενεργεί μόνος του
 homer-full-access = πλήρης πρόσβαση
 homer-off = Ο Όμηρος είναι ανενεργός.
+homer-needs-key = Ο Όμηρος χρειάζεται ένα κλειδί API για να ξεκινήσει.
 homer-not-ready = Ο Όμηρος δεν είναι έτοιμος ακόμη.
 homer-set-up = Ρυθμίστε τον στις Ρυθμίσεις
 homer-new = Νέα συνομιλία

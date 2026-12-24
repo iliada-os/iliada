@@ -517,6 +517,7 @@ homer-asks-first = asks first
 homer-acts = acts on its own
 homer-full-access = full access
 homer-off = Homer is off.
+homer-needs-key = Homer needs an API key to start.
 homer-not-ready = Homer isn't ready yet.
 homer-set-up = Set it up in Settings
 homer-new = New conversation

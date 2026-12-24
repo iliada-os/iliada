@@ -673,8 +673,10 @@ impl App {
     fn not_ready(&self) -> Element<'_, Message> {
         let spacing = cosmic::theme::spacing();
         let off = matches!(&self.settings, Some(Ok(s)) if !s.enabled);
+        let no_key = |s: &AssistantSettings| iliada_assistant::api::load_key(Provider::of(&s.model)).is_none();
         let text = match (&self.notice, off) {
             (_, true) => iliada_settings::fl!("homer-off"),
+            _ if self.settings_ok().is_some_and(no_key) => iliada_settings::fl!("homer-needs-key"),
             (Some(n), false) => n.clone(),
             (None, false) => iliada_settings::fl!("homer-not-ready"),
         };
