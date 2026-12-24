@@ -232,6 +232,8 @@ in
             # Search and Applications asked the theme for a 24 px icon, then
             # the dock drew it at 48, so those two looked soft.
             ../patches/cosmic-panel-button-icon-size.patch
+            # Search in the top bar is a magnifier, as on a Mac.
+            ../patches/cosmic-applets-search-icon.patch
           ];
           # The dock's menu in a Mac's words: Open, not Run, and Keep in
           # Dock, not Pin to app tray.

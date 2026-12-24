@@ -1,0 +1,59 @@
+diff --git a/cosmic-panel-button/src/lib.rs b/cosmic-panel-button/src/lib.rs
+index 3d6096a..8c16acb 100644
+--- a/cosmic-panel-button/src/lib.rs
++++ b/cosmic-panel-button/src/lib.rs
+@@ -27,6 +27,13 @@ struct Desktop {
+     name: String,
+     icon: Option<String>,
+     exec: String,
++    small_icon: Option<&'static str>,
++}
++
++/// Iliada: the button's icon in the thin top bar, where COSMIC writes its
++/// name. Search has one everybody knows; the others keep their names.
++fn small_icon(id: &str) -> Option<&'static str> {
++    (id == "com.system76.CosmicLauncher").then_some("system-search-symbolic")
+ }
+ 
+ struct Button {
+@@ -186,6 +193,16 @@ impl cosmic::Application for Button {
+                         None,
+                     ),
+                 )
++            } else if let Some(icon) = self.desktop.small_icon {
++                // Iliada: a plain icon in the thin top bar, in place of the word.
++                cosmic::Element::from(self.core.applet.applet_tooltip::<Msg>(
++                    self.icon_button_from_handle(cosmic::widget::icon::from_name(icon).handle())
++                        .on_press_down(Msg::Press),
++                    self.desktop.name.clone(),
++                    false,
++                    Msg::Surface,
++                    None,
++                ))
+             } else {
+                 let content = row!(
+                     self.core.applet.text(&self.desktop.name),
+@@ -239,6 +256,7 @@ pub fn run() -> iced::Result {
+                         || panic!("Desktop file '{filename}' doesn't have `Exec`"),
+                         |x| x.to_string(),
+                     ),
++                    small_icon: small_icon(&id),
+                 });
+                 break;
+             }
+@@ -249,3 +267,15 @@ pub fn run() -> iced::Result {
+     });
+     cosmic::applet::run::<Button>(desktop)
+ }
++
++#[cfg(test)]
++mod tests {
++    use super::small_icon;
++
++    #[test]
++    fn search_is_an_icon_and_the_others_keep_their_names() {
++        assert_eq!(small_icon("com.system76.CosmicLauncher"), Some("system-search-symbolic"));
++        assert_eq!(small_icon("com.system76.CosmicWorkspaces"), None);
++        assert_eq!(small_icon("com.system76.CosmicAppLibrary"), None);
++    }
++}
