@@ -19,6 +19,7 @@
   them use these: HandBrake saves to Videos.
 - Searching agora shows an app once: Solitaire no longer comes up again as
   something to build from Debian.
+- More apps are dark on a dark desktop, such as Mines, Sudoku and Chess.
 - An open agora notices apps you get elsewhere, such as in Welcome, and
   Search lists agora once.
 

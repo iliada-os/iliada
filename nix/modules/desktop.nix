@@ -696,6 +696,12 @@ in
         install -m644 ${../../apps/iliada-search-overlay/res/com.system76.CosmicLauncher.desktop} \
           $apps/com.system76.CosmicLauncher.desktop
       ''))
+      # What the desktop's settings are called, lent to every app: many come
+      # without it and would stay white on a dark desktop (iliada-sandbox).
+      (pkgs.runCommand "iliada-app-schemas" { } ''
+        install -Dm644 -t $out/share/iliada/app-schemas \
+          ${pkgs.gsettings-desktop-schemas}/share/gsettings-schemas/*/glib-2.0/schemas/gschemas.compiled
+      '')
     ];
     # Settings → Style's pictures (/run/current-system/sw/share/iliada/styles).
     environment.pathsToLink = [ "/share/iliada" ];

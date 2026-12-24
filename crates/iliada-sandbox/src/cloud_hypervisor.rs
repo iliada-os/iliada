@@ -107,6 +107,7 @@ fn resolved_desktop() -> HostDesktop {
         fonts: r(d.fonts),
         icons: r(d.icons),
         mime: r(d.mime),
+        schemas: r(d.schemas),
         opengl_driver: r(d.opengl_driver),
         locale: d.locale,
         look: d.look,

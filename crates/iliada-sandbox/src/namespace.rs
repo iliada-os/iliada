@@ -46,6 +46,9 @@ pub struct HostDesktop {
     pub icons: PathBuf,
     /// shared-mime-info database (GTK 3 needs it to recognise image formats).
     pub mime: PathBuf,
+    /// What the desktop's settings are called (compiled GSettings schemas).
+    /// Many apps come without it, and then can't read that it is dark.
+    pub schemas: PathBuf,
     pub opengl_driver: PathBuf,
     /// The person's language; without it apps run in `C.UTF-8` (English).
     pub locale: Option<HostLocale>,
@@ -73,6 +76,7 @@ impl Default for HostDesktop {
             fonts: "/etc/fonts".into(),
             icons: "/run/current-system/sw/share/icons".into(),
             mime: "/run/current-system/sw/share/mime".into(),
+            schemas: "/run/current-system/sw/share/iliada/app-schemas".into(),
             opengl_driver: "/run/opengl-driver".into(),
             locale: None,
             look: None,
@@ -216,6 +220,7 @@ fn bwrap_prefix(spec: &SandboxSpec, host: &HostIsolationConfig, desktop: &HostDe
         push(&["--ro-bind-try", &p(&desktop.opengl_driver), "/run/opengl-driver"]);
         push(&["--ro-bind-try", &p(&desktop.icons), "/run/host/share/icons"]);
         push(&["--ro-bind-try", &p(&desktop.mime), "/run/host/share/mime"]);
+        push(&["--ro-bind-try", &p(&desktop.schemas), "/run/host/share/glib-2.0/schemas"]);
         push(&["--setenv", "QT_QPA_PLATFORM", "wayland"]);
         push(&["--setenv", "__EGL_VENDOR_LIBRARY_DIRS", "/run/opengl-driver/share/glvnd/egl_vendor.d"]);
     }
@@ -581,6 +586,9 @@ mod tests {
         let defaults = files.join("defaults").display().to_string();
         assert_eq!(after(&a, "--ro-bind-try", &defaults), Some(look::GUEST_DEFAULTS));
         assert_eq!(after(&a, "--setenv", "GSETTINGS_BACKEND"), Some("keyfile"));
+        // What those settings are called, for apps that come without it.
+        let schemas = desktop.schemas.display().to_string();
+        assert_eq!(after(&a, "--ro-bind-try", &schemas), Some("/run/host/share/glib-2.0/schemas"));
         // No window, nothing to match.
         let (_d, spec) = fixture(NetworkPolicy::None, false);
         let a = bwrap_args(&spec, &HostIsolationConfig::example(), &desktop);
