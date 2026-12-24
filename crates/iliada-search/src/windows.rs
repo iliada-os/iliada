@@ -181,9 +181,32 @@ impl State {
     }
 }
 
-/// Follow the open windows until the display connection closes. Run on its
-/// own thread.
-pub fn watch(engine: Arc<Engine>, focus: Arc<Focus>) -> Result<()> {
+/// Follow the open windows for as long as the service runs, on its own
+/// thread. The desktop may not be there yet, and may go away and come back:
+/// then try again, and meanwhile offer no windows, as none of the old ones
+/// is there any more.
+pub fn keep_watching(engine: Arc<Engine>, focus: Arc<Focus>) {
+    let mut warned = false;
+    loop {
+        if let Err(e) = watch(engine.clone(), focus.clone())
+            && !warned
+        {
+            tracing::warn!("not following open windows (trying again): {e:#}");
+            warned = true;
+        }
+        forget(&engine, &focus);
+        std::thread::sleep(std::time::Duration::from_secs(2));
+    }
+}
+
+/// The display is gone, and every window with it.
+fn forget(engine: &Engine, focus: &Focus) {
+    engine.windows.write().unwrap_or_else(|e| e.into_inner()).clear();
+    *focus.live.lock().unwrap_or_else(|e| e.into_inner()) = None;
+}
+
+/// Follow the open windows until the display connection closes.
+fn watch(engine: Arc<Engine>, focus: Arc<Focus>) -> Result<()> {
     let conn = Connection::connect_to_env().context("no display to list windows on")?;
     let (globals, mut queue) = registry_queue_init::<State>(&conn).context("reading the display's globals")?;
     let qh = queue.handle();
@@ -377,6 +400,25 @@ mod tests {
         assert!(!listable("xdg-desktop-portal-cosmic", "Share your screen"));
         assert!(!listable("org.iliada.Search", "Search"));
         assert!(!listable("", " "));
+    }
+
+    #[test]
+    fn no_windows_are_offered_once_the_desktop_is_gone() {
+        let dir = tempfile::tempdir().unwrap();
+        let usage = crate::usage::Usage::load(&dir.path().join("usage.json"));
+        let engine = Engine::new(crate::files::FileIndex::new("/home/a"), vec![], vec![], usage, None);
+        engine.windows.write().unwrap().push(Window {
+            title: "~ - Terminal".into(),
+            app_id: "com.system76.CosmicTerm".into(),
+            identifier: "1".into(),
+            focused: 1,
+        });
+        let has = |engine: &Engine| {
+            engine.search("terminal", false, 9).iter().any(|h| matches!(h.action, crate::Action::FocusWindow { .. }))
+        };
+        assert!(has(&engine));
+        forget(&engine, &Focus::default());
+        assert!(!has(&engine));
     }
 
     #[test]

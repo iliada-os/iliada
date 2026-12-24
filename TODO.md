@@ -253,6 +253,12 @@ they belong; keep each one short enough to act on.
 
 - Panel applets render without the GPU (issue #32).
 
+- The desktop crashed once in a virtual machine without a graphics card and
+  closed every window: in Mesa's software drawing (`lp_setup_whole_tile`),
+  from cosmic-comp's `render_workspace_to_buffer`, as the workspace overview
+  (F3) drew its previews for the second time. Open and close the overview
+  many times to see it again; if it does come back, draw the previews in a
+  way that cannot take the desktop down.
 - COSMIC's apps now and then crash as they close (seen with Welcome and
   Terminal; nothing is lost). The toolkit's Wayland thread (iced_winit,
   `SctkEventLoop::new`) is still letting go of its objects when the main

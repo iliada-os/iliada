@@ -179,5 +179,16 @@
         session("iliada-setup --first-run")
         left = machine.succeed(f"{PROCS} | grep -E '^(/[^ ]*/)?iliada-setup' || true")
         assert not left.strip(), f"still running: {left}"
+
+    # Last: every open window goes with it.
+    with subtest("Search finds windows again after the desktop restarted"):
+        follows = (
+            "journalctl -b --no-pager _SYSTEMD_USER_UNIT=iliada-searchd.service"
+            " | grep -c 'following open windows'"
+        )
+        before = int(machine.succeed(f"{follows} || true").strip() or 0)
+        assert before >= 1, "Search was not following the open windows"
+        stop("^(/[^ ]*/)?cosmic-comp")
+        machine.wait_until_succeeds(f"test $({follows}) -gt {before}", timeout=120)
   '';
 }

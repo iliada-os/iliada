@@ -450,8 +450,8 @@ impl App {
             Action::FocusWindow { identifier } => {
                 match self.call(&Request::FocusWindow { identifier: identifier.clone() }) {
                     Some(iliada_search::Response::Done) => self.hide(),
-                    Some(iliada_search::Response::Error { message }) => {
-                        self.note = Some(fl!("window-focus-failed", error = message));
+                    Some(iliada_search::Response::Error { .. }) => {
+                        self.note = Some(fl!("window-focus-failed"));
                         Task::none()
                     }
                     _ => {

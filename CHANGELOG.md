@@ -30,6 +30,9 @@
   and Ctrl+C still stops a command. The clipboard history moves to ⌘⇧V and
   the Notification Center to ⌃⌘N.
 - Settings has fewer technical words.
+- Search no longer offers windows that are gone, and finds the open ones
+  again if the desktop had to restart.
+- The notice about an update goes away once it is installed.
 - New computers start with the Mac shortcuts, the green button that opens
   full screen and the trackpad gestures. Settings, Desktop, Style turns
   them off. Yours stay as they are when you update.

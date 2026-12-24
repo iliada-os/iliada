@@ -222,7 +222,10 @@ fn serve(
             }
             Ok(Request::FocusWindow { identifier }) => match focus.focus(&identifier) {
                 Ok(()) => Response::Done,
-                Err(e) => Response::Error { message: format!("{e:#}") },
+                Err(e) => {
+                    tracing::warn!("switching to a window: {e:#}");
+                    Response::Error { message: format!("{e:#}") }
+                }
             },
             Ok(Request::ShowWindows { enabled }) => {
                 engine.show_windows.store(enabled, Ordering::Relaxed);
@@ -420,11 +423,7 @@ fn main() -> Result<()> {
     let focus = Arc::new(Focus::default());
     {
         let (engine, focus) = (engine.clone(), focus.clone());
-        std::thread::spawn(move || {
-            if let Err(e) = windows::watch(engine, focus) {
-                tracing::warn!("not following open windows: {e:#}");
-            }
-        });
+        std::thread::spawn(move || windows::keep_watching(engine, focus));
     }
 
     // Search extensions: started in their sandbox when their keyword is
