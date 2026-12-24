@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- One Settings window. Clicking Settings again while it was slow or stuck
+  could still open a second one. The same goes for agora and Welcome.
+- Esc leaves full screen in Settings, Files and Iliada's other apps. An
+  open question or side panel closes first. F11 goes in and out of it.
+- Ctrl+Left and Ctrl+Right move between workspaces with the Mac shortcuts.
+  On most computers they did nothing.
+- Changing the style is quicker, and the bar and dock change once instead
+  of closing and opening again and again.
+- The workspace overview no longer crashes when you open it again quickly.
+- The styles say how they differ: Classic is one taskbar for everything,
+  Mac-like is a bar at the top and a dock at the bottom.
+
 ## 0.2.19 (2026-12-24)
 
 - Updates finish by themselves. An update could wait for ever when an

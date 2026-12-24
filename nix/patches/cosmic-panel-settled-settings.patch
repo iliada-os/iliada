@@ -1,0 +1,97 @@
+diff --git a/cosmic-panel-bin/src/config_watching.rs b/cosmic-panel-bin/src/config_watching.rs
+index 71bec40..272c95a 100644
+--- a/cosmic-panel-bin/src/config_watching.rs
++++ b/cosmic-panel-bin/src/config_watching.rs
+@@ -26,14 +26,56 @@ enum ThemeUpdate {
+     Light(theme::CosmicTheme),
+ }
+ 
++/// Iliada: how long the settings must be still before the panel follows them,
++/// and the longest it waits.
++const STILL: std::time::Duration = std::time::Duration::from_millis(40);
++const LONGEST: std::time::Duration = std::time::Duration::from_millis(250);
++
++/// Iliada: settings are written one file at a time, and each file is an
++/// update with all of them. A new style is dozens of files, so the panel
++/// redrew, and closed and started its applets, over and over. This passes on
++/// only the newest update of each kind (`same`) once they stop coming.
++fn settled<T: Send + 'static>(
++    rx: std::sync::mpsc::Receiver<T>,
++    same: impl Fn(&T, &T) -> bool + Send + 'static,
++) -> channel::Channel<T> {
++    let (tx, settled_rx) = channel::sync_channel::<T>(30);
++    std::thread::spawn(move || {
++        while let Ok(first) = rx.recv() {
++            let mut newest = vec![first];
++            let until = std::time::Instant::now() + LONGEST;
++            while let Ok(next) = rx.recv_timeout(
++                STILL.min(until.saturating_duration_since(std::time::Instant::now())),
++            ) {
++                keep_newest(&mut newest, next, &same);
++            }
++            for update in newest {
++                if tx.send(update).is_err() {
++                    return;
++                }
++            }
++        }
++    });
++    settled_rx
++}
++
++/// Iliada: put `next` at the end, in place of an earlier update of its kind.
++fn keep_newest<T>(updates: &mut Vec<T>, next: T, same: impl Fn(&T, &T) -> bool) {
++    updates.retain(|u| !same(u, &next));
++    updates.push(next);
++}
++
+ pub fn watch_cosmic_theme(
+     handle: LoopHandle<GlobalState>,
+ ) -> Result<Vec<RecommendedWatcher>, Box<dyn std::error::Error>> {
+-    let (entries_tx, entries_rx) = channel::sync_channel::<ThemeUpdate>(30);
++    let (entries_tx, entries_rx) = std::sync::mpsc::sync_channel::<ThemeUpdate>(30);
+     let config_dark_helper = Theme::dark_config().map_err(|e| anyhow!(format!("{:?}", e)))?;
+     let config_light_helper = Theme::light_config().map_err(|e| anyhow!(format!("{:?}", e)))?;
+     let config_mode_helper = ThemeMode::config().map_err(|e| anyhow!(format!("{:?}", e)))?;
+ 
++    let entries_rx = settled(entries_rx, |a: &ThemeUpdate, b: &ThemeUpdate| {
++        std::mem::discriminant(a) == std::mem::discriminant(b)
++    });
+     handle.insert_source(entries_rx, move |event, _, state| {
+         match event {
+             channel::Event::Msg(ThemeUpdate::Dark(theme)) => {
+@@ -101,10 +143,15 @@ pub fn watch_config(
+     config: &CosmicPanelContainerConfig,
+     handle: LoopHandle<GlobalState>,
+ ) -> Result<HashMap<String, RecommendedWatcher>, Box<dyn std::error::Error>> {
+-    let (entries_tx, entries_rx) = channel::sync_channel::<ConfigUpdate>(30);
++    let (entries_tx, entries_rx) = std::sync::mpsc::sync_channel::<ConfigUpdate>(30);
+ 
+     let entries_tx_clone = entries_tx.clone();
+ 
++    let entries_rx = settled(entries_rx, |a: &ConfigUpdate, b: &ConfigUpdate| match (a, b) {
++        (ConfigUpdate::Entries(_), ConfigUpdate::Entries(_)) => true,
++        (ConfigUpdate::EntryChanged(a), ConfigUpdate::EntryChanged(b)) => a.name == b.name,
++        _ => false,
++    });
+     handle.insert_source(entries_rx, move |event, _, state| {
+         match event {
+             channel::Event::Msg(ConfigUpdate::Entries(entries)) => {
+@@ -243,3 +290,17 @@ pub fn watch_config(
+ 
+     Ok(watchers)
+ }
++
++#[cfg(test)]
++mod tests {
++    use super::keep_newest;
++
++    #[test]
++    fn only_the_newest_update_of_each_kind_is_kept() {
++        let mut updates = vec![("dock", 1)];
++        for next in [("bar", 1), ("dock", 2), ("bar", 2), ("dock", 3)] {
++            keep_newest(&mut updates, next, |a, b| a.0 == b.0);
++        }
++        assert_eq!(updates, [("bar", 2), ("dock", 3)]);
++    }
++}

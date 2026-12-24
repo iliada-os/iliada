@@ -3,6 +3,7 @@
 
 pub mod account;
 pub mod i18n;
+pub mod one_window;
 pub mod panel;
 pub mod phone;
 pub mod style;

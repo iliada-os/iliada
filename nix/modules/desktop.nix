@@ -211,7 +211,17 @@ in
             # A slow first sign-in can take longer than five seconds before
             # the notification daemon is listening.
             ../patches/cosmic-panel-notifications-wait.patch
+            # A new style is many settings files, written one after another.
+            # The bar and dock closed and started again for each; now they
+            # wait for the last one and change once.
+            ../patches/cosmic-panel-settled-settings.patch
           ];
+        });
+        # Opening the workspace overview again just after closing it crashed
+        # it: a picture still on its way from the first time was used in the
+        # second.
+        cosmic-workspaces-epoch = prev.cosmic-workspaces-epoch.overrideAttrs (old: {
+          patches = (old.patches or [ ]) ++ [ ../patches/cosmic-workspaces-old-frames.patch ];
         });
         cosmic-applets = prev.cosmic-applets.overrideAttrs (old: {
           patches = (old.patches or [ ]) ++ [
@@ -906,6 +916,18 @@ in
           mv "$comp/.atomicwrite-iliada/mac_shortcuts" "$comp/mac_shortcuts"
           rmdir "$comp/.atomicwrite-iliada"
         fi
+        # Until 0.2.19 the Mac-like style left the workspaces one above the
+        # other on most computers, and Ctrl+Left and Right only work side by
+        # side. Put that right once, for those who use the Mac shortcuts.
+        if [ ! -e "$saved/workspaces-side-by-side" ] && [ "$(cat "$comp/mac_shortcuts")" = true ] \
+          && grep -Eqs 'workspace_layout:[[:space:]]*Vertical' "$comp/workspaces"; then
+          mkdir -p "$comp/.atomicwrite-iliada"
+          sed -E 's/(workspace_layout:[[:space:]]*)Vertical/\1Horizontal/' "$comp/workspaces" \
+            > "$comp/.atomicwrite-iliada/workspaces"
+          mv "$comp/.atomicwrite-iliada/workspaces" "$comp/workspaces"
+          rmdir "$comp/.atomicwrite-iliada"
+        fi
+        touch "$saved/workspaces-side-by-side"
         # Top bars saved before 0.2.8 kept COSMIC's notifications button and
         # its clock in the middle, so the clock didn't open the Notification
         # Center and banners came down from the middle of the screen. Every

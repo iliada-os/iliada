@@ -9,6 +9,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
+use std::time::Duration;
 
 use cosmic::app::{Settings, Task};
 use cosmic::iced::{Alignment, Background, Length, Size};
@@ -21,6 +22,7 @@ use iliada_settings::i18n::{LANGUAGE_NAMES, ago, is_greek, session_has_language}
 use iliada_settings::{Progress, fl, open_url, run};
 use iliada_store::{Store, StoreConfig};
 use iliada_system::client;
+use iliada_system::one_window::{self, Turn};
 use iliada_system::protocol::{Backup, Event, Request, Status};
 
 fn done_marker() -> Option<PathBuf> {
@@ -34,6 +36,12 @@ fn main() -> cosmic::iced::Result {
     if std::env::args().any(|a| a == "--first-run") && done_marker().is_some_and(|m| m.exists()) {
         return Ok(());
     }
+    // One Welcome: it opens at the first sign-in, and may be started from
+    // Applications as well.
+    let lock = one_window::lock_path(<App as cosmic::Application>::APP_ID);
+    let Turn::Open(_only) = one_window::take_turn(lock.as_deref(), Duration::ZERO, 1, || false) else {
+        return Ok(());
+    };
     let settings = Settings::default().size(Size::new(880.0, 680.0));
     cosmic::app::run::<App>(settings, ())
 }

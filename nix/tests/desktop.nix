@@ -125,7 +125,42 @@
         machine.sleep(10)
         assert running("^(/[^ ]*/)?cosmic-settings $") == 1, f"{running('^(/[^ ]*/)?cosmic-settings $')} Settings"
         machine.screenshot("settings")
-        stop("^(/[^ ]*/)?cosmic-settings $")
+
+    with subtest("a Settings that stopped answering and went away leaves one, not one per click"):
+        settings = "^(/[^ ]*/)?cosmic-settings $"
+        owner = "busctl --user status com.system76.CosmicSettings | sed -n 's/^PID=//p'"
+        stuck = session(owner).strip()
+        machine.succeed(f"kill -STOP {stuck}")
+        session("for i in 1 2 3; do setsid cosmic-settings >/tmp/settings-again-$i.log 2>&1 & done")
+        machine.sleep(5)
+        assert running(settings) == 4, "the clicks should be waiting for the open Settings"
+        machine.succeed(f"kill -KILL {stuck}")
+        machine.wait_until_succeeds(f"test $({PROCS} | grep -cE '{settings}') = 1", timeout=120)
+        machine.sleep(10)
+        assert running(settings) == 1, f"one Settings should be left, not {running(settings)}"
+        assert session(owner).strip() != stuck, "the one left should answer"
+        stop(settings)
+
+    with subtest("agora opens one window, also when asked three times at once"):
+        session("for i in 1 2 3; do setsid iliada-store-gui >/tmp/agora-$i.log 2>&1 & done")
+        machine.wait_until_succeeds(
+            "runuser -u iliada -- env DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus "
+            "busctl --user status org.iliada.Agora",
+            timeout=120,
+        )
+        machine.sleep(10)
+        assert running("^(/[^ ]*/)?iliada-store-gui $") == 1, "one agora"
+        stop("^(/[^ ]*/)?iliada-store-gui $")
+
+    with subtest("workspaces left one above the other are put side by side for the Mac shortcuts"):
+        session(
+            "cd ~/.config/cosmic/com.system76.CosmicComp/v1 && printf true > mac_shortcuts && "
+            "echo '(workspace_mode:OutputBound,workspace_layout:Vertical,action_on_typing:None,workspace_wraparound:true)' > workspaces && "
+            "rm -f ~/.local/state/iliada/look/workspaces-side-by-side"
+        )
+        session("systemctl --user restart iliada-look")
+        now = session("cat ~/.config/cosmic/com.system76.CosmicComp/v1/workspaces")
+        assert "workspace_layout:Horizontal" in now and "workspace_wraparound:true" in now, now
 
     with subtest("the Welcome window stays closed once setup is finished"):
         session("mkdir -p ~/.config/iliada && touch ~/.config/iliada/setup-done")

@@ -71,6 +71,10 @@ fn main() -> cosmic::iced::Result {
     let args: Vec<String> = std::env::args().collect();
     let search = args.iter().position(|a| a == "--search").and_then(|i| args.get(i + 1)).cloned().unwrap_or_default();
     // One agora: started again, the open one comes forward (with that search).
+    let asked = Some(search.as_str()).filter(|s| !s.is_empty());
+    let Some(_only) = iliada_settings::one_window::claim(<App as cosmic::Application>::APP_ID, asked) else {
+        return Ok(());
+    };
     cosmic::app::run_single_instance::<App>(settings, Flags { search })
 }
 

@@ -12,7 +12,7 @@ index bf240dd..ea2fb3e 100644
      Minimize,
      /// Activates a navigation element from the nav bar.
 diff --git a/src/app/cosmic.rs b/src/app/cosmic.rs
-index c2521b3..56905be 100644
+index c2521b3..249d2df 100644
 --- a/src/app/cosmic.rs
 +++ b/src/app/cosmic.rs
 @@ -836,6 +836,8 @@ impl<T: Application> Cosmic<T> {
@@ -24,7 +24,43 @@ index c2521b3..56905be 100644
                  }
                  {
                      use iced_winit::platform_specific::commands::corner_radius::corner_radius;
-@@ -890,6 +892,17 @@ impl<T: Application> Cosmic<T> {
+@@ -873,10 +875,33 @@ impl<T: Application> Cosmic<T> {
+                 keyboard_nav::Action::FocusPrevious => {
+                     return iced::widget::operation::focus_previous().map(crate::Action::Cosmic);
+                 }
+-                keyboard_nav::Action::Escape => return self.app.on_escape(),
++                // Esc leaves full screen, as on a Mac. A field, menu or
++                // terminal that uses Esc itself keeps it (then it never gets
++                // here), and an open question or side panel closes first.
++                keyboard_nav::Action::Escape => {
++                    let core = self.app.core();
++                    if core.window.is_fullscreen
++                        && !core.window.show_context
++                        && self.app.dialog().is_none()
++                        && let Some(id) = core.main_window_id()
++                    {
++                        return iced::window::set_mode(id, iced::window::Mode::Windowed);
++                    }
++                    return self.app.on_escape();
++                }
+                 keyboard_nav::Action::Search => return self.app.on_search(),
+ 
+-                keyboard_nav::Action::Fullscreen => return self.app.core().toggle_maximize(None),
++                // F11 is full screen, not only a larger window.
++                keyboard_nav::Action::Fullscreen => {
++                    if let Some(id) = self.app.core().main_window_id() {
++                        let mode = if self.app.core().window.is_fullscreen {
++                            iced::window::Mode::Windowed
++                        } else {
++                            iced::window::Mode::Fullscreen
++                        };
++                        return iced::window::set_mode(id, mode);
++                    }
++                }
+             },
+ 
+             Action::ContextDrawer(show) => {
+@@ -890,6 +915,17 @@ impl<T: Application> Cosmic<T> {
  
              Action::Maximize => return self.app.core().toggle_maximize(None),
  

@@ -3185,6 +3185,7 @@ dependencies = [
  "rust-embed",
  "serde_json",
  "tokio",
+ "zbus",
 ]
 
 [[package]]
