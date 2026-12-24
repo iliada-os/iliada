@@ -86,6 +86,9 @@ they belong; keep each one short enough to act on.
   filtered bus with only the portal's settings would fix it, and let open
   apps follow a change of mode at once.
 
+- Google Chrome has its window buttons on the right in the Mac-like style:
+  it asks GTK where they go, but loads GTK only while running, so the app
+  builder leaves it out. Its bundle should bring GTK along.
 - GIMP's script effects (Filters, Decor, and the older drop shadow) are
   missing: its scripts do not load in the sandbox ("unbound variable:
   script-fu-register-filter"). Its Python effects need Python, which the

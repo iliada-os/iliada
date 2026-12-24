@@ -358,6 +358,14 @@ async fn main() -> Result<()> {
         args.into_iter().map(|a| a.strip_prefix("file://").map(str::to_owned).unwrap_or(a)).collect();
     spec.args = bundle.info.args.iter().cloned().chain(args).collect();
     // Everyday Chrome must describe its page, or Homer can only see the frame.
+    // It asks the desktop portal whether it is dark, and apps cannot reach
+    // that. Light or dark chosen in Chrome itself still wins.
+    if chromium_app(bundle.info.id.as_str())
+        && iliada_sandbox::look::Look::for_session().is_some_and(|l| l.dark)
+        && !spec.args.iter().any(|a| a == "--force-dark-mode")
+    {
+        spec.args.insert(0, "--force-dark-mode".into());
+    }
     if chromium_app(bundle.info.id.as_str()) && !spec.args.iter().any(|a| a == "--force-renderer-accessibility") {
         spec.args.insert(0, "--force-renderer-accessibility".into());
     }
