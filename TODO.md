@@ -7,60 +7,75 @@ they belong; keep each one short enough to act on.
 
 ## Next
 
-1. **Homer asks before every permission change, even in Auto.** Using apps
+1. **Ask for a restart only when one is needed.** An update is applied
+   while the computer runs, but Settings and `iliada system update` always
+   say "Restart to finish". Compare the version that is running with the
+   new one and say what is left: nothing, reopen Iliada's apps, sign out
+   (the desktop changed), or restart (kernel, drivers or core system parts
+   changed). Unit test each case, and check in the VM that nothing old
+   keeps running when it says nothing is left.
+
+2. **"Try it in a virtual machine" on the website.** The ready-to-run disk
+   image (`utm-image`) has to be built with Nix today. Build it with each
+   release, for x86-64 and Apple Silicon, upload it next to the installer
+   with a checksum, and offer it on iliada-os.com with short steps. Check
+   the storage it takes (10 GB free on R2, and nothing is deleted), and
+   start the published image and update it before offering it.
+
+3. **Homer asks before every permission change, even in Auto.** Using apps
    no longer asks with full access. Decide whether a change of permission
    should: the question is there so that an email or a web page Homer reads
    cannot talk him into giving an app more freedom.
 
-2. **The desktop still feels late.** Search on a cold Super press,
+4. **The desktop still feels late.** Search on a cold Super press,
    Settings taking several seconds to appear, the first sign-in, and a
    4 GB computer with a spinning disk (issue #33: the login screen's
    start, two people logged in at once).
 
-3. **Blurry icons, and a screen stuck at 1024x768.** Issue #31: icons
+5. **Blurry icons, and a screen stuck at 1024x768.** Issue #31: icons
    look blurry on a 1080p screen. Search and Applications in the dock
    were made sharp in 0.2.16; check the rest. A monitor that gives no
    EDID only offers 1024x768 and below, and the whole screen is
    stretched. The website screenshots still look soft.
 
-4. **Small screens.** Settings at 1024x768 cuts off long Greek names in
+6. **Small screens.** Settings at 1024x768 cuts off long Greek names in
    the sidebar. agora's sidebar takes almost half the window, and an
    app's card wraps its text a word per line.
 
-5. **Search should feel automatic.** Letters typed as soon as Super is
+7. **Search should feel automatic.** Letters typed as soon as Super is
    pressed still reach the window behind. Search should take those
    letters, and results should appear as they are typed.
 
-6. **Keep the website on the latest release.** After a release, the
+8. **Keep the website on the latest release.** After a release, the
    download on iliada-os.com should match it the same day, in the
    separate `iliada-os/website` repo. Replace the screenshots with sharp
    ones from the current desktop.
 
-7. **COSMIC 1.12.** Released upstream on 20 November 2026; nixpkgs is still
+9. **COSMIC 1.12.** Released upstream on 20 November 2026; nixpkgs is still
    at 1.11. Wait for nixpkgs or package it ourselves, then carry Iliada's
    COSMIC patches forward.
 
-8. **Phone link, more.** Send files both ways and show the phone's
+10. **Phone link, more.** Send files both ways and show the phone's
    notifications on the computer (the KDE Connect share and notification
    packets), each with its own switch in Settings, Phone.
 
-9. **Homer's controls for other AI apps (MCP).** Offer what Homer can do
+11. **Homer's controls for other AI apps (MCP).** Offer what Homer can do
     with apps (read and use windows, Chrome, the screen) to AI apps the
     person chooses, as an MCP server, through the same gate: per-app
     answers, a yes before anything that sends or deletes, the Stop key, the
     banner and the log. Off until the person turns it on in Settings, Homer.
 
-10. **Send feedback.** In Settings, About and through Homer ("this is
+12. **Send feedback.** In Settings, About and through Homer ("this is
     broken"): a short text, and if the person agrees, the recent error log
     with names and paths taken out. A small service receives it (a
     Cloudflare Worker next to the website) and files a private issue.
 
-11. **Error reports, if the person agrees.** Asked once in the Setup
+13. **Error reports, if the person agrees.** Asked once in the Setup
     Assistant, off until then, changeable in Settings, Privacy. When an
     app or part of the system crashes, send what crashed, the version and
     the last error lines, without names, paths or addresses.
 
-12. **Security tools, a pack.** A "Security tools" choice in the Setup
+14. **Security tools, a pack.** A "Security tools" choice in the Setup
     Assistant's software step and in agora, off by default, with one line
     on what they are for: nmap, Wireshark, Metasploit, Burp Suite, sqlmap,
     hashcat, John the Ripper, aircrack-ng, Ghidra (all in nixpkgs).
