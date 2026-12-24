@@ -24,6 +24,12 @@
 - After a change of style the window you were in still has the keyboard.
   The bar and the dock used to take it, so Esc and the shortcuts did
   nothing until you clicked.
+- With Mac shortcuts, ⌘ works in every app: ⌘C and ⌘V copy and paste, ⌘N
+  opens a new window, ⌘W closes, ⌘Q quits, ⌘← and ⌘→ go to the start and end
+  of a line, ⌥← and ⌥→ move a word, ⌘[ goes back. In the terminal ⌘C copies
+  and Ctrl+C still stops a command. The clipboard history moves to ⌘⇧V and
+  the Notification Center to ⌃⌘N.
+- Settings has fewer technical words.
 - New computers start with the Mac shortcuts, the green button that opens
   full screen and the trackpad gestures. Settings, Desktop, Style turns
   them off. Yours stay as they are when you update.

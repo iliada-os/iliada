@@ -281,6 +281,9 @@ in
             # Full screen: touching an edge of the screen brings back the bar
             # or the dock that lives there, as on a Mac.
             ../patches/cosmic-comp-full-screen-bars.patch
+            # Mac shortcuts: ⌘C, ⌘V, ⌘W... in every app, with the real Ctrl
+            # key left alone (Ctrl+C still stops a command in a terminal).
+            ../patches/cosmic-comp-mac-app-keys.patch
           ];
           env = (old.env or { }) // { CARGO_PROFILE_RELEASE_LTO = "thin"; };
           # On a PC with a graphics chip, GTK 4 apps (Calculator, Text Editor,
@@ -344,6 +347,7 @@ in
             sed -i 's/^    \.launcher = Άνοιγμα γραμμής εκκίνησης$/    .launcher = Άνοιγμα αναζήτησης/' i18n/el/cosmic_settings.ftl
             # The Greek sidebar kept the English name.
             sed -i 's/^bluetooth = Bluetooth$/bluetooth = Μπλουτούθ/' i18n/el/cosmic_settings.ftl
+            sh ${../plain-words.sh}
           '';
           cargoDeps = final.rustPlatform.importCargoLock {
             lockFile = ../patches/cosmic-settings-iliada.Cargo.lock;
@@ -701,9 +705,11 @@ in
         EOF
         # Mac shortcuts (Settings, Keyboard, Keyboard shortcuts; off until
         # turned on): the compositor puts these over COSMIC's defaults, and
-        # the person's own shortcuts still win. Written with Super as the ⌘
-        # key; when ⌘ works as Control in apps, the compositor swaps Super and
-        # Ctrl here so they stay on the same keys.
+        # the person's own shortcuts still win. COSMIC's shortcuts on ⌘ with a
+        # letter, digit or arrow make room: ⌘C, ⌘N, ⌘W and so on go to the
+        # app (cosmic-comp-mac-app-keys.patch). Written with Super as the ⌘
+        # key; when the ⌘ and Ctrl keys are swapped, the compositor swaps
+        # them here too, so they stay on the same keys.
         cat > $keys/mac <<'EOF'
         {
             (modifiers: [Super], key: "space"): Spawn("iliada-search"),
@@ -719,6 +725,11 @@ in
             (modifiers: [Super, Ctrl], key: "q"): System(LockScreen),
             (modifiers: [Super, Shift], key: "q"): System(LogOut),
             (modifiers: [Super, Alt], key: "Escape"): Close,
+            (modifiers: [Super], key: "q"): Close,
+            (modifiers: [Super, Ctrl], key: "n"): Spawn("iliada-notification-center toggle"),
+            (modifiers: [Super, Shift], key: "v"): Spawn("iliada-search clipboard"),
+            (modifiers: [Super, Alt], key: "equal"): ZoomIn,
+            (modifiers: [Super, Alt], key: "minus"): ZoomOut,
             (modifiers: [], key: "F3"): System(WorkspaceOverview),
             (modifiers: [Ctrl], key: "Up"): System(WorkspaceOverview),
             (modifiers: [Ctrl], key: "Left"): PreviousWorkspace,

@@ -1,0 +1,462 @@
+diff --git a/src/config/key_bindings.rs b/src/config/key_bindings.rs
+index 006f1d3..f73b8c2 100644
+--- a/src/config/key_bindings.rs
++++ b/src/config/key_bindings.rs
+@@ -14,6 +14,8 @@ pub enum Action {
+ // Behaviors which are internally defined and emitted.
+ pub enum PrivateAction {
+     Escape,
++    /// Iliada: ⌘ in apps, as on a Mac (input/mac_keys.rs), and the key pressed.
++    MacKey(crate::input::mac_keys::MacKey, u32),
+     Resizing(
+         shortcuts::action::ResizeDirection,
+         shortcuts::action::ResizeEdge,
+diff --git a/src/config/mod.rs b/src/config/mod.rs
+index bf35129..2e58fdb 100644
+--- a/src/config/mod.rs
++++ b/src/config/mod.rs
+@@ -773,14 +773,27 @@ pub fn iliada_shortcuts(
+     context: &cosmic_config::Config,
+     comp: &cosmic_config::Config,
+ ) -> Shortcuts {
++    use crate::input::mac_keys;
+     if !get_config::<bool>(comp, "mac_shortcuts") {
++        mac_keys::set_on(false);
+         return shortcuts::shortcuts(context);
+     }
+     let swapped = get_config::<XkbConfig>(comp, "xkb_config")
+         .options
+         .as_deref()
+         .is_some_and(|options| options.split(',').any(|o| o.trim() == "ctrl:swap_lwin_lctl"));
++    mac_keys::set_on(!swapped);
+     let mut all = context.get::<Shortcuts>("defaults").unwrap_or_default();
++    // Iliada's own additions are where COSMIC looks for the person's
++    // shortcuts, so they are in the person's copy too. Those are not a choice
++    // the person made, and make room like the defaults.
++    let ours = context
++        .get_system_default::<Shortcuts>("custom")
++        .unwrap_or_default();
++    all.0.extend(ours.0.clone());
++    if !swapped {
++        all.0.retain(|binding, _| !mac_keys::makes_room(binding));
++    }
+     if let Ok(mac) = context.get::<Shortcuts>("mac") {
+         for (mut binding, action) in mac.0 {
+             if swapped {
+@@ -790,7 +803,12 @@ pub fn iliada_shortcuts(
+         }
+     }
+     if let Ok(custom) = context.get::<Shortcuts>("custom") {
+-        all.0.extend(custom.0);
++        all.0.extend(
++            custom
++                .0
++                .into_iter()
++                .filter(|(binding, action)| swapped || ours.0.get(binding) != Some(action)),
++        );
+     }
+     all
+ }
+diff --git a/src/input/actions.rs b/src/input/actions.rs
+index 42c776b..fb21863 100644
+--- a/src/input/actions.rs
++++ b/src/input/actions.rs
+@@ -2,7 +2,7 @@
+ 
+ use crate::{
+     config::{Action, PrivateAction},
+-    input::InputBackendId,
++    input::{InputBackendId, mac_keys::MacKey},
+     shell::{
+         FocusResult, InvalidWorkspaceIndex, ModalBehavior, MoveResult, SeatExt, Trigger,
+         WorkspaceDelta,
+@@ -19,8 +19,12 @@ use cosmic_config::ConfigSet;
+ use cosmic_settings_config::shortcuts;
+ use cosmic_settings_config::shortcuts::action::{Direction, FocusDirection};
+ use smithay::{
+-    backend::input::InputTime,
+-    input::{Seat, pointer::MotionEvent},
++    backend::input::{InputTime, KeyState},
++    input::{
++        Seat,
++        keyboard::{Keycode, ModifiersState},
++        pointer::MotionEvent,
++    },
+     utils::{Point, Serial},
+ };
+ #[cfg(not(feature = "debug"))]
+@@ -78,6 +82,39 @@ impl State {
+                     action, backend_id, seat, serial, time, pattern, direction, propagate,
+                 )
+             }
++            Action::Private(PrivateAction::MacKey(MacKey::CloseWindow, _)) => {
++                if let Some(focus) = seat.get_keyboard().unwrap().current_focus() {
++                    self.common.shell.read().close_focused(&focus);
++                }
++            }
++            Action::Private(PrivateAction::MacKey(
++                MacKey::Send {
++                    code,
++                    ctrl,
++                    alt,
++                    shift,
++                },
++                pressed,
++            )) => {
++                // The app sees these modifiers for this one key press, then
++                // the ones that are really held again.
++                let keyboard = seat.get_keyboard().unwrap();
++                let held = keyboard.modifier_state();
++                keyboard.set_modifier_state(ModifiersState {
++                    ctrl,
++                    alt,
++                    shift,
++                    logo: false,
++                    ..held
++                });
++                keyboard.advertise_modifier_state(self);
++                let key = Keycode::new(code.unwrap_or(pressed));
++                for state in [KeyState::Pressed, KeyState::Released] {
++                    keyboard.input_forward(self, key, state, serial, time, false);
++                }
++                keyboard.set_modifier_state(held);
++                keyboard.advertise_modifier_state(self);
++            }
+             Action::Private(PrivateAction::Escape) => {
+                 {
+                     let mut shell = self.common.shell.write();
+diff --git a/src/input/mac_keys.rs b/src/input/mac_keys.rs
+new file mode 100644
+index 0000000..76714ea
+--- /dev/null
++++ b/src/input/mac_keys.rs
+@@ -0,0 +1,287 @@
++//! Iliada: the ⌘ key in apps, with Mac shortcuts on.
++//!
++//! Apps here listen for Ctrl. Holding ⌘ and pressing C sends the app Ctrl+C,
++//! only for that key press, so ⌘C copies while the real Ctrl key stays as it
++//! is. In a terminal ⌘C is its own copy shortcut (Ctrl+Shift+C) and Ctrl+C
++//! still stops what is running, as on a Mac.
++
++use std::sync::atomic::{AtomicBool, Ordering};
++
++use cosmic_settings_config::shortcuts;
++use smithay::input::keyboard::{Keysym, ModifiersState};
++
++/// On with Mac shortcuts, unless the ⌘ and Ctrl keys are swapped (then ⌘ is
++/// Ctrl already).
++static ON: AtomicBool = AtomicBool::new(false);
++
++pub fn set_on(on: bool) {
++    ON.store(on, Ordering::Relaxed);
++}
++
++pub fn is_on() -> bool {
++    ON.load(Ordering::Relaxed)
++}
++
++/// What a key pressed with ⌘ or ⌥ does.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub enum MacKey {
++    /// Close the window: ⌘W in an app that has no tabs.
++    CloseWindow,
++    /// The app gets this instead: another key (or the same), and only these
++    /// modifiers.
++    Send {
++        code: Option<u32>,
++        ctrl: bool,
++        alt: bool,
++        shift: bool,
++    },
++}
++
++// Keycodes as xkb counts them (the kernel's, plus 8).
++const HOME: u32 = 110;
++const LEFT: u32 = 113;
++const RIGHT: u32 = 114;
++const END: u32 = 115;
++
++fn is_terminal(app: &str) -> bool {
++    let app = app.to_lowercase();
++    [
++        "cosmicterm",
++        "console",
++        "terminal",
++        "ptyxis",
++        "kitty",
++        "alacritty",
++        "wezterm",
++        "ghostty",
++        "konsole",
++        "tilix",
++    ]
++    .iter()
++    .any(|name| app.contains(name))
++        || app == "foot"
++        || app.contains("xterm")
++}
++
++fn closes_as_a_whole(app: &str) -> bool {
++    app == "com.system76.CosmicSettings" || app.starts_with("org.iliada.")
++}
++
++/// What the app in front should get for this key; None to pass it on as is.
++pub fn translate(key: Keysym, held: &ModifiersState, app: &str) -> Option<MacKey> {
++    let send = |code, ctrl, alt| {
++        Some(MacKey::Send {
++            code,
++            ctrl,
++            alt,
++            shift: held.shift,
++        })
++    };
++    if held.ctrl {
++        return None;
++    }
++    if held.alt && !held.logo {
++        // ⌥ with the arrows: a word at a time.
++        return match key {
++            Keysym::Left | Keysym::Right | Keysym::BackSpace => send(None, true, false),
++            _ => None,
++        };
++    }
++    if !held.logo || held.alt {
++        return None;
++    }
++    match key {
++        Keysym::w if !held.shift && closes_as_a_whole(app) => Some(MacKey::CloseWindow),
++        Keysym::Left => send(Some(HOME), false, false),
++        Keysym::Right => send(Some(END), false, false),
++        Keysym::Up => send(Some(HOME), true, false),
++        Keysym::Down => send(Some(END), true, false),
++        // Back and forward.
++        Keysym::bracketleft if !held.shift => send(Some(LEFT), false, true),
++        Keysym::bracketright if !held.shift => send(Some(RIGHT), false, true),
++        k if is_letter(k) && is_terminal(app) => Some(MacKey::Send {
++            code: None,
++            ctrl: true,
++            alt: false,
++            shift: true,
++        }),
++        k if is_app_key(k) => send(None, true, false),
++        _ => None,
++    }
++}
++
++fn is_letter(key: Keysym) -> bool {
++    (Keysym::a.raw()..=Keysym::z.raw()).contains(&key.raw())
++        || (Keysym::A.raw()..=Keysym::Z.raw()).contains(&key.raw())
++}
++
++/// Letters, digits and the signs that apps have shortcuts on.
++fn is_app_key(key: Keysym) -> bool {
++    is_letter(key)
++        || (Keysym::_0.raw()..=Keysym::_9.raw()).contains(&key.raw())
++        || matches!(
++            key,
++            Keysym::minus
++                | Keysym::equal
++                | Keysym::plus
++                | Keysym::comma
++                | Keysym::period
++                | Keysym::slash
++        )
++}
++
++/// Whether one of COSMIC's own shortcuts makes room, so that the app gets
++/// the key: ⌘ with a letter, digit, sign or arrow, with or without Shift.
++/// The Mac set and the person's own shortcuts are not asked.
++pub fn makes_room(binding: &shortcuts::Binding) -> bool {
++    let held = &binding.modifiers;
++    held.logo
++        && !held.ctrl
++        && !held.alt
++        && binding.key.is_some_and(|key| {
++            is_app_key(key)
++                || matches!(
++                    key,
++                    Keysym::Left | Keysym::Right | Keysym::Up | Keysym::Down
++                )
++        })
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    fn held(names: &str) -> ModifiersState {
++        ModifiersState {
++            logo: names.contains("cmd"),
++            ctrl: names.contains("ctrl"),
++            alt: names.contains("opt"),
++            shift: names.contains("shift"),
++            ..Default::default()
++        }
++    }
++    fn ctrl(shift: bool) -> Option<MacKey> {
++        Some(MacKey::Send {
++            code: None,
++            ctrl: true,
++            alt: false,
++            shift,
++        })
++    }
++
++    #[test]
++    fn command_is_control_in_apps() {
++        for key in [
++            Keysym::c,
++            Keysym::v,
++            Keysym::n,
++            Keysym::t,
++            Keysym::w,
++            Keysym::comma,
++            Keysym::_1,
++        ] {
++            assert_eq!(
++                translate(key, &held("cmd"), "google-chrome"),
++                ctrl(false),
++                "{key:?}"
++            );
++        }
++        assert_eq!(translate(Keysym::z, &held("cmd shift"), "gimp"), ctrl(true));
++    }
++
++    #[test]
++    fn a_terminal_copies_and_can_still_be_stopped() {
++        let term = "com.system76.CosmicTerm";
++        assert_eq!(translate(Keysym::c, &held("cmd"), term), ctrl(true));
++        assert_eq!(
++            translate(Keysym::v, &held("cmd"), "org.gnome.Console"),
++            ctrl(true)
++        );
++        assert_eq!(
++            translate(Keysym::equal, &held("cmd"), term),
++            ctrl(false),
++            "text size"
++        );
++        assert_eq!(
++            translate(Keysym::c, &held("ctrl"), term),
++            None,
++            "the real Ctrl+C"
++        );
++    }
++
++    #[test]
++    fn windows_without_tabs_close() {
++        for app in ["com.system76.CosmicSettings", "org.iliada.Agora"] {
++            assert_eq!(
++                translate(Keysym::w, &held("cmd"), app),
++                Some(MacKey::CloseWindow)
++            );
++        }
++    }
++
++    #[test]
++    fn arrows_move_as_on_a_mac() {
++        let to = |code, ctrl, alt, shift| {
++            Some(MacKey::Send {
++                code: Some(code),
++                ctrl,
++                alt,
++                shift,
++            })
++        };
++        assert_eq!(
++            translate(Keysym::Left, &held("cmd"), ""),
++            to(HOME, false, false, false)
++        );
++        assert_eq!(
++            translate(Keysym::Right, &held("cmd shift"), ""),
++            to(END, false, false, true)
++        );
++        assert_eq!(
++            translate(Keysym::Up, &held("cmd"), ""),
++            to(HOME, true, false, false)
++        );
++        assert_eq!(
++            translate(Keysym::bracketleft, &held("cmd"), ""),
++            to(LEFT, false, true, false)
++        );
++        assert_eq!(translate(Keysym::Left, &held("opt"), ""), ctrl(false));
++    }
++
++    #[test]
++    fn other_keys_are_left_alone() {
++        for (key, names) in [
++            (Keysym::c, ""),
++            (Keysym::c, "opt"),
++            (Keysym::c, "cmd ctrl"),
++            (Keysym::c, "cmd opt"),
++            (Keysym::Super_L, "cmd"),
++            (Keysym::F5, "cmd"),
++        ] {
++            assert_eq!(translate(key, &held(names), "x"), None, "{names} {key:?}");
++        }
++    }
++
++    #[test]
++    fn cosmic_shortcuts_make_room_for_apps() {
++        let binding = |logo, ctrl, key| shortcuts::Binding {
++            modifiers: shortcuts::Modifiers {
++                logo,
++                ctrl,
++                alt: false,
++                shift: false,
++            },
++            keycode: None,
++            key: Some(key),
++            description: None,
++        };
++        assert!(makes_room(&binding(true, false, Keysym::n)));
++        assert!(makes_room(&binding(true, false, Keysym::Left)));
++        assert!(
++            !makes_room(&binding(true, true, Keysym::Left)),
++            "between workspaces"
++        );
++        assert!(!makes_room(&binding(false, false, Keysym::n)));
++        assert!(!makes_room(&binding(true, false, Keysym::Escape)));
++    }
++}
+diff --git a/src/input/mod.rs b/src/input/mod.rs
+index 1fef907..4d7745d 100644
+--- a/src/input/mod.rs
++++ b/src/input/mod.rs
+@@ -95,6 +95,7 @@ use std::{
+ 
+ pub mod actions;
+ pub mod gestures;
++pub mod mac_keys;
+ pub mod tablet_emu;
+ 
+ /// Identifies the input backend instance an event came from, used to disambiguate device ids
+@@ -2693,6 +2694,29 @@ impl State {
+         if clear_queue {
+             seat.modifiers_shortcut_queue().clear(backend_id);
+         }
++
++        // Iliada: ⌘C and the like reach the app as its own shortcut.
++        if mac_keys::is_on() && !shortcuts_inhibited && key_state == KeyState::Pressed {
++            let app = current_focus
++                .as_ref()
++                .and_then(|focus| focus.active_window())
++                .map(|window| window.app_id())
++                .unwrap_or_default();
++            if let Some(sym) = latin_sym
++                && let Some(key) = mac_keys::translate(sym, modifiers, &app)
++            {
++                seat.supressed_keys().add(backend_id, &handle, None);
++                return FilterResult::Intercept(Some((
++                    Action::Private(PrivateAction::MacKey(key, keycode.raw())),
++                    shortcuts::Binding {
++                        modifiers: cosmic_modifiers_from_smithay(*modifiers),
++                        keycode: None,
++                        key: Some(sym),
++                        description: None,
++                    },
++                )));
++            }
++        }
+         // keys are passed through to apps
+         FilterResult::Forward
+     }

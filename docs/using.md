@@ -138,7 +138,8 @@ them, and turns them off. To write one, see
 ## Notifications and Do Not Disturb
 
 Notifications pop up at the top right, then wait in the **Notification
-Center**: click the clock in the top bar, or press **Super+N**. They are
+Center**: click the clock in the top bar, or press **Super+N** (**⌃⌘N** with
+Mac shortcuts). They are
 grouped by app, newest first. Click one to open it in its app, use its
 buttons, collapse an app's group, or clear an app's notifications (Clear)
 or all of them (Clear All). Esc or a click outside closes the panel. The

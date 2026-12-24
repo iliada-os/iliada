@@ -236,7 +236,7 @@ permissions-reset = Every app asks again the next time it opens.
 permissions-reset-failed = Could not reset: { $error }
 
 clipboard-history = Clipboard history
-clipboard-history-desc = Super+V shows the last 200 things you copied: text, images and files. They stay on this computer, encrypted. Passwords marked secret are never saved, and apps from agora can't read the history.
+clipboard-history-desc = Super+V (⌘⇧V with Mac shortcuts) shows the last 200 things you copied: text, images and files. They stay on this computer, encrypted. Passwords marked secret are never saved, and apps from agora can't read the history.
 clipboard-history-keep = Keep clipboard history
 clipboard-history-clear = Clear clipboard history
 clipboard-history-clear-desc = Deletes every saved copy, including pinned ones.
@@ -595,7 +595,7 @@ purpose-video-calls = To make video calls.
 page-notifications = Notifications
 page-notifications-desc = Do Not Disturb, and what each app may show
 dnd-section = Do Not Disturb
-dnd-desc = No banners and no sounds while it is on. Notifications still go to the Notification Center (Super+N, or click the clock). Super+Shift+N switches it on and off.
+dnd-desc = No banners and no sounds while it is on. Notifications still go to the Notification Center (click the clock).
 dnd-now = On now
 dnd-off = Off
 dnd-on = On until you turn it off

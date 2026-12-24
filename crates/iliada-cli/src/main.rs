@@ -1226,14 +1226,39 @@ fn notice_stands(latest: &str, installed: &str) -> bool {
     iliada_system::update::newer(latest, installed)
 }
 
+fn notice_title(version: &str) -> String {
+    format!("Iliada {} is available", iliada_system::update::describe(version))
+}
+
+/// The kept notices about updates that are no longer waiting (`waiting` is
+/// the one that is): installed since, or passed over for a newer one.
+fn old_notices(kept: &[iliada_notify::Notification], waiting: Option<&str>) -> Vec<u32> {
+    let waiting = waiting.map(notice_title);
+    kept.iter()
+        .filter(|n| n.app_name == "Iliada" && n.summary.starts_with("Iliada ") && n.summary.ends_with(" is available"))
+        .filter(|n| waiting.as_ref() != Some(&n.summary))
+        .map(|n| n.id)
+        .collect()
+}
+
+/// Take them out of the Notification Center. Not being able to is no reason
+/// to keep the news of an update from anyone.
+fn remove_old_notices(waiting: Option<&str>) {
+    use iliada_notify::proto::{Request, Response, call};
+    if let Ok(Response::Notifications { items }) = call(&Request::List) {
+        for id in old_notices(&items, waiting) {
+            let _ = call(&Request::Dismiss { id });
+        }
+    }
+}
+
 /// "Iliada 0.2.3 is available", once per version, with an Update button
 /// that opens Settings (its first page is Updates).
 async fn update_notice() -> Result<()> {
     let s = client::status().await?;
-    let Some(latest) = s.system_update.latest.clone() else { return Ok(()) };
-    if !iliada_system::update::newer(&latest, &s.version) {
-        return Ok(());
-    }
+    let latest = s.system_update.latest.clone().filter(|latest| notice_stands(latest, &s.version));
+    remove_old_notices(latest.as_deref());
+    let Some(latest) = latest else { return Ok(()) };
     let state = std::env::var_os("XDG_STATE_HOME")
         .map(std::path::PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|h| std::path::Path::new(&h).join(".local/state")))
@@ -1248,7 +1273,6 @@ async fn update_notice() -> Result<()> {
     std::fs::write(&state, &latest)?;
     let mut notice = tokio::process::Command::new("notify-send")
         .args([
-            "--print-id",
             "--app-name=Iliada",
             "--icon=software-update-available",
             "--action=update=Update",
@@ -1257,7 +1281,7 @@ async fn update_notice() -> Result<()> {
             // It stays until dismissed: easy to miss otherwise.
             "--expire-time=0",
             "--wait",
-            &format!("Iliada {} is available", iliada_system::update::describe(&latest)),
+            &notice_title(&latest),
             "Update in a few clicks. Your apps and files stay as they are, and you can go back to this version.",
         ])
         .stdout(std::process::Stdio::piped())
@@ -1266,8 +1290,6 @@ async fn update_notice() -> Result<()> {
         .context("showing the notification")?;
     use tokio::io::{AsyncBufReadExt, BufReader};
     let mut lines = BufReader::new(notice.stdout.take().context("notify-send says nothing")?).lines();
-    // First the notification's number, then what was pressed, if anything.
-    let id = lines.next_line().await?.unwrap_or_default();
     let mut look = tokio::time::interval(std::time::Duration::from_secs(5));
     let pressed = loop {
         tokio::select! {
@@ -1275,9 +1297,7 @@ async fn update_notice() -> Result<()> {
             _ = look.tick() => {
                 // Updated meanwhile, in Settings: nothing is waiting any more.
                 if let Ok(s) = client::status().await && !notice_stands(&latest, &s.version) {
-                    let bus = ["--user", "call", "org.freedesktop.Notifications", "/org/freedesktop/Notifications",
-                        "org.freedesktop.Notifications", "CloseNotification", "u", id.trim()];
-                    let _ = tokio::process::Command::new("busctl").args(bus).status().await;
+                    remove_old_notices(None);
                     return Ok(());
                 }
             }
@@ -1301,6 +1321,29 @@ mod tests {
         assert!(notice_stands("0.2.19", "0.2.18"));
         assert!(!notice_stands("0.2.19", "0.2.19"));
         assert!(!notice_stands("0.2.19", "0.2.20"));
+    }
+
+    #[test]
+    fn notices_of_installed_updates_are_cleared_away() {
+        let notice = |id, app: &str, summary: &str| iliada_notify::Notification {
+            id,
+            app_id: app.into(),
+            app_name: app.into(),
+            icon: String::new(),
+            summary: summary.into(),
+            body: String::new(),
+            actions: Vec::new(),
+            urgency: Default::default(),
+            time: 0,
+        };
+        let kept = [
+            notice(1, "Iliada", "Iliada 0.2.18 is available"),
+            notice(2, "Iliada", "Iliada 0.2.19 is available"),
+            notice(3, "Iliada", "Your apps are ready"),
+            notice(4, "Shop", "Iliada mug is available"),
+        ];
+        assert_eq!(old_notices(&kept, None), [1, 2]);
+        assert_eq!(old_notices(&kept, Some("0.2.19")), [1]);
     }
 
     #[test]
