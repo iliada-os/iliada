@@ -419,7 +419,7 @@ index 0000000..76714ea
 +    }
 +}
 diff --git a/src/input/mod.rs b/src/input/mod.rs
-index 1fef907..4d7745d 100644
+index 1fef907..fdd0301 100644
 --- a/src/input/mod.rs
 +++ b/src/input/mod.rs
 @@ -95,6 +95,7 @@ use std::{
@@ -430,6 +430,15 @@ index 1fef907..4d7745d 100644
  pub mod tablet_emu;
  
  /// Identifies the input backend instance an event came from, used to disambiguate device ids
+@@ -2422,7 +2423,7 @@ impl State {
+                 seat,
+                 &mut shell,
+                 old_descriptor,
+-                current_focus,
++                current_focus.clone(),
+                 &focused_output,
+             );
+         }
 @@ -2693,6 +2694,29 @@ impl State {
          if clear_queue {
              seat.modifiers_shortcut_queue().clear(backend_id);
