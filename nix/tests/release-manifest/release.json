@@ -1,0 +1,7 @@
+{
+  "kind": "iliada-release",
+  "version": "0.2.18",
+  "source": "https://github.com/iliada-os/iliada/releases/download/v0.2.18/iliada-0.2.18-source.tar.zst",
+  "sha256": "fedbdc6b40188c6dc9ff6a867e48cea1d9a0a2f3d9c425532da7ee61fa0c6bcf",
+  "size": 1184570
+}
