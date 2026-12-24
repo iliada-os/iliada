@@ -26,6 +26,23 @@ experience: calm defaults, plain words, nothing a normal person has to learn.
   COSMIC (`nix/patches`), branding and wallpapers (`nix/branding`).
 - `docs/`: install, using, releasing (`docs/releasing.md`), architecture.
 
+## Tests
+
+- Every bug fix comes with a test that fails without the fix. Run it on the
+  old code once to see it fail.
+- New behaviour gets unit tests wherever it can: put the deciding part in a
+  plain function and test that (`#[cfg(test)]` next to the code).
+- What a unit test cannot reach (services, updates, the sandbox, the
+  desktop) gets a system test in `nix/tests`. If something can only be
+  checked by hand, say so in the pull request.
+- Test the whole kind of bug, not only the one case that was found.
+- Anyone on an earlier release must always be able to update.
+  `system-update` boots real older releases (`nix/tests/releases.nix`) and
+  updates them to the current code. Add each new release to that list.
+- A one-off service (`Type = "oneshot"`) needs `restartIfChanged = false` or
+  a `TimeoutStartSec`, or an update can wait for it for ever
+  (`nix/tests/one-off-jobs.nix` checks).
+
 ## Checks before a pull request
 
 - Core: `nix develop --command cargo fmt --all -- --check`, then

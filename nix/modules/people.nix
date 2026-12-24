@@ -46,6 +46,8 @@ in
       before = [ "display-manager.service" ];
       serviceConfig = {
         Type = "oneshot";
+        # An update waits for it: never for ever.
+        TimeoutStartSec = "2min";
         ExecStart = addPeople;
       };
     };

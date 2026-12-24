@@ -772,7 +772,11 @@ in
       wantedBy = [ "graphical-session.target" ];
       partOf = [ "graphical-session.target" ];
       path = [ pkgs.systemd ];
-      serviceConfig.Type = "oneshot";
+      serviceConfig = {
+        Type = "oneshot";
+        # An update waits for it: never for ever.
+        TimeoutStartSec = "2min";
+      };
       script = ''
         store="org.freedesktop.impl.portal.PermissionStore /org/freedesktop/impl/portal/PermissionStore org.freedesktop.impl.portal.PermissionStore"
         if ! busctl --user call $store Lookup ss screenshot screenshot 2>/dev/null | grep -q '""'; then
@@ -784,7 +788,11 @@ in
       description = "Iliada's look: its style's theme";
       wantedBy = [ "default.target" ];
       path = [ pkgs.diffutils pkgs.gawk ];
-      serviceConfig.Type = "oneshot";
+      serviceConfig = {
+        Type = "oneshot";
+        # An update waits for it: never for ever.
+        TimeoutStartSec = "2min";
+      };
       script = ''
         base=''${XDG_CONFIG_HOME:-$HOME/.config}/cosmic
         sys=/run/current-system/sw/share/cosmic

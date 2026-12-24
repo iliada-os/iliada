@@ -41,6 +41,8 @@ in
       description = "Back up your settings to your Iliada account";
       # People only, not the sign-in screen's own user.
       unitConfig.ConditionUser = "!@system";
+      # An update doesn't wait for an upload.
+      restartIfChanged = false;
       environment = lib.optionalAttrs (cfg.server != null) {
         ILIADA_ACCOUNT_SERVER = cfg.server;
       };

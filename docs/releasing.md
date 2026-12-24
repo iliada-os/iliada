@@ -21,6 +21,11 @@ A release takes one button and one merge.
    builds the installer ISO, and publishes the release. Installed systems
    see the update from then on (Settings, Updates).
 
+6. Add the release to `nix/tests/releases.nix`, so every later change is
+   tested as an update from it. Its commit is `git rev-parse v0.2.8^{commit}`
+   and its hash is
+   `nix flake metadata --json github:iliada-os/iliada/v0.2.8 | jq -r .locked.narHash`.
+
 Nothing is pushed to `main` by the workflows; the version change arrives
 through the pull request. Running Release publish again for a version that
 is already tagged does nothing.
