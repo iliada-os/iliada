@@ -12,3 +12,4 @@ Categories=System;PackageManager;
 Keywords=apps;install;store;agora;software;marketplace;
 Keywords[el]=εφαρμογές;εγκατάσταση;αγορά;λογισμικό;κατάστημα;
 StartupWMClass=org.iliada.Agora
+SingleMainWindow=true

@@ -30,6 +30,9 @@
   and Ctrl+C still stops a command. The clipboard history moves to ⌘⇧V and
   the Notification Center to ⌃⌘N.
 - Settings has fewer technical words.
+- The dock's menus: right-clicking another icon opens its menu at once, a
+  menu closes as soon as you choose something, and Settings, agora and Homer
+  no longer offer a second window.
 - Search in the top bar is a magnifier.
 - Esc closes the menus of the bar, and pointing at the clock no longer covers
   the time.

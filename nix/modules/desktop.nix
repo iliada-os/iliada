@@ -226,6 +226,10 @@ in
         cosmic-applets = prev.cosmic-applets.overrideAttrs (old: {
           patches = (old.patches or [ ]) ++ [
             ../patches/cosmic-app-list-new-apps.patch
+            # The dock's menus: another icon's opens at the first click, they
+            # close once something is chosen, and an app that has only one
+            # window does not offer a new one.
+            ../patches/cosmic-app-list-one-menu.patch
             # As on a Mac, the top bar shows the keyboard layout ("us") only
             # when there is more than one to switch between.
             ../patches/cosmic-applets-input-sources-one-layout.patch
@@ -633,6 +637,11 @@ in
         ${lib.concatMapStrings ({ pkg, id, name, el, about, aboutEl }: ''
           rename ${pkg}/share/applications/${id}.desktop "${name}" "${el}" "${about}" "${aboutEl}"
         '') renamedApps}
+        # Settings opens once (the dock then offers no New Window).
+        settings=$apps/com.system76.CosmicSettings.desktop
+        if [ -f "$settings" ] && ! grep -q '^SingleMainWindow=' "$settings"; then
+          sed -i '/^\[Desktop Entry\]$/a SingleMainWindow=true' "$settings"
+        fi
         for icon in ${../branding/cosmic-icons}/*.svg; do
           id=$(basename "$icon" .svg)
           install -Dm644 "$icon" $out/share/icons/hicolor/scalable/apps/$id.svg
