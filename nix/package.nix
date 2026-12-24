@@ -24,7 +24,7 @@ rustPlatform.buildRustPackage {
     lockFile = ../Cargo.lock;
     # cosmic-protocols (Search switches windows with COSMIC's toplevel
     # management), the same revision the desktop apps use.
-    allowBuiltinFetchGit = true;
+    outputHashes = import ./git-libraries.nix { inherit lib; } ../Cargo.lock;
   };
 
   # zstd: used by agora's tests (archive fixtures) and the catalog builder.

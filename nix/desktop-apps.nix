@@ -21,7 +21,7 @@ rustPlatform.buildRustPackage {
   buildAndTestSubdir = "apps";
   cargoLock = {
     lockFile = ../apps/Cargo.lock;
-    allowBuiltinFetchGit = true;
+    outputHashes = import ./git-libraries.nix { inherit lib; } ../apps/Cargo.lock;
   };
 
   # libcosmic: a text field's right-click menu (Cut, Copy, Paste) opened off

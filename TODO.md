@@ -252,3 +252,9 @@ they belong; keep each one short enough to act on.
   pass. Watch it on a real computer.
 
 - Panel applets render without the GPU (issue #32).
+
+- COSMIC's apps now and then crash as they close (seen with Welcome and
+  Terminal; nothing is lost). The toolkit's Wayland thread (iced_winit,
+  `SctkEventLoop::new`) is still letting go of its objects when the main
+  thread has closed the connection and is exiting. It should be stopped and
+  waited for, for a short time, before the event loop goes away.

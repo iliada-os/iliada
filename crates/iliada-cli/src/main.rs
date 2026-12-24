@@ -1221,6 +1221,11 @@ async fn backup(cmd: BackupCmd, v: bool) -> Result<()> {
     Ok(())
 }
 
+/// Whether "`latest` is available" is still true on this version.
+fn notice_stands(latest: &str, installed: &str) -> bool {
+    iliada_system::update::newer(latest, installed)
+}
+
 /// "Iliada 0.2.3 is available", once per version, with an Update button
 /// that opens Settings (its first page is Updates).
 async fn update_notice() -> Result<()> {
@@ -1241,8 +1246,9 @@ async fn update_notice() -> Result<()> {
         std::fs::create_dir_all(dir)?;
     }
     std::fs::write(&state, &latest)?;
-    let out = tokio::process::Command::new("notify-send")
+    let mut notice = tokio::process::Command::new("notify-send")
         .args([
+            "--print-id",
             "--app-name=Iliada",
             "--icon=software-update-available",
             "--action=update=Update",
@@ -1254,10 +1260,30 @@ async fn update_notice() -> Result<()> {
             &format!("Iliada {} is available", iliada_system::update::describe(&latest)),
             "Update in a few clicks. Your apps and files stay as they are, and you can go back to this version.",
         ])
-        .output()
-        .await
+        .stdout(std::process::Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()
         .context("showing the notification")?;
-    if matches!(String::from_utf8_lossy(&out.stdout).trim(), "update" | "default") {
+    use tokio::io::{AsyncBufReadExt, BufReader};
+    let mut lines = BufReader::new(notice.stdout.take().context("notify-send says nothing")?).lines();
+    // First the notification's number, then what was pressed, if anything.
+    let id = lines.next_line().await?.unwrap_or_default();
+    let mut look = tokio::time::interval(std::time::Duration::from_secs(5));
+    let pressed = loop {
+        tokio::select! {
+            line = lines.next_line() => break line?.unwrap_or_default(),
+            _ = look.tick() => {
+                // Updated meanwhile, in Settings: nothing is waiting any more.
+                if let Ok(s) = client::status().await && !notice_stands(&latest, &s.version) {
+                    let bus = ["--user", "call", "org.freedesktop.Notifications", "/org/freedesktop/Notifications",
+                        "org.freedesktop.Notifications", "CloseNotification", "u", id.trim()];
+                    let _ = tokio::process::Command::new("busctl").args(bus).status().await;
+                    return Ok(());
+                }
+            }
+        }
+    };
+    if matches!(pressed.trim(), "update" | "default") {
         // User services have a short PATH; the system's programs are here.
         let settings = "/run/current-system/sw/bin/iliada-settings";
         let settings = if std::path::Path::new(settings).exists() { settings } else { "iliada-settings" };
@@ -1269,6 +1295,13 @@ async fn update_notice() -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_update_notice_goes_once_it_is_installed() {
+        assert!(notice_stands("0.2.19", "0.2.18"));
+        assert!(!notice_stands("0.2.19", "0.2.19"));
+        assert!(!notice_stands("0.2.19", "0.2.20"));
+    }
 
     #[test]
     fn language_names() {

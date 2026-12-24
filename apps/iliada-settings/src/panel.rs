@@ -344,6 +344,8 @@ pub enum Message {
     NotifyApp(String, AppSwitch, bool),
     /// Log out (to see a new language).
     LogOut,
+    /// Restart, after asking (an update is installed).
+    Restart,
     /// COSMIC Settings' keyboard page (layouts, shortcuts).
     OpenKeyboard,
     /// Settings → Phone: the phone link's status (for one round of
@@ -360,7 +362,8 @@ pub enum Message {
 
 struct Job {
     request: Request,
-    line: String,
+    /// How far it is, for the line under its name.
+    step: Option<crate::progress::Step>,
 }
 
 pub struct Panel {
@@ -370,6 +373,8 @@ pub struct Panel {
     sign_in: Option<(String, String)>,
     error: Option<String>,
     notice: Option<String>,
+    /// The notice that asks for a restart, for its button.
+    restart_notice: Option<String>,
     tool_input: String,
     backup_name: String,
     backups: Option<Result<Vec<Backup>, String>>,
@@ -467,6 +472,11 @@ fn success(request: &Request, result: &serde_json::Value) -> Option<String> {
     })
 }
 
+/// Whether what was just done takes effect only after a restart.
+fn needs_restart(request: &Request, result: &serde_json::Value) -> bool {
+    matches!(request, Request::UpdateSystem) && result["updated"].as_bool() == Some(true)
+}
+
 impl Panel {
     fn status(&self) -> Option<&Status> {
         self.status.as_ref().and_then(|s| s.as_ref().ok())
@@ -483,7 +493,7 @@ impl Panel {
         }
         self.error = None;
         self.notice = None;
-        self.job = Some(Job { request: request.clone(), line: String::new() });
+        self.job = Some(Job { request: request.clone(), step: None });
         cosmic::task::stream(run(request).map(Message::Progress))
     }
 
@@ -496,8 +506,8 @@ impl Panel {
                 r => crate::i18n::activity(r.activity()),
             };
             let mut col = widget::column::with_capacity(2).push(widget::text::heading(format!("{what}…")));
-            if !job.line.is_empty() {
-                col = col.push(widget::text::caption(job.line.as_str()));
+            if let Some(step) = job.step {
+                col = col.push(widget::text::caption(step.words()));
             }
             let row = widget::row::with_capacity(2)
                 .push(widget::progress_bar::circular::Circular::new().size(20.0))
@@ -515,6 +525,10 @@ impl Panel {
         let row = widget::row::with_capacity(3)
             .push(widget::icon::from_name(icon).size(20).icon())
             .push(widget::text::body(text).width(Length::Fill))
+            .push_maybe(
+                (!is_error && self.restart_notice.as_deref() == Some(text))
+                    .then(|| widget::button::suggested(fl!("restart-now")).on_press(Message::Restart)),
+            )
             .push(widget::button::icon(widget::icon::from_name("window-close-symbolic")).on_press(Message::Dismiss))
             .spacing(spacing.space_s)
             .align_y(Alignment::Center);
@@ -1676,6 +1690,7 @@ impl Panel {
             sign_in: None,
             error: None,
             notice: None,
+            restart_notice: None,
             tool_input: String::new(),
             backup_name: String::new(),
             backups: None,
@@ -1866,7 +1881,8 @@ impl Panel {
             Message::Progress(Progress::Event(e)) => match e {
                 Event::Log { line } => {
                     if let Some(job) = &mut self.job {
-                        job.line = line.chars().take(120).collect();
+                        // Only ever forward: nix downloads and builds by turns.
+                        job.step = job.step.max(crate::progress::step(&line));
                     }
                 }
                 Event::SignInCode { code, url } => {
@@ -1881,6 +1897,9 @@ impl Panel {
                 match (job, result) {
                     (Some(job), Ok(v)) => {
                         self.notice = success(&job.request, &v);
+                        if needs_restart(&job.request, &v) {
+                            self.restart_notice = self.notice.clone();
+                        }
                         if matches!(job.request, Request::AddTools { .. }) {
                             self.tool_input.clear();
                         }
@@ -2226,6 +2245,9 @@ impl Panel {
             Message::LogOut => {
                 let _ = std::process::Command::new("cosmic-osd").arg("log-out").spawn();
             }
+            Message::Restart => {
+                let _ = std::process::Command::new("cosmic-osd").arg("restart").spawn();
+            }
             Message::OpenKeyboard => {
                 let _ = std::process::Command::new("cosmic-settings").arg("keyboard").spawn();
             }
@@ -2472,5 +2494,13 @@ mod tests {
             assert_eq!(id, p.id());
             assert_ne!(format!("iliada-{id}").as_str(), "iliada", "0.2.6 passed one glued argument");
         }
+    }
+
+    #[test]
+    fn only_an_installed_update_asks_for_a_restart() {
+        let done = |updated| serde_json::json!({ "updated": updated, "version": "0.2.20" });
+        assert!(needs_restart(&Request::UpdateSystem, &done(true)));
+        assert!(!needs_restart(&Request::UpdateSystem, &done(false)));
+        assert!(!needs_restart(&Request::UpdateApps, &done(true)));
     }
 }

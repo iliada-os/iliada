@@ -347,11 +347,26 @@ in
           '';
           cargoDeps = final.rustPlatform.importCargoLock {
             lockFile = ../patches/cosmic-settings-iliada.Cargo.lock;
-            allowBuiltinFetchGit = true;
+            outputHashes = import ../git-libraries.nix { inherit lib; } ../patches/cosmic-settings-iliada.Cargo.lock;
           };
           # The Iliada account's backups are compressed with zstd.
           buildInputs = (old.buildInputs or [ ]) ++ [ final.zstd ];
         }));
+        # The password box, in plain words ("Authentication Required").
+        cosmic-osd = prev.cosmic-osd.overrideAttrs (old: {
+          postPatch = (old.postPatch or "") + ''
+            words() { # <language> <message> <words>
+              grep -q "^$2 = " "i18n/$1/cosmic_osd.ftl"
+              sed -i "s/^$2 = .*/$2 = $3/" "i18n/$1/cosmic_osd.ftl"
+            }
+            words en authentication-required "Enter your password"
+            words en authenticate "OK"
+            words en invalid-password "That password is not right. Try again."
+            words el authentication-required "Δώστε τον κωδικό σας"
+            words el authenticate "OK"
+            words el invalid-password "Ο κωδικός δεν είναι σωστός. Δοκιμάστε ξανά."
+          '';
+        });
         # Every COSMIC app is built with this hook, which points at COSMIC
         # Settings' theme files. Give it the stock COSMIC Settings (same
         # theme files) so the other apps stay byte-identical to nixpkgs and

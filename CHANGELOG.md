@@ -10,6 +10,12 @@
   On most computers they did nothing.
 - Changing the style is quicker, and the bar and dock change once instead
   of closing and opening again and again.
+- Updates start much sooner: the computer no longer downloads hundreds of
+  megabytes of source code it does not need.
+- After an update there is a Restart now button, and the "is available"
+  notice goes away by itself.
+- While Iliada updates, Settings says how far it is in plain words, and the
+  password box asks for your password in plain words too.
 - In full screen, move the pointer to the top of the screen for the bar and
   to the bottom for the dock. The window moves down a little, so its buttons
   are never covered.
