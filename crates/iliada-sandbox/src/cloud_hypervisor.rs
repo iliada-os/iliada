@@ -28,6 +28,7 @@
 //! connection to guest port 7002; on the host, `iliada-run` relays those to
 //! the user's sound server. No GPU yet: apps render in software (llvmpipe).
 
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
@@ -41,6 +42,7 @@ use iliada_ipc::guest::{
 use iliada_types::AppId;
 use tokio::process::{Child, Command};
 
+use crate::appdir::Folder;
 use crate::namespace::{HostDesktop, bwrap_args};
 use crate::{HostIsolationConfig, IsolationBackend, NetworkPolicy, SandboxHandle, SandboxSpec};
 
@@ -105,9 +107,11 @@ fn resolved_desktop() -> HostDesktop {
         fonts: r(d.fonts),
         icons: r(d.icons),
         mime: r(d.mime),
+        schemas: r(d.schemas),
         opengl_driver: r(d.opengl_driver),
         locale: d.locale,
         look: d.look,
+        in_vm: true,
     }
 }
 
@@ -221,7 +225,7 @@ pub fn plan(
         "--".into(),
         p(&host.bwrap),
     ];
-    args.extend(bwrap_args(&inner, host, desktop));
+    args.extend(bwrap_args(&inner, host, &HostDesktop { in_vm: true, ..desktop.clone() }));
     let guest = GuestSpec {
         shares: shares.iter().map(|s| Share { tag: s.tag.clone(), path: p(&s.host), readonly: s.readonly }).collect(),
         program: p(&host.waypipe),
@@ -275,50 +279,69 @@ pub fn plan(
 }
 
 /// Where a VM app's opened files are linked, inside its data directory.
+const OPENED: &str = ".cache/iliada/opened";
+
 fn opened_dir(data_dir: &Path) -> PathBuf {
-    data_dir.join(".cache/iliada/opened")
+    data_dir.join(OPENED)
 }
 
 /// An opened file put where the guest can see it.
 #[derive(Debug)]
 struct Staged {
     original: PathBuf,
-    staged: PathBuf,
+    name: OsString,
     /// Set for a copy (not a hard link): its modification time, to copy it
     /// back if the app changed it.
     copied: Option<std::time::SystemTime>,
 }
 
-/// Link (or copy) each opened file into the data directory.
-fn stage(opened: &[(PathBuf, PathBuf)]) -> Result<Vec<Staged>> {
+/// Link (or copy) each opened file into the data directory, in place of
+/// those of the last time.
+fn stage(data_dir: &Path, opened: &[(PathBuf, PathBuf)]) -> Result<Vec<Staged>> {
+    let folder = Folder::make(data_dir, OPENED)?;
+    folder.clear()?;
     let mut staged = Vec::new();
     for (original, link) in opened {
-        if let Some(dir) = link.parent() {
-            std::fs::create_dir_all(dir)?;
-        }
-        let copied = match std::fs::hard_link(original, link) {
+        let name = link.file_name().context("an opened file has a name")?.to_owned();
+        let copied = match folder.link(original, &name) {
             Ok(()) => None,
             // Another filesystem, or a file the user may read but not link.
             Err(_) => {
-                std::fs::copy(original, link).with_context(|| format!("giving the app {}", original.display()))?;
-                Some(std::fs::metadata(link)?.modified()?)
+                let copy = || {
+                    let mut to = folder.create(&name)?;
+                    std::io::copy(&mut std::fs::File::open(original)?, &mut to)?;
+                    to.metadata()?.modified()
+                };
+                Some(copy().with_context(|| format!("giving the app {}", original.display()))?)
             }
         };
-        staged.push(Staged { original: original.clone(), staged: link.clone(), copied });
+        staged.push(Staged { original: original.clone(), name, copied });
     }
     Ok(staged)
 }
 
 /// After the app exits: copy changed copies back, then remove the links.
-fn unstage(staged: &[Staged]) {
+fn unstage(data_dir: &Path, staged: &[Staged]) {
+    let folder = match Folder::make(data_dir, OPENED) {
+        Ok(folder) => folder,
+        Err(e) => return eprintln!("iliada-run: could not open {}: {e}", opened_dir(data_dir).display()),
+    };
     for s in staged {
-        if let Some(before) = s.copied
-            && std::fs::metadata(&s.staged).and_then(|m| m.modified()).is_ok_and(|m| m != before)
-            && let Err(e) = std::fs::copy(&s.staged, &s.original)
-        {
-            eprintln!("iliada-run: could not save {}: {e}", s.original.display());
+        if let Some(before) = s.copied {
+            // The app may have put something else under this name, such as a
+            // link to a file it was never given: only a file is saved.
+            let save = || {
+                let mut from = folder.open(&s.name)?;
+                if from.metadata()?.modified()? != before {
+                    std::io::copy(&mut from, &mut std::fs::File::create(&s.original)?)?;
+                }
+                std::io::Result::Ok(())
+            };
+            if let Err(e) = save() {
+                eprintln!("iliada-run: could not save {}: {e}", s.original.display());
+            }
         }
-        let _ = std::fs::remove_file(&s.staged);
+        let _ = folder.remove(&s.name);
     }
 }
 
@@ -371,6 +394,7 @@ struct VmHandle {
     /// virtiofsd and waypipe: stopped when the VM is.
     helpers: Vec<Child>,
     dir: PathBuf,
+    data_dir: PathBuf,
     staged: Vec<Staged>,
 }
 
@@ -399,6 +423,7 @@ impl IsolationBackend for CloudHypervisorBackend {
         }
         tokio::fs::create_dir_all(&spec.data_dir).await?;
         crate::namespace::write_identity(&spec.data_dir)?;
+        crate::appdir::write_user_dirs(&spec.data_dir, spec.grants.folder_names())?;
         if let Some(look) = crate::look::Look::for_session() {
             look.write(&spec.data_dir, &spec.bundle.join("Contents/Root"))?;
         }
@@ -413,8 +438,7 @@ impl IsolationBackend for CloudHypervisorBackend {
         };
         let mut plan = plan(spec, &self.host, &dir, &resolved_desktop(), &cert_links());
         plan.guest.user = Some(owner);
-        let _ = std::fs::remove_dir_all(opened_dir(&spec.data_dir));
-        let staged = stage(&plan.opened)?;
+        let staged = stage(&spec.data_dir, &plan.opened)?;
         tokio::fs::write(dir.join("spec/spec.json"), serde_json::to_vec_pretty(&plan.guest)?).await?;
 
         let spawn = |bin: &Path, args: Vec<String>, what: &str| {
@@ -463,7 +487,7 @@ impl IsolationBackend for CloudHypervisorBackend {
         wait_for_socket(&plan.display_socket()).await?;
         let vmm = spawn(&self.host.cloud_hypervisor, plan.vmm_args.clone(), "cloud-hypervisor")?;
         tracing::info!(app = %spec.app_id, cid = guest_cid(&spec.app_id), "micro-VM started");
-        Ok(Box::new(VmHandle { app: spec.app_id.clone(), vmm, helpers, dir, staged }))
+        Ok(Box::new(VmHandle { app: spec.app_id.clone(), vmm, helpers, dir, data_dir: spec.data_dir.clone(), staged }))
     }
 }
 
@@ -477,7 +501,7 @@ impl SandboxHandle for VmHandle {
         for c in &mut self.helpers {
             let _ = c.kill().await;
         }
-        unstage(&self.staged);
+        unstage(&self.data_dir, &self.staged);
         Ok(())
     }
     async fn wait(&mut self) -> Result<Option<i32>> {
@@ -486,7 +510,7 @@ impl SandboxHandle for VmHandle {
         for c in &mut self.helpers {
             let _ = c.kill().await;
         }
-        unstage(&self.staged);
+        unstage(&self.data_dir, &self.staged);
         if !status.success() {
             eprintln!(
                 "iliada-run: the micro-VM stopped ({status}); its console log is {}",
@@ -654,13 +678,33 @@ mod tests {
         let t = tempfile::tempdir().unwrap();
         let original = t.path().join("notes.txt");
         std::fs::write(&original, "one").unwrap();
-        let link = opened_dir(&t.path().join("data")).join("0-notes.txt");
-        let staged = stage(&[(original.clone(), link.clone())]).unwrap();
+        let data = t.path().join("data");
+        std::fs::create_dir(&data).unwrap();
+        let link = opened_dir(&data).join("0-notes.txt");
+        let staged = stage(&data, &[(original.clone(), link.clone())]).unwrap();
         assert!(staged[0].copied.is_none(), "same filesystem: a hard link");
         std::fs::write(&link, "two").unwrap();
-        unstage(&staged);
+        unstage(&data, &staged);
         assert_eq!(std::fs::read_to_string(&original).unwrap(), "two");
         assert!(!link.exists(), "the link is removed afterwards");
+    }
+
+    #[test]
+    fn a_copy_swapped_for_a_link_is_not_saved() {
+        let t = tempfile::tempdir().unwrap();
+        let (original, secret, data) = (t.path().join("notes.txt"), t.path().join("secret"), t.path().join("data"));
+        std::fs::write(&original, "one").unwrap();
+        std::fs::write(&secret, "mine").unwrap();
+        std::fs::create_dir_all(opened_dir(&data)).unwrap();
+        std::os::unix::fs::symlink(&secret, opened_dir(&data).join("0-notes.txt")).unwrap();
+        let copy = Staged {
+            original: original.clone(),
+            name: "0-notes.txt".into(),
+            copied: Some(std::time::SystemTime::UNIX_EPOCH),
+        };
+        unstage(&data, &[copy]);
+        assert_eq!(std::fs::read_to_string(&original).unwrap(), "one");
+        assert_eq!(std::fs::read_to_string(&secret).unwrap(), "mine");
     }
 
     #[test]

@@ -1,6 +1,7 @@
 //! What the Notification Center's panel and its top bar button share: the
 //! translations, and how to tell the panel to open.
 
+pub mod clock;
 pub mod i18n;
 
 use std::io::Write;

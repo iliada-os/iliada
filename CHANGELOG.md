@@ -2,6 +2,30 @@
 
 ## Unreleased
 
+- New icons for Files, Settings, agora, Homer and the rest: plain colours
+  and familiar pictures, sharp at every size.
+- Homer greets you and talks in plain words. If you wrote your own voice
+  for him, it stays.
+- Settings, Wallpaper shows the wallpaper you have, not a black screen, and
+  Window management shows what the Super key does.
+- Homer notices when you turn him on or change his key in Settings. His
+  open window used to go on saying that he was off.
+- With no internet, Settings no longer says that Homer's key does not work.
+- The clock follows 24-hour time in Settings, Date & time.
+- In Settings, Services, printing comes first, apart from the services for
+  developers.
+- agora starts with the apps most people look for.
+- Safer: an app can no longer trick Iliada into writing outside the app's
+  own folder when it starts.
+- Apps know where your Videos, Music and other folders are, when you let
+  them use these: HandBrake saves to Videos.
+- Searching agora shows an app once: Solitaire no longer comes up again as
+  something to build from Debian.
+- More apps are dark on a dark desktop, such as Google Chrome, Mines,
+  Sudoku and Chess, and apps use the desktop's font.
+- An open agora notices apps you get elsewhere, such as in Welcome, and
+  Search lists agora once.
+
 ## 0.2.17 (2026-12-23)
 
 - A calmer desktop to start with, familiar from a Mac: window buttons on

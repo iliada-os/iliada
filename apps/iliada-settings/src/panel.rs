@@ -16,7 +16,9 @@ use cosmic::widget::{self, settings};
 use futures_util::StreamExt;
 use iliada_bundle::policy::{self, AppFacts, Entry, Key, Policy, Rule, Value};
 use iliada_system::client;
-use iliada_system::protocol::{AssistantMode, AssistantSettings, Backup, Event, Provider, Request, Status, model_name};
+use iliada_system::protocol::{
+    AssistantMode, AssistantSettings, Backup, Event, Provider, Request, ServiceInfo, Status, model_name,
+};
 
 /// Models offered in Settings (the first is the default). Claude models use
 /// an Anthropic key; "vendor/model" ones an OpenRouter key.
@@ -725,9 +727,25 @@ impl Panel {
     }
 
     fn services(&self, s: &Status) -> Element<'_, Message> {
+        // Printing is for everyone; the rest is what developers look for.
+        let everyday = |svc: &ServiceInfo| svc.name == "printing";
+        settings::view_column(vec![
+            self.service_section(settings::section(), s.services.iter().filter(|svc| everyday(svc))),
+            self.service_section(
+                settings::section().title(fl!("for-developers")),
+                s.services.iter().filter(|svc| !everyday(svc)),
+            ),
+        ])
+        .into()
+    }
+
+    fn service_section<'a, 's>(
+        &self,
+        mut section: settings::Section<'a, Message>,
+        services: impl Iterator<Item = &'s ServiceInfo>,
+    ) -> Element<'a, Message> {
         let ok = self.can_change();
-        let mut section = settings::section();
-        for svc in &s.services {
+        for svc in services {
             let name = svc.name.clone();
             let toggle = ok.then_some(move |on| Message::Run(Request::SetService { name: name.clone(), on }));
             section = section.add(
@@ -753,7 +771,7 @@ impl Panel {
                 );
             }
         }
-        settings::view_column(vec![section.into()]).into()
+        section.into()
     }
 
     /// Read the permissions file again, and keep its summaries current
@@ -1346,7 +1364,7 @@ impl Panel {
                 let status = match &self.key_check {
                     Some(KeyCheck::Checking) => fl!("checking-key"),
                     Some(KeyCheck::Works(s)) => s.clone(),
-                    Some(KeyCheck::Failed(e)) => fl!("key-does-not-work", error = e.as_str()),
+                    Some(KeyCheck::Failed(e)) => e.clone(),
                     None => fl!("key-private"),
                 };
                 let buttons = widget::row::with_capacity(2)
@@ -1417,7 +1435,13 @@ impl Panel {
         };
         self.key_check = Some(KeyCheck::Checking);
         cosmic::task::future(async move {
-            Message::KeyChecked(iliada_assistant::api::check_key(provider, &key).await.map_err(|e| format!("{e:#}")))
+            Message::KeyChecked(iliada_assistant::api::check_key(provider, &key).await.map_err(|e| {
+                // No internet says nothing about the key itself.
+                match e.downcast_ref::<iliada_assistant::api::CantConnect>() {
+                    Some(service) => fl!("key-not-checked", service = service.0),
+                    None => fl!("key-does-not-work", error = format!("{e:#}")),
+                }
+            }))
         })
     }
 

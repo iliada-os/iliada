@@ -13,6 +13,7 @@ use cosmic::app::Task;
 use cosmic::iced::{Alignment, Length, Subscription};
 use cosmic::widget;
 use cosmic::{Core, Element};
+use iliada_notification_center::clock::Clock;
 use iliada_notification_center::{fl, i18n, tell_panel};
 use iliada_notify::dnd::{self, Why};
 
@@ -34,16 +35,16 @@ struct Applet {
 
 impl Applet {
     fn refresh(&mut self) {
-        self.time = chrono::Local::now().format("%H:%M").to_string();
+        self.time = Clock::load().show(chrono::Local::now().naive_local());
         self.dnd = dnd::current();
     }
 }
 
-/// The clock changes each minute; Do Not Disturb can change any time
+/// The clock may show seconds; Do Not Disturb can change any time
 /// (Settings, Super+Shift+N, the panel, Homer).
 fn ticks() -> impl cosmic::iced::futures::Stream<Item = Message> {
     cosmic::iced::futures::stream::unfold((), |()| async {
-        tokio::time::sleep(Duration::from_secs(2)).await;
+        tokio::time::sleep(Duration::from_secs(1)).await;
         Some((Message::Tick, ()))
     })
 }

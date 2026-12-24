@@ -95,7 +95,7 @@ fn file_icon(path: &Path, dir: bool) -> Icon {
 
 /// Apps that are open once at most: opening one brings its window forward,
 /// so an ordinary search shows the app alone, not its window as well.
-const OPEN_ONCE: &[&str] = &["org.iliada.Assistant"];
+const OPEN_ONCE: &[&str] = &["org.iliada.Assistant", "org.iliada.Agora"];
 
 /// The app a window belongs to: its desktop entry's id is the window's
 /// app id, or ends with it (`firefox` → `org.mozilla.firefox`), or the

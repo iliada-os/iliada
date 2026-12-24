@@ -39,22 +39,17 @@ use iliada_assistant::history::{
 };
 use iliada_assistant::{Activity, Assistant};
 use iliada_system::client;
-use iliada_system::protocol::{AssistantMode, AssistantSettings, model_name};
+use iliada_system::protocol::{AssistantMode, AssistantSettings, Provider, model_name};
 use serde_json::Value;
 use tokio::sync::{Mutex, mpsc, oneshot};
 
 /// Things people commonly ask, shown before the first question.
-/// The first words of the Iliad: "Sing, O goddess, the anger…".
-const GREETING: &str = "Μῆνιν ἄειδε, θεά…";
-const GREETING_ENGLISH: &str = "Sing, O goddess…";
-
-fn suggestions() -> [String; 6] {
+fn suggestions() -> [String; 5] {
     [
         iliada_settings::fl!("homer-suggest-dark"),
         iliada_settings::fl!("homer-suggest-firefox"),
         iliada_settings::fl!("homer-suggest-volume"),
         iliada_settings::fl!("homer-suggest-disk"),
-        iliada_settings::fl!("homer-suggest-ssh"),
         iliada_settings::fl!("homer-suggest-week"),
     ]
 }
@@ -242,6 +237,10 @@ enum Page {
 #[derive(Debug, Clone)]
 enum Message {
     Ready(Result<AssistantSettings, String>),
+    /// The person came back to this window, or Homer is not set up yet:
+    /// Settings may have changed.
+    Look,
+    Looked(Result<AssistantSettings, String>),
     Input(String),
     Send,
     Suggest(String),
@@ -293,6 +292,8 @@ struct App {
     settings: Option<Result<AssistantSettings, String>>,
     assistant: Option<Arc<Mutex<Assistant>>>,
     conversation: Conversation,
+    /// The keys' times when he connected (`keys_changed`).
+    keys: [Option<std::time::SystemTime>; 2],
     /// What the conversation cost before this session.
     spent_before: f64,
     input: String,
@@ -343,6 +344,17 @@ impl iliada_assistant::Frontend for Window {
     fn text_end(&self) {
         let _ = self.tx.send(Message::PieceEnd);
     }
+}
+
+async fn read_settings() -> Result<AssistantSettings, String> {
+    client::status().await.map(|s| s.assistant).map_err(|e| format!("{e:#}"))
+}
+
+/// When the person's keys were last changed. Homer reads his key as he
+/// connects, so a key corrected in Settings means connecting again.
+fn keys_changed() -> [Option<std::time::SystemTime>; 2] {
+    [Provider::Anthropic, Provider::OpenRouter]
+        .map(|p| std::fs::metadata(iliada_assistant::api::key_path(p)?).ok()?.modified().ok())
 }
 
 /// Accepts "come forward" requests from later starts (with a conversation
@@ -415,6 +427,7 @@ impl App {
     /// A fresh assistant for the current conversation (continuing it).
     fn connect(&mut self) {
         self.assistant = None;
+        self.keys = keys_changed();
         let Some(settings) = self.settings_ok().filter(|s| s.enabled).cloned() else { return };
         match Assistant::new(&settings) {
             Ok(mut a) => {
@@ -660,8 +673,10 @@ impl App {
     fn not_ready(&self) -> Element<'_, Message> {
         let spacing = cosmic::theme::spacing();
         let off = matches!(&self.settings, Some(Ok(s)) if !s.enabled);
+        let no_key = |s: &AssistantSettings| iliada_assistant::api::load_key(Provider::of(&s.model)).is_none();
         let text = match (&self.notice, off) {
             (_, true) => iliada_settings::fl!("homer-off"),
+            _ if self.settings_ok().is_some_and(no_key) => iliada_settings::fl!("homer-needs-key"),
             (Some(n), false) => n.clone(),
             (None, false) => iliada_settings::fl!("homer-not-ready"),
         };
@@ -697,17 +712,10 @@ impl App {
         }
         if lines.is_empty() && self.assistant.is_some() {
             if !self.panel {
-                // The Iliad's first words, as Homer sang them, in every
-                // language; in English with a quiet translation below.
-                let mut welcome = widget::column::with_capacity(4)
-                    .push(widget::icon::from_name("org.iliada.Assistant").size(72).icon())
-                    .push(widget::text::title3(GREETING));
-                if !iliada_settings::i18n::is_greek() {
-                    welcome = welcome.push(widget::text::caption(GREETING_ENGLISH));
-                }
                 col = col.push(
-                    welcome
-                        .push(widget::text::title4(iliada_settings::fl!("homer-welcome")))
+                    widget::column::with_capacity(2)
+                        .push(widget::icon::from_name("org.iliada.Assistant").size(72).icon())
+                        .push(widget::text::title3(iliada_settings::fl!("homer-welcome")))
                         .spacing(spacing.space_s)
                         .align_x(Alignment::Center)
                         .width(Length::Fill),
@@ -977,6 +985,7 @@ impl cosmic::Application for App {
             panel: flags.panel,
             settings: None,
             assistant: None,
+            keys: [None; 2],
             spent_before: conversation.spent,
             conversation,
             input: String::new(),
@@ -1010,9 +1019,7 @@ impl cosmic::Application for App {
             Some(id) => app.set_window_title(iliada_settings::fl!("homer"), id),
             None => Task::none(),
         };
-        let load = cosmic::task::future(async {
-            Message::Ready(client::status().await.map(|s| s.assistant).map_err(|e| format!("{e:#}")))
-        });
+        let load = cosmic::task::future(async { Message::Ready(read_settings().await) });
         let focus = widget::text_input::focus(app.field.clone());
         (app, Task::batch([title, load, focus]))
     }
@@ -1080,6 +1087,13 @@ impl cosmic::Application for App {
 
     fn subscription(&self) -> Subscription<Message> {
         let mut subs = vec![Subscription::run(show_requests)];
+        subs.push(cosmic::iced::event::listen_with(|event, _status, _window| {
+            matches!(event, cosmic::iced::Event::Window(cosmic::iced::window::Event::Focused)).then_some(Message::Look)
+        }));
+        if self.settings.is_some() && self.assistant.is_none() {
+            // Being set up in Settings, perhaps right beside this window.
+            subs.push(cosmic::iced::time::every(std::time::Duration::from_secs(2)).map(|_| Message::Look));
+        }
         if self.panel {
             subs.push(cosmic::iced::event::listen_with(|event, _status, _window| match event {
                 cosmic::iced::Event::Keyboard(cosmic::iced::keyboard::Event::KeyPressed {
@@ -1113,6 +1127,34 @@ impl cosmic::Application for App {
                     return Task::batch([resize, self.to_end()]);
                 }
                 return self.to_end();
+            }
+            Message::Look => {
+                if self.settings.is_some() && !self.busy {
+                    return cosmic::task::future(async { Message::Looked(read_settings().await) });
+                }
+            }
+            Message::Looked(s) => {
+                let was_ready = self.assistant.is_some();
+                let changed =
+                    !matches!((self.settings_ok(), &s), (Some(a), Ok(b)) if a == b) || self.keys != keys_changed();
+                // Not in the middle of an answer; and a service that is slow
+                // to say does not take Homer away.
+                if self.busy || (was_ready && (!changed || s.is_err())) {
+                    return Task::none();
+                }
+                if !was_ready {
+                    self.notice = None;
+                }
+                if self.conversation.messages.is_empty() {
+                    self.conversation.model.clear();
+                }
+                self.spent_before = self.conversation.spent;
+                let ready = self.update(Message::Ready(s));
+                return match (was_ready, self.assistant.is_some()) {
+                    (false, true) => Task::batch([ready, widget::text_input::focus(self.field.clone())]),
+                    (false, false) => Task::none(),
+                    _ => ready,
+                };
             }
             Message::Input(t) => self.input = t,
             Message::Send => {

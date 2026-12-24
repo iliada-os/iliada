@@ -1,5 +1,5 @@
-//! The desktop's look, for apps: dark or light, and which side the window
-//! buttons are on.
+//! The desktop's look, for apps: dark or light, which side the window
+//! buttons are on, and its fonts.
 //!
 //! GTK apps ask the desktop portal or its settings service, and a sandboxed
 //! app has neither, so it was white in dark mode with its close button on
@@ -8,6 +8,8 @@
 //! They are read when an app starts.
 
 use std::path::{Path, PathBuf};
+
+use crate::appdir::Folder;
 
 /// Where an app finds `gtk-3.0/settings.ini` and `gtk-4.0/settings.ini`
 /// (first in its `XDG_CONFIG_DIRS`).
@@ -20,6 +22,10 @@ pub struct Look {
     pub dark: bool,
     /// As GTK writes it: `close,minimize,maximize:` is all on the left.
     pub buttons: String,
+    /// The desktop's fonts, for text and for code. GNOME's own, which apps
+    /// would ask for, are not installed.
+    pub font: String,
+    pub mono: String,
 }
 
 impl Look {
@@ -47,40 +53,66 @@ impl Look {
         } else {
             format!(":{}", [middle, vec!["close"]].concat().join(","))
         };
-        Some(Self { dark, buttons })
+        let font = |k: &str, default: &str| {
+            let file = format!("com.system76.CosmicTk/v1/{k}");
+            let family = folders.iter().find_map(|f| family(&std::fs::read_to_string(f.join(&file)).ok()?));
+            family.unwrap_or_else(|| default.to_owned())
+        };
+        // COSMIC's own fonts, when nobody chose others.
+        Some(Self {
+            dark,
+            buttons,
+            font: font("interface_font", "Open Sans"),
+            mono: font("monospace_font", "Noto Sans Mono"),
+        })
     }
 
-    /// The files' folder in an app's own data.
-    pub fn dir(data_dir: &Path) -> PathBuf {
-        data_dir.join(".cache/iliada/look")
+    /// The files' folder in `base`: where Iliada keeps files for the app
+    /// (`appdir::host_files`), or its own data when it runs in a VM.
+    pub fn dir(base: &Path) -> PathBuf {
+        base.join(".cache/iliada/look")
     }
 
     /// Writes them for the app whose files are at `root`.
-    pub fn write(&self, data_dir: &Path, root: &Path) -> std::io::Result<()> {
-        let dir = Self::dir(data_dir);
+    pub fn write(&self, base: &Path, root: &Path) -> std::io::Result<()> {
         // LibreOffice picks its dark icons only when the portal says dark:
         // it would draw black icons on a dark window. It stays light.
         let dark = self.dark && !root.join("usr/lib/libreoffice").exists();
         let ini =
             format!("[Settings]\ngtk-application-prefer-dark-theme={dark}\ngtk-decoration-layout={}\n", self.buttons);
         for gtk in ["gtk-3.0", "gtk-4.0"] {
-            std::fs::create_dir_all(dir.join("config").join(gtk))?;
-            std::fs::write(dir.join("config").join(gtk).join("settings.ini"), &ini)?;
+            Folder::make(base, &format!(".cache/iliada/look/config/{gtk}"))?.write("settings.ini", ini.as_bytes())?;
         }
-        std::fs::write(
-            dir.join("defaults"),
+        Folder::make(base, ".cache/iliada/look")?.write(
+            "defaults",
             format!(
-                "[org/gnome/desktop/interface]\ncolor-scheme='{}'\n\n[org/gnome/desktop/wm/preferences]\nbutton-layout='{}'\n",
+                "[org/gnome/desktop/interface]\ncolor-scheme='{}'\nfont-name='{font} 11'\ndocument-font-name='{font} 11'\n\
+                 monospace-font-name='{} 11'\n\n[org/gnome/desktop/wm/preferences]\nbutton-layout='{}'\n",
                 if dark { "prefer-dark" } else { "default" },
-                self.buttons
-            ),
+                self.mono,
+                self.buttons,
+                font = self.font,
+            )
+            .as_bytes(),
         )
     }
+}
+
+/// The font's name in COSMIC's setting: `(family: "Open Sans", weight: …)`.
+/// Only plain names: it goes into a settings file for the app.
+fn family(setting: &str) -> Option<String> {
+    let name = setting.split_once("family:")?.1.trim_start().strip_prefix('"')?.split_once('"')?.0.trim();
+    let plain = |c: char| c.is_alphanumeric() || " -_.".contains(c);
+    (!name.is_empty() && name.chars().all(plain)).then(|| name.to_owned())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn look(dark: bool, buttons: &str) -> Look {
+        Look { dark, buttons: buttons.into(), font: "Open Sans".into(), mono: "Noto Sans Mono".into() }
+    }
 
     fn put(root: &Path, key: &str, value: &str) {
         let p = root.join(key);
@@ -94,26 +126,31 @@ mod tests {
         let read = || Look::read(&[user.path(), system.path()]);
         assert_eq!(read(), None, "not a COSMIC desktop");
         put(system.path(), "com.system76.CosmicTheme.Mode/v1/is_dark", "true");
-        assert_eq!(read(), Some(Look { dark: true, buttons: ":minimize,maximize,close".into() }));
+        assert_eq!(read(), Some(look(true, ":minimize,maximize,close")));
         put(system.path(), "com.system76.CosmicTk/v1/mac_window_buttons", "true");
         put(user.path(), "com.system76.CosmicTheme.Mode/v1/is_dark", "false\n");
-        assert_eq!(read(), Some(Look { dark: false, buttons: "close,minimize,maximize:".into() }));
+        assert_eq!(read(), Some(look(false, "close,minimize,maximize:")));
         put(user.path(), "com.system76.CosmicTk/v1/show_minimize", "false");
         assert_eq!(read().unwrap().buttons, "close,maximize:");
+        let font = "com.system76.CosmicTk/v1/interface_font";
+        put(user.path(), font, "(\n    family: \"Noto Serif\",\n    weight: Normal,\n)");
+        assert_eq!(read().unwrap().font, "Noto Serif");
+        put(user.path(), font, "(family: \"x'\\n[a]\")");
+        assert_eq!(read().unwrap().font, "Open Sans", "not a plain name");
     }
 
     #[test]
     fn the_files_say_dark_and_which_side() {
         let data = tempfile::tempdir().unwrap();
         let root = tempfile::tempdir().unwrap();
-        let look = Look { dark: true, buttons: "close,minimize,maximize:".into() };
+        let look = self::look(true, "close,minimize,maximize:");
         look.write(data.path(), root.path()).unwrap();
         let read = |f: &str| std::fs::read_to_string(Look::dir(data.path()).join(f)).unwrap();
         for gtk in ["gtk-3.0", "gtk-4.0"] {
             let ini = read(&format!("config/{gtk}/settings.ini"));
             assert!(ini.contains("prefer-dark-theme=true") && ini.contains("layout=close,minimize,maximize:"));
         }
-        assert!(read("defaults").contains("color-scheme='prefer-dark'"));
+        assert!(read("defaults").contains("color-scheme='prefer-dark'\nfont-name='Open Sans 11'\n"));
         // LibreOffice: light, with its buttons on the same side.
         std::fs::create_dir_all(root.path().join("usr/lib/libreoffice")).unwrap();
         look.write(data.path(), root.path()).unwrap();

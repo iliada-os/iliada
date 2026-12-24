@@ -27,3 +27,10 @@ ago-days = { $count ->
     [one] { $count } day ago
    *[other] { $count } days ago
 }
+
+# The top bar's clock
+clock-weekdays = Mon Tue Wed Thu Fri Sat Sun
+clock-months = Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec
+clock-date = { $month } { $day }
+clock-am = AM
+clock-pm = PM

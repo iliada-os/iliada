@@ -17,6 +17,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result, bail};
 use iliada_bundle::policy::{self, AppFacts, Key, Policy, Value};
 use iliada_bundle::{Bundle, IsolationTier};
+use iliada_sandbox::appdir::Folder;
 use iliada_sandbox::cloud_hypervisor::CloudHypervisorBackend;
 use iliada_sandbox::{Grants, HostIsolationConfig, NetworkPolicy, SandboxSpec, SoundSockets, backend_for};
 use iliada_types::KnownDir;
@@ -339,8 +340,9 @@ async fn main() -> Result<()> {
     let data = data_dir(bundle.info.id.as_str())?;
     // The usual folders of a home, so apps that create only the last level
     // (gnome-sudoku's ~/.local/share/gnome-sudoku) can save.
+    std::fs::create_dir_all(&data).with_context(|| format!("creating {}", data.display()))?;
     for d in [".config", ".cache", ".local/share", ".local/state"] {
-        let _ = std::fs::create_dir_all(data.join(d));
+        let _ = Folder::make(&data, d);
     }
     let mut spec = SandboxSpec::from_bundle(&bundle, &host, network, data)?;
     // The app's own display socket, so COSMIC knows it is sandboxed (no
@@ -356,6 +358,14 @@ async fn main() -> Result<()> {
         args.into_iter().map(|a| a.strip_prefix("file://").map(str::to_owned).unwrap_or(a)).collect();
     spec.args = bundle.info.args.iter().cloned().chain(args).collect();
     // Everyday Chrome must describe its page, or Homer can only see the frame.
+    // It asks the desktop portal whether it is dark, and apps cannot reach
+    // that. Light or dark chosen in Chrome itself still wins.
+    if chromium_app(bundle.info.id.as_str())
+        && iliada_sandbox::look::Look::for_session().is_some_and(|l| l.dark)
+        && !spec.args.iter().any(|a| a == "--force-dark-mode")
+    {
+        spec.args.insert(0, "--force-dark-mode".into());
+    }
     if chromium_app(bundle.info.id.as_str()) && !spec.args.iter().any(|a| a == "--force-renderer-accessibility") {
         spec.args.insert(0, "--force-renderer-accessibility".into());
     }

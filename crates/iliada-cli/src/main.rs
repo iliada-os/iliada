@@ -954,10 +954,10 @@ async fn search(word: &str) -> Result<()> {
     let w = word.to_lowercase();
     let mut found = false;
     // Apps agora has aren't offered again from Debian.
-    let mut in_store: Vec<String> = Vec::new();
+    let mut in_agora = Vec::new();
     match async { store().await?.catalog().await }.await {
         Ok(catalog) => {
-            in_store = catalog.apps.iter().map(|a| a.name.to_lowercase()).collect();
+            in_agora = catalog.apps.clone();
             let apps: Vec<_> = catalog
                 .apps
                 .iter()
@@ -986,11 +986,8 @@ async fn search(word: &str) -> Result<()> {
     }
     // Not in agora, but Debian has it (Iliada builds it on this computer).
     let debian = translate::debian_apps();
-    let more: Vec<_> = translate::search(&debian, word)
-        .into_iter()
-        .filter(|a| !in_store.contains(&a.name.to_lowercase()))
-        .take(12)
-        .collect();
+    let more: Vec<_> =
+        translate::search(&debian, word).into_iter().filter(|a| !translate::in_agora(&in_agora, a)).take(12).collect();
     if !more.is_empty() {
         found = true;
         println!("Not in agora yet: Iliada can build these from Debian's package");

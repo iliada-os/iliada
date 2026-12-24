@@ -67,14 +67,32 @@ they belong; keep each one short enough to act on.
 
 ## To check
 
+- Apps written only in JavaScript or Python (Weather, Sound Recorder,
+  Drawing, Foliate) are packaged without what runs them: the app builder
+  follows an app's dependencies only when it has compiled programs of its
+  own (`needs_more` in `iliada-ingest`), also with `full_closure`. It should
+  start from the script's interpreter and bring the libraries its typelibs
+  name.
+- A camera app for agora: Cheese opens in the sandbox, but nobody has taken
+  a picture with it yet (needs a computer with a camera). OBS Studio would
+  need the desktop portal to record the screen.
+- Discord and Zoom from their makers, as agora offers Google Chrome. Both
+  can be packaged, but neither opens: Discord downloads its real app on the
+  first start, and that one misses libraries (`libnspr4.so`); Zoom quits
+  with no message. They work in the browser meanwhile.
+
 - LibreOffice stays light in dark mode: it picks its dark icons only when
   the desktop portal says it is dark, and apps cannot reach the portal. A
   filtered bus with only the portal's settings would fix it, and let open
   apps follow a change of mode at once.
 
-- LibreOffice's blank pictures (sidebar and message bar): the app builder
-  now adds the SVG image loader. Once the build server has this version,
-  raise `build` in the LibreOffice recipes in the apps repo and look again.
+- Google Chrome has its window buttons on the right in the Mac-like style:
+  it asks GTK where they go, but loads GTK only while running, so the app
+  builder leaves it out. Its bundle should bring GTK along.
+- GIMP's script effects (Filters, Decor, and the older drop shadow) are
+  missing: its scripts do not load in the sandbox ("unbound variable:
+  script-fu-register-filter"). Its Python effects need Python, which the
+  app does not bring.
 
 - An app installed while Applications is open does not show up in it until
   it is opened again.

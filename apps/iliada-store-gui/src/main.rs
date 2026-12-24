@@ -9,14 +9,15 @@ mod i18n;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::{Duration, SystemTime};
 
 use cosmic::app::{CosmicFlags, Settings, Task};
 use cosmic::dbus_activation::{self, Details};
 use cosmic::iced::platform_specific::shell::commands::activation;
-use cosmic::iced::{Alignment, Length, Size};
+use cosmic::iced::{Alignment, Length, Size, Subscription};
 use cosmic::widget::{self, nav_bar};
 use cosmic::{ApplicationExt, Core, Element, executor};
-use futures_util::StreamExt;
+use futures_util::{Stream, StreamExt};
 use iliada_bundle::policy::{AppFacts, Policy};
 use iliada_catalog::{AppEntry, Catalog};
 use iliada_settings::Progress;
@@ -123,6 +124,8 @@ enum Message {
     /// Move an installed app to the Trash, as Files does.
     Trash(String),
     Refresh,
+    /// Apps came or went, here or elsewhere (Welcome, Files, Homer).
+    LookAgain,
     System(Result<SystemStatus, String>),
     Change(String, Request),
     Changed(String, Progress),
@@ -139,6 +142,7 @@ struct App {
     store: Arc<Store>,
     catalog: Option<Result<Catalog, String>>,
     installed: BTreeMap<String, Installed>,
+    apps_dir: PathBuf,
     icons: BTreeMap<String, widget::icon::Handle>,
     status: BTreeMap<String, Status>,
     search: String,
@@ -149,6 +153,21 @@ struct App {
     debian: Vec<DebianApp>,
     /// The app last moved to the Trash, said at the top of Installed.
     trashed: Option<String>,
+}
+
+/// Says when something is added to, removed from or renamed in a folder
+/// (and once at the start). Quiet otherwise, so agora is not redrawn.
+fn watch(dir: &Path) -> impl Stream<Item = Message> + use<> {
+    let seen: Option<Option<SystemTime>> = None;
+    futures_util::stream::unfold((dir.to_owned(), seen), |(dir, seen)| async move {
+        loop {
+            let now = tokio::fs::metadata(&dir).await.and_then(|m| m.modified()).ok();
+            if seen != Some(now) {
+                return Some((Message::LookAgain, (dir, Some(now))));
+            }
+            tokio::time::sleep(Duration::from_secs(2)).await;
+        }
+    })
 }
 
 impl App {
@@ -232,6 +251,23 @@ impl App {
 
 fn load_system() -> Task<Message> {
     cosmic::task::future(async { Message::System(iliada_system::client::status().await.map_err(|e| format!("{e:#}"))) })
+}
+
+/// What most people look for first, in this order: the top of Discover.
+const POPULAR: &[&str] = &[
+    "org.debian.firefox-esr",
+    "org.debian.libreoffice-writer",
+    "org.debian.libreoffice-calc",
+    "org.debian.vlc-bin",
+    "org.debian.thunderbird",
+    "org.debian.gimp",
+    "org.debian.rhythmbox",
+    "org.debian.shotcut",
+];
+
+/// An app's place among [`POPULAR`], after all of them if it is not there.
+fn popularity(id: &str) -> usize {
+    POPULAR.iter().position(|p| *p == id).unwrap_or(POPULAR.len())
 }
 
 /// Apps whose makers don't let them be shared (Google Chrome): offered on
@@ -458,9 +494,9 @@ impl App {
             }
         }
         // Not in agora yet: Debian has it, and Iliada can build it.
-        let in_store = |name: &str| matches!(&self.catalog, Some(Ok(c)) if c.apps.iter().any(|a| a.name.eq_ignore_ascii_case(name)));
+        let in_store = |d: &DebianApp| matches!(&self.catalog, Some(Ok(c)) if translate::in_agora(&c.apps, d));
         let more: Vec<_> =
-            translate::search(&self.debian, &needle).into_iter().filter(|d| !in_store(&d.name)).take(20).collect();
+            translate::search(&self.debian, &needle).into_iter().filter(|d| !in_store(d)).take(20).collect();
         if !more.is_empty() {
             list = list
                 .push(widget::text::title4(fl!("not-in-agora")))
@@ -597,11 +633,13 @@ impl cosmic::Application for App {
             .data(Page::Installed);
 
         let cfg = StoreConfig::from_env().expect("built-in catalog key");
+        let apps_dir = cfg.apps_dir.clone();
         let store = Arc::new(Store::new(cfg).expect("store"));
         let mut app = App {
             core,
             nav,
             installed: store.installed(),
+            apps_dir,
             debian: translate::debian_apps(),
             store,
             catalog: None,
@@ -635,6 +673,11 @@ impl cosmic::Application for App {
             (Some(id), None) => cosmic::iced::window::gain_focus(id),
             (None, _) => Task::none(),
         }
+    }
+
+    /// An app installed somewhere else shows as installed here too.
+    fn subscription(&self) -> Subscription<Message> {
+        Subscription::run_with(self.apps_dir.clone(), |dir| watch(dir))
     }
 
     fn on_nav_select(&mut self, id: nav_bar::Id) -> Task<Message> {
@@ -724,7 +767,7 @@ impl cosmic::Application for App {
                 };
                 self.status.insert(url.to_owned(), Status::Working(fl!("downloading-setting-up")));
                 return cosmic::task::future(async move {
-                    let r = translate::wait_url(url, again, std::time::Duration::from_secs(30 * 60), &|_| {}).await;
+                    let r = translate::wait_url(url, again, Duration::from_secs(30 * 60), &|_| {}).await;
                     Message::Built(url.to_owned(), r.map_err(|e| format!("{e:#}")))
                 });
             }
@@ -742,7 +785,7 @@ impl cosmic::Application for App {
                 };
                 self.status.insert(package.clone(), Status::Working(fl!("building")));
                 return cosmic::task::future(async move {
-                    let r = translate::wait(&package, again, std::time::Duration::from_secs(30 * 60), &|_| {}).await;
+                    let r = translate::wait(&package, again, Duration::from_secs(30 * 60), &|_| {}).await;
                     Message::Built(package, r.map_err(|e| format!("{e:#}")))
                 });
             }
@@ -779,6 +822,7 @@ impl cosmic::Application for App {
                     self.status.insert(id, Status::TrashFailed(format!("{e:#}")));
                 }
             },
+            Message::LookAgain => self.installed = self.store.installed(),
             Message::Refresh => {
                 self.installed = self.store.installed();
                 self.debian = translate::debian_apps();
@@ -853,7 +897,7 @@ impl cosmic::Application for App {
             .into(),
             Some(Ok(catalog)) => {
                 let needle = self.search.to_lowercase();
-                let apps: Vec<&AppEntry> = catalog
+                let mut apps: Vec<&AppEntry> = catalog
                     .apps
                     .iter()
                     .filter(|a| match &page {
@@ -868,6 +912,10 @@ impl cosmic::Application for App {
                             || a.summary.to_lowercase().contains(&needle)
                     })
                     .collect();
+                let discover = page == Page::Discover;
+                if discover {
+                    apps.sort_by_key(|a| popularity(&a.id));
+                }
                 // Apps from their makers (Google Chrome): with the browsers.
                 let from_makers: Vec<_> = makers()
                     .filter(|m| match &page {
@@ -901,10 +949,18 @@ impl cosmic::Application for App {
                     if apps.iter().any(|a| a.permissions.is_none()) {
                         list = list.push(widget::text::caption(fl!("apps-ask-first")));
                     }
+                    if discover {
+                        list = list.push(widget::text::title4(fl!("popular")));
+                    }
                     for m in from_makers {
                         list = list.push(self.maker_row(m));
                     }
+                    let mut more = false;
                     for app in apps {
+                        if discover && !more && popularity(&app.id) == POPULAR.len() {
+                            more = true;
+                            list = list.push(widget::text::title4(fl!("more-apps")));
+                        }
                         list = list.push(self.row(app));
                     }
                     for app in others {

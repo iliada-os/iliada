@@ -31,6 +31,7 @@ use iliada_ipc::transport;
 use iliada_types::AppId;
 use tokio::process::{Child, Command};
 
+use crate::appdir::{self, Folder};
 use crate::look::{self, Look};
 use crate::{HostIsolationConfig, IsolationBackend, NetworkPolicy, SandboxHandle, SandboxSpec};
 
@@ -45,11 +46,17 @@ pub struct HostDesktop {
     pub icons: PathBuf,
     /// shared-mime-info database (GTK 3 needs it to recognise image formats).
     pub mime: PathBuf,
+    /// What the desktop's settings are called (compiled GSettings schemas).
+    /// Many apps come without it, and then can't read that it is dark.
+    pub schemas: PathBuf,
     pub opengl_driver: PathBuf,
     /// The person's language; without it apps run in `C.UTF-8` (English).
     pub locale: Option<HostLocale>,
     /// Dark or light and the window buttons' side, for GTK apps.
     pub look: Option<Look>,
+    /// Building the sandbox inside an app's VM: it sees only the app's own
+    /// folder, so the files Iliada shows the app are in there.
+    pub in_vm: bool,
 }
 
 /// The person's language, for apps.
@@ -69,9 +76,11 @@ impl Default for HostDesktop {
             fonts: "/etc/fonts".into(),
             icons: "/run/current-system/sw/share/icons".into(),
             mime: "/run/current-system/sw/share/mime".into(),
+            schemas: "/run/current-system/sw/share/iliada/app-schemas".into(),
             opengl_driver: "/run/opengl-driver".into(),
             locale: None,
             look: None,
+            in_vm: false,
         }
     }
 }
@@ -157,11 +166,12 @@ fn bwrap_prefix(spec: &SandboxSpec, host: &HostIsolationConfig, desktop: &HostDe
     push(&["--ro-bind-try", &p(&desktop.fonts), "/etc/fonts"]);
     // Who "the user" is, for programs that look it up (getpwuid): one entry,
     // the app's own user, at /home/app. Written by `write_identity`.
-    let id = identity_dir(&spec.data_dir);
+    let shown = if desktop.in_vm { spec.data_dir.clone() } else { appdir::host_files(&spec.data_dir) };
+    let id = identity_dir(&shown);
     push(&["--ro-bind-try", &p(&id.join("passwd")), "/etc/passwd"]);
     push(&["--ro-bind-try", &p(&id.join("group")), "/etc/group"]);
     if desktop.look.is_some() && spec.display.is_some() {
-        let look = Look::dir(&spec.data_dir);
+        let look = Look::dir(&shown);
         push(&["--ro-bind-try", &p(&look.join("config")), look::GUEST_CONFIG]);
         push(&["--setenv", "XDG_CONFIG_DIRS", &format!("{}:/etc/xdg", look::GUEST_CONFIG)]);
         // GLib keeps an app's own settings in its data folder, over these
@@ -210,6 +220,7 @@ fn bwrap_prefix(spec: &SandboxSpec, host: &HostIsolationConfig, desktop: &HostDe
         push(&["--ro-bind-try", &p(&desktop.opengl_driver), "/run/opengl-driver"]);
         push(&["--ro-bind-try", &p(&desktop.icons), "/run/host/share/icons"]);
         push(&["--ro-bind-try", &p(&desktop.mime), "/run/host/share/mime"]);
+        push(&["--ro-bind-try", &p(&desktop.schemas), "/run/host/share/glib-2.0/schemas"]);
         push(&["--setenv", "QT_QPA_PLATFORM", "wayland"]);
         push(&["--setenv", "__EGL_VENDOR_LIBRARY_DIRS", "/run/opengl-driver/share/glvnd/egl_vendor.d"]);
     }
@@ -284,19 +295,19 @@ fn bwrap_prefix(spec: &SandboxSpec, host: &HostIsolationConfig, desktop: &HostDe
     a
 }
 
-fn identity_dir(data_dir: &Path) -> PathBuf {
-    data_dir.join(".cache/iliada")
+fn identity_dir(base: &Path) -> PathBuf {
+    base.join(".cache/iliada")
 }
 
 /// Write the app's `/etc/passwd` and `/etc/group`: its user (the owner of
-/// its data directory) and nothing about the host's other accounts.
-pub fn write_identity(data_dir: &Path) -> Result<()> {
+/// its data directory) and nothing about the host's other accounts. `base`
+/// is where Iliada keeps files for the app, or its own data in a VM.
+pub fn write_identity(base: &Path) -> Result<()> {
     use std::os::unix::fs::MetadataExt;
-    let m = std::fs::metadata(data_dir)?;
-    let dir = identity_dir(data_dir);
-    std::fs::create_dir_all(&dir)?;
-    std::fs::write(dir.join("passwd"), format!("app:x:{}:{}:App:/home/app:/bin/sh\n", m.uid(), m.gid()))?;
-    std::fs::write(dir.join("group"), format!("app:x:{}:\n", m.gid()))?;
+    let m = std::fs::metadata(base)?;
+    let dir = Folder::make(base, ".cache/iliada")?;
+    dir.write("passwd", format!("app:x:{}:{}:App:/home/app:/bin/sh\n", m.uid(), m.gid()).as_bytes())?;
+    dir.write("group", format!("app:x:{}:\n", m.gid()).as_bytes())?;
     Ok(())
 }
 
@@ -330,13 +341,11 @@ pub fn run_triggers(spec: &mut SandboxSpec, host: &HostIsolationConfig, desktop:
     if !tool.is_file() {
         return Ok(());
     }
-    let cache_dir = spec.data_dir.join(".cache/iliada");
-    let cache = cache_dir.join("gdk-pixbuf-loaders.cache");
+    let cache = spec.data_dir.join(".cache/iliada/gdk-pixbuf-loaders.cache");
     let stamp = |p: &Path| std::fs::metadata(p).and_then(|m| m.modified()).ok();
     let bundle_time = stamp(&spec.bundle.join("Contents/Info.toml"));
     let fresh = matches!((stamp(&cache), bundle_time), (Some(c), Some(b)) if c >= b);
     if !fresh {
-        std::fs::create_dir_all(&cache_dir)?;
         let mut args = bwrap_prefix(spec, host, desktop);
         args.push(format!("/{rel}"));
         let out = std::process::Command::new(&host.bwrap)
@@ -345,7 +354,7 @@ pub fn run_triggers(spec: &mut SandboxSpec, host: &HostIsolationConfig, desktop:
             .output()
             .context("running gdk-pixbuf-query-loaders in the sandbox")?;
         if out.status.success() && !out.stdout.is_empty() {
-            std::fs::write(&cache, &out.stdout)?;
+            Folder::make(&spec.data_dir, ".cache/iliada")?.write("gdk-pixbuf-loaders.cache", &out.stdout)?;
         } else {
             tracing::warn!(app = %spec.app_id, "gdk-pixbuf-query-loaders failed; images may not load");
             return Ok(());
@@ -389,9 +398,12 @@ impl IsolationBackend for NamespaceBackend {
     async fn launch(&self, spec: &SandboxSpec) -> Result<Box<dyn SandboxHandle>> {
         anyhow::ensure!(cfg!(target_os = "linux"), "namespace sandboxes need Linux");
         tokio::fs::create_dir_all(&spec.data_dir).await?;
-        write_identity(&spec.data_dir)?;
+        let shown = appdir::host_files(&spec.data_dir);
+        tokio::fs::create_dir_all(&shown).await?;
+        write_identity(&shown)?;
+        appdir::write_user_dirs(&spec.data_dir, spec.grants.folder_names())?;
         if let Some(look) = &self.desktop.look {
-            look.write(&spec.data_dir, &spec.bundle.join("Contents/Root"))?;
+            look.write(&shown, &spec.bundle.join("Contents/Root"))?;
         }
         let mut spec = spec.clone();
         run_triggers(&mut spec, &self.host, &self.desktop)?;
@@ -565,15 +577,23 @@ mod tests {
 
     #[test]
     fn windows_match_the_desktop() {
-        let look = Look { dark: true, buttons: "close,minimize,maximize:".into() };
+        let look = Look {
+            dark: true,
+            buttons: "close,minimize,maximize:".into(),
+            font: "Open Sans".into(),
+            mono: "Noto Sans Mono".into(),
+        };
         let desktop = HostDesktop { look: Some(look), ..HostDesktop::default() };
         let (_d, spec) = fixture(NetworkPolicy::None, true);
         let a = bwrap_args(&spec, &HostIsolationConfig::example(), &desktop);
-        let files = Look::dir(&spec.data_dir);
+        let files = Look::dir(&appdir::host_files(&spec.data_dir));
         assert_eq!(after(&a, "--ro-bind-try", &files.join("config").display().to_string()), Some(look::GUEST_CONFIG));
         let defaults = files.join("defaults").display().to_string();
         assert_eq!(after(&a, "--ro-bind-try", &defaults), Some(look::GUEST_DEFAULTS));
         assert_eq!(after(&a, "--setenv", "GSETTINGS_BACKEND"), Some("keyfile"));
+        // What those settings are called, for apps that come without it.
+        let schemas = desktop.schemas.display().to_string();
+        assert_eq!(after(&a, "--ro-bind-try", &schemas), Some("/run/host/share/glib-2.0/schemas"));
         // No window, nothing to match.
         let (_d, spec) = fixture(NetworkPolicy::None, false);
         let a = bwrap_args(&spec, &HostIsolationConfig::example(), &desktop);

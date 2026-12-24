@@ -27,3 +27,10 @@ ago-days = { $count ->
     [one] πριν από { $count } μέρα
    *[other] πριν από { $count } μέρες
 }
+
+# The top bar's clock
+clock-weekdays = Δευ Τρί Τετ Πέμ Παρ Σάβ Κυρ
+clock-months = Ιαν Φεβ Μαρ Απρ Μαΐ Ιουν Ιουλ Αυγ Σεπ Οκτ Νοε Δεκ
+clock-date = { $day } { $month }
+clock-am = π.μ.
+clock-pm = μ.μ.

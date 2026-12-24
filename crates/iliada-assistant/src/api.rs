@@ -113,7 +113,7 @@ pub async fn check_key(p: Provider, key: &str) -> Result<String> {
             .header("x-api-key", key.trim())
             .header("anthropic-version", "2023-06-01"),
     };
-    let r = req.send().await.with_context(|| format!("could not reach {}", p.name()))?;
+    let r = req.send().await.map_err(|_| CantConnect(p.name()))?;
     match r.status().as_u16() {
         200..=299 => {}
         401 | 403 => bail!("{} did not accept this key", p.name()),

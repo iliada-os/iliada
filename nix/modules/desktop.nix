@@ -312,6 +312,8 @@ in
             ../patches/cosmic-settings-mac-shortcuts.patch
             # The window title: "Desktop - Settings", not "COSMIC Settings".
             ../patches/cosmic-settings-window-title.patch
+            # Wallpaper: show the one in use, which is listed through a link.
+            ../patches/cosmic-settings-wallpaper-in-use.patch
           ];
           postPatch = (old.postPatch or "") + ''
             cp -r ${iliadaSource} iliada
@@ -320,6 +322,9 @@ in
             # The window title: Settings, not COSMIC Settings.
             sed -i 's/^app = COSMIC Settings/app = Settings/' i18n/en/cosmic_settings.ftl
             sed -i 's/^app = Ρυθμίσεις COSMIC/app = Ρυθμίσεις/' i18n/el/cosmic_settings.ftl
+            # The Super key opens Iliada's Search, not a launcher.
+            sed -i 's/^    \.launcher = Open Launcher$/    .launcher = Open Search/' i18n/en/cosmic_settings.ftl
+            sed -i 's/^    \.launcher = Άνοιγμα γραμμής εκκίνησης$/    .launcher = Άνοιγμα αναζήτησης/' i18n/el/cosmic_settings.ftl
             # The Greek sidebar kept the English name.
             sed -i 's/^bluetooth = Bluetooth$/bluetooth = Μπλουτούθ/' i18n/el/cosmic_settings.ftl
           '';
@@ -642,12 +647,16 @@ in
         # Notification Center, Super+Shift+N switches Do Not Disturb, Print
         # takes a screenshot (iliada-screenshot). The dock's Search
         # button runs the launcher's desktop entry, replaced below.
+        # Super and Super+/ are COSMIC's own shortcuts for its launcher, so
+        # Settings, Window management can show and change what Super does.
         keys=$out/share/cosmic/com.system76.CosmicSettings.Shortcuts/v1
         mkdir -p $keys
+        sed 's/^    Launcher: "cosmic-launcher",$/    Launcher: "iliada-search",/' \
+          ${pkgs.cosmic-settings-daemon}/share/cosmic/com.system76.CosmicSettings.Shortcuts/v1/system_actions \
+          > $keys/system_actions
+        grep -q 'Launcher: "iliada-search"' $keys/system_actions
         cat > $keys/custom <<'EOF'
         {
-            (modifiers: [Super]): Spawn("iliada-search"),
-            (modifiers: [Super], key: "slash"): Spawn("iliada-search"),
             (modifiers: [Super], key: "o"): Spawn("iliada-search homer"),
             (modifiers: [Super, Shift], key: "o"): ToggleOrientation,
             (modifiers: [Super], key: "v"): Spawn("iliada-search clipboard"),
@@ -687,6 +696,12 @@ in
         install -m644 ${../../apps/iliada-search-overlay/res/com.system76.CosmicLauncher.desktop} \
           $apps/com.system76.CosmicLauncher.desktop
       ''))
+      # What the desktop's settings are called, lent to every app: many come
+      # without it and would stay white on a dark desktop (iliada-sandbox).
+      (pkgs.runCommand "iliada-app-schemas" { } ''
+        install -Dm644 -t $out/share/iliada/app-schemas \
+          ${pkgs.gsettings-desktop-schemas}/share/gsettings-schemas/*/glib-2.0/schemas/gschemas.compiled
+      '')
     ];
     # Settings → Style's pictures (/run/current-system/sw/share/iliada/styles).
     environment.pathsToLink = [ "/share/iliada" ];
