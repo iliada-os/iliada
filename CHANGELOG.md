@@ -10,6 +10,11 @@
   On most computers they did nothing.
 - Changing the style is quicker, and the bar and dock change once instead
   of closing and opening again and again.
+- In full screen, move the pointer to the top of the screen for the bar and
+  to the bottom for the dock. The window moves down a little, so its buttons
+  are never covered.
+- Buttons in the accent colour have white text where it is easy to read.
+- Pointing at a style no longer makes it look chosen.
 - After a change of style the window you were in still has the keyboard.
   The bar and the dock used to take it, so Esc and the shortcuts did
   nothing until you clicked.

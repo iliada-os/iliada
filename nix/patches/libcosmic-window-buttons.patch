@@ -172,6 +172,97 @@ index a3483b6..fd657ec 100644
                  height: 0.,
                  width: 0.,
                  border_padding: None,
+diff --git a/src/theme/style/button.rs b/src/theme/style/button.rs
+index 9653e92..c558c98 100644
+--- a/src/theme/style/button.rs
++++ b/src/theme/style/button.rs
+@@ -42,6 +42,22 @@ fn menu_item_background(component: &Component, background: Color) -> Option<Back
+     (background != Color::from(component.base)).then_some(Background::Color(background))
+ }
+ 
++/// White, if it can be read on this colour (3 to 1, enough for a button's
++/// label), or else `other`. Keeps how see-through `other` is.
++fn on_colour(background: Color, other: Color) -> Color {
++    let light = |c: f32| {
++        if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
++    };
++    let luminance = 0.2126 * light(background.r)
++        + 0.7152 * light(background.g)
++        + 0.0722 * light(background.b);
++    if 1.05 / (luminance + 0.05) >= 3.0 {
++        Color { a: other.a, ..Color::WHITE }
++    } else {
++        other
++    }
++}
++
+ pub fn appearance(
+     theme: &crate::Theme,
+     focused: bool,
+@@ -72,8 +88,16 @@ pub fn appearance(
+             let (background, text, icon) = color(style_component);
+             appearance.background = Some(Background::Color(background));
+             if !matches!(style, Button::Standard) {
+-                appearance.text_color = text;
+-                appearance.icon_color = icon;
++                // Iliada: white on a coloured button where it can be read, as on a Mac.
++                let on = |on: Option<Color>| {
++                    if matches!(style, Button::Suggested) {
++                        on.map(|on| on_colour(background, on))
++                    } else {
++                        on
++                    }
++                };
++                appearance.text_color = on(text);
++                appearance.icon_color = on(icon);
+             } else if hc {
+                 appearance.border_color = style_component.border.into();
+                 appearance.border_width = 1.;
+@@ -255,6 +279,15 @@ impl Catalog for crate::Theme {
+             return hovered(focused, self);
+         }
+ 
++        // Iliada: a picture under the pointer gets a quiet border. It had the
++        // same one as the chosen picture, so two looked chosen.
++        if matches!(style, Button::Image) && !focused && !selected {
++            let mut quiet = self.active(focused, selected, style);
++            quiet.border_width = 2.0;
++            quiet.border_color = self.current_container().component.divider.into();
++            return quiet;
++        }
++
+         appearance(
+             self,
+             focused || matches!(style, Button::Image),
+@@ -301,3 +334,28 @@ impl Catalog for crate::Theme {
+         Background::Color(self.cosmic().primary(self.transparent).base.into())
+     }
+ }
++
++#[cfg(test)]
++mod iliada_tests {
++    use super::*;
++
++    #[test]
++    fn button_text_is_white_where_it_can_be_read() {
++        let black = Color::BLACK;
++        assert_eq!(on_colour(Color::from_rgb8(0x0a, 0x84, 0xff), black), Color::WHITE);
++        // COSMIC's pale cyan and a yellow keep their dark text.
++        assert_eq!(on_colour(Color::from_rgb8(0x63, 0xd0, 0xdf), black), black);
++        assert_eq!(on_colour(Color::from_rgb8(0xff, 0xd6, 0x0a), black), black);
++        let faint = Color { a: 0.5, ..black };
++        assert_eq!(on_colour(Color::from_rgb8(0x0a, 0x84, 0xff), faint).a, 0.5);
++    }
++
++    #[test]
++    fn a_picture_under_the_pointer_does_not_look_chosen() {
++        let theme = crate::Theme::dark();
++        let hover = theme.hovered(false, false, &Button::Image);
++        let chosen = theme.active(false, true, &Button::Image);
++        assert_ne!(hover.border_color, chosen.border_color);
++        assert_eq!(theme.hovered(false, true, &Button::Image).border_color, chosen.border_color);
++    }
++}
 diff --git a/src/widget/header_bar.rs b/src/widget/header_bar.rs
 index 556466f..35ebd91 100644
 --- a/src/widget/header_bar.rs

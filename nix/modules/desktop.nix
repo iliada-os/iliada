@@ -278,6 +278,9 @@ in
             # the keyboard as it came up: Esc and the shortcuts did nothing
             # until the window was clicked.
             ../patches/cosmic-comp-bar-no-focus.patch
+            # Full screen: touching an edge of the screen brings back the bar
+            # or the dock that lives there, as on a Mac.
+            ../patches/cosmic-comp-full-screen-bars.patch
           ];
           env = (old.env or { }) // { CARGO_PROFILE_RELEASE_LTO = "thin"; };
           # On a PC with a graphics chip, GTK 4 apps (Calculator, Text Editor,

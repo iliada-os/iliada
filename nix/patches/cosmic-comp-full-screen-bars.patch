@@ -1,0 +1,434 @@
+diff --git a/src/input/mod.rs b/src/input/mod.rs
+index d51dd8a..adb7631 100644
+--- a/src/input/mod.rs
++++ b/src/input/mod.rs
+@@ -2911,7 +2911,7 @@ impl State {
+                         }
+                     }
+                     Stage::WorkspacePopups { workspace, offset } => {
+-                        let location = global_pos + offset.as_global().to_f64();
++                        let location = global_pos - offset.as_global().to_f64();
+                         let output = workspace.output();
+                         let output_geo = output.geometry().to_local(output);
+                         if Rectangle::new(offset.as_local(), output_geo.size)
+@@ -2925,7 +2925,7 @@ impl State {
+                         }
+                     }
+                     Stage::Workspace { workspace, offset } => {
+-                        let location = global_pos + offset.as_global().to_f64();
++                        let location = global_pos - offset.as_global().to_f64();
+                         let output = workspace.output();
+                         let output_geo = output.geometry().to_local(output);
+                         if Rectangle::new(offset.as_local(), output_geo.size)
+@@ -3077,19 +3077,25 @@ impl State {
+                         }
+                     }
+                     Stage::WorkspacePopups { workspace, offset } => {
+-                        let global_pos = global_pos + offset.to_f64().as_global();
+-                        if let Some(under) =
++                        let global_pos = global_pos - offset.to_f64().as_global();
++                        if let Some((target, loc)) =
+                             workspace.popup_surface_under(global_pos, overview.clone(), seat)
+                         {
+-                            return ControlFlow::Break(Ok(Some(under)));
++                            return ControlFlow::Break(Ok(Some((
++                                target,
++                                loc + offset.to_f64().as_global(),
++                            ))));
+                         }
+                     }
+                     Stage::Workspace { workspace, offset } => {
+-                        let global_pos = global_pos + offset.to_f64().as_global();
+-                        if let Some(under) =
++                        let global_pos = global_pos - offset.to_f64().as_global();
++                        if let Some((target, loc)) =
+                             workspace.toplevel_surface_under(global_pos, overview.clone(), seat)
+                         {
+-                            return ControlFlow::Break(Ok(Some(under)));
++                            return ControlFlow::Break(Ok(Some((
++                                target,
++                                loc + offset.to_f64().as_global(),
++                            ))));
+                         }
+                     }
+                 }
+diff --git a/src/shell/edge_bars.rs b/src/shell/edge_bars.rs
+new file mode 100644
+index 0000000..27877f8
+--- /dev/null
++++ b/src/shell/edge_bars.rs
+@@ -0,0 +1,240 @@
++//! Iliada: the bar and the dock while a window is full screen.
++//!
++//! They are hidden, as on a Mac. Touching the edge of the screen a bar lives
++//! on slides it in over the window, and moving away slides it out. A bar at
++//! the top pushes the window down, so it never covers the window's buttons.
++
++use std::time::{Duration, Instant};
++
++use smithay::{
++    desktop::{LayerSurface, PopupManager, layer_map_for_output},
++    output::Output,
++    utils::{Logical, Point, Rectangle, Size},
++    wayland::shell::wlr_layer::Layer,
++};
++
++/// How long a bar takes to slide in or out.
++const SLIDE: Duration = Duration::from_millis(200);
++/// Time for one last picture with the bar all the way in or out.
++const SETTLE: Duration = Duration::from_millis(50);
++/// How far past the bar the pointer may go before it slides away. At the top
++/// this is the window's own header, so its buttons hold still for a click.
++const SLACK_TOP: i32 = 48;
++const SLACK: i32 = 8;
++
++#[derive(Debug, Clone, Copy, PartialEq, Eq)]
++pub enum Edge {
++    Top,
++    Bottom,
++    Left,
++    Right,
++}
++
++pub const EDGES: [Edge; 4] = [Edge::Top, Edge::Bottom, Edge::Left, Edge::Right];
++
++impl Edge {
++    /// The edge that a bar with this place on the screen belongs to.
++    pub fn of(bar: Rectangle<i32, Logical>, screen: Size<i32, Logical>) -> Edge {
++        let middle = (bar.loc.x + bar.size.w / 2, bar.loc.y + bar.size.h / 2);
++        if bar.size.w >= bar.size.h {
++            if middle.1 < screen.h / 2 { Edge::Top } else { Edge::Bottom }
++        } else if middle.0 < screen.w / 2 {
++            Edge::Left
++        } else {
++            Edge::Right
++        }
++    }
++
++    /// How far a bar reaches into the screen from this edge.
++    pub fn reach(self, bar: Rectangle<i32, Logical>, screen: Size<i32, Logical>) -> i32 {
++        match self {
++            Edge::Top => bar.loc.y + bar.size.h,
++            Edge::Bottom => screen.h - bar.loc.y,
++            Edge::Left => bar.loc.x + bar.size.w,
++            Edge::Right => screen.w - bar.loc.x,
++        }
++        .max(0)
++    }
++
++    /// Where a bar is drawn when this much of it (0 to 1) is in.
++    pub fn slide(self, reach: i32, amount: f32) -> Point<i32, Logical> {
++        let out = ((1.0 - amount) * reach as f32).round() as i32;
++        match self {
++            Edge::Top => (0, -out),
++            Edge::Bottom => (0, out),
++            Edge::Left => (-out, 0),
++            Edge::Right => (out, 0),
++        }
++        .into()
++    }
++
++    /// How far the pointer is from this edge, in whole pixels.
++    fn distance(self, pointer: Point<f64, Logical>, screen: Size<i32, Logical>) -> i32 {
++        match self {
++            Edge::Top => pointer.y.floor() as i32,
++            Edge::Bottom => screen.h - 1 - pointer.y.floor() as i32,
++            Edge::Left => pointer.x.floor() as i32,
++            Edge::Right => screen.w - 1 - pointer.x.floor() as i32,
++        }
++    }
++}
++
++/// Whether a bar that reaches `reach` into the screen should be in.
++fn wanted(edge: Edge, distance: i32, reach: i32, shown: bool, menu_open: bool) -> bool {
++    let slack = if edge == Edge::Top { SLACK_TOP } else { SLACK };
++    reach > 0 && (distance <= 0 || (shown && (menu_open || distance < reach + slack)))
++}
++
++/// One edge's bar, sliding in or out.
++#[derive(Debug, Clone, Copy, Default)]
++struct Slide {
++    shown: bool,
++    from: f32,
++    since: Option<Instant>,
++}
++
++impl Slide {
++    fn amount(&self, now: Instant) -> f32 {
++        let to = if self.shown { 1.0 } else { 0.0 };
++        let Some(since) = self.since else { return to };
++        let t = (now.saturating_duration_since(since).as_secs_f32() / SLIDE.as_secs_f32()).min(1.0);
++        // Quick at first, then it settles.
++        let eased = 1.0 - (1.0 - t).powi(3);
++        self.from + (to - self.from) * eased
++    }
++
++    fn set(&mut self, shown: bool, now: Instant) {
++        if self.shown != shown {
++            // Turning round half way carries on from there.
++            self.from = self.amount(now);
++            self.shown = shown;
++            self.since = Some(now);
++        }
++    }
++
++    fn moving(&self, now: Instant) -> bool {
++        self.since
++            .is_some_and(|since| now.saturating_duration_since(since) < SLIDE + SETTLE)
++    }
++}
++
++/// The bars of one screen.
++#[derive(Debug, Clone, Copy, Default)]
++pub struct EdgeBars([Slide; 4]);
++
++impl EdgeBars {
++    pub fn amount(&self, edge: Edge) -> f32 {
++        self.0[edge as usize].amount(Instant::now())
++    }
++
++    pub fn moving(&self) -> bool {
++        let now = Instant::now();
++        self.0.iter().any(|slide| slide.moving(now))
++    }
++
++    /// The window is not full screen (any more): start hidden next time.
++    pub fn reset(&mut self) {
++        *self = Self::default();
++    }
++
++    /// The pointer moved; `None` when it is on another screen.
++    pub fn pointer(&mut self, output: &Output, pointer: Option<Point<f64, Logical>>) {
++        let now = Instant::now();
++        let bars = bars_on(output);
++        let screen = screen_size(output);
++        for edge in EDGES {
++            let here = || bars.iter().filter(|(_, e, _)| *e == edge);
++            let reach = here().map(|(_, _, reach)| *reach).max().unwrap_or(0);
++            let menu_open = here().any(|(bar, _, _)| {
++                PopupManager::popups_for_surface(bar.wl_surface()).next().is_some()
++            });
++            let slide = &mut self.0[edge as usize];
++            let want = match pointer {
++                Some(p) => wanted(edge, edge.distance(p, screen), reach, slide.shown, menu_open),
++                None => slide.shown && menu_open,
++            };
++            slide.set(want, now);
++        }
++    }
++}
++
++fn screen_size(output: &Output) -> Size<i32, Logical> {
++    use crate::utils::{geometry::SizeExt, prelude::OutputExt};
++    output.geometry().size.as_logical()
++}
++
++/// COSMIC's bar and dock, and nothing else that floats above the windows.
++pub fn is_bar(layer: &LayerSurface) -> bool {
++    matches!(layer.namespace(), "Panel" | "Dock")
++}
++
++/// The bars on this screen, the edge of each, and how far it reaches in.
++pub fn bars_on(output: &Output) -> Vec<(LayerSurface, Edge, i32)> {
++    let screen = screen_size(output);
++    let map = layer_map_for_output(output);
++    map.layers_on(Layer::Top)
++        .filter(|layer| is_bar(layer))
++        .filter_map(|layer| {
++            let place = map.layer_geometry(layer)?;
++            let edge = Edge::of(place, screen);
++            Some((layer.clone(), edge, edge.reach(place, screen)))
++        })
++        .collect()
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    fn screen() -> Size<i32, Logical> {
++        (1600, 1000).into()
++    }
++    fn at(x: i32, y: i32, w: i32, h: i32) -> Rectangle<i32, Logical> {
++        Rectangle::new((x, y).into(), (w, h).into())
++    }
++
++    #[test]
++    fn each_bar_belongs_to_its_edge() {
++        let s = screen();
++        assert_eq!(Edge::of(at(0, 0, 1600, 32), s), Edge::Top);
++        assert_eq!(Edge::of(at(580, 920, 440, 72), s), Edge::Bottom);
++        assert_eq!(Edge::of(at(0, 200, 72, 500), s), Edge::Left);
++        assert_eq!(Edge::of(at(1528, 200, 72, 500), s), Edge::Right);
++        assert_eq!(Edge::Top.reach(at(0, 0, 1600, 32), s), 32);
++        // A dock that floats a little above the edge slides out all the way.
++        assert_eq!(Edge::Bottom.reach(at(580, 920, 440, 72), s), 80);
++    }
++
++    #[test]
++    fn a_bar_comes_in_at_the_edge_and_leaves_with_the_pointer() {
++        assert!(!wanted(Edge::Top, 20, 32, false, false), "near is not enough");
++        assert!(wanted(Edge::Top, 0, 32, false, false));
++        assert!(wanted(Edge::Top, 60, 32, true, false), "the window's buttons can be reached");
++        assert!(!wanted(Edge::Top, 200, 32, true, false));
++        assert!(wanted(Edge::Top, 200, 32, true, true), "an open menu keeps it");
++        assert!(!wanted(Edge::Top, 200, 32, false, true));
++        assert!(!wanted(Edge::Left, 0, 0, false, false), "no bar there");
++    }
++
++    #[test]
++    fn a_bar_slides_and_turns_round_where_it_is() {
++        let start = Instant::now();
++        let mut bar = Slide::default();
++        assert_eq!(bar.amount(start), 0.0);
++        assert!(!bar.moving(start));
++        bar.set(true, start);
++        assert_eq!(bar.amount(start), 0.0);
++        let half = start + SLIDE / 4;
++        let part = bar.amount(half);
++        assert!(part > 0.0 && part < 1.0, "{part}");
++        bar.set(false, half);
++        assert!((bar.amount(half) - part).abs() < 0.001, "no jump");
++        let end = half + SLIDE;
++        assert_eq!(bar.amount(end), 0.0);
++        assert!(bar.moving(end), "one more picture with it all the way out");
++        assert!(!bar.moving(end + SETTLE));
++        assert_eq!(Edge::Top.slide(32, 1.0), Point::from((0, 0)));
++        assert_eq!(Edge::Top.slide(32, 0.0), Point::from((0, -32)));
++        assert_eq!(Edge::Bottom.slide(80, 0.0), Point::from((0, 80)));
++    }
++}
+diff --git a/src/shell/focus/order.rs b/src/shell/focus/order.rs
+index 937fa31..d825faa 100644
+--- a/src/shell/focus/order.rs
++++ b/src/shell/focus/order.rs
+@@ -14,6 +14,7 @@ use crate::{
+     backend::render::ElementFilter,
+     shell::{
+         SeatExt, Shell, Workspace, WorkspaceDelta,
++        edge_bars::{Edge, bars_on},
+         focus::target::KeyboardFocusTarget,
+         layout::{floating::FloatingLayout, tiling::ANIMATION_DURATION},
+     },
+@@ -293,9 +294,48 @@ fn render_input_order_internal<R: 'static>(
+         None => (None, Point::default()),
+     };
+ 
++    // Iliada: with a full-screen window in use, the bar and the dock are out
++    // of sight until the pointer touches their edge (shell/edge_bars.rs).
++    // That is still so while one of their menus has the keyboard.
++    let full_screen_in_use = has_focused_fullscreen
++        || (is_active_workspace
++            && focus_stack_is_valid_fullscreen
++            && !overview_is_open
++            && matches!(
++                seat.get_keyboard().unwrap().current_focus(),
++                Some(KeyboardFocusTarget::LayerSurface(_) | KeyboardFocusTarget::Popup(_))
++            ));
++    let edge_bars = shell.edge_bars.get(output).copied().unwrap_or_default();
++    let bars = if full_screen_in_use {
++        bars_on(output)
++    } else {
++        Vec::new()
++    };
++    // Where to draw something on the top layer, or None for not at all.
++    let place = |layer: &LayerSurface, location: Point<i32, Global>| {
++        if !full_screen_in_use {
++            return Some(location);
++        }
++        match bars.iter().find(|(bar, _, _)| bar == layer) {
++            Some((_, edge, reach)) => {
++                let amount = edge_bars.amount(*edge);
++                (amount > 0.0).then(|| location + edge.slide(*reach, amount).as_global())
++            }
++            None => (!has_focused_fullscreen).then_some(location),
++        }
++    };
++    // A bar at the top moves the window down instead of covering its buttons.
++    let pushed_down = bars
++        .iter()
++        .filter(|(_, edge, _)| *edge == Edge::Top)
++        .map(|(_, edge, reach)| (edge_bars.amount(*edge) * *reach as f32).round() as i32)
++        .max()
++        .unwrap_or(0);
++    let current_offset = current_offset + Point::from((0, pushed_down));
++
+     // Top-level layer shell popups
+-    if !has_focused_fullscreen {
+-        for (layer, popup, location) in layer_popups(output, Layer::Top, element_filter) {
++    for (layer, popup, location) in layer_popups(output, Layer::Top, element_filter) {
++        if let Some(location) = place(&layer, location) {
+             callback(Stage::LayerPopup {
+                 layer,
+                 popup: &popup,
+@@ -405,9 +445,9 @@ fn render_input_order_internal<R: 'static>(
+         }
+     }
+ 
+-    if !has_focused_fullscreen {
+-        // top-layer shell
+-        for (layer, location) in layer_surfaces(output, Layer::Top, element_filter) {
++    // top-layer shell
++    for (layer, location) in layer_surfaces(output, Layer::Top, element_filter) {
++        if let Some(location) = place(&layer, location) {
+             callback(Stage::LayerSurface {
+                 layer,
+                 location,
+diff --git a/src/shell/mod.rs b/src/shell/mod.rs
+index a13bfd6..0ba1c02 100644
+--- a/src/shell/mod.rs
++++ b/src/shell/mod.rs
+@@ -97,6 +97,7 @@ use crate::{
+     },
+ };
+ 
++pub mod edge_bars;
+ pub mod element;
+ pub mod focus;
+ pub mod grabs;
+@@ -313,6 +314,8 @@ pub struct Shell {
+     appearance_conf: AppearanceConfig,
+     tiling_exceptions: TilingExceptions,
+     pending_focus_overrides: Vec<PendingFocusOverride>,
++    /// Iliada: the bar and the dock over a full-screen window.
++    pub edge_bars: HashMap<Output, edge_bars::EdgeBars>,
+ 
+     #[cfg(feature = "debug")]
+     pub debug_active: bool,
+@@ -1769,6 +1772,7 @@ impl Shell {
+             zoom_state: None,
+             tiling_exceptions,
+             pending_focus_overrides: Vec::new(),
++            edge_bars: HashMap::new(),
+ 
+             #[cfg(feature = "debug")]
+             debug_active: false,
+@@ -2461,6 +2465,7 @@ impl Shell {
+                     .get::<crate::backend::render::cursor::CursorState>()
+                     .is_some_and(|state| state.lock().unwrap().is_magnifying())
+             })
++            || self.edge_bars.values().any(|bars| bars.moving())
+     }
+ 
+     pub fn update_animations(&mut self) -> HashMap<ClientId, Client> {
+@@ -2772,6 +2777,20 @@ impl Shell {
+     }
+ 
+     pub fn update_pointer_position(&mut self, location: Point<f64, Local>, output: &Output) {
++        let outputs = self.outputs().cloned().collect::<Vec<_>>();
++        self.edge_bars.retain(|o, _| outputs.contains(o));
++        for o in outputs {
++            let full_screen = self
++                .active_space(&o)
++                .is_some_and(|w| w.get_fullscreen_surfaces().next().is_some());
++            let bars = self.edge_bars.entry(o.clone()).or_default();
++            if full_screen {
++                bars.pointer(&o, (&o == output).then(|| location.as_logical()));
++            } else {
++                bars.reset();
++            }
++        }
++
+         for (o, set) in self.workspaces.sets.iter_mut() {
+             if o == output {
+                 set.sticky_layer.update_pointer_position(Some(location));
