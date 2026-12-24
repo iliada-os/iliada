@@ -1,5 +1,5 @@
 diff --git a/cosmic-app-list/src/app.rs b/cosmic-app-list/src/app.rs
-index e700a87..085d3eb 100644
+index e700a87..d19c606 100644
 --- a/cosmic-app-list/src/app.rs
 +++ b/cosmic-app-list/src/app.rs
 @@ -385,6 +385,45 @@ pub enum PopupType {
@@ -25,7 +25,7 @@ index e700a87..085d3eb 100644
 +
 +/// Whether Mac shortcuts are on: this computer behaves like a Mac.
 +fn like_a_mac() -> bool {
-+    use cosmic_config::ConfigGet;
++    use cosmic::cosmic_config::ConfigGet;
 +    Config::new("com.system76.CosmicComp", 1)
 +        .is_ok_and(|config| config.get::<bool>("mac_shortcuts").unwrap_or(false))
 +}
