@@ -278,7 +278,7 @@ fn write_themes(style: Style, root: &Path) -> Result<()> {
     let dark_now = read_key(&cosmic, THEME_MODE_ID, "is_dark").is_none_or(|v| v != "false");
     let written = (|| {
         for (builder, builder_id, theme_id) in if dark_now { [dark, light] } else { [light, dark] } {
-            builder.build().write_entry(&Config::with_custom_path(theme_id, Theme::VERSION, made.clone())?)?;
+            builder.clone().build().write_entry(&Config::with_custom_path(theme_id, Theme::VERSION, made.clone())?)?;
             move_changed(&made.join("cosmic"), &cosmic, theme_id, Theme::VERSION)?;
             builder.write_entry(&Config::with_custom_path(builder_id, ThemeBuilder::VERSION, made.clone())?)?;
             move_changed(&made.join("cosmic"), &cosmic, builder_id, ThemeBuilder::VERSION)?;
