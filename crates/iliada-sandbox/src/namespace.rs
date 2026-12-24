@@ -577,7 +577,12 @@ mod tests {
 
     #[test]
     fn windows_match_the_desktop() {
-        let look = Look { dark: true, buttons: "close,minimize,maximize:".into() };
+        let look = Look {
+            dark: true,
+            buttons: "close,minimize,maximize:".into(),
+            font: "Open Sans".into(),
+            mono: "Noto Sans Mono".into(),
+        };
         let desktop = HostDesktop { look: Some(look), ..HostDesktop::default() };
         let (_d, spec) = fixture(NetworkPolicy::None, true);
         let a = bwrap_args(&spec, &HostIsolationConfig::example(), &desktop);
