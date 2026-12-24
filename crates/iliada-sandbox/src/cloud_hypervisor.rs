@@ -110,6 +110,7 @@ fn resolved_desktop() -> HostDesktop {
         opengl_driver: r(d.opengl_driver),
         locale: d.locale,
         look: d.look,
+        in_vm: true,
     }
 }
 
