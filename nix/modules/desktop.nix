@@ -274,6 +274,10 @@ in
             ../patches/cosmic-comp-full-screen-button.patch
             # Mac shortcuts, from the shortcuts' `mac` key (installed below).
             ../patches/cosmic-comp-mac-shortcuts.patch
+            # A new style starts the bar and the dock again, and each took
+            # the keyboard as it came up: Esc and the shortcuts did nothing
+            # until the window was clicked.
+            ../patches/cosmic-comp-bar-no-focus.patch
           ];
           env = (old.env or { }) // { CARGO_PROFILE_RELEASE_LTO = "thin"; };
           # On a PC with a graphics chip, GTK 4 apps (Calculator, Text Editor,
@@ -807,6 +811,8 @@ in
         base=''${XDG_CONFIG_HOME:-$HOME/.config}/cosmic
         sys=/run/current-system/sw/share/cosmic
         saved=''${XDG_STATE_HOME:-$HOME/.local/state}/iliada/look
+        new_person=false
+        [ -e "$saved" ] || new_person=true
         # Write each theme key the way cosmic-config does, so the running
         # panel never sees an empty folder. Deleting the live theme and
         # copying it back made the panel log a theme read error.
@@ -895,6 +901,28 @@ in
         # Super+Space stays the layout switch. Workspaces also needs the
         # rest of the compositor defaults; a missing key makes its load fail.
         comp=$base/com.system76.CosmicComp/v1
+        # Someone new starts with the Mac behaviours of the default style:
+        # its shortcuts, a green button that opens full screen, trackpad
+        # gestures, and workspaces side by side. Someone who only updated
+        # keeps their keys. (Also written as Settings' own choices, so its
+        # "Also use Mac behaviour" shows them and can turn them off.)
+        put_value() {
+          mkdir -p "$base/$1/v1/.atomicwrite-iliada"
+          printf '%s' "$3" > "$base/$1/v1/.atomicwrite-iliada/$2"
+          mv "$base/$1/v1/.atomicwrite-iliada/$2" "$base/$1/v1/$2"
+          rmdir "$base/$1/v1/.atomicwrite-iliada"
+        }
+        if [ "$new_person" = true ] && [ ! -e "$comp/mac_shortcuts" ] && $follows; then
+          for key in mac_shortcuts mac_gestures; do
+            put_value com.system76.CosmicComp "$key" true
+            put_value org.iliada.Style "$key" true
+          done
+          put_value com.system76.CosmicTk maximize_full_screen true
+          put_value org.iliada.Style maximize_full_screen true
+          put_value org.iliada.Style mac_behaviour true
+          put_value com.system76.CosmicComp workspaces \
+            '(workspace_mode:OutputBound,workspace_layout:Horizontal,action_on_typing:None,workspace_wraparound:true)'
+        fi
         sys_comp=$sys/com.system76.CosmicComp/v1
         mkdir -p "$comp"
         if [ -d "$sys_comp" ]; then

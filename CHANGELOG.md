@@ -10,6 +10,12 @@
   On most computers they did nothing.
 - Changing the style is quicker, and the bar and dock change once instead
   of closing and opening again and again.
+- After a change of style the window you were in still has the keyboard.
+  The bar and the dock used to take it, so Esc and the shortcuts did
+  nothing until you clicked.
+- New computers start with the Mac shortcuts, the green button that opens
+  full screen and the trackpad gestures. Settings, Desktop, Style turns
+  them off. Yours stay as they are when you update.
 - The workspace overview no longer crashes when you open it again quickly.
 - The styles say how they differ: Classic is one taskbar for everything,
   Mac-like is a bar at the top and a dock at the bottom.

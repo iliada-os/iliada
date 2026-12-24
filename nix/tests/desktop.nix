@@ -86,6 +86,18 @@
         machine.sleep(20)
         machine.screenshot("desktop")
 
+    with subtest("someone new has the Mac behaviours of the default style"):
+        for key, value in {
+            "com.system76.CosmicComp/v1/mac_shortcuts": "true",
+            "com.system76.CosmicComp/v1/mac_gestures": "true",
+            "com.system76.CosmicTk/v1/maximize_full_screen": "true",
+            "org.iliada.Style/v1/mac_behaviour": "true",
+        }.items():
+            now = session(f"cat ~/.config/cosmic/{key}").strip()
+            assert now == value, f"{key} is {now}"
+        now = session("cat ~/.config/cosmic/com.system76.CosmicComp/v1/workspaces")
+        assert "workspace_layout:Horizontal" in now, now
+
     with subtest("Iliada's services run in the session"):
         for unit in ["iliada-notifyd", "iliada-searchd", "iliada-phoned", "iliada-control"]:
             machine.wait_until_succeeds(
