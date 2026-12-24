@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.18 (2026-12-24)
+
 - New icons for Files, Settings, agora, Homer and the rest: plain colours
   and familiar pictures, sharp at every size.
 - Homer greets you and talks in plain words. If you wrote your own voice
