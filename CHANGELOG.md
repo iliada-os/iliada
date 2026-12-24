@@ -8,6 +8,8 @@
   for him, it stays.
 - Settings, Wallpaper shows the wallpaper you have, not a black screen, and
   Window management shows what the Super key does.
+- Homer notices when you turn him on or change his key in Settings. His
+  open window used to go on saying that he was off.
 - With no internet, Settings no longer says that Homer's key does not work.
 - The clock follows 24-hour time in Settings, Date & time.
 - In Settings, Services, printing comes first, apart from the services for

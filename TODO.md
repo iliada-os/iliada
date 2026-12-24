@@ -86,9 +86,10 @@ they belong; keep each one short enough to act on.
   filtered bus with only the portal's settings would fix it, and let open
   apps follow a change of mode at once.
 
-- LibreOffice's blank pictures (sidebar and message bar): the app builder
-  now adds the SVG image loader. Once the build server has this version,
-  raise `build` in the LibreOffice recipes in the apps repo and look again.
+- GIMP's script effects (Filters, Decor, and the older drop shadow) are
+  missing: its scripts do not load in the sandbox ("unbound variable:
+  script-fu-register-filter"). Its Python effects need Python, which the
+  app does not bring.
 
 - An app installed while Applications is open does not show up in it until
   it is opened again.
