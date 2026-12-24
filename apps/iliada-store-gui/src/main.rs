@@ -262,7 +262,7 @@ const POPULAR: &[&str] = &[
     "org.debian.thunderbird",
     "org.debian.gimp",
     "org.debian.rhythmbox",
-    "org.debian.kdenlive",
+    "org.debian.shotcut",
 ];
 
 /// An app's place among [`POPULAR`], after all of them if it is not there.
