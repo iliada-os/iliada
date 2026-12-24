@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.19 (2026-12-24)
+
 - Updates finish by themselves. An update could wait for ever when an
   "Iliada is available" notice from an earlier version was still on the
   screen.
