@@ -58,10 +58,10 @@ index 4c64b83..869c303 100644
  pub(crate) mod workspace;
 diff --git a/cosmic-panel-bin/src/space_container/old_picture.rs b/cosmic-panel-bin/src/space_container/old_picture.rs
 new file mode 100644
-index 0000000..1692691
+index 0000000..2ba6b6c
 --- /dev/null
 +++ b/cosmic-panel-bin/src/space_container/old_picture.rs
-@@ -0,0 +1,136 @@
+@@ -0,0 +1,135 @@
 +//! Iliada: a bar whose applets change is closed and a new one started. Until
 +//! the new one had drawn itself there was no bar and no dock, for a second or
 +//! two after every change of style. The old one now stays on the screen as a
@@ -128,8 +128,7 @@ index 0000000..1692691
 +    }
 +
 +    fn is_of(&self, space: &PanelSpace) -> bool {
-+        space.config.name == self.bar
-+            && space.output.as_ref().map(|o| &o.0) == self.output.as_ref()
++        space.config.name == self.bar && space.output.as_ref().map(|o| &o.0) == self.output.as_ref()
 +    }
 +
 +    /// Whether the bar that takes this one's place should not draw itself yet.
