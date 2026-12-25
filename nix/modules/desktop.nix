@@ -158,8 +158,11 @@ in
         # While an app asks something ("Save changes?"), typing no longer
         # reaches the text behind the question.
         patchLibcosmic = pkg:
-          patchLibcosmicWith ../patches/libcosmic-dialog-keys.patch
-            (patchLibcosmicWith ../patches/libcosmic-window-buttons.patch pkg);
+          patchHover (patchLibcosmicWith ../patches/libcosmic-dialog-keys.patch
+            (patchLibcosmicWith ../patches/libcosmic-window-buttons.patch pkg));
+        # A button lights up when the pointer is on it and goes out when it
+        # leaves, also when a menu above it closed. The bar's icons stayed lit.
+        patchHover = patchLibcosmicWith ../patches/libcosmic-button-hover.patch;
         # The app's own name as Iliada gives it ("Files", not "COSMIC Files")
         # in its window title and About, in English and Greek, as in the dock
         # (renamedApps). Extra sed commands ($2) come first.
@@ -245,7 +248,7 @@ in
         cosmic-workspaces-epoch = prev.cosmic-workspaces-epoch.overrideAttrs (old: {
           patches = (old.patches or [ ]) ++ [ ../patches/cosmic-workspaces-old-frames.patch ];
         });
-        cosmic-applets = prev.cosmic-applets.overrideAttrs (old: {
+        cosmic-applets = patchHover (prev.cosmic-applets.overrideAttrs (old: {
           patches = (old.patches or [ ]) ++ [
             ../patches/cosmic-app-list-new-apps.patch
             # The dock's menus: another icon's opens at the first click, they
@@ -282,11 +285,11 @@ in
               --replace-fail "run = Εκτέλεση" "run = Άνοιγμα" \
               --replace-fail "run-on = Εκτέλεση με" "run-on = Άνοιγμα με"
           '';
-        });
+        }));
         # Applications in the order of the alphabet: "agora" first, not last.
-        cosmic-applibrary = prev.cosmic-applibrary.overrideAttrs (old: {
+        cosmic-applibrary = patchHover (prev.cosmic-applibrary.overrideAttrs (old: {
           patches = (old.patches or [ ]) ++ [ ../patches/cosmic-applibrary-alphabet.patch ];
-        });
+        }));
         cosmic-notifications = prev.cosmic-notifications.overrideAttrs (old: {
           patches = (old.patches or [ ]) ++ [
             ../patches/cosmic-notifications-iliada.patch

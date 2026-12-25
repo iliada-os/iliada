@@ -1,0 +1,56 @@
+diff --git a/src/widget/button/widget.rs b/src/widget/button/widget.rs
+index 91e8862..3bbcf01 100644
+--- a/src/widget/button/widget.rs
++++ b/src/widget/button/widget.rs
+@@ -872,7 +872,9 @@ pub fn update<'a, Message: Clone>(
+                 }
+             }
+         }
+-        Event::Mouse(mouse::Event::CursorMoved { .. })
++        // The pointer can come and rest without a move, as when a menu above
++        // the button closes.
++        Event::Mouse(mouse::Event::CursorMoved { .. } | mouse::Event::CursorEntered)
+         | Event::Touch(touch::Event::FingerMoved { .. }) => {
+             let state = state();
+             let is_hovered = cursor.is_over(layout.bounds());
+@@ -1080,3 +1082,40 @@ fn removal_bounds(bounds: Rectangle, offset: f32) -> Rectangle {
+         height: 24.0,
+     }
+ }
++
++#[cfg(test)]
++mod iliada_tests {
++    use super::{Id, State, update};
++    use iced_core::layout::Node;
++    use iced_core::mouse::{self, Cursor};
++    use iced_core::window::RedrawRequest;
++    use iced_core::{Event, Layout, Point, Shell, Size};
++
++    /// Whether the button asks to be painted again.
++    fn repaints(state: &mut State, event: mouse::Event, cursor: Cursor) -> bool {
++        let node = Node::new(Size::new(40.0, 32.0));
++        let mut messages: Vec<()> = Vec::new();
++        let mut shell = Shell::new(&mut messages);
++        update(
++            Id::unique(),
++            &Event::Mouse(event),
++            Layout::new(&node),
++            cursor,
++            &mut shell,
++            None,
++            None,
++            || state,
++        );
++        shell.redraw_request() == RedrawRequest::NextFrame
++    }
++
++    #[test]
++    fn a_button_lights_up_and_goes_out_without_a_move() {
++        let mut state = State::default();
++        let on_it = Cursor::Available(Point::new(10.0, 16.0));
++        assert!(repaints(&mut state, mouse::Event::CursorEntered, on_it));
++        assert!(repaints(&mut state, mouse::Event::CursorLeft, Cursor::Unavailable));
++        // Not over it any more: nothing to paint.
++        assert!(!repaints(&mut state, mouse::Event::CursorLeft, Cursor::Unavailable));
++    }
++}

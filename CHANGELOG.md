@@ -67,6 +67,8 @@
 - Search in Settings finds pages by their name: "appearance" shows
   Appearance. Two words work too, and when nothing is found it says so
   instead of leaving the last results there.
+- The icons in the bar light up when you point at them, and no longer stay
+  lit after their menu closes.
 - Applications are in the order of the alphabet, capitals or not.
 - Messages stay long enough to read, and urgent ones until you close them.
 - One Esc closes the search in Settings.

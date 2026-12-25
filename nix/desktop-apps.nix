@@ -33,6 +33,7 @@ rustPlatform.buildRustPackage {
     # Window buttons as in the other COSMIC apps (nix/modules/desktop.nix).
     patch -d "$lc" -p1 < ${./patches/libcosmic-window-buttons.patch}
     patch -d "$lc" -p1 < ${./patches/libcosmic-dialog-keys.patch}
+    patch -d "$lc" -p1 < ${./patches/libcosmic-button-hover.patch}
   '';
 
   nativeBuildInputs = [ libcosmicAppHook pkg-config librsvg ];
