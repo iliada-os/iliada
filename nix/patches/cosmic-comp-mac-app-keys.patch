@@ -127,10 +127,10 @@ index 42c776b..fb21863 100644
                      let mut shell = self.common.shell.write();
 diff --git a/src/input/mac_keys.rs b/src/input/mac_keys.rs
 new file mode 100644
-index 0000000..3b4ddb2
+index 0000000..127ef25
 --- /dev/null
 +++ b/src/input/mac_keys.rs
-@@ -0,0 +1,343 @@
+@@ -0,0 +1,375 @@
 +//! Iliada: the ⌘ key in apps, with Mac shortcuts on.
 +//!
 +//! Apps here listen for Ctrl. Holding ⌘ and pressing C sends the app Ctrl+C,
@@ -171,10 +171,13 @@ index 0000000..3b4ddb2
 +}
 +
 +// Keycodes as xkb counts them (the kernel's, plus 8).
++const ENTER: u32 = 36;
 +const HOME: u32 = 110;
++const UP: u32 = 111;
 +const LEFT: u32 = 113;
 +const RIGHT: u32 = 114;
 +const END: u32 = 115;
++const DELETE: u32 = 119;
 +
 +fn is_terminal(app: &str) -> bool {
 +    let app = app.to_lowercase();
@@ -230,6 +233,15 @@ index 0000000..3b4ddb2
 +    }
 +    if !held.logo || held.alt {
 +        return None;
++    }
++    if app == "com.system76.CosmicFiles" && !held.shift {
++        // As in the Finder. Not with Shift: Files then deletes for good.
++        match key {
++            Keysym::BackSpace => return send(Some(DELETE), false, false),
++            Keysym::Up => return send(Some(UP), false, true),
++            Keysym::Down => return send(Some(ENTER), false, false),
++            _ => {}
++        }
 +    }
 +    match key {
 +        Keysym::w if !held.shift && closes_as_a_whole(app) => Some(MacKey::CloseWindow),
@@ -404,6 +416,26 @@ index 0000000..3b4ddb2
 +            to(LEFT, false, true, false)
 +        );
 +        assert_eq!(translate(Keysym::Left, &held("opt"), ""), ctrl(false));
++    }
++
++    #[test]
++    fn files_moves_to_the_trash_and_between_folders() {
++        let files = "com.system76.CosmicFiles";
++        let to = |code, alt| {
++            Some(MacKey::Send {
++                code: Some(code),
++                ctrl: false,
++                alt,
++                shift: false,
++            })
++        };
++        let press = |key, names, app| translate(key, &held(names), app);
++        assert_eq!(press(Keysym::BackSpace, "cmd", files), to(DELETE, false));
++        assert_eq!(press(Keysym::Up, "cmd", files), to(UP, true));
++        assert_eq!(press(Keysym::Down, "cmd", files), to(ENTER, false));
++        // Never the Shift+Delete that deletes for good.
++        assert_eq!(press(Keysym::BackSpace, "cmd shift", files), None);
++        assert_eq!(press(Keysym::BackSpace, "cmd", "gimp"), None);
 +    }
 +
 +    #[test]

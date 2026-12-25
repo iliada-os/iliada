@@ -61,6 +61,8 @@
 - The power menu says Sleep, Restart and Shut Down under the icons.
 - Music opens in Media Player with a double click. Before, nothing
   happened. For a file that no app opens, Files now asks which app to use.
+- In Files, ⌘⌫ moves to the Trash, ⌘↑ goes to the folder above and ⌘↓
+  opens, as on a Mac.
 - ⌘W closes Photos, Media Player, Document Reader and System Monitor too.
 - agora searches as soon as you type, or with ⌘F, and Esc clears it. A
   click on a category shows it, also after a search.
