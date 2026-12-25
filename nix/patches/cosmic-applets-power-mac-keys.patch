@@ -1,0 +1,71 @@
+diff --git a/cosmic-applet-power/src/lib.rs b/cosmic-applet-power/src/lib.rs
+index e3cb66e..4da9b1e 100644
+--- a/cosmic-applet-power/src/lib.rs
++++ b/cosmic-applet-power/src/lib.rs
+@@ -226,6 +226,7 @@ impl cosmic::Application for Power {
+ 
+         if matches!(self.popup, Some(p) if p == id) {
+             let settings = menu_button(text::body(fl!("settings"))).on_press(Message::OpenSettings);
++            let mac = mac_shortcuts();
+ 
+             let session = column![
+                 menu_button(
+@@ -233,7 +234,7 @@ impl cosmic::Application for Power {
+                         text_icon("system-lock-screen-symbolic", 24),
+                         text::body(fl!("lock-screen")),
+                         space::horizontal().width(Length::Fill),
+-                        text::body(fl!("lock-screen-shortcut")),
++                        text::body(lock_keys(mac)),
+                     ]
+                     .align_y(Alignment::Center)
+                     .spacing(space_xxs)
+@@ -244,7 +245,7 @@ impl cosmic::Application for Power {
+                         text_icon("system-log-out-symbolic", 24),
+                         text::body(fl!("log-out")),
+                         space::horizontal().width(Length::Fill),
+-                        text::body(fl!("log-out-shortcut")),
++                        text::body(log_out_keys(mac)),
+                     ]
+                     .align_y(Alignment::Center)
+                     .spacing(space_xxs)
+@@ -390,3 +391,40 @@ async fn log_out() -> zbus::Result<()> {
+     }
+     Ok(())
+ }
++
++/// Iliada: whether Mac shortcuts are on (Settings, Keyboard).
++fn mac_shortcuts() -> bool {
++    use cosmic::cosmic_config::{Config, ConfigGet};
++    Config::new("com.system76.CosmicComp", 1)
++        .is_ok_and(|c| c.get::<bool>("mac_shortcuts").unwrap_or(false))
++}
++
++fn lock_keys(mac: bool) -> String {
++    if mac {
++        "⌃⌘Q".into()
++    } else {
++        fl!("lock-screen-shortcut")
++    }
++}
++
++fn log_out_keys(mac: bool) -> String {
++    if mac {
++        "⇧⌘Q".into()
++    } else {
++        fl!("log-out-shortcut")
++    }
++}
++
++#[cfg(test)]
++mod iliada_tests {
++    use super::*;
++
++    #[test]
++    fn the_menu_names_the_keys_that_work() {
++        assert_eq!(
++            (lock_keys(true), log_out_keys(true)),
++            ("⌃⌘Q".into(), "⇧⌘Q".into())
++        );
++        assert!(lock_keys(false).contains("Super") && log_out_keys(false).contains("Super"));
++    }
++}

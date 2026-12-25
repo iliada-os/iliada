@@ -80,13 +80,10 @@ they belong; keep each one short enough to act on.
     on what they are for: nmap, Wireshark, Metasploit, Burp Suite, sqlmap,
     hashcat, John the Ripper, aircrack-ng, Ghidra (all in nixpkgs).
 
-15. **⌘ in menus.** With the Mac shortcuts on, menus say ⌘C, not "Ctrl + C"
-    or "Super + Escape", in the apps and in the power menu.
-
-16. **Email links.** A click on a `mailto:` link with no mail app installed
+15. **Email links.** A click on a `mailto:` link with no mail app installed
     offers one from agora.
 
-17. **Backup without a GitHub account.** To a backup server of our own, kept
+16. **Backup without a GitHub account.** To a backup server of our own, kept
     in its own repository. Waits for that server.
 
 ## To check

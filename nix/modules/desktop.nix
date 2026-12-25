@@ -157,7 +157,9 @@ in
         });
         # While an app asks something ("Save changes?"), typing no longer
         # reaches the text behind the question.
-        patchLibcosmic = pkg: patchQuietExit (patchHover (patchWindows pkg));
+        patchLibcosmic = pkg: patchQuietExit (patchMenuKeys (patchHover (patchWindows pkg)));
+        # With Mac shortcuts on, menus say ⌘C and not "Ctrl + C".
+        patchMenuKeys = patchLibcosmicWith ../patches/libcosmic-mac-key-names.patch;
         patchWindows = pkg:
           patchLibcosmicWith ../patches/libcosmic-dialog-keys.patch
             (patchLibcosmicWith ../patches/libcosmic-window-buttons.patch pkg);
@@ -300,6 +302,8 @@ in
             ../patches/cosmic-applets-no-light-no-slider.patch
             # Sleep, Restart and Shut Down in words, not only as icons.
             ../patches/cosmic-applets-power-words.patch
+            # With Mac shortcuts on, the power menu names those keys.
+            ../patches/cosmic-applets-power-mac-keys.patch
           ];
           # The dock's menu in a Mac's words: Open, not Run, and Keep in
           # Dock, not Pin to app tray.

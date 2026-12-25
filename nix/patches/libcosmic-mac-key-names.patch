@@ -1,0 +1,161 @@
+diff --git a/src/widget/menu/key_bind.rs b/src/widget/menu/key_bind.rs
+index 2202125..5dc0045 100644
+--- a/src/widget/menu/key_bind.rs
++++ b/src/widget/menu/key_bind.rs
+@@ -1,4 +1,4 @@
+-use iced_core::keyboard::key::{Code, Physical};
++use iced_core::keyboard::key::{Code, Named, Physical};
+ use iced_core::keyboard::{Key, Modifiers};
+ use std::fmt;
+ 
+@@ -140,8 +140,111 @@ fn physical_key_to_latin(physical_key: &Physical) -> Option<Key> {
+     Some(Key::Character(ch.into()))
+ }
+ 
++/// Iliada: whether Mac shortcuts are on. Asked for every line of every menu,
++/// so the setting is read at most once a second.
++fn mac_shortcuts() -> bool {
++    use crate::cosmic_config::{Config, ConfigGet};
++    use std::sync::Mutex;
++    use std::time::{Duration, Instant};
++    static READ: Mutex<Option<(Instant, bool)>> = Mutex::new(None);
++
++    let mut read = READ.lock().unwrap_or_else(|e| e.into_inner());
++    match *read {
++        Some((at, on)) if at.elapsed() < Duration::from_secs(1) => on,
++        _ => {
++            let on = Config::new("com.system76.CosmicComp", 1)
++                .is_ok_and(|c| c.get::<bool>("mac_shortcuts").unwrap_or(false));
++            *read = Some((Instant::now(), on));
++            on
++        }
++    }
++}
++
++/// This app is the terminal, where ⌘C is Ctrl+Shift+C.
++fn in_terminal() -> bool {
++    use std::sync::OnceLock;
++    static TERMINAL: OnceLock<bool> = OnceLock::new();
++    *TERMINAL.get_or_init(|| {
++        std::env::current_exe().is_ok_and(|exe| {
++            exe.file_name()
++                .is_some_and(|name| name.to_string_lossy().contains("cosmic-term"))
++        })
++    })
++}
++
++/// ⌘ with these is the desktop's own (hide, minimise, Search, screenshots and
++/// so on; Iliada's Mac shortcuts), so the app never gets it.
++fn is_the_desktops(key: &str, shift: bool) -> bool {
++    if shift {
++        ["3", "4", "5", "q", "v"].contains(&key)
++    } else {
++        ["h", "m", " "].contains(&key)
++    }
++}
++
++/// What to press with Mac shortcuts on, as a Mac writes it: the compositor
++/// gives an app Ctrl+C for ⌘C (its `mac_keys`).
++fn as_on_a_mac(bind: &KeyBind, terminal: bool) -> String {
++    let held = |m| bind.modifiers.contains(&m);
++    let (mut ctrl, alt, mut shift) = (
++        held(Modifier::Ctrl),
++        held(Modifier::Alt),
++        held(Modifier::Shift),
++    );
++    let mut command = held(Modifier::Super);
++    let mut name = match &bind.key {
++        Key::Character(c) if c.as_str() == " " => "Space".to_owned(),
++        Key::Character(c) => c.to_uppercase(),
++        Key::Named(named) => match named {
++            Named::ArrowLeft => "←".into(),
++            Named::ArrowRight => "→".into(),
++            Named::ArrowUp => "↑".into(),
++            Named::ArrowDown => "↓".into(),
++            Named::Enter => "Enter".into(),
++            Named::Escape => "Esc".into(),
++            Named::PageUp => "Page Up".into(),
++            Named::PageDown => "Page Down".into(),
++            other => format!("{other:?}"),
++        },
++        other => format!("{other:?}"),
++    };
++    match &bind.key {
++        Key::Character(c) if ctrl && !alt && !command => {
++            let key = c.to_lowercase();
++            let mut chars = key.chars();
++            let letter = matches!((chars.next(), chars.next()), (Some('a'..='z'), None));
++            let sign = key.len() == 1 && "0123456789-=+,./".contains(key.as_str());
++            if terminal && letter {
++                // Ctrl+C stops what is running; Ctrl+Shift+C is ⌘C.
++                if shift && !is_the_desktops(&key, false) {
++                    (ctrl, shift, command) = (false, false, true);
++                }
++            } else if (letter || sign) && !is_the_desktops(&key, shift) {
++                (ctrl, command) = (false, true);
++            }
++        }
++        // ⌥ with an arrow moves by a word; back and forward are ⌘[ and ⌘].
++        Key::Named(arrow @ (Named::ArrowLeft | Named::ArrowRight))
++            if alt && !ctrl && !shift && !command =>
++        {
++            let back = *arrow == Named::ArrowLeft;
++            return if back { "⌘[" } else { "⌘]" }.to_owned();
++        }
++        _ => {}
++    }
++    for (held, sign) in [(command, '⌘'), (shift, '⇧'), (alt, '⌥'), (ctrl, '⌃')] {
++        if held {
++            name.insert(0, sign);
++        }
++    }
++    name
++}
++
+ impl fmt::Display for KeyBind {
+     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
++        if mac_shortcuts() {
++            return f.write_str(&as_on_a_mac(self, in_terminal()));
++        }
+         for modifier in self.modifiers.iter() {
+             write!(f, "{:?} + ", modifier)?;
+         }
+@@ -165,6 +268,38 @@ mod test {
+         }
+     }
+ 
++    #[test]
++    fn menus_name_the_keys_a_mac_has() {
++        use Modifier::{Alt, Ctrl, Shift, Super};
++        let name = |modifiers: &[Modifier], key: Key, terminal| {
++            let modifiers = modifiers.to_vec();
++            as_on_a_mac(&KeyBind { modifiers, key }, terminal)
++        };
++        let letter = |c: &str| Key::Character(c.into());
++        assert_eq!(name(&[Ctrl], letter("c"), false), "⌘C");
++        assert_eq!(name(&[Ctrl, Shift], letter("Z"), false), "⇧⌘Z");
++        assert_eq!(name(&[Ctrl], letter(","), false), "⌘,");
++        assert_eq!(name(&[Ctrl], letter("="), false), "⌘=");
++        // ⌘H hides the window and ⌘⇧3 takes a picture of the screen: the
++        // app's own shortcut is still on Ctrl.
++        assert_eq!(name(&[Ctrl], letter("h"), false), "⌃H");
++        assert_eq!(name(&[Ctrl], letter(" "), false), "⌃Space");
++        assert_eq!(name(&[Ctrl, Shift], letter("3"), false), "⌃⇧3");
++        // Keys the compositor leaves alone.
++        assert_eq!(name(&[Ctrl], Key::Named(Named::Tab), false), "⌃Tab");
++        assert_eq!(name(&[Ctrl, Alt], letter("d"), false), "⌃⌥D");
++        assert_eq!(name(&[Super], letter("k"), false), "⌘K");
++        assert_eq!(name(&[], Key::Named(Named::F11), false), "F11");
++        // Back and forward.
++        assert_eq!(name(&[Alt], Key::Named(Named::ArrowLeft), false), "⌘[");
++        assert_eq!(name(&[Alt], Key::Named(Named::ArrowUp), false), "⌥↑");
++        // The terminal.
++        assert_eq!(name(&[Ctrl, Shift], letter("C"), true), "⌘C");
++        assert_eq!(name(&[Ctrl], letter("c"), true), "⌃C");
++        assert_eq!(name(&[Ctrl, Shift], letter("H"), true), "⌃⇧H");
++        assert_eq!(name(&[Ctrl], letter(","), true), "⌘,");
++    }
++
+     #[test]
+     fn ctrl_w() {
+         assert!(bind_ctrl_w().matches(

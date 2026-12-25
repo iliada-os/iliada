@@ -140,6 +140,8 @@
   Files still asks where when it can't write there.
 - Text Editor shows line numbers in code and not in plain notes. View, Show
   line numbers changes it for each.
+- With Mac shortcuts on, menus name the keys as a Mac does: ⌘C, ⇧⌘S,
+  ⌘[ to go back.
 
 ## 0.2.19 (2026-12-24)
 
