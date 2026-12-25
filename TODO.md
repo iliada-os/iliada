@@ -292,6 +292,10 @@ they belong; keep each one short enough to act on.
 - Classic: on a screen up to 1600 wide some icons of the taskbar go behind
   "•••". Smaller icons, or the apps on the left.
 
+- Full screen as on a Mac: the window gets a workspace of its own, next to
+  the one it came from, and goes back when it leaves. Today it stays in its
+  workspace, so an app opened next appears on top of it, without the
+  wallpaper.
 - Document Reader: ask for the password of a locked PDF, and say "Fit to
   window" in Greek too (its zoom list is only in English).
 - At sign-in on a slow computer the dock comes up in pieces: first the

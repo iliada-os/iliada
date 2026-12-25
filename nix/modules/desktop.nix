@@ -407,6 +407,8 @@ in
             # Search finds pages by name ("appearance"), takes words with a
             # space, and says so when there is nothing.
             ../patches/cosmic-settings-search-pages.patch
+            # Esc cancels a question, typing stays in it; adding a person.
+            ../patches/cosmic-settings-questions-and-users.patch
           ];
           postPatch = (old.postPatch or "") + ''
             cp -r ${iliadaSource} iliada

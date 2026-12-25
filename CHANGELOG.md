@@ -108,6 +108,10 @@
   glass there, which also makes it faster.
 - The styles say how they differ: Classic is one taskbar for everything,
   Mac-like is a bar at the top and a dock at the bottom.
+- Settings: Esc closes a question, and what you type while one is open no
+  longer lands in the search box behind it.
+- Adding a person: you can type at once, and the username is filled in from
+  the name. People without a picture show a face, not an empty circle.
 
 ## 0.2.19 (2026-12-24)
 

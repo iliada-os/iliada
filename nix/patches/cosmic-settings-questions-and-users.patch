@@ -1,0 +1,726 @@
+diff --git a/cosmic-settings/src/app.rs b/cosmic-settings/src/app.rs
+index 468d15e..96f28d0 100644
+--- a/cosmic-settings/src/app.rs
++++ b/cosmic-settings/src/app.rs
+@@ -121,9 +121,10 @@ impl SettingsApp {
+             #[cfg(feature = "page-power")]
+             PageCommands::Power => self.pages.page_id::<power::Page>(),
+             #[cfg(feature = "page-region")]
+-            PageCommands::RegionLanguage => {
+-                self.pages.find_page_by_id("iliada-language").map(|(id, _)| id)
+-            }
++            PageCommands::RegionLanguage => self
++                .pages
++                .find_page_by_id("iliada-language")
++                .map(|(id, _)| id),
+             #[cfg(feature = "page-sound")]
+             PageCommands::Sound => self.pages.page_id::<sound::Page>(),
+             PageCommands::StartupApps => self.pages.page_id::<applications::startup_apps::Page>(),
+@@ -146,9 +147,10 @@ impl SettingsApp {
+             PageCommands::Wireless => self.pages.page_id::<networking::wifi::Page>(),
+             #[cfg(feature = "page-workspaces")]
+             PageCommands::Workspaces => self.pages.page_id::<desktop::workspaces::Page>(),
+-            PageCommands::Iliada { page } => {
+-                self.pages.find_page_by_id(&format!("iliada-{page}")).map(|(id, _)| id)
+-            }
++            PageCommands::Iliada { page } => self
++                .pages
++                .find_page_by_id(&format!("iliada-{page}"))
++                .map(|(id, _)| id),
+         }
+     }
+ 
+@@ -305,6 +307,11 @@ impl cosmic::Application for SettingsApp {
+     }
+ 
+     fn on_escape(&mut self) -> Task<Self::Message> {
++        // As its Cancel button does.
++        if let Some(cancel) = self.pages.cancel_dialog(self.active_page) {
++            return self.update(Message::PageMessage(cancel));
++        }
++
+         if self.search_active {
+             self.search_active = false;
+             self.search_clear();
+@@ -417,6 +424,11 @@ impl cosmic::Application for SettingsApp {
+             Message::SearchActivate => return self.on_search(),
+ 
+             Message::SearchActivateWith(phrase) => {
++                // Typing belongs to the question, never to the search behind
++                // it: a password would stand there for all to read.
++                if self.dialog().is_some() {
++                    return Task::none();
++                }
+                 return self.on_search().chain(self.search_changed(phrase));
+             }
+ 
+@@ -1349,23 +1361,59 @@ const EVERYDAY: &[(&str, &str)] = &[
+     ("wifi", "wifi wireless internet ασυρματο ιντερνετ δικτυο"),
+     ("wired", "ethernet cable internet καλωδιο ιντερνετ"),
+     ("bluetooth", "headphones earphones pair ακουστικα συζευξη"),
+-    ("appearance", "theme dark light night mode color θεμα σκουρο φωτεινο χρωμα"),
++    (
++        "appearance",
++        "theme dark light night mode color θεμα σκουρο φωτεινο χρωμα",
++    ),
+     ("wallpaper", "background picture φοντο εικονα"),
+-    ("display", "screen monitor resolution size brightness night οθονη αναλυση φωτεινοτητα"),
+-    ("sound", "volume audio speaker microphone headphones ενταση ηχεια μικροφωνο ακουστικα"),
+-    ("power", "sleep battery energy αναστολη υπνος μπαταρια ενεργεια"),
++    (
++        "display",
++        "screen monitor resolution size brightness night οθονη αναλυση φωτεινοτητα",
++    ),
++    (
++        "sound",
++        "volume audio speaker microphone headphones ενταση ηχεια μικροφωνο ακουστικα",
++    ),
++    (
++        "power",
++        "sleep battery energy αναστολη υπνος μπαταρια ενεργεια",
++    ),
+     ("keyboard", "typing layout language πληκτρα διαταξη γλωσσα"),
+-    ("mouse", "pointer cursor scroll speed δεικτης κερσορας κυλιση"),
++    (
++        "mouse",
++        "pointer cursor scroll speed δεικτης κερσορας κυλιση",
++    ),
+     ("touchpad", "trackpad gestures scroll χειρονομιες κυλιση"),
+-    ("users", "password account login name κωδικος λογαριασμος συνδεση"),
++    (
++        "users",
++        "password account login name κωδικος λογαριασμος συνδεση",
++    ),
+     ("time-date", "clock timezone ρολοι ζωνη"),
+-    ("default-apps", "browser email open with περιηγητης προγραμμα"),
++    (
++        "default-apps",
++        "browser email open with περιηγητης προγραμμα",
++    ),
+     ("startup-apps", "login autostart εκκινηση συνδεση"),
+-    ("iliada-style", "look mac windows classic theme taskbar εμφανιση θεμα"),
+-    ("iliada-privacy", "permissions camera microphone location αδειες καμερα μικροφωνο τοποθεσια"),
+-    ("iliada-updates", "upgrade version software αναβαθμιση εκδοση"),
+-    ("iliada-services", "printer printing sharing εκτυπωτης εκτυπωση κοινοχρηστα"),
+-    ("iliada-about", "version computer memory storage disk εκδοση υπολογιστης μνημη δισκος"),
++    (
++        "iliada-style",
++        "look mac windows classic theme taskbar εμφανιση θεμα",
++    ),
++    (
++        "iliada-privacy",
++        "permissions camera microphone location αδειες καμερα μικροφωνο τοποθεσια",
++    ),
++    (
++        "iliada-updates",
++        "upgrade version software αναβαθμιση εκδοση",
++    ),
++    (
++        "iliada-services",
++        "printer printing sharing εκτυπωτης εκτυπωση κοινοχρηστα",
++    ),
++    (
++        "iliada-about",
++        "version computer memory storage disk εκδοση υπολογιστης μνημη δισκος",
++    ),
+ ];
+ 
+ /// Small letters, no Greek accents.
+@@ -1389,12 +1437,15 @@ fn plain(text: &str) -> String {
+ fn called(page: &str, phrase: &str) -> bool {
+     let phrase = plain(&phrase.replace('-', ""));
+     phrase.chars().count() > 2
+-        && EVERYDAY.iter().filter(|(id, _)| *id == page).any(|(_, words)| {
+-            let words = plain(words);
+-            phrase
+-                .split_whitespace()
+-                .all(|typed| words.split_whitespace().any(|word| word.starts_with(typed)))
+-        })
++        && EVERYDAY
++            .iter()
++            .filter(|(id, _)| *id == page)
++            .any(|(_, words)| {
++                let words = plain(words);
++                phrase
++                    .split_whitespace()
++                    .all(|typed| words.split_whitespace().any(|word| word.starts_with(typed)))
++            })
+ }
+ 
+ /// How well a page fits what was typed, best first; None when it does not.
+diff --git a/cosmic-settings/src/pages/applications/startup_apps.rs b/cosmic-settings/src/pages/applications/startup_apps.rs
+index 289b4b5..3ac4bda 100644
+--- a/cosmic-settings/src/pages/applications/startup_apps.rs
++++ b/cosmic-settings/src/pages/applications/startup_apps.rs
+@@ -169,6 +169,12 @@ impl page::Page<crate::pages::Message> for Page {
+         task
+     }
+ 
++    fn cancel_dialog(&self) -> Option<crate::pages::Message> {
++        self.app_to_remove
++            .is_some()
++            .then_some(Message::CancelRemoveStartupApplication.into())
++    }
++
+     fn dialog(&self) -> Option<crate::pages::Element<'_>> {
+         if let Some(app_to_remove) = &self.app_to_remove
+             && let Some(cached_startup_apps) = &self.cached_startup_apps
+diff --git a/cosmic-settings/src/pages/bluetooth/mod.rs b/cosmic-settings/src/pages/bluetooth/mod.rs
+index 12bb73f..3cfcab5 100644
+--- a/cosmic-settings/src/pages/bluetooth/mod.rs
++++ b/cosmic-settings/src/pages/bluetooth/mod.rs
+@@ -240,6 +240,13 @@ impl page::Page<crate::pages::Message> for Page {
+         task
+     }
+ 
++    fn cancel_dialog(&self) -> Option<crate::pages::Message> {
++        Some(match self.dialog.as_ref()? {
++            Dialog::RenameDevice { .. } => Message::RenameDeviceCancel.into(),
++            _ => Message::PinCancel.into(),
++        })
++    }
++
+     fn dialog(&self) -> Option<Element<'_, crate::pages::Message>> {
+         match self.dialog.as_ref()? {
+             Dialog::RequestConfirmation {
+diff --git a/cosmic-settings/src/pages/display/mod.rs b/cosmic-settings/src/pages/display/mod.rs
+index 4f5836c..6c83994 100644
+--- a/cosmic-settings/src/pages/display/mod.rs
++++ b/cosmic-settings/src/pages/display/mod.rs
+@@ -460,6 +460,12 @@ impl page::Page<crate::pages::Message> for Page {
+     /// the Randr enum value which undos the current change. Makde sure the
+     /// return value is returned with the `exec_value` return value within a batch
+     /// Task.
++    fn cancel_dialog(&self) -> Option<crate::pages::Message> {
++        self.dialog
++            .is_some()
++            .then_some(pages::Message::Displays(Message::DialogCancel))
++    }
++
+     fn dialog(&self) -> Option<Element<'_, pages::Message>> {
+         self.dialog?;
+         let element = widget::dialog()
+diff --git a/cosmic-settings/src/pages/iliada.rs b/cosmic-settings/src/pages/iliada.rs
+index f9556c3..0bd4588 100644
+--- a/cosmic-settings/src/pages/iliada.rs
++++ b/cosmic-settings/src/pages/iliada.rs
+@@ -16,9 +16,14 @@ fn wrap(page: IliadaPage, task: cosmic::app::Task<panel::Message>) -> Task<crate
+     })
+ }
+ 
+-fn wrap_app(page: IliadaPage, task: cosmic::app::Task<panel::Message>) -> cosmic::app::Task<crate::Message> {
++fn wrap_app(
++    page: IliadaPage,
++    task: cosmic::app::Task<panel::Message>,
++) -> cosmic::app::Task<crate::Message> {
+     task.map(move |action| match action {
+-        cosmic::Action::App(m) => cosmic::Action::App(crate::pages::Message::Iliada(page, m).into()),
++        cosmic::Action::App(m) => {
++            cosmic::Action::App(crate::pages::Message::Iliada(page, m).into())
++        }
+         cosmic::Action::Cosmic(c) => cosmic::Action::Cosmic(c),
+         _ => cosmic::Action::None,
+     })
+@@ -32,7 +37,9 @@ macro_rules! iliada_page {
+ 
+         impl Default for $name {
+             fn default() -> Self {
+-                Self { panel: Panel::new($page) }
++                Self {
++                    panel: Panel::new($page),
++                }
+             }
+         }
+ 
+@@ -49,13 +56,25 @@ macro_rules! iliada_page {
+                 &self,
+                 sections: &mut SlotMap<section::Entity, Section<crate::pages::Message>>,
+             ) -> Option<page::Content> {
+-                Some(vec![sections.insert(Section::default().view::<$name>(|_binder, page, _section| {
+-                    page.panel.content().map(|m| crate::pages::Message::Iliada($page, m))
+-                }))])
++                Some(vec![sections.insert(Section::default().view::<$name>(
++                    |_binder, page, _section| {
++                        page.panel
++                            .content()
++                            .map(|m| crate::pages::Message::Iliada($page, m))
++                    },
++                ))])
++            }
++
++            fn cancel_dialog(&self) -> Option<crate::pages::Message> {
++                self.panel.dialog().map(|_| {
++                    crate::pages::Message::Iliada($page, iliada_settings::panel::Message::Cancel)
++                })
+             }
+ 
+             fn dialog(&self) -> Option<cosmic::Element<'_, crate::pages::Message>> {
+-                self.panel.dialog().map(|e| e.map(|m| crate::pages::Message::Iliada($page, m)))
++                self.panel
++                    .dialog()
++                    .map(|e| e.map(|m| crate::pages::Message::Iliada($page, m)))
+             }
+ 
+             fn on_enter(&mut self) -> Task<crate::pages::Message> {
+diff --git a/cosmic-settings/src/pages/input/keyboard/shortcuts/accessibility.rs b/cosmic-settings/src/pages/input/keyboard/shortcuts/accessibility.rs
+index a93dba8..57c2089 100644
+--- a/cosmic-settings/src/pages/input/keyboard/shortcuts/accessibility.rs
++++ b/cosmic-settings/src/pages/input/keyboard/shortcuts/accessibility.rs
+@@ -58,6 +58,12 @@ impl page::Page<crate::pages::Message> for Page {
+             .context_drawer(crate::pages::Message::AccessibilityShortcuts)
+     }
+ 
++    fn cancel_dialog(&self) -> Option<crate::pages::Message> {
++        self.model
++            .cancel_dialog()
++            .map(crate::pages::Message::AccessibilityShortcuts)
++    }
++
+     fn dialog(&self) -> Option<Element<'_, crate::pages::Message>> {
+         self.model
+             .dialog()
+diff --git a/cosmic-settings/src/pages/input/keyboard/shortcuts/common.rs b/cosmic-settings/src/pages/input/keyboard/shortcuts/common.rs
+index 5e6a558..cf79cdd 100644
+--- a/cosmic-settings/src/pages/input/keyboard/shortcuts/common.rs
++++ b/cosmic-settings/src/pages/input/keyboard/shortcuts/common.rs
+@@ -201,6 +201,10 @@ impl Model {
+         })
+     }
+ 
++    pub(super) fn cancel_dialog(&self) -> Option<ShortcutMessage> {
++        self.dialog().map(|_| ShortcutMessage::CancelReplace)
++    }
++
+     pub(super) fn dialog(&self) -> Option<Element<'_, ShortcutMessage>> {
+         if let Some(&(id, _, _, ref action)) = self.replace_dialog.as_ref()
+             && let Some(short_id) = self.shortcut_context
+diff --git a/cosmic-settings/src/pages/input/keyboard/shortcuts/custom.rs b/cosmic-settings/src/pages/input/keyboard/shortcuts/custom.rs
+index d15f4dc..7f3e6e1 100644
+--- a/cosmic-settings/src/pages/input/keyboard/shortcuts/custom.rs
++++ b/cosmic-settings/src/pages/input/keyboard/shortcuts/custom.rs
+@@ -522,6 +522,12 @@ impl page::Page<crate::pages::Message> for Page {
+         Some(vec![sections.insert(shortcuts())])
+     }
+ 
++    fn cancel_dialog(&self) -> Option<crate::pages::Message> {
++        (!self.replace_dialog.is_empty()).then_some(crate::pages::Message::CustomShortcuts(
++            Message::ReplaceCancel,
++        ))
++    }
++
+     fn dialog(&self) -> Option<Element<'_, crate::pages::Message>> {
+         // Check if a new shortcut is being added that requires a replace dialog.
+         if let Some((binding, _action, action_str)) = self.replace_dialog.last() {
+diff --git a/cosmic-settings/src/pages/input/keyboard/shortcuts/manage_windows.rs b/cosmic-settings/src/pages/input/keyboard/shortcuts/manage_windows.rs
+index 394f5fe..557ca83 100644
+--- a/cosmic-settings/src/pages/input/keyboard/shortcuts/manage_windows.rs
++++ b/cosmic-settings/src/pages/input/keyboard/shortcuts/manage_windows.rs
+@@ -54,6 +54,12 @@ impl page::Page<crate::pages::Message> for Page {
+             .context_drawer(crate::pages::Message::ManageWindowShortcuts)
+     }
+ 
++    fn cancel_dialog(&self) -> Option<crate::pages::Message> {
++        self.model
++            .cancel_dialog()
++            .map(crate::pages::Message::ManageWindowShortcuts)
++    }
++
+     fn dialog(&self) -> Option<Element<'_, crate::pages::Message>> {
+         self.model
+             .dialog()
+diff --git a/cosmic-settings/src/pages/input/keyboard/shortcuts/mod.rs b/cosmic-settings/src/pages/input/keyboard/shortcuts/mod.rs
+index 5960c5d..22e9f7a 100644
+--- a/cosmic-settings/src/pages/input/keyboard/shortcuts/mod.rs
++++ b/cosmic-settings/src/pages/input/keyboard/shortcuts/mod.rs
+@@ -64,7 +64,11 @@ impl MacKeys {
+             .get::<cosmic_comp_config::XkbConfig>("xkb_config")
+             .ok()
+             .and_then(|xkb| xkb.options)
+-            .is_some_and(|options| options.split(',').any(|o| o.trim() == SWAP_COMMAND_CONTROL[0]));
++            .is_some_and(|options| {
++                options
++                    .split(',')
++                    .any(|o| o.trim() == SWAP_COMMAND_CONTROL[0])
++            });
+     }
+ 
+     fn set_shortcuts(&mut self, on: bool) {
+@@ -81,7 +85,9 @@ impl MacKeys {
+         if on {
+             use cosmic_comp_config::workspace::{WorkspaceConfig, WorkspaceLayout};
+             if let Some(config) = &self.config {
+-                let mut workspaces = config.get::<WorkspaceConfig>("workspaces").unwrap_or_default();
++                let mut workspaces = config
++                    .get::<WorkspaceConfig>("workspaces")
++                    .unwrap_or_default();
+                 if workspaces.workspace_layout != WorkspaceLayout::Horizontal {
+                     workspaces.workspace_layout = WorkspaceLayout::Horizontal;
+                     if let Err(err) = config.set("workspaces", workspaces) {
+@@ -219,6 +225,12 @@ impl page::Page<crate::pages::Message> for Page {
+         }
+     }
+ 
++    fn cancel_dialog(&self) -> Option<crate::pages::Message> {
++        self.search_model
++            .cancel_dialog()
++            .map(|msg| crate::pages::Message::KeyboardShortcuts(Message::SearchShortcut(msg)))
++    }
++
+     fn dialog(&self) -> Option<Element<'_, crate::pages::Message>> {
+         if self.search_model.shortcut_models.is_empty() {
+             None
+diff --git a/cosmic-settings/src/pages/input/keyboard/shortcuts/move_window.rs b/cosmic-settings/src/pages/input/keyboard/shortcuts/move_window.rs
+index 15389ed..de41e3b 100644
+--- a/cosmic-settings/src/pages/input/keyboard/shortcuts/move_window.rs
++++ b/cosmic-settings/src/pages/input/keyboard/shortcuts/move_window.rs
+@@ -57,6 +57,12 @@ impl page::Page<crate::pages::Message> for Page {
+             .context_drawer(crate::pages::Message::MoveWindowShortcuts)
+     }
+ 
++    fn cancel_dialog(&self) -> Option<crate::pages::Message> {
++        self.model
++            .cancel_dialog()
++            .map(crate::pages::Message::MoveWindowShortcuts)
++    }
++
+     fn dialog(&self) -> Option<Element<'_, crate::pages::Message>> {
+         self.model
+             .dialog()
+diff --git a/cosmic-settings/src/pages/input/keyboard/shortcuts/nav.rs b/cosmic-settings/src/pages/input/keyboard/shortcuts/nav.rs
+index 3f3217e..8057f06 100644
+--- a/cosmic-settings/src/pages/input/keyboard/shortcuts/nav.rs
++++ b/cosmic-settings/src/pages/input/keyboard/shortcuts/nav.rs
+@@ -57,6 +57,12 @@ impl page::Page<crate::pages::Message> for Page {
+             .context_drawer(crate::pages::Message::NavShortcuts)
+     }
+ 
++    fn cancel_dialog(&self) -> Option<crate::pages::Message> {
++        self.model
++            .cancel_dialog()
++            .map(crate::pages::Message::NavShortcuts)
++    }
++
+     fn dialog(&self) -> Option<Element<'_, crate::pages::Message>> {
+         self.model
+             .dialog()
+diff --git a/cosmic-settings/src/pages/input/keyboard/shortcuts/system.rs b/cosmic-settings/src/pages/input/keyboard/shortcuts/system.rs
+index 788f147..878be70 100644
+--- a/cosmic-settings/src/pages/input/keyboard/shortcuts/system.rs
++++ b/cosmic-settings/src/pages/input/keyboard/shortcuts/system.rs
+@@ -57,6 +57,12 @@ impl page::Page<crate::pages::Message> for Page {
+             .context_drawer(crate::pages::Message::SystemShortcuts)
+     }
+ 
++    fn cancel_dialog(&self) -> Option<crate::pages::Message> {
++        self.model
++            .cancel_dialog()
++            .map(crate::pages::Message::SystemShortcuts)
++    }
++
+     fn dialog(&self) -> Option<Element<'_, crate::pages::Message>> {
+         self.model
+             .dialog()
+diff --git a/cosmic-settings/src/pages/input/keyboard/shortcuts/tiling.rs b/cosmic-settings/src/pages/input/keyboard/shortcuts/tiling.rs
+index 1b40522..dbb5ae9 100644
+--- a/cosmic-settings/src/pages/input/keyboard/shortcuts/tiling.rs
++++ b/cosmic-settings/src/pages/input/keyboard/shortcuts/tiling.rs
+@@ -57,6 +57,12 @@ impl page::Page<crate::pages::Message> for Page {
+             .context_drawer(crate::pages::Message::TilingShortcuts)
+     }
+ 
++    fn cancel_dialog(&self) -> Option<crate::pages::Message> {
++        self.model
++            .cancel_dialog()
++            .map(crate::pages::Message::TilingShortcuts)
++    }
++
+     fn dialog(&self) -> Option<Element<'_, crate::pages::Message>> {
+         self.model
+             .dialog()
+diff --git a/cosmic-settings/src/pages/networking/vpn/mod.rs b/cosmic-settings/src/pages/networking/vpn/mod.rs
+index 7091905..16e5c22 100644
+--- a/cosmic-settings/src/pages/networking/vpn/mod.rs
++++ b/cosmic-settings/src/pages/networking/vpn/mod.rs
+@@ -219,6 +219,12 @@ impl page::Page<crate::pages::Message> for Page {
+         Some(vec![sections.insert(devices_view())])
+     }
+ 
++    fn cancel_dialog(&self) -> Option<crate::pages::Message> {
++        self.dialog
++            .is_some()
++            .then_some(crate::pages::Message::Vpn(Message::CancelDialog))
++    }
++
+     fn dialog(&'_ self) -> Option<Element<'_, crate::pages::Message>> {
+         self.dialog.as_ref().map(|dialog| match dialog {
+             VpnDialog::Error(error_kind, message) => {
+@@ -311,10 +317,13 @@ impl page::Page<crate::pages::Message> for Page {
+             }
+ 
+             VpnDialog::WireGuardName(device, ..) => {
+-                let input = widget::text_input("", device.as_str()).on_input(|input| {
+-                    Message::WireGuardDeviceInput(input.replace(|c: char| !c.is_alphanumeric(), ""))
+-                })
+-                .on_submit(|_| Message::WireGuardConfig);
++                let input = widget::text_input("", device.as_str())
++                    .on_input(|input| {
++                        Message::WireGuardDeviceInput(
++                            input.replace(|c: char| !c.is_alphanumeric(), ""),
++                        )
++                    })
++                    .on_submit(|_| Message::WireGuardConfig);
+ 
+                 let primary_action =
+                     widget::button::suggested(fl!("connect")).on_press(Message::WireGuardConfig);
+diff --git a/cosmic-settings/src/pages/networking/wifi.rs b/cosmic-settings/src/pages/networking/wifi.rs
+index a715fda..603268d 100644
+--- a/cosmic-settings/src/pages/networking/wifi.rs
++++ b/cosmic-settings/src/pages/networking/wifi.rs
+@@ -167,6 +167,12 @@ impl page::Page<crate::pages::Message> for Page {
+         Some(vec![sections.insert(devices_view())])
+     }
+ 
++    fn cancel_dialog(&self) -> Option<crate::pages::Message> {
++        self.dialog
++            .is_some()
++            .then_some(crate::pages::Message::WiFi(Message::CancelDialog))
++    }
++
+     fn dialog(&'_ self) -> Option<Element<'_, crate::pages::Message>> {
+         self.dialog.as_ref().map(|dialog| match dialog {
+             WiFiDialog::Password {
+diff --git a/cosmic-settings/src/pages/networking/wired.rs b/cosmic-settings/src/pages/networking/wired.rs
+index 3a1bf86..ae2932d 100644
+--- a/cosmic-settings/src/pages/networking/wired.rs
++++ b/cosmic-settings/src/pages/networking/wired.rs
+@@ -119,6 +119,12 @@ impl page::Page<crate::pages::Message> for Page {
+         Some(vec![sections.insert(devices_view())])
+     }
+ 
++    fn cancel_dialog(&self) -> Option<crate::pages::Message> {
++        self.dialog
++            .is_some()
++            .then_some(crate::pages::Message::Wired(Message::CancelDialog))
++    }
++
+     fn dialog(&'_ self) -> Option<Element<'_, crate::pages::Message>> {
+         self.dialog.as_ref().map(|dialog| match dialog {
+             WiredDialog::RemoveProfile(uuid) => {
+diff --git a/cosmic-settings/src/pages/system/users/mod.rs b/cosmic-settings/src/pages/system/users/mod.rs
+index 2e48195..fa585ad 100644
+--- a/cosmic-settings/src/pages/system/users/mod.rs
++++ b/cosmic-settings/src/pages/system/users/mod.rs
+@@ -23,7 +23,9 @@ use std::sync::Arc;
+ use url::Url;
+ use zbus_polkit::policykit1::CheckAuthorizationFlags;
+ 
+-const DEFAULT_ICON_FILE: &str = "/usr/share/pixmaps/faces/pop-robot.png";
++/// The first field when adding a person.
++static FULL_NAME_ID: std::sync::LazyLock<widget::Id> =
++    std::sync::LazyLock::new(|| widget::Id::new("add-user-full-name"));
+ const USERS_ADMIN_POLKIT_POLICY_ID: &str = "com.system76.CosmicSettings.Users.Admin";
+ 
+ // AccountsService has a hard limit of 1MB for icon files
+@@ -85,7 +87,7 @@ impl Default for Page {
+             users: Vec::default(),
+             selected_user_idx: None,
+             dialog: None,
+-            default_icon: icon::from_path(PathBuf::from(DEFAULT_ICON_FILE)),
++            default_icon: icon::from_name("avatar-default").size(32).handle(),
+             password_label: crate::fl!("password"),
+             password_confirm_label: crate::fl!("password-confirm"),
+             username_label: crate::fl!("username"),
+@@ -199,6 +201,12 @@ impl page::Page<crate::pages::Message> for Page {
+             .description(fl!("xdg-entry-users-comment"))
+     }
+ 
++    fn cancel_dialog(&self) -> Option<crate::pages::Message> {
++        self.dialog
++            .is_some()
++            .then_some(Message::Dialog(None).into())
++    }
++
+     fn dialog(&self) -> Option<Element<'_, pages::Message>> {
+         let dialog = self.dialog.as_ref()?;
+ 
+@@ -207,8 +215,10 @@ impl page::Page<crate::pages::Message> for Page {
+                 let full_name_input = widget::container(
+                     widget::text_input("", &user.full_name)
+                         .label(&self.fullname_label)
++                        .id(FULL_NAME_ID.clone())
+                         .on_input(|value| {
+                             Message::Dialog(Some(Dialog::AddNewUser(User {
++                                username: username_with(&user.username, &user.full_name, &value),
+                                 full_name: value,
+                                 ..user.clone()
+                             })))
+@@ -446,7 +456,10 @@ impl Page {
+                     .icon_file()
+                     .await
+                     .ok()
+-                    .map(|path| icon::from_path(PathBuf::from(path))),
++                    // AccountsService also names a picture that is not there.
++                    .map(PathBuf::from)
++                    .filter(|path| path.is_file())
++                    .map(icon::from_path),
+                 is_admin: match user_proxy.account_type().await {
+                     Ok(1) => true,
+                     Ok(_) => false,
+@@ -698,7 +711,11 @@ impl Page {
+             Message::Dialog(dialog) => {
+                 self.password_hidden = true;
+                 self.password_confirm_hidden = true;
++                let just_opened = self.dialog.is_none();
+                 self.dialog = dialog;
++                if just_opened && matches!(self.dialog, Some(Dialog::AddNewUser(_))) {
++                    return widget::text_input::focus(FULL_NAME_ID.clone());
++                }
+             }
+ 
+             Message::NewUser(username, full_name, password, is_admin) => {
+@@ -729,7 +746,6 @@ impl Page {
+                     match accounts_zbus::UserProxy::new(&conn, user_object_path).await {
+                         Ok(user) => {
+                             _ = user.set_password(&password_hashed, "").await;
+-                            _ = user.set_icon_file(DEFAULT_ICON_FILE).await
+                         }
+ 
+                         Err(why) => {
+@@ -1030,3 +1046,101 @@ fn get_encrypt_method() -> String {
+     }
+     value
+ }
++
++/// Iliada: the username that goes with a full name: "Maria Papadaki" is
++/// "maria". Greek is written in Latin letters, as a username needs.
++fn suggest_username(full_name: &str) -> String {
++    let first = full_name.split_whitespace().next().unwrap_or_default();
++    let mut username = String::new();
++    let mut before = ' ';
++    for letter in first.to_lowercase().chars() {
++        let after_o = before == 'ο';
++        before = letter;
++        if matches!(letter, 'a'..='z' | '0'..='9' | '-') {
++            username.push(letter);
++            continue;
++        }
++        username.push_str(match letter {
++            'υ' | 'ύ' if after_o => "u",
++            'α' | 'ά' | 'à' | 'á' | 'â' | 'ä' => "a",
++            'β' => "v",
++            'γ' => "g",
++            'δ' => "d",
++            'ε' | 'έ' | 'è' | 'é' | 'ê' | 'ë' => "e",
++            'ζ' => "z",
++            'η' | 'ή' | 'ι' | 'ί' | 'ϊ' | 'ΐ' | 'í' | 'ï' => "i",
++            'θ' => "th",
++            'κ' => "k",
++            'λ' => "l",
++            'μ' => "m",
++            'ν' | 'ñ' => "n",
++            'ξ' => "x",
++            'ο' | 'ό' | 'ω' | 'ώ' | 'ó' | 'ô' | 'ö' => "o",
++            'π' => "p",
++            'ρ' => "r",
++            'σ' | 'ς' => "s",
++            'τ' => "t",
++            'υ' | 'ύ' | 'ϋ' | 'ΰ' => "y",
++            'ú' | 'ü' => "u",
++            'ç' => "c",
++            'φ' => "f",
++            'χ' => "ch",
++            'ψ' => "ps",
++            _ => "",
++        });
++    }
++    username
++        .trim_start_matches(|c: char| !c.is_ascii_lowercase())
++        .chars()
++        .take(31)
++        .collect()
++}
++
++/// The username follows the full name until it is given one of its own.
++fn username_with(username: &str, old_full_name: &str, new_full_name: &str) -> String {
++    if username == suggest_username(old_full_name) {
++        suggest_username(new_full_name)
++    } else {
++        username.to_string()
++    }
++}
++
++#[cfg(test)]
++mod iliada_tests {
++    use super::*;
++    use cosmic_settings_page::Page as _;
++
++    #[test]
++    fn a_username_comes_from_the_full_name() {
++        for (full_name, username) in [
++            ("Maria Papadaki", "maria"),
++            ("Μαρία Παπαδάκη", "maria"),
++            ("Θοδωρής", "thodoris"),
++            ("Χρήστος", "christos"),
++            ("Λουκάς", "loukas"),
++            ("José", "jose"),
++            ("3rd Floor", "rd"),
++            ("", ""),
++        ] {
++            assert_eq!(suggest_username(full_name), username, "{full_name}");
++        }
++    }
++
++    #[test]
++    fn a_username_someone_typed_stays() {
++        assert_eq!(username_with("", "", "Ma"), "ma");
++        assert_eq!(username_with("ma", "Ma", "Maria"), "maria");
++        assert_eq!(username_with("mum", "Ma", "Maria"), "mum");
++    }
++
++    #[test]
++    fn esc_cancels_only_an_open_question() {
++        let mut page = Page::default();
++        assert!(page.cancel_dialog().is_none());
++        page.dialog = Some(Dialog::AddNewUser(User::default()));
++        assert!(matches!(
++            page.cancel_dialog(),
++            Some(crate::pages::Message::User(Message::Dialog(None)))
++        ));
++    }
++}
+diff --git a/page/src/binder.rs b/page/src/binder.rs
+index fe7f43e..ba2acb5 100644
+--- a/page/src/binder.rs
++++ b/page/src/binder.rs
+@@ -160,6 +160,13 @@ impl<Message: Clone + 'static> Binder<Message> {
+         page.dialog()
+     }
+ 
++    /// What Cancel does in the open dialog of the given page.
++    #[must_use]
++    #[inline]
++    pub fn cancel_dialog(&self, id: crate::Entity) -> Option<Message> {
++        self.page.get(id)?.cancel_dialog()
++    }
++
+     /// Obtain a reference to a page by its type ID.
+     #[must_use]
+     #[inline]
+diff --git a/page/src/lib.rs b/page/src/lib.rs
+index 26335d5..d67b992 100644
+--- a/page/src/lib.rs
++++ b/page/src/lib.rs
+@@ -59,6 +59,13 @@ pub trait Page<Message: Clone + 'static>: Downcast {
+         None
+     }
+ 
++    /// What the Cancel button of the open dialog does, if there is one. Esc
++    /// does the same.
++    #[inline]
++    fn cancel_dialog(&self) -> Option<Message> {
++        None
++    }
++
+     /// Response from a file chooser dialog request.
+     #[inline]
+     fn file_chooser(&mut self, _selected: Vec<url::Url>) -> Task<Message> {
