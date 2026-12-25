@@ -285,6 +285,7 @@ pub enum Message {
     Run(Request),
     Progress(Progress),
     ToolInput(String),
+    DeveloperServices(bool),
     AddTool,
     BackupName(String),
     OpenSignIn,
@@ -376,6 +377,8 @@ pub struct Panel {
     /// The notice that asks for a restart, for its button.
     restart_notice: Option<String>,
     tool_input: String,
+    /// The services for developers are shown.
+    developer_services: bool,
     backup_name: String,
     backups: Option<Result<Vec<Backup>, String>>,
     confirm: Option<Confirm>,
@@ -437,6 +440,15 @@ fn load_backups() -> Task<Message> {
     cosmic::task::future(async {
         Message::Backups(client::call_as(&Request::BackupList, &mut |_| {}).await.map_err(|e| format!("{e:#}")))
     })
+}
+
+/// Printing is for everyone; the other services are for developers.
+fn everyday(service: &ServiceInfo) -> bool {
+    service.name == "printing"
+}
+
+fn developer_service_on(services: &[ServiceInfo]) -> bool {
+    services.iter().any(|s| s.on && !everyday(s))
 }
 
 /// Apps as people look for them: in alphabetical order, whatever the case.
@@ -746,16 +758,29 @@ impl Panel {
     }
 
     fn services(&self, s: &Status) -> Element<'_, Message> {
-        // Printing is for everyone; the rest is what developers look for.
-        let everyday = |svc: &ServiceInfo| svc.name == "printing";
-        settings::view_column(vec![
-            self.service_section(settings::section(), s.services.iter().filter(|svc| everyday(svc))),
-            self.service_section(
+        // Printing is for everyone; the rest is what developers look for,
+        // shown when they ask or already use one.
+        let mut sections =
+            vec![self.service_section(settings::section(), s.services.iter().filter(|svc| everyday(svc)))];
+        let in_use = developer_service_on(&s.services);
+        if !in_use {
+            sections.push(
+                settings::section()
+                    .add(
+                        settings::item::builder(fl!("developer-services"))
+                            .description(fl!("developer-services-desc"))
+                            .toggler(self.developer_services, Message::DeveloperServices),
+                    )
+                    .into(),
+            );
+        }
+        if in_use || self.developer_services {
+            sections.push(self.service_section(
                 settings::section().title(fl!("for-developers")),
                 s.services.iter().filter(|svc| !everyday(svc)),
-            ),
-        ])
-        .into()
+            ));
+        }
+        settings::view_column(sections).into()
     }
 
     fn service_section<'a, 's>(
@@ -1751,6 +1776,7 @@ impl Panel {
             notice: None,
             restart_notice: None,
             tool_input: String::new(),
+            developer_services: false,
             backup_name: String::new(),
             backups: None,
             confirm: None,
@@ -1975,6 +2001,7 @@ impl Panel {
                 return load_status();
             }
             Message::ToolInput(s) => self.tool_input = s,
+            Message::DeveloperServices(show) => self.developer_services = show,
             Message::AddTool => {
                 let name = self.tool_input.trim().to_owned();
                 if iliada_system::settings::valid_tool_name(&name) && self.can_change() {
@@ -2542,6 +2569,13 @@ fn clear_clipboard_history() -> anyhow::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn developer_services_show_by_themselves_only_when_one_is_used() {
+        let service = |name: &str, on| ServiceInfo { name: name.into(), description: String::new(), on, boot: on };
+        assert!(!developer_service_on(&[service("printing", true), service("docker", false)]));
+        assert!(developer_service_on(&[service("printing", false), service("docker", true)]));
+    }
 
     #[test]
     fn apps_are_listed_in_alphabetical_order() {

@@ -204,6 +204,49 @@ fn word_start(name: &str, q: &str) -> i64 {
     }
 }
 
+/// The Greek letter on each key of a Latin keyboard.
+const KEYS: &str = "eεrρtτyυuθiιoοpπaαsσdδfφgγhηjξkκlλzζxχcψvωbβnνmμwς";
+const ACCENTS: &str = "αάεέηήιίοόυύωώ";
+
+/// What the same keys give with the other layout on: Greek for Latin letters
+/// and Latin for Greek ones. None when it holds no letters, or both kinds.
+fn other_layout(typed: &str) -> Option<String> {
+    let pairs = |s: &str| -> Vec<(char, char)> {
+        let c: Vec<char> = s.chars().collect();
+        c.chunks(2).map(|p| (p[0], p[1])).collect()
+    };
+    let (keys, accents) = (pairs(KEYS), pairs(ACCENTS));
+    let lower = typed.to_lowercase();
+    let latin = lower.chars().any(|c| c.is_ascii_alphabetic());
+    let greek = lower.chars().any(|c| ('ά'..='ώ').contains(&c));
+    if latin == greek {
+        return None;
+    }
+    let mut out = String::new();
+    // The accent is typed first: ";a" is "ά".
+    let mut accent = false;
+    for c in lower.chars() {
+        if latin && c == ';' {
+            accent = true;
+            continue;
+        }
+        if latin {
+            let g = keys.iter().find(|(l, _)| *l == c).map_or(c, |(_, g)| *g);
+            let with = accents.iter().find(|(plain, _)| accent && *plain == g).map(|(_, a)| *a);
+            out.push(with.unwrap_or(g));
+            accent = false;
+        } else {
+            let plain = accents.iter().find(|(_, a)| *a == c).map(|(p, _)| *p);
+            if plain.is_some() {
+                out.push(';');
+            }
+            let g = plain.unwrap_or(c);
+            out.push(keys.iter().find(|(_, x)| *x == g).map_or(g, |(l, _)| *l));
+        }
+    }
+    Some(out)
+}
+
 impl Engine {
     pub fn new(files: FileIndex, apps: Vec<App>, offers: Vec<Offer>, usage: Usage, recent: Option<PathBuf>) -> Self {
         Engine {
@@ -239,8 +282,26 @@ impl Engine {
         Some((ext, rest.trim().to_owned()))
     }
 
-    /// The results for `query`, best first.
+    /// The results for `query`, best first. When nothing on this computer
+    /// matches, it may have been typed with the other keyboard layout on:
+    /// "σεττινγσ" is "settings".
     pub fn search(&self, query: &str, homer: bool, limit: usize) -> Vec<Hit> {
+        let hits = self.search_as_typed(query, homer, limit);
+        let general = |h: &Hit| matches!(h.kind, Kind::Web | Kind::Homer);
+        // What an extension answers, or `w ` finds, is not for other words.
+        let asked_for = self.route(query).is_some() || query.trim_start().starts_with("w ");
+        if asked_for || !hits.iter().all(general) {
+            return hits;
+        }
+        let Some(other) = other_layout(query) else { return hits };
+        let mut found = self.search_as_typed(&other, false, limit);
+        found.retain(|h| !general(h));
+        found.truncate(limit.clamp(1, 50).saturating_sub(hits.len()));
+        found.extend(hits);
+        found
+    }
+
+    fn search_as_typed(&self, query: &str, homer: bool, limit: usize) -> Vec<Hit> {
         let limit = limit.clamp(1, 50);
         // `w ` lists open windows only.
         if let Some(words) = query.trim_start().strip_prefix("w ") {
@@ -691,6 +752,22 @@ mod tests {
         assert_eq!(titles(&e, "ρυθμίσεις", false)[0], "Settings");
         assert_eq!(titles(&e, "αρχεία", false)[0], "Files");
         assert_eq!(titles(&e, "όμηρος", false)[0], "Homer Settings");
+    }
+
+    #[test]
+    fn words_typed_with_the_other_layout_are_found() {
+        assert_eq!(other_layout("σεττινγσ").as_deref(), Some("settings"));
+        assert_eq!(other_layout("arxe;ia").as_deref(), Some("αρχεία"));
+        assert_eq!(other_layout("2+3"), None);
+        assert_eq!(other_layout("wifi σπίτι"), None);
+
+        let e = engine();
+        assert_eq!(titles(&e, "σεττινγσ", true)[0], "Settings");
+        assert_eq!(titles(&e, "τερμιναλ", false)[0], "Terminal");
+        assert_eq!(titles(&e, "arxe;ia", false)[0], "Files");
+        // As typed comes first, and the web search keeps what was typed.
+        assert_eq!(titles(&e, "term", false)[0], "Terminal");
+        assert!(titles(&e, "qwxz", false).iter().all(|t| t.contains("qwxz")));
     }
 
     #[test]

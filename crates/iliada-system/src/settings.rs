@@ -6,7 +6,7 @@
 //!
 //! [services]
 //! ssh = false                  # SSH server
-//! printing = false
+//! printing = true              # on unless turned off
 //! ```
 //!
 //! The Iliada NixOS modules read this file (`iliada.settingsFile`); the
@@ -232,11 +232,16 @@ pub enum ServiceState {
     On,
 }
 
+/// On until the person turns it off: a printer should just work.
+const ON_BY_DEFAULT: &[&str] = &["printing"];
+
 /// `ssh = true` (or `"on"`), `ssh = "manual"`, or `false` / absent.
+/// As `nix/modules/settings.nix` reads it.
 pub fn service_state(doc: &DocumentMut, name: &str) -> ServiceState {
     match doc.get("services").and_then(|s| s.get(name)) {
         Some(i) if i.as_bool() == Some(true) || i.as_str() == Some("on") => ServiceState::On,
         Some(i) if i.as_str() == Some("manual") => ServiceState::Manual,
+        None if ON_BY_DEFAULT.contains(&name) => ServiceState::On,
         _ => ServiceState::Off,
     }
 }
@@ -312,6 +317,18 @@ mod tests {
         assert!(doc.to_string().contains("[updates]\ntesting = true"));
         assert!(set_testing_updates(&mut doc, false));
         assert!(!testing_updates(&doc));
+    }
+
+    #[test]
+    fn printing_is_on_until_turned_off() {
+        let mut doc: DocumentMut = "[tools]\npackages = []\n".parse().unwrap();
+        assert!(service(&doc, "printing"));
+        assert!(!service(&doc, "ssh"));
+        assert!(set_service(&mut doc, "printing", false).unwrap());
+        assert!(doc.to_string().contains("printing = false"));
+        assert!(!service(&doc, "printing"));
+        assert!(set_service(&mut doc, "printing", true).unwrap());
+        assert!(service(&doc, "printing"));
     }
 
     #[test]

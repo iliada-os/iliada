@@ -80,6 +80,24 @@ they belong; keep each one short enough to act on.
     on what they are for: nmap, Wireshark, Metasploit, Burp Suite, sqlmap,
     hashcat, John the Ripper, aircrack-ng, Ghidra (all in nixpkgs).
 
+15. **Welcome.** A choice of light or dark, a Back button, and Enter goes on.
+
+16. **The volume slider ends at 100.** In the bar and in Settings, Sound,
+    it goes to 150, so "100" sits two thirds along.
+
+17. **⌘ in menus.** With the Mac shortcuts on, menus say ⌘C, not "Ctrl + C"
+    or "Super + Escape", in the apps and in the power menu.
+
+18. **A double-clicked zip unpacks where it is.**
+
+19. **Text Editor hides line numbers in plain notes.** Code keeps them.
+
+20. **Email links.** A click on a `mailto:` link with no mail app installed
+    offers one from agora.
+
+21. **Backup without a GitHub account.** To a backup server of our own, kept
+    in its own repository. Waits for that server.
+
 ## To check
 
 - Apps written only in JavaScript or Python (Weather, Sound Recorder,
@@ -245,10 +263,6 @@ they belong; keep each one short enough to act on.
 
 - Panel applets render without the GPU (issue #32).
 
-- Menus name keys as "Ctrl + C" and "Super + Escape" while the Mac
-  shortcuts are on. They should say ⌘C and so on, in the apps' menus and in
-  the power menu.
-
 - Text Editor's window title stays "New document" after the document is
   saved under a name.
 
@@ -271,9 +285,6 @@ they belong; keep each one short enough to act on.
   on the left, not the red, yellow and green ones. GTK takes them from a
   style sheet that the sandbox could lend, as it does the desktop's
   settings.
-
-- Nothing opens an email link (`mailto:`) until a mail app is installed.
-  Offer one in agora, or open the person's web mail.
 
 - Settings, Appearance: in light mode no accent color has the tick, though
   the Mac-like blue is in use.

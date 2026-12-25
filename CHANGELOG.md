@@ -127,6 +127,12 @@
 - Apps no longer crash now and then behind the scenes as they close.
 - Text Editor: with text selected, the left and right arrows go to its start
   or end, as everywhere else.
+- Printing is on from the start, and printers on the network show up by
+  themselves. Settings, Services turns it off.
+- Settings, Services shows the services for developers only when asked, or
+  when one is in use.
+- Search understands words typed with the other keyboard layout on:
+  "σεττινγσ" finds Settings and "arxe;ia" finds Files.
 
 ## 0.2.19 (2026-12-24)
 
