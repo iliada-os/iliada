@@ -127,10 +127,10 @@ index 42c776b..fb21863 100644
                      let mut shell = self.common.shell.write();
 diff --git a/src/input/mac_keys.rs b/src/input/mac_keys.rs
 new file mode 100644
-index 0000000..76714ea
+index 0000000..3fa4c5c
 --- /dev/null
 +++ b/src/input/mac_keys.rs
-@@ -0,0 +1,287 @@
+@@ -0,0 +1,304 @@
 +//! Iliada: the ⌘ key in apps, with Mac shortcuts on.
 +//!
 +//! Apps here listen for Ctrl. Holding ⌘ and pressing C sends the app Ctrl+C,
@@ -280,9 +280,26 @@ index 0000000..76714ea
 +        })
 +}
 +
++/// Whether the pressed key is ⌘, Ctrl and the like. Search opens when ⌘ is
++/// tapped on its own. COSMIC also counted ⌘ with a key that is no shortcut
++/// of its own, so letting go after ⌘C opened Search.
++pub fn is_modifier(syms: &[Keysym]) -> bool {
++    syms.iter().any(|sym| sym.is_modifier_key())
++}
++
 +#[cfg(test)]
 +mod tests {
 +    use super::*;
++
++    #[test]
++    fn command_with_a_letter_is_not_a_tap_on_command() {
++        assert!(is_modifier(&[Keysym::Super_L]));
++        assert!(is_modifier(&[Keysym::Control_L]));
++        for key in [Keysym::c, Keysym::Left, Keysym::Return, Keysym::_1] {
++            assert!(!is_modifier(&[key]));
++        }
++        assert!(!is_modifier(&[]));
++    }
 +
 +    fn held(names: &str) -> ModifiersState {
 +        ModifiersState {
@@ -419,7 +436,7 @@ index 0000000..76714ea
 +    }
 +}
 diff --git a/src/input/mod.rs b/src/input/mod.rs
-index 1fef907..fdd0301 100644
+index 1fef907..ff43fd2 100644
 --- a/src/input/mod.rs
 +++ b/src/input/mod.rs
 @@ -95,6 +95,7 @@ use std::{
@@ -439,8 +456,12 @@ index 1fef907..fdd0301 100644
                  &focused_output,
              );
          }
-@@ -2693,6 +2694,29 @@ impl State {
-         if clear_queue {
+@@ -2690,9 +2691,32 @@ impl State {
+         }
+ 
+         // no binding
+-        if clear_queue {
++        if clear_queue || !mac_keys::is_modifier(&raw_syms) {
              seat.modifiers_shortcut_queue().clear(backend_id);
          }
 +

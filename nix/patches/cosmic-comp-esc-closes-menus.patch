@@ -61,7 +61,7 @@ index fb21863..36248ac 100644
                  {
                      let mut shell = self.common.shell.write();
 diff --git a/src/input/mod.rs b/src/input/mod.rs
-index fdd0301..170c3b2 100644
+index ff43fd2..8051b16 100644
 --- a/src/input/mod.rs
 +++ b/src/input/mod.rs
 @@ -2536,6 +2536,27 @@ impl State {

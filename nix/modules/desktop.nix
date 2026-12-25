@@ -305,6 +305,10 @@ in
             ../patches/cosmic-comp-mac-app-keys.patch
             # Esc closes an open menu of the bar or the dock.
             ../patches/cosmic-comp-esc-closes-menus.patch
+            # No frosted glass without a graphics chip (most virtual
+            # machines): slow there, and it crashed the whole desktop while
+            # the workspace overview was open.
+            ../patches/cosmic-comp-no-glass-without-chip.patch
           ];
           env = (old.env or { }) // { CARGO_PROFILE_RELEASE_LTO = "thin"; };
           # On a PC with a graphics chip, GTK 4 apps (Calculator, Text Editor,

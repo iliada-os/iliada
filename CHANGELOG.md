@@ -35,7 +35,8 @@
   opens a new window, ⌘W closes, ⌘Q quits, ⌘← and ⌘→ go to the start and end
   of a line, ⌥← and ⌥→ move a word, ⌘[ goes back. In the terminal ⌘C copies
   and Ctrl+C still stops a command. The clipboard history moves to ⌘⇧V and
-  the Notification Center to ⌃⌘N.
+  the Notification Center to ⌃⌘N. Search opens when you tap ⌘ on its own,
+  and no longer after a shortcut like ⌘C.
 - Settings has fewer technical words.
 - The dock's menus: right-clicking another icon opens its menu at once, a
   menu closes as soon as you choose something, and Settings, agora and Homer
@@ -54,6 +55,9 @@
   full screen and the trackpad gestures. Settings, Desktop, Style turns
   them off. Yours stay as they are when you update.
 - The workspace overview no longer crashes when you open it again quickly.
+- On a virtual machine without a graphics chip, the workspace overview could
+  crash the desktop and close every window. Iliada leaves out the frosted
+  glass there, which also makes it faster.
 - The styles say how they differ: Classic is one taskbar for everything,
   Mac-like is a bar at the top and a dock at the bottom.
 
