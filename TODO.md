@@ -292,6 +292,8 @@ they belong; keep each one short enough to act on.
 - Classic: on a screen up to 1600 wide some icons of the taskbar go behind
   "•••". Smaller icons, or the apps on the left.
 
+- Document Reader: ask for the password of a locked PDF, and say "Fit to
+  window" in Greek too (its zoom list is only in English).
 - At sign-in on a slow computer the dock comes up in pieces: first the
   Applications icon alone, then it widens for the rest. Show it once it
   is whole.

@@ -449,7 +449,10 @@ in
         # Document Reader OCR: English, Greek, and a few common languages
         # (every language together is ~1 GB). More can be added later by
         # widening this list. The live ISO leaves the reader out entirely.
-        cosmic-reader = patchLibcosmic (prev.cosmic-reader.override {
+        # Its search found the words and showed nothing, Ctrl+F was taken for
+        # F, full screen had no way out, and a damaged file was an empty
+        # window.
+        cosmic-reader = patchLibcosmic ((prev.cosmic-reader.override {
           tesseract = final.tesseract.override {
             enableLanguages = [
               "eng"
@@ -460,7 +463,9 @@ in
               "spa"
             ];
           };
-        });
+        }).overrideAttrs (old: {
+          patches = (old.patches or [ ]) ++ [ ../patches/cosmic-reader-search-and-full-screen.patch ];
+        }));
         # The login screen shows a picture of its own until someone has signed
         # in once (it shows each person's wallpaper after that): Iliada's
         # default wallpaper instead of COSMIC's nebula, so a new install

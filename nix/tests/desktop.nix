@@ -126,6 +126,20 @@
             app = session(f"XDG_DATA_DIRS=/run/current-system/sw/share xdg-mime query default {kind}").strip()
             assert app.endswith(".desktop"), f"nothing opens {kind}"
 
+    with subtest("F11 opens full screen and Esc leaves it, in apps with and without Wayland's window state"):
+        # Each app's own messages to the desktop tell what it asked for.
+        for app in ["cosmic-reader", "cosmic-edit"]:
+            log = f"/tmp/{app}.log"
+            session(f"WAYLAND_DEBUG=1 setsid {app} >{log} 2>&1 &")
+            machine.wait_until_succeeds(f"grep -q 'get_toplevel' {log}", timeout=120)
+            machine.sleep(10)
+            machine.send_key("f11")
+            machine.wait_until_succeeds(f"grep -E '[.]set_fullscreen' {log}", timeout=30)
+            machine.sleep(3)
+            machine.send_key("esc")
+            machine.wait_until_succeeds(f"grep -E '[.]unset_fullscreen' {log}", timeout=30)
+            stop(f"^(/[^ ]*/)?{app}")
+
     with subtest("Settings opens one window, also when asked twice at once"):
         session("setsid cosmic-settings >/tmp/settings-1.log 2>&1 & sleep 1; setsid cosmic-settings >/tmp/settings-2.log 2>&1 &")
         try:
