@@ -1,8 +1,8 @@
 diff --git a/cosmic-panel-bin/src/space/panel_space.rs b/cosmic-panel-bin/src/space/panel_space.rs
-index f000b9e..92a7988 100644
+index f000b9e..f8eb565 100644
 --- a/cosmic-panel-bin/src/space/panel_space.rs
 +++ b/cosmic-panel-bin/src/space/panel_space.rs
-@@ -361,6 +361,10 @@ pub struct PanelSpace {
+@@ -361,6 +361,12 @@ pub struct PanelSpace {
      pub dimensions: Size<i32, Logical>,
      // Logical size of the panel, with the applied animation state
      pub container_length: i32,
@@ -10,15 +10,18 @@ index f000b9e..92a7988 100644
 +    pub first_drawn: Option<Instant>,
 +    /// Iliada: not to be drawn yet, the old bar is still there
 +    pub held: bool,
++    /// Iliada: how many of the applets have come with their window
++    pub applets_here: usize,
      pub is_dirty: bool,
      /// Set alongside `is_dirty`, cleared when a layout pass runs, unlike
      /// `is_dirty`, which is only cleared after rendering.
-@@ -469,6 +473,8 @@ impl PanelSpace {
+@@ -469,6 +475,9 @@ impl PanelSpace {
              actual_size: (0, 0).into(),
              input_region: None,
              damage_tracked_renderer: None,
 +            first_drawn: None,
 +            held: false,
++            applets_here: 0,
              is_dirty: false,
              needs_layout: false,
              has_frame: true,
@@ -44,6 +47,18 @@ index 692fa12..87944e8 100644
              }
          }
          let clear_color = [0.0, 0.0, 0.0, 0.0];
+diff --git a/cosmic-panel-bin/src/space/wrapper_space.rs b/cosmic-panel-bin/src/space/wrapper_space.rs
+index 6ffc4d2..87cf286 100644
+--- a/cosmic-panel-bin/src/space/wrapper_space.rs
++++ b/cosmic-panel-bin/src/space/wrapper_space.rs
+@@ -136,6 +136,7 @@ impl WrapperSpace for PanelSpace {
+     }
+ 
+     fn add_window(&mut self, w: Window) {
++        self.applets_here += 1;
+         self.is_dirty = true;
+         self.needs_layout = true;
+         if let Some(t) = w.toplevel() {
 diff --git a/cosmic-panel-bin/src/space_container/mod.rs b/cosmic-panel-bin/src/space_container/mod.rs
 index 4c64b83..869c303 100644
 --- a/cosmic-panel-bin/src/space_container/mod.rs
@@ -58,10 +73,10 @@ index 4c64b83..869c303 100644
  pub(crate) mod workspace;
 diff --git a/cosmic-panel-bin/src/space_container/old_picture.rs b/cosmic-panel-bin/src/space_container/old_picture.rs
 new file mode 100644
-index 0000000..2ba6b6c
+index 0000000..e43f8e0
 --- /dev/null
 +++ b/cosmic-panel-bin/src/space_container/old_picture.rs
-@@ -0,0 +1,135 @@
+@@ -0,0 +1,149 @@
 +//! Iliada: a bar whose applets change is closed and a new one started. Until
 +//! the new one had drawn itself there was no bar and no dock, for a second or
 +//! two after every change of style. The old one now stays on the screen as a
@@ -79,11 +94,11 @@ index 0000000..2ba6b6c
 +
 +use crate::space::PanelSpace;
 +
-+/// The new bar draws itself once its applets have been still for this long:
-+/// they come one by one, and a half full dock showed on top of the old one.
-+const STILL: Duration = Duration::from_millis(150);
++/// The new bar draws itself once its applets are all there and have been still
++/// for this long: they come one by one, and a half full dock showed first.
++const STILL: Duration = Duration::from_millis(100);
 +/// The longest it waits for them.
-+const LONGEST_WAIT: Duration = Duration::from_secs(1);
++const LONGEST_WAIT: Duration = Duration::from_millis(1500);
 +/// From the new bar's first drawing until it is surely on the screen.
 +const SETTLE: Duration = Duration::from_millis(100);
 +/// A new bar that never draws does not keep the old picture for ever.
@@ -135,7 +150,11 @@ index 0000000..2ba6b6c
 +    pub(crate) fn holds(&self, space: &PanelSpace) -> bool {
 +        self.is_of(space)
 +            && space.first_drawn.is_none()
-+            && waits(space.last_dirty.map(|t| t.elapsed()), self.since.elapsed())
++            && waits(
++                space.applets_here < applets(space),
++                space.last_dirty.map(|t| t.elapsed()),
++                self.since.elapsed(),
++            )
 +    }
 +
 +    pub(crate) fn stays(&self, spaces: &[PanelSpace]) -> bool {
@@ -155,10 +174,17 @@ index 0000000..2ba6b6c
 +    }
 +}
 +
-+/// Whether the new bar waits for its applets: `changed` is how long ago one of
-+/// them last did, if any has.
-+fn waits(changed: Option<Duration>, shown: Duration) -> bool {
-+    shown < LONGEST_WAIT && changed.is_none_or(|ago| ago < STILL)
++fn applets(space: &PanelSpace) -> usize {
++    [&space.clients_left, &space.clients_center, &space.clients_right]
++        .into_iter()
++        .map(|clients| clients.lock().unwrap().len())
++        .sum()
++}
++
++/// Whether the new bar waits for its applets: `missing` when some have not come
++/// yet, and `changed` is how long ago one of them last did, if any has.
++fn waits(missing: bool, changed: Option<Duration>, shown: Duration) -> bool {
++    shown < LONGEST_WAIT && (missing || changed.is_none_or(|ago| ago < STILL))
 +}
 +
 +/// Whether the old picture is still needed: `new` is the bar that takes its
@@ -177,11 +203,14 @@ index 0000000..2ba6b6c
 +    #[test]
 +    fn the_new_bar_comes_with_its_applets_in_it() {
 +        let ms = Duration::from_millis;
-+        assert!(waits(None, ms(300)));
-+        assert!(waits(Some(ms(20)), ms(300)));
-+        assert!(!waits(Some(ms(200)), ms(500)));
-+        // An applet that never stops moving does not keep it away.
-+        assert!(!waits(Some(ms(0)), LONGEST_WAIT));
++        assert!(waits(true, None, ms(300)));
++        assert!(waits(false, Some(ms(20)), ms(300)));
++        assert!(!waits(false, Some(ms(200)), ms(500)));
++        // The dock's buttons were there, its apps came later.
++        assert!(waits(true, Some(ms(400)), ms(900)));
++        // An applet that never comes, or never stops moving, does not keep it
++        // away.
++        assert!(!waits(true, Some(ms(0)), LONGEST_WAIT));
 +        assert!(LONGEST_WAIT + SETTLE < LONGEST);
 +    }
 +
