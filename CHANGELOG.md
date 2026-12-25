@@ -11,6 +11,8 @@
   open question or side panel closes first. F11 goes in and out of it.
 - Ctrl+Left and Ctrl+Right move between workspaces with the Mac shortcuts.
   On most computers they did nothing.
+- Media Player keeps the picture when you pause with the space bar or a
+  pause key; the window went empty until you moved the mouse.
 - ⌘Z in Files (Ctrl+Z without Mac shortcuts) takes back what you just did:
   something moved to the Trash, renamed, moved or made. It is in the Edit
   menu too.
