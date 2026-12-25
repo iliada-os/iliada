@@ -1528,7 +1528,7 @@ impl Panel {
             .title(fl!("this-computer"))
             .add(settings::item(fl!("name"), widget::text::body(s.hostname.clone())))
             .add(settings::item(fl!("iliada"), widget::text::body(s.version.clone())))
-            .add_maybe(model().map(|m| settings::item(fl!("computer-model"), widget::text::body(m))));
+            .add_maybe(computer_model().map(|m| settings::item(fl!("computer-model"), widget::text::body(m))));
         let section = match processor() {
             Some(p) => section.add(settings::item(fl!("processor"), widget::text::body(p))),
             None => section,
@@ -1663,16 +1663,16 @@ fn memory_gb() -> Option<u64> {
 }
 
 /// The computer's model, as its maker calls it.
-fn model() -> Option<String> {
+fn computer_model() -> Option<String> {
     let read = |f: &str| std::fs::read_to_string(format!("/sys/class/dmi/id/{f}")).unwrap_or_default();
     // Lenovo puts the name people know in the version ("ThinkPad X1").
     let product = if read("sys_vendor").trim() == "LENOVO" { read("product_version") } else { read("product_name") };
-    model_name(&read("sys_vendor"), &product)
+    maker_and_model(&read("sys_vendor"), &product)
 }
 
 /// Maker and product in one name, said once. `None` for a computer put
 /// together from parts, whose board says "To Be Filled By O.E.M.".
-fn model_name(maker: &str, product: &str) -> Option<String> {
+fn maker_and_model(maker: &str, product: &str) -> Option<String> {
     let known = |s: &str| {
         let s = s.trim();
         let low = s.to_lowercase();
@@ -2537,7 +2537,7 @@ mod tests {
 
     #[test]
     fn the_model_is_named_as_people_know_it() {
-        let name = |m, p| model_name(m, p);
+        let name = maker_and_model;
         assert_eq!(name("Acme Inc.\n", "Notebook 14\n").as_deref(), Some("Acme Inc. Notebook 14"));
         // The maker is not said twice.
         assert_eq!(name("Acme", "ACME Notebook 14").as_deref(), Some("ACME Notebook 14"));
