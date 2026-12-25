@@ -112,6 +112,10 @@
   longer lands in the search box behind it.
 - Adding a person: you can type at once, and the username is filled in from
   the name. People without a picture show a face, not an empty circle.
+- When a change to the computer does not work, Settings says why in plain
+  words instead of showing what the program behind it wrote.
+- An update that cannot be prepared (no internet, say) stops there. It could
+  go on and install parts of it.
 
 ## 0.2.19 (2026-12-24)
 

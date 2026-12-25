@@ -1962,7 +1962,7 @@ impl Panel {
                             self.backups = None;
                         }
                     }
-                    (_, Err(e)) => self.error = Some(e),
+                    (_, Err(e)) => self.error = Some(crate::progress::in_plain_words(e)),
                     (None, Ok(_)) => {}
                 }
                 return load_status();

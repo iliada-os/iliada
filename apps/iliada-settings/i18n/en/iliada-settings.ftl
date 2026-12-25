@@ -648,3 +648,6 @@ phone-accept = Accept
 phone-decline = Decline
 phone-unpair = Unpair
 phone-not-running = The phone link is not running. Log out and back in, or restart the computer.
+job-no-space = There is not enough free space, so nothing was changed. Empty the Trash or remove an app, then try again.
+job-no-internet = No internet connection, so nothing was changed. Connect and try again.
+job-failed = That did not work, and nothing was changed. Try again in a little while.

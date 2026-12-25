@@ -51,6 +51,47 @@ pub fn step(line: &str) -> Option<Step> {
     }
 }
 
+/// Why a job did not work, when a program's own output says so.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Why {
+    NoSpace,
+    NoInternet,
+    Unknown,
+}
+
+/// None when the error is already written for people.
+pub fn why(error: &str) -> Option<Why> {
+    // As `iliada_system::apply` hands over what a program wrote.
+    let (_, output) = error.split_once(" failed:\n")?;
+    let says = |words: &[&str]| words.iter().any(|w| output.contains(w));
+    Some(if says(&["No space left on device"]) {
+        Why::NoSpace
+    } else if says(&[
+        "Could not resolve host",
+        "Couldn't resolve host",
+        "Temporary failure in name resolution",
+        "Could not connect to server",
+        "Couldn't connect to server",
+        "Failed to connect to",
+        "Network is unreachable",
+        "unable to download",
+    ]) {
+        Why::NoInternet
+    } else {
+        Why::Unknown
+    })
+}
+
+/// The error as Settings shows it. All of it is in the system's log.
+pub fn in_plain_words(error: String) -> String {
+    match why(&error) {
+        None => error,
+        Some(Why::NoSpace) => crate::fl!("job-no-space"),
+        Some(Why::NoInternet) => crate::fl!("job-no-internet"),
+        Some(Why::Unknown) => crate::fl!("job-failed"),
+    }
+}
+
 impl Step {
     pub fn words(self) -> String {
         match self {
@@ -94,5 +135,18 @@ mod tests {
             now = now.max(step(line));
         }
         assert_eq!(now, Some(Step::Installing));
+    }
+
+    #[test]
+    fn a_failed_job_is_told_in_plain_words() {
+        let nix = |text: &str| format!("nothing was changed: nixos-rebuild failed:\nerror: {text}");
+        assert_eq!(why(&nix("writing to file: No space left on device")), Some(Why::NoSpace));
+        assert_eq!(why(&nix("unable to download 'https://example.org': timed out")), Some(Why::NoInternet));
+        assert_eq!(why(&nix("Failed to fetch git repository 'file:///etc/iliada'")), Some(Why::Unknown));
+        let shown = in_plain_words(nix("Failed to fetch git repository 'file:///etc/iliada'"));
+        assert!(!shown.contains("nix") && !shown.contains('\n'), "{shown}");
+        // Already for people: as it is.
+        let plain = "Not allowed: this needs the administrator password.";
+        assert_eq!(in_plain_words(plain.into()), plain);
     }
 }
