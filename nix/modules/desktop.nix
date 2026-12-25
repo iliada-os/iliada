@@ -157,9 +157,10 @@ in
         });
         # While an app asks something ("Save changes?"), typing no longer
         # reaches the text behind the question.
-        patchLibcosmic = pkg:
-          patchHover (patchLibcosmicWith ../patches/libcosmic-dialog-keys.patch
-            (patchLibcosmicWith ../patches/libcosmic-window-buttons.patch pkg));
+        patchLibcosmic = pkg: patchHover (patchWindows pkg);
+        patchWindows = pkg:
+          patchLibcosmicWith ../patches/libcosmic-dialog-keys.patch
+            (patchLibcosmicWith ../patches/libcosmic-window-buttons.patch pkg);
         # A button lights up when the pointer is on it and goes out when it
         # leaves, also when a menu above it closed. The bar's icons stayed lit.
         patchHover = patchLibcosmicWith ../patches/libcosmic-button-hover.patch;
@@ -451,8 +452,9 @@ in
         # widening this list. The live ISO leaves the reader out entirely.
         # Its search found the words and showed nothing, Ctrl+F was taken for
         # F, full screen had no way out, and a damaged file was an empty
-        # window.
-        cosmic-reader = patchLibcosmic ((prev.cosmic-reader.override {
+        # window. (Its libcosmic is older, from before the buttons that stayed
+        # lit.)
+        cosmic-reader = patchWindows ((prev.cosmic-reader.override {
           tesseract = final.tesseract.override {
             enableLanguages = [
               "eng"
