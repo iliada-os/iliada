@@ -61,6 +61,8 @@
 - The power menu says Sleep, Restart and Shut Down under the icons.
 - Music opens in Media Player with a double click. Before, nothing
   happened. For a file that no app opens, Files now asks which app to use.
+- A click on the bar or the dock leaves the keyboard with the window you use:
+  after one, ⌘W, ⌘M and Esc did nothing.
 - Document Reader finds words: ⌘F marks them in yellow and goes to the page,
   and Enter goes to the next one. Before, its search showed nothing.
 - Esc and the green button always leave full screen, also in Document Reader,

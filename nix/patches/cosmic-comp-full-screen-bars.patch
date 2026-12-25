@@ -1,8 +1,8 @@
 diff --git a/src/input/mod.rs b/src/input/mod.rs
-index 5b32519..1fef907 100644
+index e48053e..d2ea444 100644
 --- a/src/input/mod.rs
 +++ b/src/input/mod.rs
-@@ -2901,7 +2901,7 @@ impl State {
+@@ -2906,7 +2906,7 @@ impl State {
                          }
                      }
                      Stage::WorkspacePopups { workspace, offset } => {
@@ -11,7 +11,7 @@ index 5b32519..1fef907 100644
                          let output = workspace.output();
                          let output_geo = output.geometry().to_local(output);
                          if Rectangle::new(offset.as_local(), output_geo.size)
-@@ -2915,7 +2915,7 @@ impl State {
+@@ -2920,7 +2920,7 @@ impl State {
                          }
                      }
                      Stage::Workspace { workspace, offset } => {
@@ -20,7 +20,7 @@ index 5b32519..1fef907 100644
                          let output = workspace.output();
                          let output_geo = output.geometry().to_local(output);
                          if Rectangle::new(offset.as_local(), output_geo.size)
-@@ -3067,19 +3067,25 @@ impl State {
+@@ -3072,19 +3072,25 @@ impl State {
                          }
                      }
                      Stage::WorkspacePopups { workspace, offset } => {
@@ -381,7 +381,7 @@ index 937fa31..d825faa 100644
                  layer,
                  location,
 diff --git a/src/shell/mod.rs b/src/shell/mod.rs
-index 5e6d022..c87f005 100644
+index 7aa9293..b31aa73 100644
 --- a/src/shell/mod.rs
 +++ b/src/shell/mod.rs
 @@ -97,6 +97,7 @@ use crate::{

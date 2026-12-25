@@ -507,7 +507,7 @@ index 0000000..127ef25
 +    }
 +}
 diff --git a/src/input/mod.rs b/src/input/mod.rs
-index 1fef907..ff43fd2 100644
+index d2ea444..4f2bf36 100644
 --- a/src/input/mod.rs
 +++ b/src/input/mod.rs
 @@ -95,6 +95,7 @@ use std::{

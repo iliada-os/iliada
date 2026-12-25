@@ -61,7 +61,7 @@ index fb21863..36248ac 100644
                  {
                      let mut shell = self.common.shell.write();
 diff --git a/src/input/mod.rs b/src/input/mod.rs
-index ff43fd2..8051b16 100644
+index 4f2bf36..18ed106 100644
 --- a/src/input/mod.rs
 +++ b/src/input/mod.rs
 @@ -2536,6 +2536,27 @@ impl State {
@@ -92,7 +92,7 @@ index ff43fd2..8051b16 100644
          // cancel grabs
          if is_grabbed
              && handle.modified_sym() == Keysym::Escape
-@@ -3318,3 +3339,57 @@ pub fn update_output_image_copy_cursor_position(
+@@ -3323,3 +3344,57 @@ pub fn update_output_image_copy_cursor_position(
          }
      }
  }
