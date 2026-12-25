@@ -40,6 +40,8 @@
 - Settings has fewer technical words.
 - Click an app in the dock and its icon hops until the window opens, as on
   a Mac. Clicking again while it starts no longer opens it twice.
+- Google Chrome has its window buttons on the same side as your other
+  windows, once it is installed or updated.
 - The window in front always has its red, yellow and green buttons. In some
   apps they stayed grey.
 - The dock's menus: right-clicking another icon opens its menu at once, a
