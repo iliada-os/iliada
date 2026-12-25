@@ -1,29 +1,42 @@
 diff --git a/cosmic-panel-bin/src/space/panel_space.rs b/cosmic-panel-bin/src/space/panel_space.rs
-index f000b9e..3fb91e6 100644
+index f000b9e..92a7988 100644
 --- a/cosmic-panel-bin/src/space/panel_space.rs
 +++ b/cosmic-panel-bin/src/space/panel_space.rs
-@@ -361,6 +361,8 @@ pub struct PanelSpace {
+@@ -361,6 +361,10 @@ pub struct PanelSpace {
      pub dimensions: Size<i32, Logical>,
      // Logical size of the panel, with the applied animation state
      pub container_length: i32,
 +    /// Iliada: when the bar first drew itself on the screen
 +    pub first_drawn: Option<Instant>,
++    /// Iliada: not to be drawn yet, the old bar is still there
++    pub held: bool,
      pub is_dirty: bool,
      /// Set alongside `is_dirty`, cleared when a layout pass runs, unlike
      /// `is_dirty`, which is only cleared after rendering.
-@@ -469,6 +471,7 @@ impl PanelSpace {
+@@ -469,6 +473,8 @@ impl PanelSpace {
              actual_size: (0, 0).into(),
              input_region: None,
              damage_tracked_renderer: None,
 +            first_drawn: None,
++            held: false,
              is_dirty: false,
              needs_layout: false,
              has_frame: true,
 diff --git a/cosmic-panel-bin/src/space/render.rs b/cosmic-panel-bin/src/space/render.rs
-index 692fa12..142e30c 100644
+index 692fa12..87944e8 100644
 --- a/cosmic-panel-bin/src/space/render.rs
 +++ b/cosmic-panel-bin/src/space/render.rs
-@@ -312,6 +312,7 @@ impl PanelSpace {
+@@ -101,7 +101,8 @@ impl PanelSpace {
+         throttle: Option<Duration>,
+         qh: &QueueHandle<GlobalState>,
+     ) -> anyhow::Result<()> {
+-        if self.space_event.get().is_some()
++        if self.held
++            || self.space_event.get().is_some()
+             || ((self.actual_size.w <= 20 || self.actual_size.h <= 20)
+                 || (self.dimensions.w <= 20 || self.dimensions.h <= 20))
+         {
+@@ -312,6 +313,7 @@ impl PanelSpace {
  
                  self.is_dirty = false;
                  self.has_frame = false;
@@ -45,10 +58,10 @@ index 4c64b83..869c303 100644
  pub(crate) mod workspace;
 diff --git a/cosmic-panel-bin/src/space_container/old_picture.rs b/cosmic-panel-bin/src/space_container/old_picture.rs
 new file mode 100644
-index 0000000..e7bcbaa
+index 0000000..1692691
 --- /dev/null
 +++ b/cosmic-panel-bin/src/space_container/old_picture.rs
-@@ -0,0 +1,104 @@
+@@ -0,0 +1,136 @@
 +//! Iliada: a bar whose applets change is closed and a new one started. Until
 +//! the new one had drawn itself there was no bar and no dock, for a second or
 +//! two after every change of style. The old one now stays on the screen as a
@@ -66,8 +79,13 @@ index 0000000..e7bcbaa
 +
 +use crate::space::PanelSpace;
 +
-+/// From the new bar's first drawing until its applets are all in it.
-+const SETTLE: Duration = Duration::from_millis(300);
++/// The new bar draws itself once its applets have been still for this long:
++/// they come one by one, and a half full dock showed on top of the old one.
++const STILL: Duration = Duration::from_millis(150);
++/// The longest it waits for them.
++const LONGEST_WAIT: Duration = Duration::from_secs(1);
++/// From the new bar's first drawing until it is surely on the screen.
++const SETTLE: Duration = Duration::from_millis(100);
 +/// A new bar that never draws does not keep the old picture for ever.
 +const LONGEST: Duration = Duration::from_secs(3);
 +
@@ -109,10 +127,20 @@ index 0000000..e7bcbaa
 +        self.output.as_ref() == Some(output)
 +    }
 +
++    fn is_of(&self, space: &PanelSpace) -> bool {
++        space.config.name == self.bar
++            && space.output.as_ref().map(|o| &o.0) == self.output.as_ref()
++    }
++
++    /// Whether the bar that takes this one's place should not draw itself yet.
++    pub(crate) fn holds(&self, space: &PanelSpace) -> bool {
++        self.is_of(space)
++            && space.first_drawn.is_none()
++            && waits(space.last_dirty.map(|t| t.elapsed()), self.since.elapsed())
++    }
++
 +    pub(crate) fn stays(&self, spaces: &[PanelSpace]) -> bool {
-+        let new = spaces.iter().find(|s| {
-+            s.config.name == self.bar && s.output.as_ref().map(|o| &o.0) == self.output.as_ref()
-+        });
++        let new = spaces.iter().find(|s| self.is_of(s));
 +        stays(new.map(|s| s.first_drawn.map(|t| t.elapsed())), self.since.elapsed())
 +    }
 +}
@@ -128,6 +156,12 @@ index 0000000..e7bcbaa
 +    }
 +}
 +
++/// Whether the new bar waits for its applets: `changed` is how long ago one of
++/// them last did, if any has.
++fn waits(changed: Option<Duration>, shown: Duration) -> bool {
++    shown < LONGEST_WAIT && changed.is_none_or(|ago| ago < STILL)
++}
++
 +/// Whether the old picture is still needed: `new` is the bar that takes its
 +/// place, if there is one, and how long ago it first drew itself.
 +fn stays(new: Option<Option<Duration>>, shown: Duration) -> bool {
@@ -140,6 +174,17 @@ index 0000000..e7bcbaa
 +#[cfg(test)]
 +mod tests {
 +    use super::*;
++
++    #[test]
++    fn the_new_bar_comes_with_its_applets_in_it() {
++        let ms = Duration::from_millis;
++        assert!(waits(None, ms(300)));
++        assert!(waits(Some(ms(20)), ms(300)));
++        assert!(!waits(Some(ms(200)), ms(500)));
++        // An applet that never stops moving does not keep it away.
++        assert!(!waits(Some(ms(0)), LONGEST_WAIT));
++        assert!(LONGEST_WAIT + SETTLE < LONGEST);
++    }
 +
 +    #[test]
 +    fn the_old_bar_stays_until_the_new_one_is_there() {
@@ -218,18 +263,21 @@ index bf97768..7e6543e 100644
                  if maximized_output {
                      new_config.maximize();
 diff --git a/cosmic-panel-bin/src/space_container/wrapper_space.rs b/cosmic-panel-bin/src/space_container/wrapper_space.rs
-index f046882..aceff11 100644
+index f046882..209ac97 100644
 --- a/cosmic-panel-bin/src/space_container/wrapper_space.rs
 +++ b/cosmic-panel-bin/src/space_container/wrapper_space.rs
-@@ -392,6 +392,7 @@ impl WrapperSpace for SpaceContainer {
+@@ -392,6 +392,10 @@ impl WrapperSpace for SpaceContainer {
          time: u32,
          throttle: Option<Duration>,
      ) -> std::time::Instant {
 +        self.old_pictures.retain(|old| old.stays(&self.space_list));
++        for s in &mut self.space_list {
++            s.held = self.old_pictures.iter().any(|old| old.holds(s));
++        }
          self.space_list
              .iter_mut()
              .fold(None, |mut acc, s| {
-@@ -772,6 +773,7 @@ impl WrapperSpace for SpaceContainer {
+@@ -772,6 +776,7 @@ impl WrapperSpace for SpaceContainer {
      ) -> anyhow::Result<()> {
          self.outputs.retain(|o| o.0 != c_output);
          self.space_list.retain(|s| s.output.as_ref().map(|o| &o.0) != Some(&c_output));
