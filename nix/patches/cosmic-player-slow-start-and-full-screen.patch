@@ -1,5 +1,18 @@
+diff --git a/Cargo.toml b/Cargo.toml
+index 7e3f0a1..a21aa44 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -14,7 +14,7 @@ gstreamer-tag = "0.25"
+ image = "0.25"
+ serde = { version = "1", features = ["serde_derive"] }
+ tempfile = "3"
+-tokio = { version = "1", features = ["sync"] }
++tokio = { version = "1", features = ["sync", "time"] }
+ url = { version = "2", features = ["serde"] }
+ # CLI arguments
+ clap_lex = "1.1"
 diff --git a/src/main.rs b/src/main.rs
-index 02303e8..d1412f2 100644
+index 02303e8..0a91b46 100644
 --- a/src/main.rs
 +++ b/src/main.rs
 @@ -8,7 +8,6 @@ use cosmic::iced::event::{self, Event};
@@ -10,7 +23,15 @@ index 02303e8..d1412f2 100644
  use cosmic::iced::{
      Alignment, Background, Border, Color, ContentFit, Length, Limits, Subscription,
  };
-@@ -359,7 +358,6 @@ pub struct App {
+@@ -42,6 +41,7 @@ mod video;
+ #[cfg(feature = "xdg-portal")]
+ mod xdg_portals;
+ 
++const DRAW_AGAIN: Duration = Duration::from_millis(60);
+ static CONTROLS_TIMEOUT: Duration = Duration::new(2, 0);
+ 
+ const GST_PLAY_FLAG_VIDEO: i32 = 1 << 0;
+@@ -359,7 +359,6 @@ pub struct App {
      controls_time: Instant,
      controls_hovered: bool,
      dropdown_opt: Option<DropdownKind>,
@@ -18,7 +39,7 @@ index 02303e8..d1412f2 100644
      key_binds: HashMap<KeyBind, Action>,
      mpris_meta: MprisMeta,
      mpris_opt: Option<(MprisMeta, MprisState, mpsc::UnboundedSender<MprisEvent>)>,
-@@ -661,7 +659,9 @@ impl App {
+@@ -661,7 +660,9 @@ impl App {
                  .as_ref()
                  .is_some_and(|video| video.has_video())
          {
@@ -29,7 +50,7 @@ index 02303e8..d1412f2 100644
              self.controls = true;
              self.controls_time = Instant::now();
          } else if self.controls && self.controls_time.elapsed() > CONTROLS_TIMEOUT {
-@@ -800,7 +800,7 @@ impl App {
+@@ -800,7 +801,7 @@ impl App {
      fn update_mpris_state(&mut self) {
          if let Some((_, old, tx)) = &mut self.mpris_opt {
              let mut new = MprisState {
@@ -38,7 +59,7 @@ index 02303e8..d1412f2 100644
                  position_micros: (self.position * 1_000_000.0) as i64,
                  paused: true,
                  volume: 0.0,
-@@ -938,7 +938,6 @@ impl Application for App {
+@@ -938,7 +939,6 @@ impl Application for App {
              controls_time: Instant::now(),
              controls_hovered: false,
              dropdown_opt: None,
@@ -46,7 +67,7 @@ index 02303e8..d1412f2 100644
              key_binds: key_binds(),
              mpris_meta: MprisMeta::default(),
              mpris_opt: None,
-@@ -993,14 +992,6 @@ impl Application for App {
+@@ -993,14 +993,6 @@ impl Application for App {
          Some(&self.nav_model)
      }
  
@@ -61,7 +82,7 @@ index 02303e8..d1412f2 100644
      fn on_nav_select(&mut self, id: nav_bar::Id) -> Task<Message> {
          // Toggle open state and get clone of node data
          let node_opt = match self.nav_model.data_mut::<ProjectNode>(id) {
-@@ -1221,18 +1212,10 @@ impl Application for App {
+@@ -1221,18 +1213,10 @@ impl Application for App {
                  //TODO: cleanest way to close dropdowns
                  self.dropdown_opt = None;
  
@@ -84,6 +105,24 @@ index 02303e8..d1412f2 100644
              }
              Message::Key(modifiers, physical, key) => {
                  for (key_bind, action) in self.key_binds.iter() {
+@@ -1293,9 +1277,15 @@ impl Application for App {
+                     self.update_controls(true);
+                     if pause {
+                         self.allow_idle();
+-                    } else {
+-                        self.inhibit_idle();
++                        // Iliada: draw once more. The first picture after the
++                        // controls come in is empty; a playing video draws
++                        // again at once, a paused one waited for the mouse.
++                        return Task::future(async {
++                            tokio::time::sleep(DRAW_AGAIN).await;
++                            action::app(Message::ShowControls)
++                        });
+                     }
++                    self.inhibit_idle();
+                 }
+             }
+             Message::RepeatToggled(state) => {
 diff --git a/src/video.rs b/src/video.rs
 index 9df43f2..fd89ae7 100644
 --- a/src/video.rs
