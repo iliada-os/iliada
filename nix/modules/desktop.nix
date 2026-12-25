@@ -199,9 +199,13 @@ in
           ];
         })));
         # A new document is offered a name to save it under, and Esc cancels
-        # the question about saving.
+        # the question about saving. The left and right arrows leave selected
+        # text at its start or end.
         cosmic-edit = patchLibcosmic (plainName "" (prev.cosmic-edit.overrideAttrs (old: {
-          patches = (old.patches or [ ]) ++ [ ../patches/cosmic-edit-esc-cancels.patch ];
+          patches = (old.patches or [ ]) ++ [
+            ../patches/cosmic-edit-esc-cancels.patch
+            ../patches/cosmic-edit-arrows-leave-selection.patch
+          ];
           postPatch = (old.postPatch or "") + ''
             substituteInPlace src/main.rs --replace-fail \
               'None => (String::new(), None),' \

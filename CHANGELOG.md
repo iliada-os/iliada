@@ -125,6 +125,8 @@
 - Settings: when a panel with a list opens (keyboard layouts, time zones,
   languages), you can type to search it at once, and Esc closes it.
 - Apps no longer crash now and then behind the scenes as they close.
+- Text Editor: with text selected, the left and right arrows go to its start
+  or end, as everywhere else.
 
 ## 0.2.19 (2026-12-24)
 
