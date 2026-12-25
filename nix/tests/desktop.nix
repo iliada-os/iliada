@@ -130,15 +130,15 @@
     with subtest("F11 opens full screen and Esc leaves it, in apps with and without Wayland's window state"):
         # Each app's own messages to the desktop tell what it asked for.
         for app in ["cosmic-reader", "cosmic-player", "cosmic-edit"]:
-            log = f"/tmp/{app}.log"
-            session(f"WAYLAND_DEBUG=1 setsid {app} >{log} 2>&1 &")
-            machine.wait_until_succeeds(f"grep -q 'get_toplevel' {log}", timeout=120)
+            output = f"/tmp/{app}.log"
+            session(f"WAYLAND_DEBUG=1 setsid {app} >{output} 2>&1 &")
+            machine.wait_until_succeeds(f"grep -q 'get_toplevel' {output}", timeout=120)
             machine.sleep(10)
             machine.send_key("f11")
-            machine.wait_until_succeeds(f"grep -E '[.]set_fullscreen' {log}", timeout=30)
+            machine.wait_until_succeeds(f"grep -E '[.]set_fullscreen' {output}", timeout=30)
             machine.sleep(3)
             machine.send_key("esc")
-            machine.wait_until_succeeds(f"grep -E '[.]unset_fullscreen' {log}", timeout=30)
+            machine.wait_until_succeeds(f"grep -E '[.]unset_fullscreen' {output}", timeout=30)
             stop(f"^(/[^ ]*/)?{app}")
 
     with subtest("Settings opens one window, also when asked twice at once"):
@@ -206,9 +206,9 @@
         # It happened now and then, so more than once each.
         for app in ["cosmic-settings displays", "iliada-store-gui", "cosmic-player"] * 3:
             name = app.split()[0]
-            log = "/tmp/closing.log"
-            session(f"rm -f {log}; WAYLAND_DEBUG=1 setsid {app} >{log} 2>&1 &")
-            machine.wait_until_succeeds(f"grep -q 'get_toplevel' {log}", timeout=120)
+            output = "/tmp/closing.log"
+            session(f"rm -f {output}; WAYLAND_DEBUG=1 setsid {app} >{log} 2>&1 &")
+            machine.wait_until_succeeds(f"grep -q 'get_toplevel' {output}", timeout=120)
             machine.sleep(6)
             machine.send_key("meta_l-q")
             machine.wait_until_fails(f"{PROCS} | grep -E '^(/[^ ]*/)?{name}'", timeout=30)
