@@ -118,11 +118,6 @@ they belong; keep each one short enough to act on.
 - agora's cards in a narrow window, and the Welcome page's cards, wrap an
   app's name over two lines.
 
-- The first sign-in after an install takes about 4 minutes in the dev VM to
-  copy the theme (`iliada-look`, one small program after another for each
-  of about 240 files). Write them all from one program, then time a real
-  computer.
-
 - After picking Classic, the old dock stays above the taskbar for some
   seconds before it goes.
 

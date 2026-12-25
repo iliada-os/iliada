@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The first sign-in is much faster, and later ones a little. On a slow
+  computer it could be cut off half way, and the Mac shortcuts, the full
+  screen button and the gestures never came. The next sign-in now finishes it.
 - One Settings window. Clicking Settings again while it was slow or stuck
   could still open a second one. The same goes for agora and Welcome.
 - Esc leaves full screen in Settings, Files and Iliada's other apps. An

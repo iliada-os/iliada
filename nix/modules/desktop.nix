@@ -822,6 +822,9 @@ in
     # Something asks for the portal before the desktop is up, and COSMIC's
     # crashed without a screen, taking the portal with it (no file dialogs
     # or dark mode for apps, for minutes). It waits until there is one.
+    # On a slow computer its first start took longer than the usual 90
+    # seconds. It was stopped, and dialogs stayed away until the next sign-in.
+    systemd.user.services."org.freedesktop.impl.portal.desktop.cosmic".serviceConfig.TimeoutStartSec = "5min";
     systemd.user.services."org.freedesktop.impl.portal.desktop.cosmic".serviceConfig.ExecStartPre =
       pkgs.writeShellScript "wait-for-the-desktop" ''
         for _ in $(${pkgs.coreutils}/bin/seq 100); do
@@ -854,200 +857,14 @@ in
     systemd.user.services.iliada-look = {
       description = "Iliada's look: its style's theme";
       wantedBy = [ "default.target" ];
-      path = [ pkgs.diffutils pkgs.gawk ];
+      path = [ pkgs.diffutils pkgs.gawk pkgs.gnugrep pkgs.gnused ];
       serviceConfig = {
         Type = "oneshot";
         # An update waits for it: never for ever.
-        TimeoutStartSec = "2min";
+        TimeoutStartSec = "5min";
       };
-      script = ''
-        base=''${XDG_CONFIG_HOME:-$HOME/.config}/cosmic
-        sys=/run/current-system/sw/share/cosmic
-        saved=''${XDG_STATE_HOME:-$HOME/.local/state}/iliada/look
-        new_person=false
-        [ -e "$saved" ] || new_person=true
-        # Write each theme key the way cosmic-config does, so the running
-        # panel never sees an empty folder. Deleting the live theme and
-        # copying it back made the panel log a theme read error.
-        put_theme_key() {
-          mkdir -p "$2/.atomicwrite-iliada"
-          cp -L "$1" "$2/.atomicwrite-iliada/$(basename "$1")"
-          chmod u+w "$2/.atomicwrite-iliada/$(basename "$1")"
-          mv "$2/.atomicwrite-iliada/$(basename "$1")" "$2/$(basename "$1")"
-        }
-        # Someone who picked a style keeps it: only the default style's own
-        # theme follows a newer Iliada. (Their theme can be the same as the
-        # one saved here, if it was the default when they picked it.)
-        style=$(tr -d '"[:space:]' < "$base/org.iliada.Style/v1/style" 2>/dev/null || true)
-        follows=true
-        case "$style" in ""|mac) ;; *) follows=false ;; esac
-        for id in ${themeIds}; do
-          for v in v1 v2; do
-            src=$sys/$id/$v
-            [ -d "$src" ] || continue
-            dst=$base/$id/$v
-            was=$saved/$id/$v
-            mkdir -p "$dst" "$was"
-            if [ -z "$(ls -A "$dst")" ] || { $follows && [ -d "$was" ] && diff -rq "$dst" "$was" >/dev/null; }; then
-              for f in "$src"/*; do
-                [ -f "$f" ] || continue
-                put_theme_key "$f" "$dst"
-                put_theme_key "$f" "$was"
-              done
-              rmdir "$dst/.atomicwrite-iliada" "$was/.atomicwrite-iliada" 2>/dev/null || true
-            fi
-          done
-        done
-        # Apps built on an older libcosmic (Document Reader) read the theme's
-        # version 1, with colours as numbers instead of "#RRGGBBAA". Iliada
-        # wrote only version 2, so they saved COSMIC's own theme there and
-        # drew in its cyan. Keep version 1 a copy of the person's theme (as
-        # Settings does when the style changes).
-        for id in com.system76.CosmicTheme.Dark com.system76.CosmicTheme.Light; do
-          if [ -d "$base/$id/v2" ]; then
-            mkdir -p "$base/$id/v1"
-            for f in "$base/$id/v2"/*; do
-              if [ -f "$f" ]; then
-                gawk '{
-                  while (match($0, /"#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?"/)) {
-                    h = substr($0, RSTART + 2, RLENGTH - 3)
-                    a = length(h) == 8 ? strtonum("0x" substr(h, 7, 2)) / 255 : 1
-                    c = sprintf("(red: %.7f, green: %.7f, blue: %.7f, alpha: %.7f)", strtonum("0x" substr(h, 1, 2)) / 255, strtonum("0x" substr(h, 3, 2)) / 255, strtonum("0x" substr(h, 5, 2)) / 255, a)
-                    $0 = substr($0, 1, RSTART - 1) c substr($0, RSTART + RLENGTH)
-                  }
-                  print
-                }' "$f" > "$base/$id/v1/.$(basename "$f").new"
-                mv "$base/$id/v1/.$(basename "$f").new" "$base/$id/v1/$(basename "$f")"
-              fi
-            done
-          fi
-        done
-        # Dark mode for a new person. Leave a choice they already made.
-        mode=$base/com.system76.CosmicTheme.Mode/v1
-        sys_mode=$sys/com.system76.CosmicTheme.Mode/v1
-        if [ ! -e "$mode/is_dark" ] && [ -f "$sys_mode/is_dark" ]; then
-          mkdir -p "$mode"
-          cp -L "$sys_mode/is_dark" "$mode"/
-          if [ -f "$sys_mode/auto_switch" ] && [ ! -e "$mode/auto_switch" ]; then
-            cp -L "$sys_mode/auto_switch" "$mode"/
-          fi
-          chmod -R u+w "$mode"
-        fi
-        # Early versions let COSMIC save its built-in dock settings at the
-        # first sign-in, with no room kept for the dock, so maximised windows
-        # went under it. Settings has no switch for this, so put it right
-        # once. Written as cosmic-config does, so the running dock sees it.
-        dockcfg=$base/com.system76.CosmicPanel.Dock/v1
-        if [ ! -e "$saved/dock-space" ] && [ "$(cat "$dockcfg/exclusive_zone" 2>/dev/null)" = false ]; then
-          mkdir -p "$dockcfg/.atomicwrite-iliada"
-          printf true > "$dockcfg/.atomicwrite-iliada/exclusive_zone"
-          mv "$dockcfg/.atomicwrite-iliada/exclusive_zone" "$dockcfg/exclusive_zone"
-          rmdir "$dockcfg/.atomicwrite-iliada"
-        fi
-        mkdir -p "$saved" && touch "$saved/dock-space"
-        # Files makes these on first open; if the large one is missing, the
-        # first pictures in a folder stay blank.
-        mkdir -p "$HOME/.cache/thumbnails/normal" "$HOME/.cache/thumbnails/large" \
-          "$HOME/.cache/thumbnails/x-large" "$HOME/.cache/thumbnails/xx-large"
-        # Mac shortcuts stay off until Settings turns them on, but the
-        # compositor must find the key: without it, it logs an error and
-        # Super+Space stays the layout switch. Workspaces also needs the
-        # rest of the compositor defaults; a missing key makes its load fail.
-        comp=$base/com.system76.CosmicComp/v1
-        # Someone new starts with the Mac behaviours of the default style:
-        # its shortcuts, a green button that opens full screen, trackpad
-        # gestures, and workspaces side by side. Someone who only updated
-        # keeps their keys. (Also written as Settings' own choices, so its
-        # "Also use Mac behaviour" shows them and can turn them off.)
-        put_value() {
-          mkdir -p "$base/$1/v1/.atomicwrite-iliada"
-          printf '%s' "$3" > "$base/$1/v1/.atomicwrite-iliada/$2"
-          mv "$base/$1/v1/.atomicwrite-iliada/$2" "$base/$1/v1/$2"
-          rmdir "$base/$1/v1/.atomicwrite-iliada"
-        }
-        if [ "$new_person" = true ] && [ ! -e "$comp/mac_shortcuts" ] && $follows; then
-          for key in mac_shortcuts mac_gestures; do
-            put_value com.system76.CosmicComp "$key" true
-            put_value org.iliada.Style "$key" true
-          done
-          put_value com.system76.CosmicTk maximize_full_screen true
-          put_value org.iliada.Style maximize_full_screen true
-          put_value org.iliada.Style mac_behaviour true
-          put_value com.system76.CosmicComp workspaces \
-            '(workspace_mode:OutputBound,workspace_layout:Horizontal,action_on_typing:None,workspace_wraparound:true)'
-        fi
-        sys_comp=$sys/com.system76.CosmicComp/v1
-        mkdir -p "$comp"
-        if [ -d "$sys_comp" ]; then
-          for src in "$sys_comp"/*; do
-            [ -f "$src" ] || continue
-            key=$(basename "$src")
-            case "$key" in .*) continue ;; esac
-            if [ ! -e "$comp/$key" ]; then
-              mkdir -p "$comp/.atomicwrite-iliada"
-              cp -L "$src" "$comp/.atomicwrite-iliada/$key"
-              mv "$comp/.atomicwrite-iliada/$key" "$comp/$key"
-              rmdir "$comp/.atomicwrite-iliada"
-            fi
-          done
-        fi
-        if [ ! -e "$comp/mac_shortcuts" ]; then
-          mkdir -p "$comp/.atomicwrite-iliada"
-          printf false > "$comp/.atomicwrite-iliada/mac_shortcuts"
-          mv "$comp/.atomicwrite-iliada/mac_shortcuts" "$comp/mac_shortcuts"
-          rmdir "$comp/.atomicwrite-iliada"
-        fi
-        # Until 0.2.19 the Mac-like style left the workspaces one above the
-        # other on most computers, and Ctrl+Left and Right only work side by
-        # side. Put that right once, for those who use the Mac shortcuts.
-        if [ ! -e "$saved/workspaces-side-by-side" ] && [ "$(cat "$comp/mac_shortcuts")" = true ] \
-          && grep -Eqs 'workspace_layout:[[:space:]]*Vertical' "$comp/workspaces"; then
-          mkdir -p "$comp/.atomicwrite-iliada"
-          sed -E 's/(workspace_layout:[[:space:]]*)Vertical/\1Horizontal/' "$comp/workspaces" \
-            > "$comp/.atomicwrite-iliada/workspaces"
-          mv "$comp/.atomicwrite-iliada/workspaces" "$comp/workspaces"
-          rmdir "$comp/.atomicwrite-iliada"
-        fi
-        touch "$saved/workspaces-side-by-side"
-        # Top bars saved before 0.2.8 kept COSMIC's notifications button and
-        # its clock in the middle, so the clock didn't open the Notification
-        # Center and banners came down from the middle of the screen. Every
-        # style puts the Notification Center there (it shows the time), so
-        # an old button can only be left over: swap it, once.
-        bar=$base/com.system76.CosmicPanel.Panel/v1
-        if grep -qs '"com.system76.CosmicAppletNotifications"' "$bar/plugins_wings" \
-          && ! grep -qs '"org.iliada.NotificationCenterApplet"' "$bar/plugins_wings"; then
-          mkdir -p "$bar/.atomicwrite-iliada"
-          sed 's/"com\.system76\.CosmicAppletNotifications"/"org.iliada.NotificationCenterApplet"/' \
-            "$bar/plugins_wings" > "$bar/.atomicwrite-iliada/plugins_wings"
-          mv "$bar/.atomicwrite-iliada/plugins_wings" "$bar/plugins_wings"
-          if [ -f "$bar/plugins_center" ]; then
-            sed -E 's/"com\.system76\.CosmicAppletTime",?[[:space:]]*//' \
-              "$bar/plugins_center" > "$bar/.atomicwrite-iliada/plugins_center"
-            mv "$bar/.atomicwrite-iliada/plugins_center" "$bar/plugins_center"
-          fi
-          rmdir "$bar/.atomicwrite-iliada"
-        fi
-        # Dock ids that changed with an Iliada update. Same replacements as
-        # migrate_dock (iliada-cli): Settings since 0.2.6, agora after that.
-        fav=$base/com.system76.CosmicAppList/v1/favorites
-        if [ -f "$fav" ]; then
-          if grep -q '"org.iliada.Settings"' "$fav"; then
-            if grep -q '"com.system76.CosmicSettings"' "$fav"; then
-              grep -v '"org.iliada.Settings"' "$fav" > "$fav.new" && mv "$fav.new" "$fav"
-            else
-              sed -i 's/"org.iliada.Settings"/"com.system76.CosmicSettings"/' "$fav"
-            fi
-          fi
-          if grep -q '"org.iliada.Store"' "$fav"; then
-            if grep -q '"org.iliada.Agora"' "$fav"; then
-              grep -v '"org.iliada.Store"' "$fav" > "$fav.new" && mv "$fav.new" "$fav"
-            else
-              sed -i 's/"org.iliada.Store"/"org.iliada.Agora"/' "$fav"
-            fi
-          fi
-        fi
-      '';
+      environment.ILIADA_THEME_IDS = themeIds;
+      script = builtins.readFile ./look.sh;
     };
     services.displayManager.cosmic-greeter.enable = true;
     # Its helper reads each person's theme; for someone who never signed in
