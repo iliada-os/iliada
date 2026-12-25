@@ -250,3 +250,25 @@ they belong; keep each one short enough to act on.
   `SctkEventLoop::new`) is still letting go of its objects when the main
   thread has closed the connection and is exiting. It should be stopped and
   waited for, for a short time, before the event loop goes away.
+
+- Menus name keys as "Ctrl + C" and "Super + Escape" while the Mac
+  shortcuts are on. They should say ⌘C and so on, in the apps' menus and in
+  the power menu.
+
+- Text Editor's window title stays "New document" after the document is
+  saved under a name.
+
+- The network menu shows "IPv4 address", which most people do not need.
+  Put it behind the network's details in Settings.
+
+- Settings, going to a page by a shortcut or a menu can leave the chosen
+  page out of view in the sidebar.
+
+- The dock is hard to see over a dark full-screen window. Give it a thin
+  light edge.
+
+- Chrome's icon looks bigger than the others in the dock: it fills its
+  whole square, the others have a margin.
+
+- Renaming the computer: COSMIC's own field did nothing on Iliada and is
+  gone. Add one to Settings, About that changes Iliada's configuration.
