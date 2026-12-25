@@ -62,6 +62,8 @@
 - Music opens in Media Player with a double click. Before, nothing
   happened. For a file that no app opens, Files now asks which app to use.
 - ⌘W closes Photos, Media Player, Document Reader and System Monitor too.
+- agora searches as soon as you type, or with ⌘F, and Esc clears it. A
+  click on a category shows it, also after a search.
 - One Esc closes the search in Settings.
 - While an app asks something, such as "Save changes?", what you type no
   longer goes into the document behind the question. In Text Editor, Esc

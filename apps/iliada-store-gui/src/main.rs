@@ -14,7 +14,7 @@ use std::time::{Duration, SystemTime};
 use cosmic::app::{CosmicFlags, Settings, Task};
 use cosmic::dbus_activation::{self, Details};
 use cosmic::iced::platform_specific::shell::commands::activation;
-use cosmic::iced::{Alignment, Length, Size, Subscription};
+use cosmic::iced::{self, Alignment, Length, Size, Subscription, event, keyboard};
 use cosmic::widget::{self, nav_bar};
 use cosmic::{ApplicationExt, Core, Element, executor};
 use futures_util::{Stream, StreamExt};
@@ -30,6 +30,31 @@ use iliada_system::software::{CATALOG as SOFTWARE, Item, Kind};
 const SCROLLBAR_ROOM: u16 = 16;
 
 const CATEGORIES: [&str; 6] = ["Internet", "Office", "Graphics", "Media", "Utilities", "Games"];
+
+/// The search box, to put the person in it.
+static SEARCH_BOX: std::sync::LazyLock<widget::Id> = std::sync::LazyLock::new(widget::Id::unique);
+
+/// What a key does to the search when no other part of the window needs it.
+#[derive(Debug, Clone, PartialEq)]
+enum SearchKey {
+    /// Typing anywhere searches, as in Settings.
+    Start(String),
+    /// Esc in the search box.
+    Clear,
+}
+
+fn search_key(key: &keyboard::Key, held: keyboard::Modifiers, status: event::Status) -> Option<SearchKey> {
+    match (key, status) {
+        (keyboard::Key::Character(c), event::Status::Ignored)
+            if !held.control() && !held.alt() && !held.logo() && !c.trim().is_empty() =>
+        {
+            Some(SearchKey::Start(if held.shift() { c.to_uppercase() } else { c.to_string() }))
+        }
+        // The box keeps Esc for itself; without a box, on_escape hears of it.
+        (keyboard::Key::Named(keyboard::key::Named::Escape), event::Status::Captured) => Some(SearchKey::Clear),
+        _ => None,
+    }
+}
 
 /// A category's icon in the sidebar, like the other pages there.
 fn category_icon(category: &str) -> &'static str {
@@ -120,6 +145,7 @@ enum Message {
     Loaded(Result<Catalog, String>),
     Icon(String, Option<Vec<u8>>, bool),
     Search(String),
+    SearchKey(SearchKey),
     /// Show or hide what an app could reach.
     Details(String),
     Install(String),
@@ -681,11 +707,31 @@ impl cosmic::Application for App {
 
     /// An app installed somewhere else shows as installed here too.
     fn subscription(&self) -> Subscription<Message> {
-        Subscription::run_with(self.apps_dir.clone(), |dir| watch(dir))
+        Subscription::batch([
+            Subscription::run_with(self.apps_dir.clone(), |dir| watch(dir)),
+            event::listen_with(|event, status, _| match event {
+                iced::Event::Keyboard(keyboard::Event::KeyPressed { key, modifiers, .. }) => {
+                    search_key(&key, modifiers, status).map(Message::SearchKey)
+                }
+                _ => None,
+            }),
+        ])
+    }
+
+    /// ⌘F or Ctrl+F.
+    fn on_search(&mut self) -> Task<Message> {
+        widget::text_input::focus(SEARCH_BOX.clone())
+    }
+
+    fn on_escape(&mut self) -> Task<Message> {
+        self.search.clear();
+        Task::none()
     }
 
     fn on_nav_select(&mut self, id: nav_bar::Id) -> Task<Message> {
         self.nav.activate(id);
+        // The page that was chosen, not the results that covered it.
+        self.search.clear();
         if matches!(self.page(), Page::System(_)) {
             return load_system();
         }
@@ -733,6 +779,11 @@ impl cosmic::Application for App {
             }
             Message::Icon(_, None, _) => {}
             Message::Search(s) => self.search = s,
+            Message::SearchKey(SearchKey::Clear) => self.search.clear(),
+            Message::SearchKey(SearchKey::Start(letters)) => {
+                self.search.push_str(&letters);
+                return widget::text_input::focus(SEARCH_BOX.clone());
+            }
             Message::Details(id) => self.details = if self.details.as_ref() == Some(&id) { None } else { Some(id) },
             Message::Install(id) => {
                 let Some(Ok(catalog)) = &self.catalog else { return Task::none() };
@@ -861,8 +912,10 @@ impl cosmic::Application for App {
         let spacing = cosmic::theme::spacing();
         let page = self.page();
         // The clear button only once there is something to clear.
-        let mut search =
-            widget::text_input::search_input(fl!("search"), &self.search).on_input(Message::Search).width(Length::Fill);
+        let mut search = widget::text_input::search_input(fl!("search"), &self.search)
+            .id(SEARCH_BOX.clone())
+            .on_input(Message::Search)
+            .width(Length::Fill);
         if !self.search.is_empty() {
             search = search.on_clear(Message::Search(String::new()));
         }
@@ -980,5 +1033,29 @@ impl cosmic::Application for App {
             .spacing(spacing.space_m)
             .padding(spacing.space_m)
             .into()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn typing_anywhere_searches_and_esc_clears() {
+        use event::Status::{Captured, Ignored};
+        use keyboard::{Key, Modifiers, key::Named};
+        let c = Key::Character("c".into());
+        let none = Modifiers::empty();
+        assert_eq!(search_key(&c, none, Ignored), Some(SearchKey::Start("c".into())));
+        assert_eq!(search_key(&c, Modifiers::SHIFT, Ignored), Some(SearchKey::Start("C".into())));
+        // In the search box already: it types there by itself.
+        assert_eq!(search_key(&c, none, Captured), None);
+        // Shortcuts are not words.
+        for held in [Modifiers::CTRL, Modifiers::ALT, Modifiers::LOGO] {
+            assert_eq!(search_key(&c, held, Ignored), None);
+        }
+        assert_eq!(search_key(&Key::Character(" ".into()), none, Ignored), None);
+        assert_eq!(search_key(&Key::Named(Named::Escape), none, Captured), Some(SearchKey::Clear));
+        assert_eq!(search_key(&Key::Named(Named::Enter), none, Ignored), None);
     }
 }
