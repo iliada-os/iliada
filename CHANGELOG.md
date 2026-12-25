@@ -65,8 +65,8 @@
 - agora searches as soon as you type, or with ⌘F, and Esc clears it. A
   click on a category shows it, also after a search.
 - Search in Settings finds pages by their name: "appearance" shows
-  Appearance. Two words work too, and when nothing is found it says so
-  instead of leaving the last results there.
+  Appearance, and everyday words work: "password", "wifi", "printer". When
+  nothing is found it says so instead of leaving the last results there.
 - The icons in the bar light up when you point at them, and no longer stay
   lit after their menu closes.
 - Applications are in the order of the alphabet, capitals or not.

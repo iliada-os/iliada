@@ -1,5 +1,5 @@
 diff --git a/cosmic-settings/src/app.rs b/cosmic-settings/src/app.rs
-index 4c44192..df2f343 100644
+index 4c44192..468d15e 100644
 --- a/cosmic-settings/src/app.rs
 +++ b/cosmic-settings/src/app.rs
 @@ -65,6 +65,7 @@ pub struct SettingsApp {
@@ -18,7 +18,7 @@ index 4c44192..df2f343 100644
              search_selections: Vec::default(),
              context_title: None,
          };
-@@ -1160,20 +1162,24 @@ impl SettingsApp {
+@@ -1160,20 +1162,28 @@ impl SettingsApp {
  
          let mut tasks = Vec::new();
  
@@ -34,7 +34,11 @@ index 4c44192..df2f343 100644
 +            .pages
 +            .info
 +            .iter()
-+            .filter_map(|(id, info)| Some((page_rank(&info.title, &info.description, &phrase)?, id)))
++            .filter_map(|(id, info)| {
++                let rank = page_rank(&info.title, &info.description, &phrase)
++                    .or_else(|| called(&info.id, &phrase).then_some(3))?;
++                Some((rank, id))
++            })
 +            .collect();
 +        pages.sort_by_key(|(rank, _)| *rank);
 +        self.search_pages = pages.into_iter().map(|(_, id)| id).collect();
@@ -53,7 +57,7 @@ index 4c44192..df2f343 100644
                  self.search_selections = results;
  
                  let mut unload = BTreeSet::new();
-@@ -1223,6 +1229,7 @@ impl SettingsApp {
+@@ -1223,6 +1233,7 @@ impl SettingsApp {
  
      /// Clears the search results so that the search page will not be shown.
      fn search_clear(&mut self) {
@@ -61,7 +65,7 @@ index 4c44192..df2f343 100644
          self.search_selections.clear();
          self.search_input.clear();
      }
-@@ -1231,6 +1238,13 @@ impl SettingsApp {
+@@ -1231,6 +1242,13 @@ impl SettingsApp {
      fn search_view(&self) -> cosmic::Element<'_, Message> {
          let mut sections: Vec<cosmic::Element<Message>> = Vec::new();
  
@@ -75,7 +79,7 @@ index 4c44192..df2f343 100644
          let mut current_page = page::Entity::default();
          for (page, section) in self.search_selections.iter().copied() {
              let section = &self.pages.sections[section];
-@@ -1316,6 +1330,32 @@ impl SettingsApp {
+@@ -1316,6 +1334,86 @@ impl SettingsApp {
      }
  }
  
@@ -86,6 +90,60 @@ index 4c44192..df2f343 100644
 +        .unicode(true)
 +        .build()
 +        .ok()
++}
++
++/// What people call a page, in English and Greek, when its name does not say
++/// it. Without accents, as `plain` leaves them.
++const EVERYDAY: &[(&str, &str)] = &[
++    ("wifi", "wifi wireless internet ασυρματο ιντερνετ δικτυο"),
++    ("wired", "ethernet cable internet καλωδιο ιντερνετ"),
++    ("bluetooth", "headphones earphones pair ακουστικα συζευξη"),
++    ("appearance", "theme dark light night mode color θεμα σκουρο φωτεινο χρωμα"),
++    ("wallpaper", "background picture φοντο εικονα"),
++    ("display", "screen monitor resolution size brightness night οθονη αναλυση φωτεινοτητα"),
++    ("sound", "volume audio speaker microphone headphones ενταση ηχεια μικροφωνο ακουστικα"),
++    ("power", "sleep battery energy αναστολη υπνος μπαταρια ενεργεια"),
++    ("keyboard", "typing layout language πληκτρα διαταξη γλωσσα"),
++    ("mouse", "pointer cursor scroll speed δεικτης κερσορας κυλιση"),
++    ("touchpad", "trackpad gestures scroll χειρονομιες κυλιση"),
++    ("users", "password account login name κωδικος λογαριασμος συνδεση"),
++    ("time-date", "clock timezone ρολοι ζωνη"),
++    ("default-apps", "browser email open with περιηγητης προγραμμα"),
++    ("startup-apps", "login autostart εκκινηση συνδεση"),
++    ("iliada-style", "look mac windows classic theme taskbar εμφανιση θεμα"),
++    ("iliada-privacy", "permissions camera microphone location αδειες καμερα μικροφωνο τοποθεσια"),
++    ("iliada-updates", "upgrade version software αναβαθμιση εκδοση"),
++    ("iliada-services", "printer printing sharing εκτυπωτης εκτυπωση κοινοχρηστα"),
++    ("iliada-about", "version computer memory storage disk εκδοση υπολογιστης μνημη δισκος"),
++];
++
++/// Small letters, no Greek accents.
++fn plain(text: &str) -> String {
++    let bare = |c| match c {
++        'ά' => 'α',
++        'έ' => 'ε',
++        'ή' => 'η',
++        'ί' | 'ϊ' | 'ΐ' => 'ι',
++        'ό' => 'ο',
++        'ύ' | 'ϋ' | 'ΰ' => 'υ',
++        'ώ' => 'ω',
++        'ς' => 'σ',
++        c => c,
++    };
++    text.to_lowercase().chars().map(bare).collect()
++}
++
++/// Whether people call the page this: every word typed starts one of its
++/// everyday words. "Wi-Fi" is "wifi".
++fn called(page: &str, phrase: &str) -> bool {
++    let phrase = plain(&phrase.replace('-', ""));
++    phrase.chars().count() > 2
++        && EVERYDAY.iter().filter(|(id, _)| *id == page).any(|(_, words)| {
++            let words = plain(words);
++            phrase
++                .split_whitespace()
++                .all(|typed| words.split_whitespace().any(|word| word.starts_with(typed)))
++        })
 +}
 +
 +/// How well a page fits what was typed, best first; None when it does not.
@@ -108,7 +166,7 @@ index 4c44192..df2f343 100644
  /// Esc while typing in the search box: the box keeps the key and only stops
  /// the typing, so `on_escape` never hears of it. One Esc closes the search.
  fn search_box_took_esc(key: &keyboard::Key, status: event::Status) -> bool {
-@@ -1327,6 +1367,27 @@ fn search_box_took_esc(key: &keyboard::Key, status: event::Status) -> bool {
+@@ -1327,6 +1425,46 @@ fn search_box_took_esc(key: &keyboard::Key, status: event::Status) -> bool {
  mod iliada_tests {
      use super::*;
  
@@ -122,6 +180,25 @@ index 4c44192..df2f343 100644
 +        assert_eq!(page_rank("Εμφάνιση", "", "ΕΜΦΆ"), Some(0));
 +        assert_eq!(page_rank("Appearance", about, "zebra"), None);
 +        assert_eq!(page_rank("Appearance", about, " "), None);
++    }
++
++    #[test]
++    fn search_knows_everyday_words() {
++        let found = |phrase: &str| -> Vec<&str> {
++            let ids = EVERYDAY.iter().map(|(id, _)| *id);
++            ids.filter(|id| called(id, phrase)).collect()
++        };
++        assert_eq!(found("password"), ["users"]);
++        assert_eq!(found("passw"), ["users"]);
++        assert_eq!(found("Wi-Fi"), ["wifi"]);
++        assert_eq!(found("printer"), ["iliada-services"]);
++        assert_eq!(found("dark mode"), ["appearance"]);
++        assert_eq!(found("Κωδικός"), ["users"]);
++        assert_eq!(found("εκτυπωτής"), ["iliada-services"]);
++        assert!(found("zebra").is_empty());
++        assert!(found("  ").is_empty());
++        // Two letters fit too much.
++        assert!(found("pa").is_empty());
 +    }
 +
 +    #[test]
