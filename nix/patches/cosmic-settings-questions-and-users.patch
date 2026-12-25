@@ -293,10 +293,31 @@ index 8f75940..401c422 100644
                      .on_paste(Message::Search)
                      .width(Length::Fixed(312.0))
 diff --git a/cosmic-settings/src/pages/display/mod.rs b/cosmic-settings/src/pages/display/mod.rs
-index 4f5836c..6c83994 100644
+index 4f5836c..5761466 100644
 --- a/cosmic-settings/src/pages/display/mod.rs
 +++ b/cosmic-settings/src/pages/display/mod.rs
-@@ -460,6 +460,12 @@ impl page::Page<crate::pages::Message> for Page {
+@@ -311,9 +311,8 @@ impl page::Page<crate::pages::Message> for Page {
+ 
+         // Spawn a background thread for asynchronously polling a udev monitor for DRM
+         // hotplug events. As udev is not thread-safe, it needs its own dedicated thread.
+-        let tokio_handle = tokio::runtime::Handle::current();
+-        std::thread::spawn(move || {
+-            tokio_handle.block_on(async move {
++        apart_from_the_app(move || {
++            async move {
+                 let Ok(builder) = udev::MonitorBuilder::new() else {
+                     return;
+                 };
+@@ -355,7 +354,7 @@ impl page::Page<crate::pages::Message> for Page {
+                 });
+ 
+                 futures::future::select(cancellation, emitter).await;
+-            });
++            }
+         });
+ 
+         // Forward messages from the DRM hotplug thread.
+@@ -460,6 +459,12 @@ impl page::Page<crate::pages::Message> for Page {
      /// the Randr enum value which undos the current change. Makde sure the
      /// return value is returned with the `exec_value` return value within a batch
      /// Task.
@@ -309,6 +330,48 @@ index 4f5836c..6c83994 100644
      fn dialog(&self) -> Option<Element<'_, pages::Message>> {
          self.dialog?;
          let element = widget::dialog()
+@@ -1479,3 +1484,41 @@ fn test_cache_rates() {
+ 
+     assert_eq!(cached, vec!["10 Hz", "11 Hz", "100.04 Hz", "100.05 Hz"])
+ }
++
++/// Iliada: runs `work` on a thread with timers of its own. On the app's, a
++/// timer that was still running as Settings closed crashed it.
++fn apart_from_the_app<F, W>(work: F) -> std::thread::JoinHandle<()>
++where
++    F: FnOnce() -> W + Send + 'static,
++    W: Future<Output = ()>,
++{
++    std::thread::spawn(move || {
++        match tokio::runtime::Builder::new_current_thread()
++            .enable_all()
++            .build()
++        {
++            Ok(runtime) => runtime.block_on(work()),
++            Err(why) => tracing::error!(?why, "cannot watch for displays"),
++        }
++    })
++}
++
++#[cfg(test)]
++mod iliada_tests {
++    use super::*;
++
++    #[test]
++    fn a_running_timer_does_not_crash_a_closing_app() {
++        let app = tokio::runtime::Runtime::new().unwrap();
++        let (started, wait) = std::sync::mpsc::channel();
++        let thread = app.block_on(async {
++            apart_from_the_app(move || async move {
++                _ = started.send(());
++                tokio::time::sleep(std::time::Duration::from_millis(200)).await;
++            })
++        });
++        wait.recv().unwrap();
++        drop(app);
++        assert!(thread.join().is_ok());
++    }
++}
 diff --git a/cosmic-settings/src/pages/iliada.rs b/cosmic-settings/src/pages/iliada.rs
 index f9556c3..0bd4588 100644
 --- a/cosmic-settings/src/pages/iliada.rs

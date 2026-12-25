@@ -157,13 +157,25 @@ in
         });
         # While an app asks something ("Save changes?"), typing no longer
         # reaches the text behind the question.
-        patchLibcosmic = pkg: patchHover (patchWindows pkg);
+        patchLibcosmic = pkg: patchQuietExit (patchHover (patchWindows pkg));
         patchWindows = pkg:
           patchLibcosmicWith ../patches/libcosmic-dialog-keys.patch
             (patchLibcosmicWith ../patches/libcosmic-window-buttons.patch pkg);
         # A button lights up when the pointer is on it and goes out when it
         # leaves, also when a menu above it closed. The bar's icons stayed lit.
         patchHover = patchLibcosmicWith ../patches/libcosmic-button-hover.patch;
+        # Apps now and then crashed as they closed.
+        patchQuietExit = pkg: pkg.overrideAttrs (old: {
+          postPatch = (old.postPatch or "") + ''
+            iw=
+            for f in "$cargoDepsCopy"/iced_winit-*/src/platform_specific/wayland/event_loop/mod.rs \
+                     "$cargoDepsCopy"/*/iced_winit-*/src/platform_specific/wayland/event_loop/mod.rs; do
+              [ -f "$f" ] && iw=''${f%/src/platform_specific/wayland/event_loop/mod.rs}
+            done
+            chmod -R u+w "$iw"
+            patch -d "$iw" -p1 < ${../patches/iced-winit-quiet-exit.patch}
+          '';
+        });
         # The app's own name as Iliada gives it ("Files", not "COSMIC Files")
         # in its window title and About, in English and Greek, as in the dock
         # (renamedApps). Extra sed commands ($2) come first.

@@ -1,0 +1,16 @@
+diff --git a/src/platform_specific/wayland/event_loop/mod.rs b/src/platform_specific/wayland/event_loop/mod.rs
+index 01bd751..b6b250b 100644
+--- a/src/platform_specific/wayland/event_loop/mod.rs
++++ b/src/platform_specific/wayland/event_loop/mod.rs
+@@ -508,6 +508,11 @@ impl SctkEventLoop {
+                                 "SCTK failed to send Control::AboutToWait. {err:?}"
+                             );
+                             if state.state.events_sender.is_closed() {
++                                // Iliada: the app is ending, and the main
++                                // thread closes the connection. Letting go
++                                // of the cursor and the rest through it
++                                // crashed; they end with the app.
++                                std::mem::forget(state);
+                                 return Ok(());
+                             }
+                         }

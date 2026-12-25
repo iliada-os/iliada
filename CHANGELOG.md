@@ -124,6 +124,7 @@
   longer switch back to the first layout: writing Greek goes on in Greek.
 - Settings: when a panel with a list opens (keyboard layouts, time zones,
   languages), you can type to search it at once, and Esc closes it.
+- Apps no longer crash now and then behind the scenes as they close.
 
 ## 0.2.19 (2026-12-24)
 

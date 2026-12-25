@@ -201,6 +201,19 @@
         left = machine.succeed(f"{PROCS} | grep -E '^(/[^ ]*/)?iliada-setup' || true")
         assert not left.strip(), f"still running: {left}"
 
+    with subtest("no app crashes as it closes"):
+        # It happened now and then, so more than once each.
+        for app in ["cosmic-settings displays", "iliada-store-gui", "cosmic-player"] * 3:
+            name = app.split()[0]
+            log = "/tmp/closing.log"
+            session(f"rm -f {log}; WAYLAND_DEBUG=1 setsid {app} >{log} 2>&1 &")
+            machine.wait_until_succeeds(f"grep -q 'get_toplevel' {log}", timeout=120)
+            machine.sleep(6)
+            machine.send_key("meta_l-q")
+            machine.wait_until_fails(f"{PROCS} | grep -E '^(/[^ ]*/)?{name}'", timeout=30)
+        crashed = machine.succeed("journalctl -b --no-pager -o cat -t systemd-coredump | grep -E 'cosmic-(setting|player)|iliada-store' || true")
+        assert not crashed.strip(), crashed
+
     # Last: every open window goes with it.
     with subtest("Search finds windows again after the desktop restarted"):
         follows = (

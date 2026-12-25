@@ -245,12 +245,6 @@ they belong; keep each one short enough to act on.
 
 - Panel applets render without the GPU (issue #32).
 
-- COSMIC's apps now and then crash as they close (seen with Welcome and
-  Terminal; nothing is lost). The toolkit's Wayland thread (iced_winit,
-  `SctkEventLoop::new`) is still letting go of its objects when the main
-  thread has closed the connection and is exiting. It should be stopped and
-  waited for, for a short time, before the event loop goes away.
-
 - Menus name keys as "Ctrl + C" and "Super + Escape" while the Mac
   shortcuts are on. They should say ⌘C and so on, in the apps' menus and in
   the power menu.

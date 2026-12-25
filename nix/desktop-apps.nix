@@ -34,6 +34,8 @@ rustPlatform.buildRustPackage {
     patch -d "$lc" -p1 < ${./patches/libcosmic-window-buttons.patch}
     patch -d "$lc" -p1 < ${./patches/libcosmic-dialog-keys.patch}
     patch -d "$lc" -p1 < ${./patches/libcosmic-button-hover.patch}
+    iw=$(echo "$cargoDepsCopy"/*/src/platform_specific/wayland/event_loop/mod.rs)
+    patch -d "''${iw%/src/platform_specific/wayland/event_loop/mod.rs}" -p1 < ${./patches/iced-winit-quiet-exit.patch}
   '';
 
   nativeBuildInputs = [ libcosmicAppHook pkg-config librsvg ];
