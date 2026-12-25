@@ -59,6 +59,8 @@
   to the bottom for the dock. The window moves down a little, so its buttons
   are never covered.
 - Buttons in the accent colour have white text where it is easy to read.
+- The bar and dock no longer disappear for a moment when you change the
+  style: the old ones stay until the new ones are ready.
 - Pointing at a style no longer makes it look chosen.
 - After a change of style the window you were in still has the keyboard.
   The bar and the dock used to take it, so Esc and the shortcuts did

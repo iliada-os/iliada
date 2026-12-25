@@ -275,6 +275,10 @@ in
             # The bar and dock closed and started again for each; now they
             # wait for the last one and change once.
             ../patches/cosmic-panel-settled-settings.patch
+            # The old bar and dock stay on the screen, as a picture, until the
+            # new ones have drawn themselves. There were none for a second or
+            # two after every change of style.
+            ../patches/cosmic-panel-keep-the-old-bar.patch
           ];
         });
         # A new wallpaper is drawn over the old one. COSMIC took the old one
