@@ -136,6 +136,10 @@
 - Welcome asks for light or dark, has a Back button, and Enter goes on.
 - The volume ends at 100, in the bar, with the keys and in Settings. A switch
   in Settings, Sound allows more.
+- A double-clicked zip unpacks right where it is, into a folder of its name.
+  Files still asks where when it can't write there.
+- Text Editor shows line numbers in code and not in plain notes. View, Show
+  line numbers changes it for each.
 
 ## 0.2.19 (2026-12-24)
 

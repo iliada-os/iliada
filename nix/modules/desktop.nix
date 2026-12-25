@@ -196,6 +196,8 @@ in
             # While a question is open, keys are for it: Delete trashed the
             # file behind it. And its Open button is never cut off.
             ../patches/cosmic-files-keys-for-the-question.patch
+            # A double-clicked archive unpacks beside itself.
+            ../patches/cosmic-files-unpack-here.patch
           ];
         })));
         # A new document is offered a name to save it under, and Esc cancels
@@ -205,6 +207,8 @@ in
           patches = (old.patches or [ ]) ++ [
             ../patches/cosmic-edit-esc-cancels.patch
             ../patches/cosmic-edit-arrows-leave-selection.patch
+            # Line numbers are for code; notes start without them.
+            ../patches/cosmic-edit-notes-without-line-numbers.patch
           ];
           postPatch = (old.postPatch or "") + ''
             substituteInPlace src/main.rs --replace-fail \

@@ -1,0 +1,69 @@
+diff --git a/src/app.rs b/src/app.rs
+index 6773a2d..753671f 100644
+--- a/src/app.rs
++++ b/src/app.rs
+@@ -853,8 +853,17 @@ impl App {
+         }
+ 
+         if all_archives {
+-            // Use extract to dialog if all selected paths are supported archives
+-            return self.extract_to(paths);
++            // Iliada: as on a Mac, an archive unpacks where it is. Asks where
++            // only when it can't go there.
++            let paths: Box<[PathBuf]> = paths.iter().map(|p| p.as_ref().to_owned()).collect();
++            return match unpack_beside(&paths) {
++                Some(to) => self.operation(Operation::Extract {
++                    paths,
++                    to,
++                    password: None,
++                }),
++                None => self.extract_to(&paths),
++            };
+         }
+ 
+         'outer: for (mime, paths) in groups {
+@@ -7103,6 +7112,22 @@ impl Application for App {
+     }
+ }
+ 
++/// The folder opened archives unpack into: the one they are all in. None
++/// when they are in several, in the Trash, or where nothing can be written.
++fn unpack_beside(archives: &[PathBuf]) -> Option<PathBuf> {
++    let folder = archives.first()?.parent()?;
++    let together = archives.iter().all(|a| a.parent() == Some(folder));
++    (together && !crate::trash::is_trash_path(folder) && can_write(folder))
++        .then(|| folder.to_path_buf())
++}
++
++fn can_write(folder: &Path) -> bool {
++    use std::os::unix::ffi::OsStrExt;
++    std::ffi::CString::new(folder.as_os_str().as_bytes())
++        // SAFETY: a valid C string that lives through the call.
++        .is_ok_and(|f| unsafe { libc::access(f.as_ptr(), libc::W_OK | libc::X_OK) } == 0)
++}
++
+ // Utilities to build a temporary file hierarchy for tests.
+ //
+ // Ideally, tests would use the cap-std crate which limits path traversal.
+@@ -7377,7 +7402,20 @@ pub(crate) mod test_utils {
+ 
+ #[cfg(test)]
+ mod iliada_tests {
+-    use super::open_with_max_height;
++    use super::{open_with_max_height, unpack_beside};
++    use std::path::Path;
++
++    #[test]
++    fn archives_unpack_beside_themselves_when_they_can() {
++        let dir = tempfile::tempdir().unwrap();
++        let (a, b) = (dir.path().join("a.zip"), dir.path().join("b.zip"));
++        assert_eq!(unpack_beside(&[a.clone(), b]).as_deref(), Some(dir.path()));
++        // From two folders, from none, and where nothing can be written.
++        assert_eq!(unpack_beside(&[a, dir.path().join("sub/c.zip")]), None);
++        assert_eq!(unpack_beside(&[]), None);
++        assert_eq!(unpack_beside(&[Path::new("/proc/a.zip").to_owned()]), None);
++        assert_eq!(unpack_beside(&[dir.path().join("gone/a.zip")]), None);
++    }
+ 
+     #[test]
+     fn the_app_list_leaves_room_for_the_buttons() {
