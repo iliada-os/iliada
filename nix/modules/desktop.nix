@@ -216,6 +216,7 @@ in
             ../patches/cosmic-edit-arrows-leave-selection.patch
             # Line numbers are for code; notes start without them.
             ../patches/cosmic-edit-notes-without-line-numbers.patch
+            ../patches/cosmic-edit-esc-leaves-full-screen.patch
           ];
           postPatch = (old.postPatch or "") + ''
             substituteInPlace src/main.rs --replace-fail \
