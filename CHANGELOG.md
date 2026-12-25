@@ -116,6 +116,10 @@
   words instead of showing what the program behind it wrote.
 - An update that cannot be prepared (no internet, say) stops there. It could
   go on and install parts of it.
+- Settings, Privacy starts with what each app may use, and lists apps in
+  alphabetical order.
+- Settings, Language names the right keys for switching the keyboard layout
+  when the Mac shortcuts are on.
 
 ## 0.2.19 (2026-12-24)
 

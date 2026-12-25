@@ -439,6 +439,11 @@ fn load_backups() -> Task<Message> {
     })
 }
 
+/// Apps as people look for them: in alphabetical order, whatever the case.
+fn by_name(programs: &mut [AppFacts]) {
+    programs.sort_by_cached_key(|app| (app.name.to_lowercase(), app.id.clone()));
+}
+
 /// What to tell the user when a request succeeds.
 fn success(request: &Request, result: &serde_json::Value) -> Option<String> {
     let changed = result.get("changed").and_then(|c| c.as_bool()).unwrap_or(true);
@@ -797,12 +802,11 @@ impl Panel {
             let programs = self.programs.clone();
             let _ = self.policy.edit(&programs, |_| Ok(()));
         }
+        by_name(&mut self.programs);
     }
 
     fn privacy(&self) -> Element<'_, Message> {
         let mut items: Vec<Element<_>> = vec![info(fl!("privacy-intro-title"), Some(fl!("privacy-intro")))];
-        items.push(self.clipboard_section());
-        items.push(self.search_section());
         let by = |label: String, v: PrivacyBy| {
             if self.privacy_by == v {
                 widget::button::suggested(label).on_press(Message::PrivacyBy(v))
@@ -915,6 +919,9 @@ impl Panel {
             }
             items.push(section.into());
         }
+        // After what the page is for: which app may use what.
+        items.push(self.clipboard_section());
+        items.push(self.search_section());
         settings::view_column(items).into()
     }
 
@@ -1077,7 +1084,7 @@ impl Panel {
                 .control(clear),
         );
         section = section.add(info(fl!("clipboard-exclude"), Some(fl!("clipboard-exclude-desc"))));
-        for app in &self.programs {
+        for app in self.programs.iter().filter(|a| a.source != policy::Source::Package) {
             let id = app.id.clone();
             let on = self.clip_exclude.iter().any(|e| clip_excludes(e, &app.id));
             let mut item = settings::item::builder(app.name.clone());
@@ -2535,6 +2542,16 @@ fn clear_clipboard_history() -> anyhow::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn apps_are_listed_in_alphabetical_order() {
+        let mut apps: Vec<AppFacts> = ["Terminal", "agora", "Files", "Calculator"]
+            .map(|name| AppFacts::unsandboxed(name, name, policy::Source::BuiltIn))
+            .into();
+        by_name(&mut apps);
+        let names: Vec<&str> = apps.iter().map(|a| a.name.as_str()).collect();
+        assert_eq!(names, ["agora", "Calculator", "Files", "Terminal"]);
+    }
 
     #[test]
     fn the_model_is_named_as_people_know_it() {
