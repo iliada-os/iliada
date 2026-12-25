@@ -263,6 +263,8 @@ in
             # No brightness sliders (at 0% and "NaN%") on a computer whose
             # screen and keyboard cannot be dimmed.
             ../patches/cosmic-applets-no-light-no-slider.patch
+            # Sleep, Restart and Shut Down in words, not only as icons.
+            ../patches/cosmic-applets-power-words.patch
           ];
           # The dock's menu in a Mac's words: Open, not Run, and Keep in
           # Dock, not Pin to app tray.

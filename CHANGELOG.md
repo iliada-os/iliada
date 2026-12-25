@@ -58,6 +58,7 @@
   screen or keyboard. They stood at 0% and "NaN%".
 - After a wrong password on the lock screen you can type again at once, and
   the message is easier to read.
+- The power menu says Sleep, Restart and Shut Down under the icons.
 - One Esc closes the search in Settings.
 - While an app asks something, such as "Save changes?", what you type no
   longer goes into the document behind the question. In Text Editor, Esc
