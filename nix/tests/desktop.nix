@@ -207,7 +207,7 @@
         for app in ["cosmic-settings displays", "iliada-store-gui", "cosmic-player"] * 3:
             name = app.split()[0]
             output = "/tmp/closing.log"
-            session(f"rm -f {output}; WAYLAND_DEBUG=1 setsid {app} >{log} 2>&1 &")
+            session(f"rm -f {output}; WAYLAND_DEBUG=1 setsid {app} >{output} 2>&1 &")
             machine.wait_until_succeeds(f"grep -q 'get_toplevel' {output}", timeout=120)
             machine.sleep(6)
             machine.send_key("meta_l-q")
