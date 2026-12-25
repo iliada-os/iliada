@@ -1,0 +1,74 @@
+diff --git a/src/main.rs b/src/main.rs
+index 65b742d..d834764 100755
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -277,7 +277,11 @@ pub struct CosmicBg {
+ 
+ impl CosmicBg {
+     fn apply_backgrounds(&mut self) {
+-        self.wallpapers.clear();
++        // Iliada: each screen keeps its old picture until the new one is
++        // drawn over it. Taking it away first left the screen grey while the
++        // new picture was loading.
++        let mut shown: Vec<CosmicBgLayer> =
++            (self.wallpapers.drain(..)).flat_map(|mut w| std::mem::take(&mut w.layers)).collect();
+ 
+         let mut all_wallpaper = Wallpaper::new(
+             self.config.default_background.clone(),
+@@ -304,22 +308,26 @@ impl CosmicBg {
+                         self.source_tx.clone(),
+                     );
+ 
+-                    new_wallpaper
+-                        .layers
+-                        .push(self.new_layer(output.clone(), output_info));
++                    new_wallpaper.layers.push(match keep(&mut shown, |l| &l.wl_output == output) {
++                        Some(layer) => CosmicBgLayer { needs_redraw: true, ..layer },
++                        None => self.new_layer(output.clone(), output_info),
++                    });
+                     _ = new_wallpaper.save_state();
++                    new_wallpaper.draw();
+                     self.wallpapers.push(new_wallpaper);
+ 
+                     continue 'outer;
+                 }
+             }
+ 
+-            all_wallpaper
+-                .layers
+-                .push(self.new_layer(output.clone(), output_info));
++            all_wallpaper.layers.push(match keep(&mut shown, |l| &l.wl_output == output) {
++                Some(layer) => CosmicBgLayer { needs_redraw: true, ..layer },
++                None => self.new_layer(output.clone(), output_info),
++            });
+         }
+ 
+         _ = all_wallpaper.save_state();
++        all_wallpaper.draw();
+         self.wallpapers.push(all_wallpaper);
+     }
+ 
+@@ -673,3 +681,23 @@ fn init_logger() {
+ 
+     tracing_subscriber::registry().with(log_filter).init();
+ }
++
++/// Iliada: take the layer that is already on this screen out of `shown`.
++fn keep<L>(shown: &mut Vec<L>, on_this_screen: impl Fn(&L) -> bool) -> Option<L> {
++    let at = shown.iter().position(on_this_screen)?;
++    Some(shown.swap_remove(at))
++}
++
++#[cfg(test)]
++mod tests {
++    use super::keep;
++
++    #[test]
++    fn a_screen_keeps_its_picture_until_the_new_one_is_drawn() {
++        let mut shown = vec![("left", 1), ("right", 2)];
++        assert_eq!(keep(&mut shown, |l| l.0 == "right"), Some(("right", 2)));
++        assert_eq!(keep(&mut shown, |l| l.0 == "right"), None, "once");
++        assert_eq!(keep(&mut shown, |l| l.0 == "new"), None);
++        assert_eq!(shown, [("left", 1)]);
++    }
++}

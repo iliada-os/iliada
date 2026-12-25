@@ -21,7 +21,7 @@ echo '[]' > "$work/system/com.system76.CosmicComp/v1/pinned_workspaces"
 mkdir "$work/bin"
 for p in cp mv mkdir rmdir rm chmod basename gawk diff; do
   real=$(command -v $p)
-  printf '#!%s\necho %s >> "$COUNT"\nexec %s "$@"\n' "$BASH" "$p" "$real" > "$work/bin/$p"
+  printf '#!%s\necho "%s $*" >> "$COUNT"\nexec %s "$@"\n' "$BASH" "$p" "$real" > "$work/bin/$p"
   chmod +x "$work/bin/$p"
 done
 
@@ -50,6 +50,9 @@ is com.system76.CosmicTheme.Mode/v1/is_dark true
 is com.system76.CosmicComp/v1/pinned_workspaces '[]'
 n=$(wc -l < "$work/count")
 [ "$n" -lt 150 ] || { echo "it started $n programs"; exit 1; }
+# The desktop reads its settings as they change, so it must never find one
+# half written: each is made elsewhere, then moved into place.
+! grep '^cp ' "$work/count" | grep -v '/\.atomicwrite-iliada/$' || { echo "copied straight into place"; exit 1; }
 
 echo "the next sign-in writes nothing again"
 touch "$work/now"; sleep 0.1

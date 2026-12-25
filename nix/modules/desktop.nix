@@ -224,6 +224,11 @@ in
             ../patches/cosmic-panel-settled-settings.patch
           ];
         });
+        # A new wallpaper is drawn over the old one. COSMIC took the old one
+        # away first, and the screen was grey while the picture loaded.
+        cosmic-bg = prev.cosmic-bg.overrideAttrs (old: {
+          patches = (old.patches or [ ]) ++ [ ../patches/cosmic-bg-keep-old-picture.patch ];
+        });
         # Opening the workspace overview again just after closing it crashed
         # it: a picture still on its way from the first time was used in the
         # second.

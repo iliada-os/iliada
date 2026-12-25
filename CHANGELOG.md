@@ -13,6 +13,10 @@
   On most computers they did nothing.
 - Changing the style is quicker, and the bar and dock change once instead
   of closing and opening again and again.
+- Classic has only its taskbar: a dock used to come back on top of it, and
+  going back to another style left the wrong icons in the dock.
+- A new wallpaper replaces the old one directly, without a grey screen in
+  between.
 - Updates start much sooner: the computer no longer downloads hundreds of
   megabytes of source code it does not need.
 - After an update there is a Restart now button, and the "is available"

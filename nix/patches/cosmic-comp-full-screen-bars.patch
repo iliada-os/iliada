@@ -1,8 +1,8 @@
 diff --git a/src/input/mod.rs b/src/input/mod.rs
-index d51dd8a..adb7631 100644
+index 5b32519..1fef907 100644
 --- a/src/input/mod.rs
 +++ b/src/input/mod.rs
-@@ -2911,7 +2911,7 @@ impl State {
+@@ -2901,7 +2901,7 @@ impl State {
                          }
                      }
                      Stage::WorkspacePopups { workspace, offset } => {
@@ -11,7 +11,7 @@ index d51dd8a..adb7631 100644
                          let output = workspace.output();
                          let output_geo = output.geometry().to_local(output);
                          if Rectangle::new(offset.as_local(), output_geo.size)
-@@ -2925,7 +2925,7 @@ impl State {
+@@ -2915,7 +2915,7 @@ impl State {
                          }
                      }
                      Stage::Workspace { workspace, offset } => {
@@ -20,7 +20,7 @@ index d51dd8a..adb7631 100644
                          let output = workspace.output();
                          let output_geo = output.geometry().to_local(output);
                          if Rectangle::new(offset.as_local(), output_geo.size)
-@@ -3077,19 +3077,25 @@ impl State {
+@@ -3067,19 +3067,25 @@ impl State {
                          }
                      }
                      Stage::WorkspacePopups { workspace, offset } => {
@@ -54,10 +54,10 @@ index d51dd8a..adb7631 100644
                  }
 diff --git a/src/shell/edge_bars.rs b/src/shell/edge_bars.rs
 new file mode 100644
-index 0000000..27877f8
+index 0000000..a879bef
 --- /dev/null
 +++ b/src/shell/edge_bars.rs
-@@ -0,0 +1,240 @@
+@@ -0,0 +1,246 @@
 +//! Iliada: the bar and the dock while a window is full screen.
 +//!
 +//! They are hidden, as on a Mac. Touching the edge of the screen a bar lives
@@ -81,6 +81,9 @@ index 0000000..27877f8
 +/// this is the window's own header, so its buttons hold still for a click.
 +const SLACK_TOP: i32 = 48;
 +const SLACK: i32 = 8;
++/// Touching the edge: the last two pixels. A touchscreen, a pen and a virtual
++/// machine's pointer stop a fraction short of the very last one.
++const TOUCH: i32 = 1;
 +
 +#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 +pub enum Edge {
@@ -142,7 +145,7 @@ index 0000000..27877f8
 +/// Whether a bar that reaches `reach` into the screen should be in.
 +fn wanted(edge: Edge, distance: i32, reach: i32, shown: bool, menu_open: bool) -> bool {
 +    let slack = if edge == Edge::Top { SLACK_TOP } else { SLACK };
-+    reach > 0 && (distance <= 0 || (shown && (menu_open || distance < reach + slack)))
++    reach > 0 && (distance <= TOUCH || (shown && (menu_open || distance < reach + slack)))
 +}
 +
 +/// One edge's bar, sliding in or out.
@@ -225,7 +228,7 @@ index 0000000..27877f8
 +
 +/// COSMIC's bar and dock, and nothing else that floats above the windows.
 +pub fn is_bar(layer: &LayerSurface) -> bool {
-+    matches!(layer.namespace(), "Panel" | "Dock")
++    super::is_bar(layer.namespace())
 +}
 +
 +/// The bars on this screen, the edge of each, and how far it reaches in.
@@ -269,6 +272,9 @@ index 0000000..27877f8
 +    fn a_bar_comes_in_at_the_edge_and_leaves_with_the_pointer() {
 +        assert!(!wanted(Edge::Top, 20, 32, false, false), "near is not enough");
 +        assert!(wanted(Edge::Top, 0, 32, false, false));
++        let almost = Edge::Bottom.distance((800.0, 998.97).into(), screen());
++        assert!(wanted(Edge::Bottom, almost, 80, false, false), "a pointer that stops just short");
++        assert!(!wanted(Edge::Bottom, 5, 80, false, false));
 +        assert!(wanted(Edge::Top, 60, 32, true, false), "the window's buttons can be reached");
 +        assert!(!wanted(Edge::Top, 200, 32, true, false));
 +        assert!(wanted(Edge::Top, 200, 32, true, true), "an open menu keeps it");
@@ -375,7 +381,7 @@ index 937fa31..d825faa 100644
                  layer,
                  location,
 diff --git a/src/shell/mod.rs b/src/shell/mod.rs
-index a13bfd6..0ba1c02 100644
+index 5e6d022..c87f005 100644
 --- a/src/shell/mod.rs
 +++ b/src/shell/mod.rs
 @@ -97,6 +97,7 @@ use crate::{

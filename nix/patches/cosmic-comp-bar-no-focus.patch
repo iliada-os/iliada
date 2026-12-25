@@ -1,5 +1,5 @@
 diff --git a/src/shell/mod.rs b/src/shell/mod.rs
-index 108307b..a13bfd6 100644
+index 108307b..5e6d022 100644
 --- a/src/shell/mod.rs
 +++ b/src/shell/mod.rs
 @@ -3217,8 +3217,11 @@ impl Shell {
@@ -9,9 +9,9 @@ index 108307b..a13bfd6 100644
 -                matches!(state.current().layer, Layer::Top | Layer::Overlay)
 -                    && state.current().keyboard_interactivity != KeyboardInteractivity::None
 +                layer_takes_focus(
++                    pending.surface.namespace(),
 +                    state.current().layer,
 +                    state.current().keyboard_interactivity,
-+                    state.current().exclusive_zone,
 +                )
              })
          };
@@ -22,37 +22,37 @@ index 108307b..a13bfd6 100644
  }
 +
 +/// Iliada: whether something that just opened over the windows gets the
-+/// keyboard. A menu or question does. A bar along an edge of the screen (it
-+/// keeps room for itself) does not: the bar and the dock start again when
-+/// the style changes, and took the keyboard from the window in use.
-+fn layer_takes_focus(
-+    layer: Layer,
-+    interactivity: KeyboardInteractivity,
-+    zone: smithay::wayland::shell::wlr_layer::ExclusiveZone,
-+) -> bool {
-+    use smithay::wayland::shell::wlr_layer::ExclusiveZone;
-+    let is_bar = matches!(zone, ExclusiveZone::Exclusive(room) if room > 0);
++/// keyboard. A menu or question does. The bar and the dock do not: they start
++/// again when the style changes, and took the keyboard from the window in
++/// use. (They are known by name: they ask for their room on the screen only
++/// after they have opened.)
++fn layer_takes_focus(name: &str, layer: Layer, interactivity: KeyboardInteractivity) -> bool {
 +    matches!(layer, Layer::Top | Layer::Overlay)
 +        && match interactivity {
 +            KeyboardInteractivity::None => false,
-+            KeyboardInteractivity::OnDemand => !is_bar,
++            KeyboardInteractivity::OnDemand => !is_bar(name),
 +            KeyboardInteractivity::Exclusive => true,
 +        }
++}
++
++/// COSMIC's bar and dock.
++pub fn is_bar(name: &str) -> bool {
++    matches!(name, "Panel" | "Dock")
 +}
 +
 +#[cfg(test)]
 +mod iliada_tests {
 +    use super::*;
-+    use smithay::wayland::shell::wlr_layer::ExclusiveZone;
 +
 +    #[test]
 +    fn a_bar_that_starts_leaves_the_keyboard_with_the_window() {
 +        use KeyboardInteractivity::{Exclusive, None, OnDemand};
-+        let bar = ExclusiveZone::Exclusive(32);
-+        assert!(!layer_takes_focus(Layer::Top, OnDemand, bar));
-+        assert!(!layer_takes_focus(Layer::Top, None, ExclusiveZone::Neutral));
-+        assert!(layer_takes_focus(Layer::Overlay, OnDemand, ExclusiveZone::Neutral));
-+        assert!(layer_takes_focus(Layer::Top, Exclusive, bar));
-+        assert!(!layer_takes_focus(Layer::Bottom, OnDemand, ExclusiveZone::Neutral));
++        for bar in ["Panel", "Dock"] {
++            assert!(!layer_takes_focus(bar, Layer::Top, OnDemand));
++            assert!(!layer_takes_focus(bar, Layer::Top, None));
++        }
++        assert!(layer_takes_focus("launcher", Layer::Overlay, OnDemand));
++        assert!(layer_takes_focus("launcher", Layer::Top, Exclusive));
++        assert!(!layer_takes_focus("launcher", Layer::Bottom, OnDemand));
 +    }
 +}

@@ -110,12 +110,9 @@ done
 mode=$base/com.system76.CosmicTheme.Mode/v1
 sys_mode=$sys/com.system76.CosmicTheme.Mode/v1
 if [ ! -e "$mode/is_dark" ] && [ -f "$sys_mode/is_dark" ]; then
-  mkdir -p "$mode"
-  cp -L "$sys_mode/is_dark" "$mode"/
-  if [ -f "$sys_mode/auto_switch" ] && [ ! -e "$mode/auto_switch" ]; then
-    cp -L "$sys_mode/auto_switch" "$mode"/
-  fi
-  chmod -R u+w "$mode"
+  files=("$sys_mode/is_dark")
+  [ ! -f "$sys_mode/auto_switch" ] || [ -e "$mode/auto_switch" ] || files+=("$sys_mode/auto_switch")
+  put_files "$mode" "${files[@]}"
 fi
 # Early versions let COSMIC save its built-in dock settings at the
 # first sign-in, with no room kept for the dock, so maximised windows

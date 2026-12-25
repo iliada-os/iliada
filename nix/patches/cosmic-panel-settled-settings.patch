@@ -1,8 +1,8 @@
 diff --git a/cosmic-panel-bin/src/config_watching.rs b/cosmic-panel-bin/src/config_watching.rs
-index 71bec40..272c95a 100644
+index 71bec40..dce88dc 100644
 --- a/cosmic-panel-bin/src/config_watching.rs
 +++ b/cosmic-panel-bin/src/config_watching.rs
-@@ -26,14 +26,56 @@ enum ThemeUpdate {
+@@ -26,14 +26,63 @@ enum ThemeUpdate {
      Light(theme::CosmicTheme),
  }
  
@@ -45,6 +45,13 @@ index 71bec40..272c95a 100644
 +    updates.push(next);
 +}
 +
++/// Iliada: whether a bar whose settings changed is still there. The style
++/// Classic takes the dock away and changes its settings at the same time, and
++/// that change brought it back, on top of the taskbar and for good.
++fn in_use<'a>(mut bars: impl Iterator<Item = &'a String>, changed: &str) -> bool {
++    bars.any(|name| name == changed)
++}
++
  pub fn watch_cosmic_theme(
      handle: LoopHandle<GlobalState>,
  ) -> Result<Vec<RecommendedWatcher>, Box<dyn std::error::Error>> {
@@ -60,7 +67,7 @@ index 71bec40..272c95a 100644
      handle.insert_source(entries_rx, move |event, _, state| {
          match event {
              channel::Event::Msg(ThemeUpdate::Dark(theme)) => {
-@@ -101,10 +143,15 @@ pub fn watch_config(
+@@ -101,10 +150,15 @@ pub fn watch_config(
      config: &CosmicPanelContainerConfig,
      handle: LoopHandle<GlobalState>,
  ) -> Result<HashMap<String, RecommendedWatcher>, Box<dyn std::error::Error>> {
@@ -77,14 +84,31 @@ index 71bec40..272c95a 100644
      handle.insert_source(entries_rx, move |event, _, state| {
          match event {
              channel::Event::Msg(ConfigUpdate::Entries(entries)) => {
-@@ -243,3 +290,17 @@ pub fn watch_config(
+@@ -180,6 +234,9 @@ pub fn watch_config(
+                 }
+             },
+             channel::Event::Msg(ConfigUpdate::EntryChanged(config)) => {
++                if !in_use(state.space.config.config_list.iter().map(|c| &c.name), &config.name) {
++                    return;
++                }
+                 state.space.update_space(
+                     config,
+                     &state.client_state.compositor_state,
+@@ -243,3 +300,24 @@ pub fn watch_config(
  
      Ok(watchers)
  }
 +
 +#[cfg(test)]
 +mod tests {
-+    use super::keep_newest;
++    use super::{in_use, keep_newest};
++
++    #[test]
++    fn a_dock_that_was_taken_away_stays_away() {
++        let bars = ["Panel".to_string()];
++        assert!(in_use(bars.iter(), "Panel"));
++        assert!(!in_use(bars.iter(), "Dock"));
++    }
 +
 +    #[test]
 +    fn only_the_newest_update_of_each_kind_is_kept() {
