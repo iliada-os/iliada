@@ -1296,3 +1296,16 @@ impl cosmic::Application for App {
         if Some(id) == self.surface { self.panel() } else { widget::text("").into() }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    /// It answers email links when there is no mail app. With an icon,
+    /// Settings offers it as a mail app; it shows only apps that have one.
+    #[test]
+    fn the_helper_for_email_links_is_not_offered_as_a_mail_app() {
+        let entry = include_str!("../res/org.iliada.EmailLinks.desktop");
+        assert!(entry.contains("\nMimeType=x-scheme-handler/mailto;"));
+        assert!(entry.contains("\nNoDisplay=true"));
+        assert!(!entry.contains("\nIcon"));
+    }
+}
