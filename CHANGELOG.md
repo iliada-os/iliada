@@ -37,7 +37,9 @@
   and Ctrl+C still stops a command. The clipboard history moves to ⌘⇧V and
   the Notification Center to ⌃⌘N. Search opens when you tap ⌘ on its own,
   and no longer after a shortcut like ⌘C.
-- Settings has fewer technical words.
+- Settings has fewer technical words, and one About page instead of two. It
+  now shows the computer's model and how much space is free. Users has its
+  own place in the list.
 - Click an app in the dock and its icon hops until the window opens, as on
   a Mac. Clicking again while it starts no longer opens it twice.
 - Google Chrome has its window buttons on the same side as your other

@@ -368,6 +368,8 @@ in
             ../patches/cosmic-settings-window-title.patch
             # Wallpaper: show the one in use, which is listed through a link.
             ../patches/cosmic-settings-wallpaper-in-use.patch
+            # One About page, Iliada's: COSMIC's was there too, under System.
+            ../patches/cosmic-settings-one-about.patch
           ];
           postPatch = (old.postPatch or "") + ''
             cp -r ${iliadaSource} iliada

@@ -1527,7 +1527,8 @@ impl Panel {
         let section = settings::section()
             .title(fl!("this-computer"))
             .add(settings::item(fl!("name"), widget::text::body(s.hostname.clone())))
-            .add(settings::item(fl!("iliada"), widget::text::body(s.version.clone())));
+            .add(settings::item(fl!("iliada"), widget::text::body(s.version.clone())))
+            .add_maybe(model().map(|m| settings::item(fl!("computer-model"), widget::text::body(m))));
         let section = match processor() {
             Some(p) => section.add(settings::item(fl!("processor"), widget::text::body(p))),
             None => section,
@@ -1536,6 +1537,9 @@ impl Panel {
             Some(gb) => section.add(settings::item(fl!("memory"), widget::text::body(fl!("memory-value", gb = gb)))),
             None => section,
         };
+        let section = section.add_maybe(storage().map(|(free, total)| {
+            settings::item(fl!("storage"), widget::text::body(fl!("storage-value", free = free, total = total)))
+        }));
         let (description, control): (String, Element<'_, Message>) = match &self.report {
             None => {
                 (fl!("report-desc"), widget::button::standard(fl!("save-report")).on_press(Message::SaveReport).into())
@@ -1656,6 +1660,53 @@ fn memory_gb() -> Option<u64> {
     let kb: u64 =
         info.lines().find_map(|l| l.strip_prefix("MemTotal:"))?.trim().trim_end_matches("kB").trim().parse().ok()?;
     Some(kb.div_ceil(1024 * 1024))
+}
+
+/// The computer's model, as its maker calls it.
+fn model() -> Option<String> {
+    let read = |f: &str| std::fs::read_to_string(format!("/sys/class/dmi/id/{f}")).unwrap_or_default();
+    // Lenovo puts the name people know in the version ("ThinkPad X1").
+    let product = if read("sys_vendor").trim() == "LENOVO" { read("product_version") } else { read("product_name") };
+    model_name(&read("sys_vendor"), &product)
+}
+
+/// Maker and product in one name, said once. `None` for a computer put
+/// together from parts, whose board says "To Be Filled By O.E.M.".
+fn model_name(maker: &str, product: &str) -> Option<String> {
+    let known = |s: &str| {
+        let s = s.trim();
+        let low = s.to_lowercase();
+        let blank = ["", "none", "default string", "not applicable", "not specified", "invalid", "unknown", "o.e.m."];
+        let filler = ["to be filled", "system manufacturer", "system product name", "system version"];
+        (!blank.contains(&low.as_str()) && !filler.iter().any(|f| low.starts_with(f))).then(|| s.to_owned())
+    };
+    let product = known(product)?;
+    let Some(maker) = known(maker) else { return Some(product) };
+    let first = maker.split_whitespace().next().unwrap_or_default().to_lowercase();
+    if product.to_lowercase().starts_with(&first) { Some(product) } else { Some(format!("{maker} {product}")) }
+}
+
+/// Free and total space of this computer's disk, in gigabytes as sold.
+/// Asked at most every ten seconds: the page is drawn far more often.
+fn storage() -> Option<(u64, u64)> {
+    static LAST: std::sync::Mutex<Option<(std::time::Instant, Option<(u64, u64)>)>> = std::sync::Mutex::new(None);
+    let mut last = LAST.lock().ok()?;
+    if let Some((when, value)) = *last
+        && when.elapsed().as_secs() < 10
+    {
+        return value;
+    }
+    let out = std::process::Command::new("df").args(["-B1", "--output=avail,size", "/"]).output().ok();
+    let value = out.and_then(|o| free_and_total(&String::from_utf8_lossy(&o.stdout)));
+    *last = Some((std::time::Instant::now(), value));
+    value
+}
+
+/// What `df` says: a title, then the free and the total bytes.
+fn free_and_total(df: &str) -> Option<(u64, u64)> {
+    let mut bytes = df.lines().nth(1)?.split_whitespace().map(|n| n.parse::<u64>().ok());
+    let (free, total) = (bytes.next()??, bytes.next()??);
+    (total > 0).then_some((free / 1_000_000_000, total.div_ceil(1_000_000_000)))
 }
 
 /// A style's name and one line about it, as Settings → Style shows them.
@@ -2483,6 +2534,27 @@ fn clear_clipboard_history() -> anyhow::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_model_is_named_as_people_know_it() {
+        let name = |m, p| model_name(m, p);
+        assert_eq!(name("Acme Inc.\n", "Notebook 14\n").as_deref(), Some("Acme Inc. Notebook 14"));
+        // The maker is not said twice.
+        assert_eq!(name("Acme", "ACME Notebook 14").as_deref(), Some("ACME Notebook 14"));
+        assert_eq!(name("To Be Filled By O.E.M.", "Notebook 14").as_deref(), Some("Notebook 14"));
+        // Made from parts: no line at all.
+        for blank in ["", "Default string", "System Product Name", "To be filled by O.E.M.", "None"] {
+            assert_eq!(name("Acme", blank), None, "{blank}");
+        }
+    }
+
+    #[test]
+    fn storage_is_read_from_df() {
+        assert_eq!(free_and_total("       Avail     1B-blocks\n120500000000 499963174912\n"), Some((120, 500)));
+        assert_eq!(free_and_total("Avail 1B-blocks\n0 0\n"), None);
+        assert_eq!(free_and_total("Avail 1B-blocks\n- -\n"), None);
+        assert_eq!(free_and_total(""), None);
+    }
 
     #[test]
     fn cosmic_settings_takes_iliada_then_the_page() {
