@@ -3,7 +3,8 @@
 //!
 //! ```text
 //! iliada-control serve            the service (a systemd user unit)
-//! iliada-control stop             stop Homer now (Super+Escape, the banner's Stop)
+//! iliada-control stop             stop Homer now (the banner's Stop)
+//! iliada-control stop-or-lock     Super+Escape: stop Homer while he uses an app, else lock the screen
 //! iliada-control status           what Homer may use
 //! iliada-control on | off         the global switch
 //! iliada-control allow <app>      let Homer use an app (bundle id, host:<program> or screen)
@@ -25,6 +26,12 @@ async fn request(tool: &str) -> Result<serde_json::Value> {
     Ok(serde_json::from_str(&line)?)
 }
 
+/// Whether Super+Escape locks the screen, as the power menu says it does:
+/// always, but for the moments when Homer is using an app.
+fn locks(answer: Option<&serde_json::Value>) -> bool {
+    answer.is_none_or(|a| a["busy"] != true)
+}
+
 #[tokio::main(flavor = "multi_thread", worker_threads = 2)]
 async fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -37,8 +44,14 @@ async fn main() -> Result<()> {
             let server = iliada_control::server::Server::new(iliada_control::server::Config::user());
             iliada_control::server::serve(server, &sock).await?;
         }
-        "stop" => {
+        "stop" | "stop-or-lock" => {
+            // Told to stop in any case: he may be between two steps.
             let r = request("stop").await;
+            if cmd == "stop-or-lock" && locks(r.as_ref().ok()) {
+                let done = std::process::Command::new("loginctl").arg("lock-session").status()?;
+                anyhow::ensure!(done.success(), "the screen could not be locked");
+                return Ok(());
+            }
             // Shown even when the service was not running.
             let _ = std::process::Command::new("notify-send")
                 .args(["--app-name=Homer", "Homer stopped", "Homer won't touch your apps until you ask again."])
@@ -90,10 +103,25 @@ async fn main() -> Result<()> {
         }
         _ => {
             eprintln!(
-                "usage: iliada-control [serve | stop | status | on | off | allow <app> | deny <app> | forget <app> | note <title> <text>]"
+                "usage: iliada-control [serve | stop | stop-or-lock | status | on | off | allow <app> | deny <app> | forget <app> | note <title> <text>]"
             );
             std::process::exit(2);
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::locks;
+    use serde_json::json;
+
+    #[test]
+    fn super_escape_locks_the_screen_unless_homer_is_busy() {
+        assert!(!locks(Some(&json!({ "text": "stopped", "busy": true }))));
+        assert!(locks(Some(&json!({ "text": "stopped", "busy": false }))));
+        // An older service that does not say, or none at all.
+        assert!(locks(Some(&json!({ "text": "stopped" }))));
+        assert!(locks(None));
+    }
 }

@@ -56,6 +56,8 @@
 - Search in the top bar is a magnifier.
 - The power menu has no brightness sliders on a computer that cannot dim its
   screen or keyboard. They stood at 0% and "NaN%".
+- Super+Escape locks the screen, as the power menu says. It only said that
+  Homer had stopped. While Homer is using an app it still stops him.
 - Esc closes the menus of the bar, and pointing at the clock no longer covers
   the time.
 - Search no longer offers windows that are gone, and finds the open ones

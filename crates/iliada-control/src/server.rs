@@ -257,8 +257,8 @@ impl Server {
         };
         match tool.as_str() {
             "stop" => {
-                self.stop_now().await;
-                return json!({ "text": "stopped" });
+                let busy = self.stop_now().await;
+                return json!({ "text": "stopped", "busy": busy });
             }
             "begin" => {
                 self.stopped.store(false, Ordering::SeqCst);
@@ -321,10 +321,13 @@ impl Server {
 
     /// Stop: whatever is running is dropped, the pointer let go, the banner
     /// hidden; nothing more until the person sends Homer a new message.
-    pub async fn stop_now(&self) {
+    /// Says whether he was using an app.
+    pub async fn stop_now(&self) -> bool {
         self.stopped.store(true, Ordering::SeqCst);
         self.stop.notify_waiters();
         let mut st = self.state.lock().await;
+        let busy = st.banner.is_some() || st.last_action.is_some_and(|t| t.elapsed() <= BANNER_IDLE);
+        st.last_action = None;
         if let Some(p) = st.pointer.as_mut() {
             p.release();
         }
@@ -334,6 +337,7 @@ impl Server {
         st.approved.clear();
         st.tokens.clear();
         self.log(&Ctx::default(), "stop", &Value::Null, None, "done", None);
+        busy
     }
 
     /// Hides the banner once Homer has been idle a while.
@@ -1079,7 +1083,13 @@ mod tests {
     async fn stop_refuses_everything_until_the_next_message_and_is_logged() {
         let t = tempfile::tempdir().unwrap();
         let srv = server(t.path(), no_chrome());
-        assert_eq!(srv.handle(json!({ "tool": "stop" })).await["text"], "stopped");
+        let stop = || srv.handle(json!({ "tool": "stop" }));
+        let answer = stop().await;
+        assert!(answer["text"] == "stopped" && answer["busy"] == false, "{answer}");
+        // He says so when he was using an app, and only the first time.
+        srv.state.lock().await.last_action = Some(std::time::Instant::now());
+        assert_eq!(stop().await["busy"], true);
+        assert_eq!(stop().await["busy"], false);
         let req = json!({ "tool": "browser_tabs", "input": {}, "ctx": { "session": "c", "mode": "auto" } });
         assert_eq!(srv.handle(req.clone()).await["stopped"], true);
         srv.handle(json!({ "tool": "begin" })).await;

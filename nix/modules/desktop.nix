@@ -721,7 +721,7 @@ in
         EOF
         # Iliada's search (Spotlight for Iliada) in place of COSMIC's
         # launcher: Super shows it, Super+O asks Homer, Super+V is the
-        # clipboard history, Super+Escape stops Homer in an app. Tiling's "toggle orientation" moves from Super+O to
+        # clipboard history, Super+Escape stops Homer in an app, or else locks the screen. Tiling's "toggle orientation" moves from Super+O to
         # Super+Shift+O. Alt+Space still opens Homer's quick panel
         # (Super+Space stays the keyboard-layout switch). Super+N opens the
         # Notification Center, Super+Shift+N switches Do Not Disturb, Print
@@ -740,7 +740,7 @@ in
             (modifiers: [Super], key: "o"): Spawn("iliada-search homer"),
             (modifiers: [Super, Shift], key: "o"): ToggleOrientation,
             (modifiers: [Super], key: "v"): Spawn("iliada-search clipboard"),
-            (modifiers: [Super], key: "Escape"): Spawn("iliada-control stop"),
+            (modifiers: [Super], key: "Escape"): Spawn("iliada-control stop-or-lock"),
             (modifiers: [Alt], key: "space"): Spawn("iliada-ask"),
             (modifiers: [Super], key: "n"): Spawn("iliada-notification-center toggle"),
             (modifiers: [Super, Shift], key: "n"): Spawn("iliada dnd toggle"),
