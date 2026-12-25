@@ -11,6 +11,11 @@
   open question or side panel closes first. F11 goes in and out of it.
 - Ctrl+Left and Ctrl+Right move between workspaces with the Mac shortcuts.
   On most computers they did nothing.
+- ⌘Z in Files (Ctrl+Z without Mac shortcuts) takes back what you just did:
+  something moved to the Trash, renamed, moved or made. It is in the Edit
+  menu too.
+- An archive of one folder unpacks as that folder, not as a folder with
+  another inside.
 - On a computer without a graphics chip the bar and dock stay solid after a
   change of style; they turned see-through until the next sign-in.
 - Changing the style is quicker, and the bar and dock change once instead

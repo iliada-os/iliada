@@ -1,0 +1,383 @@
+diff --git a/src/app.rs b/src/app.rs
+index 753671f..aef4148 100644
+--- a/src/app.rs
++++ b/src/app.rs
+@@ -191,6 +191,7 @@ pub enum Action {
+     ToggleFoldersFirst,
+     ToggleShowHidden,
+     ToggleSort(HeadingOptions),
++    Undo,
+     WindowClose,
+     WindowNew,
+     ZoomDefault,
+@@ -272,6 +273,7 @@ impl Action {
+             Self::ToggleSort(sort) => {
+                 Message::TabMessage(entity_opt, tab::Message::ToggleSort(*sort))
+             }
++            Self::Undo => Message::UndoLast,
+             Self::WindowClose => Message::WindowClose,
+             Self::WindowNew => Message::WindowNew,
+             Self::ZoomDefault => Message::ZoomDefault(entity_opt),
+@@ -459,6 +461,7 @@ pub enum Message {
+     ToggleFoldersFirst,
+     ToggleShowHidden,
+     Undo(usize),
++    UndoLast,
+     UndoTrash(widget::ToastId, Arc<[PathBuf]>),
+     UndoTrashStart(Vec<TrashItem>),
+     WindowClose,
+@@ -746,6 +749,9 @@ pub struct App {
+     pending_operations: BTreeMap<u64, (Operation, Controller)>,
+     progress_operations: BTreeSet<u64>,
+     complete_operations: BTreeMap<u64, Operation>,
++    /// Iliada: what ⌘Z takes back, and the operations that are doing it now
++    history: crate::undo::History,
++    undoing: BTreeSet<u64>,
+     failed_operations: BTreeMap<u64, (Operation, Controller, String)>,
+     scrollable_id: widget::Id,
+     search_id: widget::Id,
+@@ -1389,6 +1395,11 @@ impl App {
+         let mut commands = Vec::with_capacity(4 * completed.len());
+         let mut op_sel = OperationSelection::default();
+         for (id, op_sel_pending) in completed {
++            if let Some((op, _)) = self.pending_operations.get(&id)
++                && !self.undoing.remove(&id)
++            {
++                self.history.done(op, &op_sel_pending);
++            }
+             op_sel.ignored.extend(op_sel_pending.ignored);
+             op_sel.selected.extend(op_sel_pending.selected);
+             if let Some((op, _)) = self.pending_operations.remove(&id) {
+@@ -2486,6 +2497,8 @@ impl Application for App {
+             pending_operations: BTreeMap::new(),
+             progress_operations: BTreeSet::new(),
+             complete_operations: BTreeMap::new(),
++            history: Default::default(),
++            undoing: BTreeSet::new(),
+             failed_operations: BTreeMap::new(),
+             scrollable_id: widget::Id::new("File Scrollable"),
+             search_id: widget::Id::new("File Search"),
+@@ -4826,8 +4839,19 @@ impl Application for App {
+             Message::Undo(_id) => {
+                 // TODO: undo
+             }
++            Message::UndoLast => match self.history.take() {
++                Some(crate::undo::Undo::Trashed(paths)) => {
++                    return self.update(Message::UndoTrash(widget::ToastId::default(), paths));
++                }
++                Some(crate::undo::Undo::Do(operation)) => {
++                    self.undoing.insert(self.pending_operation_id);
++                    return self.operation(operation);
++                }
++                None => {}
++            },
+             Message::UndoTrash(id, recently_trashed) => {
+                 self.toasts.remove(id);
++                self.history.forget_trashed(&recently_trashed);
+ 
+                 let mut paths = Vec::with_capacity(recently_trashed.len());
+                 let icon_sizes = self.config.tab.icon_sizes;
+@@ -4837,15 +4861,15 @@ impl Application for App {
+                         .await
+                     {
+                         Ok((_parent_item_opt, items)) => {
++                            let entries = items.iter().filter_map(|item| match &item.metadata {
++                                ItemMetadata::Trash { entry, .. } => Some(entry),
++                                _ => None,
++                            });
+                             for path in &*recently_trashed {
+-                                for item in &items {
+-                                    if let ItemMetadata::Trash { ref entry, .. } = item.metadata {
+-                                        let original_path = entry.original_path();
+-                                        if &original_path == path {
+-                                            paths.push(entry.clone());
+-                                        }
+-                                    }
+-                                }
++                                // Iliada: the last of that name. An older one in
++                                // the Trash came back too.
++                                let same = entries.clone().filter(|e| e.original_path() == *path);
++                                paths.extend(same.max_by_key(|e| e.time_deleted).cloned());
+                             }
+                         }
+                         Err(err) => {
+@@ -6477,6 +6501,7 @@ impl Application for App {
+             &self.modifiers,
+             &self.key_binds,
+             self.clipboard_has_content(),
++            !self.history.is_empty(),
+         )]
+     }
+ 
+diff --git a/src/key_bind.rs b/src/key_bind.rs
+index a82e25c..d93c54d 100644
+--- a/src/key_bind.rs
++++ b/src/key_bind.rs
+@@ -77,6 +77,7 @@ pub fn key_binds(mode: &tab::Mode) -> HashMap<KeyBind, Action> {
+         bind!([Shift], Key::Named(Named::Delete), PermanentlyDelete);
+         bind!([Shift], Key::Named(Named::Enter), OpenInNewWindow);
+         bind!([Ctrl], Key::Character("v".into()), Paste);
++        bind!([Ctrl], Key::Character("z".into()), Undo);
+         bind!([], Key::Named(Named::F2), Rename);
+     }
+ 
+diff --git a/src/lib.rs b/src/lib.rs
+index f2d04d7..3787eb8 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -33,6 +33,7 @@ mod spawn_detached;
+ pub mod tab;
+ mod thumbnail_cacher;
+ mod thumbnailer;
++mod undo;
+ pub(crate) mod trash;
+ mod zoom;
+ 
+diff --git a/src/menu.rs b/src/menu.rs
+index 4caa701..866b162 100644
+--- a/src/menu.rs
++++ b/src/menu.rs
+@@ -1,12 +1,12 @@
+ // SPDX-License-Identifier: GPL-3.0-only
+ 
+-use cosmic::{Element, theme};
+ use cosmic::app::Core;
+ use cosmic::iced::keyboard::Modifiers;
+ use cosmic::widget::menu::action::MenuAction;
+ use cosmic::widget::menu::key_bind::KeyBind;
+ use cosmic::widget::menu::{self, ItemHeight, ItemWidth, MenuBar};
+ use cosmic::widget::{self, responsive_menu_bar};
++use cosmic::{Element, theme};
+ use i18n_embed::LanguageLoader;
+ use mime_guess::Mime;
+ use std::collections::HashMap;
+@@ -555,6 +555,7 @@ pub fn menu_bar<'a>(
+     modifiers: &Modifiers,
+     key_binds: &HashMap<KeyBind, Action>,
+     clipboard_paste_available: bool,
++    can_undo: bool,
+ ) -> Element<'a, Message> {
+     let sort_options = tab_opt.map(Tab::sort_options);
+     let sort_item = |label, sort, dir| {
+@@ -649,6 +650,8 @@ pub fn menu_bar<'a>(
+                 (
+                     (fl!("edit")),
+                     vec![
++                        menu_button_optional(fl!("undo"), Action::Undo, can_undo),
++                        menu::Item::Divider,
+                         menu_button_optional(fl!("cut"), Action::Cut, selected > 0),
+                         menu_button_optional(fl!("copy"), Action::Copy, selected > 0),
+                         menu_button_optional(fl!("move-to"), Action::MoveTo, selected > 0),
+diff --git a/src/undo.rs b/src/undo.rs
+new file mode 100644
+index 0000000..8a3e4f1
+--- /dev/null
++++ b/src/undo.rs
+@@ -0,0 +1,207 @@
++//! Iliada: ⌘Z takes back the last thing done to files, as on a Mac.
++
++use crate::operation::{Operation, OperationSelection};
++use std::path::{Path, PathBuf};
++use std::sync::Arc;
++
++/// How many steps back there are.
++const STEPS: usize = 30;
++
++#[derive(Clone, Debug, PartialEq)]
++pub enum Undo {
++    /// Take these out of the Trash
++    Trashed(Arc<[PathBuf]>),
++    Do(Operation),
++}
++
++#[derive(Default)]
++pub struct History(Vec<Undo>);
++
++impl History {
++    /// Something was done: remember how to take it back.
++    pub fn done(&mut self, op: &Operation, result: &OperationSelection) {
++        if let Some(undo) = undo(op, result) {
++            if self.0.len() == STEPS {
++                self.0.remove(0);
++            }
++            self.0.push(undo);
++        }
++    }
++
++    /// The last thing that can still be taken back.
++    pub fn take(&mut self) -> Option<Undo> {
++        while let Some(undo) = self.0.pop() {
++            if still_can(&undo) {
++                return Some(undo);
++            }
++        }
++        None
++    }
++
++    /// Taken back another way, with the button of the message.
++    pub fn forget_trashed(&mut self, paths: &[PathBuf]) {
++        self.0
++            .retain(|u| !matches!(u, Undo::Trashed(trashed) if **trashed == *paths));
++    }
++
++    pub fn is_empty(&self) -> bool {
++        self.0.is_empty()
++    }
++}
++
++fn undo(op: &Operation, result: &OperationSelection) -> Option<Undo> {
++    match op {
++        Operation::Delete { paths } => Some(Undo::Trashed(paths.as_slice().into())),
++        Operation::Rename { from, to } => Some(Undo::Do(Operation::Rename {
++            from: to.clone(),
++            to: from.clone(),
++        })),
++        Operation::NewFolder { path } | Operation::NewFile { path } => {
++            Some(Undo::Do(Operation::Delete {
++                paths: vec![path.clone()],
++            }))
++        }
++        Operation::Move {
++            paths,
++            to,
++            cross_device_copy: false,
++        } => {
++            let home = paths.first()?.parent()?;
++            let moved: Vec<PathBuf> = paths
++                .iter()
++                .map(|p| p.file_name().map(|name| to.join(name)))
++                .collect::<Option<_>>()?;
++            // Skipped, or given another name: what is there is not it.
++            let as_asked = home != to
++                && paths.iter().all(|p| p.parent() == Some(home) && !there(p))
++                && result.selected.iter().all(|p| moved.contains(p));
++            as_asked.then(|| {
++                Undo::Do(Operation::Move {
++                    paths: moved,
++                    to: home.to_path_buf(),
++                    cross_device_copy: false,
++                })
++            })
++        }
++        _ => None,
++    }
++}
++
++/// Files change in other ways too. Never write over one that came since.
++fn still_can(undo: &Undo) -> bool {
++    match undo {
++        Undo::Do(Operation::Rename { from, to }) => there(from) && !there(to),
++        Undo::Do(Operation::Move { paths, to, .. }) => {
++            to.is_dir()
++                && paths
++                    .iter()
++                    .all(|p| there(p) && p.file_name().is_some_and(|n| !there(&to.join(n))))
++        }
++        Undo::Do(Operation::Delete { paths }) => paths.iter().all(|p| there(p)),
++        Undo::Trashed(paths) => paths.iter().all(|p| !there(p)),
++        Undo::Do(_) => true,
++    }
++}
++
++/// Also a link that leads nowhere.
++fn there(path: &Path) -> bool {
++    path.symlink_metadata().is_ok()
++}
++
++#[cfg(test)]
++mod tests {
++    use super::{History, STEPS, Undo};
++    use crate::operation::{Operation, OperationSelection};
++    use std::fs;
++    use std::path::{Path, PathBuf};
++
++    fn rename(from: &Path, to: &Path) -> Operation {
++        Operation::Rename {
++            from: from.into(),
++            to: to.into(),
++        }
++    }
++
++    fn moved(paths: &[&Path], to: &Path) -> Operation {
++        Operation::Move {
++            paths: paths.iter().map(PathBuf::from).collect(),
++            to: to.into(),
++            cross_device_copy: false,
++        }
++    }
++
++    #[test]
++    fn the_last_thing_is_taken_back_first() {
++        let dir = tempfile::tempdir().unwrap();
++        let (a, b, folder) = (
++            dir.path().join("a"),
++            dir.path().join("b"),
++            dir.path().join("folder"),
++        );
++        fs::create_dir(&folder).unwrap();
++        fs::write(folder.join("b"), "").unwrap();
++        let mut history = History::default();
++        history.done(&rename(&a, &b), &OperationSelection::default());
++        history.done(&moved(&[&b], &folder), &OperationSelection::default());
++        assert_eq!(
++            history.take(),
++            Some(Undo::Do(moved(&[&folder.join("b")], dir.path())))
++        );
++        fs::rename(folder.join("b"), &b).unwrap();
++        assert_eq!(history.take(), Some(Undo::Do(rename(&b, &a))));
++        assert_eq!(history.take(), None);
++    }
++
++    #[test]
++    fn nothing_new_is_written_over() {
++        let dir = tempfile::tempdir().unwrap();
++        let (a, b) = (dir.path().join("a"), dir.path().join("b"));
++        fs::write(&b, "").unwrap();
++        let mut history = History::default();
++        history.done(&rename(&a, &b), &OperationSelection::default());
++        fs::write(&a, "another").unwrap();
++        assert_eq!(history.take(), None);
++        // Deleted, and there is one with its name again.
++        let deleted = Operation::Delete {
++            paths: vec![a.clone()],
++        };
++        history.done(&deleted, &OperationSelection::default());
++        assert_eq!(history.take(), None);
++    }
++
++    #[test]
++    fn a_file_that_did_not_move_as_asked_stays() {
++        let dir = tempfile::tempdir().unwrap();
++        let (a, folder) = (dir.path().join("a"), dir.path().join("folder"));
++        fs::create_dir(&folder).unwrap();
++        fs::write(folder.join("a"), "there before").unwrap();
++        let mut history = History::default();
++        // Kept both: the moved one has another name.
++        let both = OperationSelection {
++            selected: vec![folder.join("a (Copy 1)")],
++            ..Default::default()
++        };
++        history.done(&moved(&[&a], &folder), &both);
++        assert!(history.is_empty());
++        // Skipped: it is still where it was.
++        fs::write(&a, "").unwrap();
++        history.done(&moved(&[&a], &folder), &OperationSelection::default());
++        assert!(history.is_empty());
++    }
++
++    #[test]
++    fn the_button_of_the_message_counts_too() {
++        let mut history = History::default();
++        let paths = vec![PathBuf::from("/nowhere/a")];
++        let deleted = Operation::Delete {
++            paths: paths.clone(),
++        };
++        history.done(&deleted, &OperationSelection::default());
++        history.forget_trashed(&paths);
++        assert!(history.is_empty());
++        for _ in 0..STEPS + 5 {
++            history.done(&deleted, &OperationSelection::default());
++        }
++        assert_eq!(history.0.len(), STEPS);
++    }
++}

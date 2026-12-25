@@ -198,8 +198,10 @@ in
             # While a question is open, keys are for it: Delete trashed the
             # file behind it. And its Open button is never cut off.
             ../patches/cosmic-files-keys-for-the-question.patch
-            # A double-clicked archive unpacks beside itself.
+            # A double-clicked archive unpacks beside itself, into one folder.
             ../patches/cosmic-files-unpack-here.patch
+            # ⌘Z takes back the last thing: deleted, renamed, moved, made.
+            ../patches/cosmic-files-undo.patch
           ];
         })));
         # A new document is offered a name to save it under, and Esc cancels
