@@ -229,7 +229,11 @@ in
         cosmic-player = patchLibcosmic (plainName "" (prev.cosmic-player.overrideAttrs (old: {
           patches = (old.patches or [ ]) ++ [ ../patches/cosmic-player-slow-start-and-full-screen.patch ];
         })));
-        cosmic-viewer = patchLibcosmic (plainName "s/COSMIC Viewer/Photos/; s/την Προβολή εικόνων COSMIC/τις Φωτογραφίες/; s/Προβολή εικόνων COSMIC/Φωτογραφίες/;" prev.cosmic-viewer);
+        cosmic-viewer = patchLibcosmic (plainName "s/COSMIC Viewer/Photos/; s/την Προβολή εικόνων COSMIC/τις Φωτογραφίες/; s/Προβολή εικόνων COSMIC/Φωτογραφίες/;" (prev.cosmic-viewer.overrideAttrs (old: {
+          # Photos without a picture says what it is for, and Command Z
+          # brings back a picture that was moved to the Trash.
+          patches = (old.patches or [ ]) ++ [ ../patches/cosmic-viewer-empty-and-undo.patch ];
+        })));
         cosmic-monitor = patchLibcosmic (plainName "s/COSMIC Monitor/System Monitor/; s/Εποπτεία COSMIC/Εποπτεία συστήματος/;" prev.cosmic-monitor);
         # File dialogs (Open, Save) come from the desktop portal.
         # The screenshot permission question shows COSMIC's camera, not a blank square.

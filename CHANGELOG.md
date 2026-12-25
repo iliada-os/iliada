@@ -11,6 +11,8 @@
   open question or side panel closes first. F11 goes in and out of it.
 - Ctrl+Left and Ctrl+Right move between workspaces with the Mac shortcuts.
   On most computers they did nothing.
+- Photos says what it is for when there are no pictures yet. Command
+  Backspace moves a picture to the Trash and Command Z brings it back.
 - Esc leaves full screen in every app, also those from agora, and Command W
   closes the ones that ignored it (Sudoku, Mines, Clocks, VLC). A film or
   game that went full screen by itself keeps Esc for itself, and so do

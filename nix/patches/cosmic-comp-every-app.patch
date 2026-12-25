@@ -1,5 +1,5 @@
 diff --git a/src/input/mac_keys.rs b/src/input/mac_keys.rs
-index 6304c79..1bdadc5 100644
+index 6304c79..95ee088 100644
 --- a/src/input/mac_keys.rs
 +++ b/src/input/mac_keys.rs
 @@ -53,6 +53,7 @@ pub enum MacKey {
@@ -49,7 +49,18 @@ index 6304c79..1bdadc5 100644
  }
  
  /// What the app in front should get for this key; None to pass it on as is.
-@@ -131,6 +148,16 @@ pub fn translate(key: Keysym, held: &ModifiersState, app: &str) -> Option<MacKey
+@@ -116,6 +133,10 @@ pub fn translate(key: Keysym, held: &ModifiersState, app: &str) -> Option<MacKey
+     if !held.logo || held.alt {
+         return None;
+     }
++    if app == "com.system76.CosmicViewer" && key == Keysym::BackSpace && !held.shift {
++        // Photos: the picture goes to the Trash.
++        return send(Some(DELETE), false, false);
++    }
+     if app == "com.system76.CosmicFiles" && !held.shift {
+         // As in the Finder. Not with Shift: Files then deletes for good.
+         match key {
+@@ -131,6 +152,16 @@ pub fn translate(key: Keysym, held: &ModifiersState, app: &str) -> Option<MacKey
          Keysym::Right => send(Some(END), false, false),
          Keysym::Up => send(Some(HOME), true, false),
          Keysym::Down => send(Some(END), true, false),
@@ -66,7 +77,14 @@ index 6304c79..1bdadc5 100644
          // Back and forward.
          Keysym::bracketleft if !held.shift => send(Some(LEFT), false, true),
          Keysym::bracketright if !held.shift => send(Some(RIGHT), false, true),
-@@ -376,7 +403,54 @@ mod tests {
+@@ -372,11 +403,61 @@ mod tests {
+         };
+         let press = |key, names, app| translate(key, &held(names), app);
+         assert_eq!(press(Keysym::BackSpace, "cmd", files), to(DELETE, false));
++        let photos = "com.system76.CosmicViewer";
++        assert_eq!(press(Keysym::BackSpace, "cmd", photos), to(DELETE, false));
++        assert_eq!(press(Keysym::BackSpace, "cmd shift", photos), None);
+         assert_eq!(press(Keysym::Up, "cmd", files), to(UP, true));
          assert_eq!(press(Keysym::Down, "cmd", files), to(ENTER, false));
          // Never the Shift+Delete that deletes for good.
          assert_eq!(press(Keysym::BackSpace, "cmd shift", files), None);
