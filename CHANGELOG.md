@@ -11,6 +11,9 @@
   open question or side panel closes first. F11 goes in and out of it.
 - Ctrl+Left and Ctrl+Right move between workspaces with the Mac shortcuts.
   On most computers they did nothing.
+- With Mac shortcuts, Command Backspace clears a line up to its start, in
+  text fields, browsers, Text Editor and the terminal. In Files it still
+  moves to the Trash.
 - Command F in Homer searches your conversations, and Esc shows them all
   again.
 - Settings asks before it removes a user, and says that their files stay. You

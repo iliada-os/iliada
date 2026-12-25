@@ -1,0 +1,37 @@
+diff --git a/src/widget/text_input/input.rs b/src/widget/text_input/input.rs
+index c309953..88d2e44 100644
+--- a/src/widget/text_input/input.rs
++++ b/src/widget/text_input/input.rs
+@@ -2141,7 +2141,7 @@ pub fn update<'a, Message: Clone + 'static>(
+                         if platform::is_jump_modifier_pressed(modifiers)
+                             && state.cursor.selection(value).is_none()
+                         {
+-                            if is_secure {
++                            if deletes_to_start(is_secure, modifiers) {
+                                 let cursor_pos = state.cursor.end(value);
+                                 state.cursor.select_range(0, cursor_pos);
+                             } else {
+@@ -3598,3 +3598,23 @@ impl<Message: Clone + 'static> iced_core::widget::text::HasSelectableText
+         Some(state.paste_text(&filtered))
+     }
+ }
++
++/// Ctrl with Backspace takes a word; with Shift too, all up to the start, as
++/// browsers do. The desktop sends that for Command Backspace. A hidden
++/// password does not tell where its words are.
++fn deletes_to_start(is_secure: bool, held: keyboard::Modifiers) -> bool {
++    is_secure || held.shift()
++}
++
++#[cfg(test)]
++mod iliada_tests {
++    use super::*;
++
++    #[test]
++    fn command_backspace_clears_to_the_start() {
++        let word = keyboard::Modifiers::CTRL;
++        assert!(!deletes_to_start(false, word));
++        assert!(deletes_to_start(false, word | keyboard::Modifiers::SHIFT));
++        assert!(deletes_to_start(true, word));
++    }
++}

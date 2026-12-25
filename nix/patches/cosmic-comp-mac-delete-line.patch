@@ -1,0 +1,55 @@
+diff --git a/src/input/mac_keys.rs b/src/input/mac_keys.rs
+index 6304c79..b4ab925 100644
+--- a/src/input/mac_keys.rs
++++ b/src/input/mac_keys.rs
+@@ -53,6 +53,7 @@ pub enum MacKey {
+ }
+ 
+ // Keycodes as xkb counts them (the kernel's, plus 8).
++const U: u32 = 30;
+ const ENTER: u32 = 36;
+ const HOME: u32 = 110;
+ const UP: u32 = 111;
+@@ -131,6 +132,16 @@ pub fn translate(key: Keysym, held: &ModifiersState, app: &str) -> Option<MacKey
+         Keysym::Right => send(Some(END), false, false),
+         Keysym::Up => send(Some(HOME), true, false),
+         Keysym::Down => send(Some(END), true, false),
++        // All up to the start of the line: Ctrl+U in a terminal, and what
++        // browsers and most apps have for it.
++        Keysym::BackSpace if held.shift || app == "com.system76.CosmicFiles" => None,
++        Keysym::BackSpace if is_terminal(app) => send(Some(U), true, false),
++        Keysym::BackSpace => Some(MacKey::Send {
++            code: None,
++            ctrl: true,
++            alt: false,
++            shift: true,
++        }),
+         // Back and forward.
+         Keysym::bracketleft if !held.shift => send(Some(LEFT), false, true),
+         Keysym::bracketright if !held.shift => send(Some(RIGHT), false, true),
+@@ -376,7 +387,24 @@ mod tests {
+         assert_eq!(press(Keysym::Down, "cmd", files), to(ENTER, false));
+         // Never the Shift+Delete that deletes for good.
+         assert_eq!(press(Keysym::BackSpace, "cmd shift", files), None);
+-        assert_eq!(press(Keysym::BackSpace, "cmd", "gimp"), None);
++    }
++
++    #[test]
++    fn command_backspace_clears_to_the_start_of_the_line() {
++        let press = |names, app| translate(Keysym::BackSpace, &held(names), app);
++        let send = |code, shift| {
++            Some(MacKey::Send {
++                code,
++                ctrl: true,
++                alt: false,
++                shift,
++            })
++        };
++        assert_eq!(press("cmd", "firefox"), send(None, true));
++        assert_eq!(press("cmd", "com.system76.CosmicTerm"), send(Some(U), false));
++        assert_eq!(press("cmd shift", "firefox"), None);
++        // A word.
++        assert_eq!(press("opt", "firefox"), send(None, false));
+     }
+ 
+     #[test]

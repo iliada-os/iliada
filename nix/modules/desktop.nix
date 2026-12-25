@@ -159,7 +159,10 @@ in
         # reaches the text behind the question.
         patchLibcosmic = pkg: patchQuietExit (patchMenuKeys (patchHover (patchWindows pkg)));
         # With Mac shortcuts on, menus say ⌘C and not "Ctrl + C".
-        patchMenuKeys = patchLibcosmicWith ../patches/libcosmic-mac-key-names.patch;
+        # Command Backspace clears a text field up to its start.
+        patchMenuKeys = pkg:
+          patchLibcosmicWith ../patches/libcosmic-delete-to-start.patch
+            (patchLibcosmicWith ../patches/libcosmic-mac-key-names.patch pkg);
         patchWindows = pkg:
           patchLibcosmicWith ../patches/libcosmic-dialog-keys.patch
             (patchLibcosmicWith ../patches/libcosmic-window-buttons.patch pkg);
@@ -206,7 +209,7 @@ in
         })));
         # A new document is offered a name to save it under, and Esc cancels
         # the question about saving. The left and right arrows leave selected
-        # text at its start or end.
+        # text at its start or end, and Command Backspace clears the line.
         cosmic-edit = patchLibcosmic (plainName "" (prev.cosmic-edit.overrideAttrs (old: {
           patches = (old.patches or [ ]) ++ [
             ../patches/cosmic-edit-esc-cancels.patch
@@ -376,6 +379,8 @@ in
             # The magnifier's close button turns it off. It hid its bar for
             # ever and left the screen big.
             ../patches/cosmic-comp-magnifier-off.patch
+            # Command Backspace clears up to the start of the line.
+            ../patches/cosmic-comp-mac-delete-line.patch
           ];
           env = (old.env or { }) // { CARGO_PROFILE_RELEASE_LTO = "thin"; };
           # On a PC with a graphics chip, GTK 4 apps (Calculator, Text Editor,

@@ -1,5 +1,5 @@
 diff --git a/src/text_box.rs b/src/text_box.rs
-index de7050a..c04d4dd 100644
+index de7050a..fd82d9f 100644
 --- a/src/text_box.rs
 +++ b/src/text_box.rs
 @@ -999,6 +999,15 @@ where
@@ -18,7 +18,16 @@ index de7050a..c04d4dd 100644
              let cursor = editor.cursor();
              match editor.selection() {
                  Selection::None => {
-@@ -1483,3 +1492,32 @@ impl operation::Focusable for State {
+@@ -1083,7 +1092,7 @@ where
+                     shell.capture_event();
+                 }
+                 Named::Backspace => {
+-                    delete_modifiers(&mut editor, Motion::LeftWord, *modifiers);
++                    delete_modifiers(&mut editor, backspace_motion(*modifiers), *modifiers);
+                     editor.action(Action::Backspace);
+                     editor.set_redraw(true);
+                     shell.capture_event();
+@@ -1483,3 +1492,49 @@ impl operation::Focusable for State {
          self.is_focused = false;
      }
  }
@@ -35,9 +44,26 @@ index de7050a..c04d4dd 100644
 +    }
 +}
 +
++/// How far Ctrl+Backspace goes: a word, or with Shift to the start of the
++/// line, as in browsers. The desktop sends that for Command Backspace.
++fn backspace_motion(held: Modifiers) -> Motion {
++    if held.shift() {
++        Motion::Home
++    } else {
++        Motion::LeftWord
++    }
++}
++
 +#[cfg(test)]
 +mod iliada_tests {
 +    use super::*;
++
++    #[test]
++    fn command_backspace_clears_to_the_start_of_the_line() {
++        assert_eq!(backspace_motion(Modifiers::CTRL), Motion::LeftWord);
++        let both = Modifiers::CTRL | Modifiers::SHIFT;
++        assert_eq!(backspace_motion(both), Motion::Home);
++    }
 +
 +    #[test]
 +    fn arrows_leave_a_selection_at_its_side() {
