@@ -85,6 +85,10 @@ they belong; keep each one short enough to act on.
 
 ## To check
 
+- With the Notifications panel open, the edge of a banner shows behind it.
+  Banners should go away when the panel opens.
+- The clock once ignored a click right after three notifications came in.
+  It did not happen again; keep an eye on it.
 - Apps written only in JavaScript or Python (Weather, Sound Recorder,
   Drawing, Foliate) are packaged without what runs them: the app builder
   follows an app's dependencies only when it has compiled programs of its
