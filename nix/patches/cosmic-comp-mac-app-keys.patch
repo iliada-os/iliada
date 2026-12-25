@@ -127,10 +127,10 @@ index 42c776b..fb21863 100644
                      let mut shell = self.common.shell.write();
 diff --git a/src/input/mac_keys.rs b/src/input/mac_keys.rs
 new file mode 100644
-index 0000000..3fa4c5c
+index 0000000..3b4ddb2
 --- /dev/null
 +++ b/src/input/mac_keys.rs
-@@ -0,0 +1,304 @@
+@@ -0,0 +1,343 @@
 +//! Iliada: the ⌘ key in apps, with Mac shortcuts on.
 +//!
 +//! Apps here listen for Ctrl. Holding ⌘ and pressing C sends the app Ctrl+C,
@@ -196,8 +196,16 @@ index 0000000..3fa4c5c
 +        || app.contains("xterm")
 +}
 +
++/// Apps whose windows have no tabs, and that do nothing with Ctrl+W: Iliada's
++/// own, and COSMIC's but for the three with tabs.
 +fn closes_as_a_whole(app: &str) -> bool {
-+    app == "com.system76.CosmicSettings" || app.starts_with("org.iliada.")
++    const WITH_TABS: [&str; 3] = [
++        "com.system76.CosmicFiles",
++        "com.system76.CosmicEdit",
++        "com.system76.CosmicTerm",
++    ];
++    app.starts_with("org.iliada.")
++        || (app.starts_with("com.system76.") && !WITH_TABS.contains(&app))
 +}
 +
 +/// What the app in front should get for this key; None to pass it on as is.
@@ -433,6 +441,37 @@ index 0000000..3fa4c5c
 +        );
 +        assert!(!makes_room(&binding(false, false, Keysym::n)));
 +        assert!(!makes_room(&binding(true, false, Keysym::Escape)));
++    }
++
++    #[test]
++    fn command_w_closes_every_window_without_tabs() {
++        let logo = ModifiersState {
++            logo: true,
++            ..Default::default()
++        };
++        for app in [
++            "CosmicPlayer",
++            "CosmicViewer",
++            "CosmicReader",
++            "CosmicMonitor",
++            "CosmicSettings",
++        ] {
++            let app = format!("com.system76.{app}");
++            assert_eq!(
++                translate(Keysym::w, &logo, &app),
++                Some(MacKey::CloseWindow),
++                "{app}"
++            );
++        }
++        // Their own Ctrl+W closes a tab first.
++        for app in ["CosmicFiles", "CosmicEdit", "CosmicTerm"] {
++            let app = format!("com.system76.{app}");
++            assert_ne!(
++                translate(Keysym::w, &logo, &app),
++                Some(MacKey::CloseWindow),
++                "{app}"
++            );
++        }
 +    }
 +}
 diff --git a/src/input/mod.rs b/src/input/mod.rs

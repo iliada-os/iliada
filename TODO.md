@@ -272,3 +272,11 @@ they belong; keep each one short enough to act on.
 
 - Renaming the computer: COSMIC's own field did nothing on Iliada and is
   gone. Add one to Settings, About that changes Iliada's configuration.
+
+- In the Mac-like style, GNOME's apps (Calculator) have grey window buttons
+  on the left, not the red, yellow and green ones. GTK takes them from a
+  style sheet that the sandbox could lend, as it does the desktop's
+  settings.
+
+- Nothing opens an email link (`mailto:`) until a mail app is installed.
+  Offer one in agora, or open the person's web mail.
