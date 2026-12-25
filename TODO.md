@@ -283,3 +283,11 @@ they belong; keep each one short enough to act on.
 
 - Settings, Appearance: in light mode no accent color has the tick, though
   the Mac-like blue is in use.
+
+- Text Editor: quitting with one new note offers a grey "Save all" next to
+  "Save as". Ask as ⌘W does, with one "Save".
+
+- "How do you want to open": Files is in its own list. Leave it out.
+
+- Classic: on a screen up to 1600 wide some icons of the taskbar go behind
+  "•••". Smaller icons, or the apps on the left.

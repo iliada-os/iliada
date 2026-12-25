@@ -1,0 +1,58 @@
+diff --git a/src/app.rs b/src/app.rs
+index c1e06da..85b0f72 100644
+--- a/src/app.rs
++++ b/src/app.rs
+@@ -281,16 +281,14 @@ impl CosmicNotifications {
+             self.pending_notifications.push(notification);
+             return Task::none();
+         }
+-        let mut timeout = u32::try_from(notification.expire_timeout).unwrap_or(3000);
+         let max_timeout = if notification.urgency() == 2 {
+             self.config.max_timeout_urgent
+         } else if notification.urgency() == 1 {
+             self.config.max_timeout_normal
+         } else {
+             self.config.max_timeout_low
+-        }
+-        .unwrap_or(u32::try_from(notification.expire_timeout).unwrap_or(3000));
+-        timeout = timeout.min(max_timeout);
++        };
++        let timeout = shown_for(notification.expire_timeout, max_timeout);
+ 
+         let mut tasks = vec![if timeout > 0 {
+             iced::Task::perform(
+@@ -927,3 +925,34 @@ impl cosmic::Application for CosmicNotifications {
+         ])
+     }
+ }
++
++/// How long a message stays, in milliseconds; 0 is until the person closes
++/// it. One that asks for no time of its own (-1) stays as long as its kind
++/// may: time to read it, and an urgent one until it is closed.
++fn shown_for(asked: i32, longest: Option<u32>) -> u32 {
++    match (u32::try_from(asked), longest) {
++        (Ok(asked), Some(longest)) => asked.min(longest),
++        (Ok(asked), None) => asked,
++        (Err(_), longest) => longest.unwrap_or(0),
++    }
++}
++
++#[cfg(test)]
++mod iliada_tests {
++    use super::shown_for;
++    use cosmic_notifications_config::NotificationsConfig;
++
++    #[test]
++    fn a_message_stays_long_enough_to_read() {
++        let kinds = NotificationsConfig::default();
++        assert_eq!(shown_for(-1, kinds.max_timeout_normal), 5000);
++        assert_eq!(shown_for(-1, kinds.max_timeout_low), 3000);
++        // Urgent: until it is closed.
++        assert_eq!(shown_for(-1, kinds.max_timeout_urgent), 0);
++        // Its own time, up to the longest.
++        assert_eq!(shown_for(2000, kinds.max_timeout_normal), 2000);
++        assert_eq!(shown_for(60_000, kinds.max_timeout_normal), 5000);
++        assert_eq!(shown_for(60_000, kinds.max_timeout_urgent), 60_000);
++        assert_eq!(shown_for(0, kinds.max_timeout_normal), 0);
++    }
++}

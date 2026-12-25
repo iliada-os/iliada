@@ -287,6 +287,8 @@ in
           patches = (old.patches or [ ]) ++ [
             ../patches/cosmic-notifications-iliada.patch
             ../patches/cosmic-notifications-panel-wait.patch
+            # Messages stay 5 seconds, not 3, and urgent ones until closed.
+            ../patches/cosmic-notifications-reading-time.patch
           ];
         });
         # A sandboxed app's window that does not name itself (Google Chrome's
