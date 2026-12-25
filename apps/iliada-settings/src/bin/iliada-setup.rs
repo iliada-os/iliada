@@ -12,14 +12,15 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use cosmic::app::{Settings, Task};
-use cosmic::iced::{Alignment, Background, Length, Size};
+use cosmic::iced::keyboard::{self, key::Named};
+use cosmic::iced::{Alignment, Background, Length, Size, Subscription, event};
 use cosmic::widget;
 use cosmic::{ApplicationExt, Core, Element, executor};
 use futures_util::StreamExt;
 use iliada_catalog::AppEntry;
 use iliada_settings::account::{self, Account};
 use iliada_settings::i18n::{LANGUAGE_NAMES, ago, is_greek, session_has_language};
-use iliada_settings::{Progress, fl, open_url, run};
+use iliada_settings::{Progress, fl, open_url, run, style};
 use iliada_store::{Store, StoreConfig};
 use iliada_system::client;
 use iliada_system::one_window::{self, Turn};
@@ -85,6 +86,12 @@ enum Message {
     InstallApps,
     /// One of `iliada_system::settings::LANGUAGES`.
     Language(usize),
+    /// Light (false) or dark.
+    Dark(bool),
+    /// To the page before.
+    Back,
+    /// Enter: the page's main button.
+    Enter,
     LogOut,
     Finish,
 }
@@ -112,9 +119,77 @@ struct App {
     /// Names of the ticked apps.
     picked: BTreeSet<String>,
     icons: BTreeMap<String, widget::icon::Handle>,
+    /// The chosen apps are on their way: that page is behind us.
+    installing: bool,
+}
+
+/// The page before `step`, as the Back button goes; None where there is no
+/// way back. `backup`: this computer can be backed up. `account`: there is
+/// an account page.
+fn previous(step: &Step, backup: bool, account: bool, installing: bool) -> Option<Step> {
+    let before_choice = if account { Step::Account } else { Step::Welcome };
+    match step {
+        Step::Account => Some(Step::Welcome),
+        Step::Choice => Some(before_choice),
+        Step::PickBackup => Some(Step::Choice),
+        Step::Apps if backup => Some(Step::Choice),
+        Step::Apps => Some(before_choice),
+        Step::NameBackup if !installing => Some(Step::Apps),
+        // The sign-in has a button of its own.
+        Step::Welcome | Step::SignIn { .. } | Step::NameBackup | Step::Working | Step::Done => None,
+    }
 }
 
 impl App {
+    fn previous(&self) -> Option<Step> {
+        previous(&self.step, self.backup_possible(), !self.account.coming_soon(), self.installing)
+    }
+
+    /// What the page's main (coloured) button does, for Enter.
+    fn main_button(&self) -> Option<Message> {
+        match &self.step {
+            Step::Welcome => Some(Message::Go(Step::Account)),
+            Step::Account if self.account.in_flow() => None,
+            Step::Account if self.account.coming_soon() || self.account.signed_in() => Some(Message::Go(Step::Choice)),
+            Step::Choice => Some(Message::Go(Step::Apps)),
+            Step::SignIn { .. } => self.code.is_some().then_some(Message::OpenGitHub),
+            Step::Apps => match &self.picks {
+                Some(Ok(_)) => Some(Message::InstallApps),
+                Some(Err(_)) => Some(Message::Go(Step::NameBackup)),
+                None => None,
+            },
+            Step::NameBackup => match self.status.as_ref().and_then(|s| s.backup.account.as_ref()) {
+                Some(_) => Some(Message::EnableBackup),
+                None => Some(Message::SignIn(Step::NameBackup)),
+            },
+            Step::Done => Some(Message::Finish),
+            // Several backups, or an account to sign in to: one to choose.
+            Step::Account | Step::PickBackup | Step::Working => None,
+        }
+    }
+
+    /// Light or dark, as two small cards.
+    fn light_or_dark(&self) -> Element<'_, Message> {
+        let spacing = cosmic::theme::spacing();
+        let now = cosmic::theme::is_dark();
+        let choice = |label: String, icon: &'static str, dark: bool| {
+            let row = widget::row::with_capacity(2)
+                .push(widget::icon::from_name(icon).size(20).icon())
+                .push(widget::text::heading(label))
+                .spacing(spacing.space_xs)
+                .align_y(Alignment::Center);
+            widget::button::custom(row)
+                .on_press(Message::Dark(dark))
+                .class(card_class(now == dark))
+                .padding(spacing.space_s)
+        };
+        widget::row::with_capacity(2)
+            .push(choice(fl!("setup-light"), "weather-clear-symbolic", false))
+            .push(choice(fl!("setup-dark"), "weather-clear-night-symbolic", true))
+            .spacing(spacing.space_s)
+            .into()
+    }
+
     fn backup_possible(&self) -> bool {
         self.status.as_ref().is_some_and(|s| s.admin && s.backup.available)
     }
@@ -435,6 +510,7 @@ impl cosmic::Application for App {
             picks: None,
             picked: BTreeSet::new(),
             icons: BTreeMap::new(),
+            installing: false,
         };
         app.set_header_title(fl!("setup-welcome"));
         let title = match app.core.main_window_id() {
@@ -469,8 +545,10 @@ impl cosmic::Application for App {
                     // No Iliada accounts yet: nothing to show, on to the next step.
                     step = Step::Choice;
                 }
-                if self.step == Step::Account && self.account.signed_in() {
-                    self.summary.push(fl!("summary-account"));
+                // Once, also for someone who went back and forth.
+                let account = fl!("summary-account");
+                if self.step == Step::Account && self.account.signed_in() && !self.summary.contains(&account) {
+                    self.summary.push(account);
                 }
                 self.step = match step {
                     // Nothing to restore from or back up to: on to the apps, then the end.
@@ -590,6 +668,7 @@ impl cosmic::Application for App {
                         self.error = Some(fl!("install-start-failed", error = e.to_string()));
                         return Task::none();
                     }
+                    self.installing = true;
                     self.summary.push(fl!("summary-downloading", count = names.len(), apps = and_list(&names)));
                 }
                 return self.update(Message::Go(Step::NameBackup));
@@ -603,6 +682,22 @@ impl cosmic::Application for App {
                 self.next = Step::Welcome;
                 let request = Request::SetLanguage { locale: (*locale).to_owned() };
                 return self.start(request, fl!("activity-language"), Step::Welcome);
+            }
+            Message::Dark(dark) => {
+                if let Err(e) = style::set_dark(&style::user_config_root(), dark) {
+                    self.error = Some(e.to_string());
+                }
+            }
+            Message::Back => {
+                if let Some(step) = self.previous() {
+                    self.error = None;
+                    self.step = step;
+                }
+            }
+            Message::Enter => {
+                if let Some(m) = self.main_button() {
+                    return self.update(m);
+                }
             }
             Message::LogOut => {
                 // Setup opens again after logging in, in the new language.
@@ -621,11 +716,31 @@ impl cosmic::Application for App {
         Task::none()
     }
 
+    /// Enter goes on. Not while it is held down, which would run through
+    /// every page, and not when a button or a text field took it.
+    fn subscription(&self) -> Subscription<Message> {
+        event::listen_with(|event, status, _| match event {
+            cosmic::iced::Event::Keyboard(keyboard::Event::KeyPressed {
+                key: keyboard::Key::Named(Named::Enter),
+                repeat: false,
+                ..
+            }) if status == event::Status::Ignored => Some(Message::Enter),
+            _ => None,
+        })
+    }
+
+    fn header_start(&self) -> Vec<Element<'_, Message>> {
+        match self.previous() {
+            Some(_) => vec![widget::button::text(fl!("back")).on_press(Message::Back).into()],
+            None => Vec::new(),
+        }
+    }
+
     fn view(&self) -> Element<'_, Message> {
         let spacing = cosmic::theme::spacing();
         match &self.step {
             Step::Welcome => {
-                let mut content: Vec<Element<_>> = Vec::new();
+                let mut content: Vec<Element<_>> = vec![self.light_or_dark()];
                 // The language, for an administrator (it is the whole computer's).
                 if let Some(s) = self.status.as_ref().filter(|s| s.admin) {
                     let selected = iliada_system::settings::LANGUAGES.iter().position(|(l, _)| *l == s.language);
@@ -859,6 +974,26 @@ fn account_action(m: account::Msg) -> cosmic::Action<Message> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn back_goes_to_the_page_before() {
+        let back = |step, backup, account| previous(&step, backup, account, false);
+        // Every page the person can go on from has a way back to the first.
+        for (backup, account) in [(true, true), (true, false), (false, true), (false, false)] {
+            let mut step = Step::NameBackup;
+            for _ in 0..4 {
+                step = back(step.clone(), backup, account).unwrap_or(step);
+            }
+            assert_eq!(step, Step::Welcome, "backup {backup}, account {account}");
+        }
+        // Pages that were skipped on the way are skipped on the way back.
+        assert_eq!(back(Step::Apps, false, false), Some(Step::Welcome));
+        assert_eq!(back(Step::Choice, true, true), Some(Step::Account));
+        // Not into work that is going on or done.
+        assert_eq!(back(Step::Working, true, true), None);
+        assert_eq!(back(Step::Done, true, true), None);
+        assert_eq!(previous(&Step::NameBackup, true, true, true), None, "the apps are already installing");
+    }
 
     fn app(id: &str, name: &str, size: u64) -> AppEntry {
         serde_json::from_value(serde_json::json!({

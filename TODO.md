@@ -80,22 +80,17 @@ they belong; keep each one short enough to act on.
     on what they are for: nmap, Wireshark, Metasploit, Burp Suite, sqlmap,
     hashcat, John the Ripper, aircrack-ng, Ghidra (all in nixpkgs).
 
-15. **Welcome.** A choice of light or dark, a Back button, and Enter goes on.
-
-16. **The volume slider ends at 100.** In the bar and in Settings, Sound,
-    it goes to 150, so "100" sits two thirds along.
-
-17. **⌘ in menus.** With the Mac shortcuts on, menus say ⌘C, not "Ctrl + C"
+15. **⌘ in menus.** With the Mac shortcuts on, menus say ⌘C, not "Ctrl + C"
     or "Super + Escape", in the apps and in the power menu.
 
-18. **A double-clicked zip unpacks where it is.**
+16. **A double-clicked zip unpacks where it is.**
 
-19. **Text Editor hides line numbers in plain notes.** Code keeps them.
+17. **Text Editor hides line numbers in plain notes.** Code keeps them.
 
-20. **Email links.** A click on a `mailto:` link with no mail app installed
+18. **Email links.** A click on a `mailto:` link with no mail app installed
     offers one from agora.
 
-21. **Backup without a GitHub account.** To a backup server of our own, kept
+19. **Backup without a GitHub account.** To a backup server of our own, kept
     in its own repository. Waits for that server.
 
 ## To check

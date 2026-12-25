@@ -363,6 +363,9 @@ pub fn write_defaults(dir: &Path, wallpapers: &Path) -> Result<()> {
     }
     let wallpaper = wallpaper_entry(&wallpapers.join(Style::DEFAULT.wallpaper()));
     write_key(&root, "com.system76.CosmicBackground", 1, "all", &wallpaper)?;
+    // The volume ends at 100: the bar, the keys and Settings, Sound, where a
+    // switch allows more.
+    write_key(&root, "com.system76.CosmicAudio", 1, "amplification_sink", "false")?;
     // Off until Settings turns Mac shortcuts on. Written so the compositor
     // finds the key instead of logging that it is missing.
     write_key(&root, "com.system76.CosmicComp", 1, "mac_shortcuts", "false")?;
@@ -372,6 +375,12 @@ pub fn write_defaults(dir: &Path, wallpapers: &Path) -> Result<()> {
         write_key(&root, "com.system76.CosmicComp", 1, key, value)?;
     }
     Ok(())
+}
+
+/// Light or dark, chosen by the person: it stays so at sunrise and sunset.
+pub fn set_dark(root: &Path, dark: bool) -> Result<()> {
+    write_key(root, THEME_MODE_ID, ThemeMode::VERSION, "auto_switch", "false")?;
+    write_key(root, THEME_MODE_ID, ThemeMode::VERSION, "is_dark", &dark.to_string())
 }
 
 /// COSMIC's compositor defaults, as cosmic-config writes them. Workspaces
@@ -788,6 +797,19 @@ mod tests {
     }
 
     #[test]
+    fn choosing_light_or_dark_stays_at_sunset() {
+        let root = temp("light").join("cosmic");
+        write_key(&root, THEME_MODE_ID, 1, "auto_switch", "true").unwrap();
+        for dark in [false, true] {
+            set_dark(&root, dark).unwrap();
+            let mode = Config::with_custom_path(THEME_MODE_ID, 1, root.parent().unwrap().to_owned()).unwrap();
+            let mode = ThemeMode::get_entry(&mode).unwrap();
+            assert_eq!((mode.is_dark, mode.auto_switch), (dark, false));
+        }
+        std::fs::remove_dir_all(root.parent().unwrap()).unwrap();
+    }
+
+    #[test]
     fn a_personal_wallpaper_is_recognised() {
         let config = temp("own");
         let root = config.join("cosmic");
@@ -809,6 +831,8 @@ mod tests {
         let bg = std::fs::read_to_string(root.join("com.system76.CosmicBackground/v1/all")).unwrap();
         assert!(bg.contains("/nix/store/x-wallpapers/share/backgrounds/iliada/dunes.png"), "{bg}");
         assert_eq!(read_key(&root, "com.system76.CosmicTk", "mac_window_buttons").as_deref(), Some("true"));
+        // The volume slider ends at 100.
+        assert_eq!(read_key(&root, "com.system76.CosmicAudio", "amplification_sink").as_deref(), Some("false"));
         assert!(root.join("com.system76.CosmicPanel/v1/entries").exists());
         assert_eq!(
             std::fs::read_to_string(root.join("com.system76.CosmicComp/v1/mac_shortcuts")).unwrap().trim(),

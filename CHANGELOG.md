@@ -133,6 +133,9 @@
   when one is in use.
 - Search understands words typed with the other keyboard layout on:
   "σεττινγσ" finds Settings and "arxe;ia" finds Files.
+- Welcome asks for light or dark, has a Back button, and Enter goes on.
+- The volume ends at 100, in the bar, with the keys and in Settings. A switch
+  in Settings, Sound allows more.
 
 ## 0.2.19 (2026-12-24)
 

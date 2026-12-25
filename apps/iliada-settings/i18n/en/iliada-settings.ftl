@@ -653,3 +653,5 @@ job-no-internet = No internet connection, so nothing was changed. Connect and tr
 job-failed = That did not work, and nothing was changed. Try again in a little while.
 developer-services = Show services for developers
 developer-services-desc = Web server, databases, Docker and remote login.
+setup-light = Light
+setup-dark = Dark
