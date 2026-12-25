@@ -119,6 +119,13 @@
         stop("^(/[^ ]*/)?iliada-setup --first-run")
         machine.wait_until_succeeds(f"! {PROCS} | grep -E '^(/[^ ]*/)?iliada-setup --first-run'", timeout=30)
 
+    with subtest("everyday files have an app that opens them"):
+        kinds = "image/jpeg image/png text/plain application/pdf video/mp4 inode/directory"
+        kinds += " audio/mpeg audio/mp4 audio/flac audio/ogg audio/vnd.wave audio/x-ms-wma"
+        for kind in kinds.split():
+            app = session(f"XDG_DATA_DIRS=/run/current-system/sw/share xdg-mime query default {kind}").strip()
+            assert app.endswith(".desktop"), f"nothing opens {kind}"
+
     with subtest("Settings opens one window, also when asked twice at once"):
         session("setsid cosmic-settings >/tmp/settings-1.log 2>&1 & sleep 1; setsid cosmic-settings >/tmp/settings-2.log 2>&1 &")
         try:

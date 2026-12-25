@@ -173,7 +173,11 @@ in
         });
       in {
         cosmic-files = patchLibcosmic (plainName "" (prev.cosmic-files.overrideAttrs (old: {
-          patches = (old.patches or [ ]) ++ [ ../patches/cosmic-files-app-bundles.patch ];
+          patches = (old.patches or [ ]) ++ [
+            ../patches/cosmic-files-app-bundles.patch
+            # A file that no app opens: ask which app, not nothing at all.
+            ../patches/cosmic-files-ask-how-to-open.patch
+          ];
         })));
         # A new document is offered a name to save it under, and Esc cancels
         # the question about saving.
@@ -687,6 +691,13 @@ in
         settings=$apps/com.system76.CosmicSettings.desktop
         if [ -f "$settings" ] && ! grep -q '^SingleMainWindow=' "$settings"; then
           sed -i '/^\[Desktop Entry\]$/a SingleMainWindow=true' "$settings"
+        fi
+        # Media Player plays music, but only said so for videos: a song in
+        # Files opened nothing.
+        player=$apps/com.system76.CosmicPlayer.desktop
+        if [ -f "$player" ] && ! grep -q '^MimeType=.*audio/mpeg' "$player"; then
+          sed -i '/^MimeType=/ s#;*$#;audio/mpeg;audio/mp4;audio/x-m4a;audio/aac;audio/ogg;audio/x-vorbis+ogg;audio/x-opus+ogg;audio/flac;audio/x-flac;audio/wav;audio/x-wav;audio/vnd.wave;audio/webm;audio/x-ms-wma;audio/x-aiff;audio/x-matroska;#' "$player"
+          grep -q '^MimeType=.*audio/mpeg' "$player"
         fi
         for icon in ${../branding/cosmic-icons}/*.svg; do
           id=$(basename "$icon" .svg)
