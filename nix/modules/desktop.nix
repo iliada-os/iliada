@@ -318,6 +318,9 @@ in
             # The window in front has coloured buttons, not grey ones, also
             # when the system draws its title bar (Chrome's first windows).
             ../patches/cosmic-comp-title-bar-in-front.patch
+            # The magnifier's close button turns it off. It hid its bar for
+            # ever and left the screen big.
+            ../patches/cosmic-comp-magnifier-off.patch
           ];
           env = (old.env or { }) // { CARGO_PROFILE_RELEASE_LTO = "thin"; };
           # On a PC with a graphics chip, GTK 4 apps (Calculator, Text Editor,

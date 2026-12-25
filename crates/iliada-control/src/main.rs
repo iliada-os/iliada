@@ -54,7 +54,12 @@ async fn main() -> Result<()> {
             }
             // Shown even when the service was not running.
             let _ = std::process::Command::new("notify-send")
-                .args(["--app-name=Homer", "Homer stopped", "Homer won't touch your apps until you ask again."])
+                .args([
+                    "--app-name=Homer",
+                    "--icon=org.iliada.Assistant",
+                    "Homer stopped",
+                    "Homer won't touch your apps until you ask again.",
+                ])
                 .status();
             r?;
         }

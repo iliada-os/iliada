@@ -59,6 +59,8 @@
 - After a wrong password on the lock screen you can type again at once, and
   the message is easier to read.
 - One Esc closes the search in Settings.
+- The close button of the magnifier turns it off. The screen stayed big.
+- Homer's notifications have his icon.
 - Super+Escape locks the screen, as the power menu says. It only said that
   Homer had stopped. While Homer is using an app it still stops him.
 - Esc closes the menus of the bar, and pointing at the clock no longer covers
