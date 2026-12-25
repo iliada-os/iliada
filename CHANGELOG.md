@@ -11,6 +11,8 @@
   open question or side panel closes first. F11 goes in and out of it.
 - Ctrl+Left and Ctrl+Right move between workspaces with the Mac shortcuts.
   On most computers they did nothing.
+- Enter adds the user, or saves the new password, once everything is filled
+  in.
 - Search in Settings: Enter opens the first page found, and the pages found
   look like the others, with their icon and what they are for.
 - Media Player keeps the picture when you pause with the space bar or a

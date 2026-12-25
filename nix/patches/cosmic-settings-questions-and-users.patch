@@ -737,7 +737,7 @@ index 3a1bf86..ae2932d 100644
          self.dialog.as_ref().map(|dialog| match dialog {
              WiredDialog::RemoveProfile(uuid) => {
 diff --git a/cosmic-settings/src/pages/system/users/mod.rs b/cosmic-settings/src/pages/system/users/mod.rs
-index 2e48195..fa585ad 100644
+index 2e48195..4544946 100644
 --- a/cosmic-settings/src/pages/system/users/mod.rs
 +++ b/cosmic-settings/src/pages/system/users/mod.rs
 @@ -23,7 +23,9 @@ use std::sync::Arc;
@@ -760,7 +760,7 @@ index 2e48195..fa585ad 100644
              password_label: crate::fl!("password"),
              password_confirm_label: crate::fl!("password-confirm"),
              username_label: crate::fl!("username"),
-@@ -199,6 +201,12 @@ impl page::Page<crate::pages::Message> for Page {
+@@ -199,20 +201,31 @@ impl page::Page<crate::pages::Message> for Page {
              .description(fl!("xdg-entry-users-comment"))
      }
  
@@ -773,7 +773,10 @@ index 2e48195..fa585ad 100644
      fn dialog(&self) -> Option<Element<'_, pages::Message>> {
          let dialog = self.dialog.as_ref()?;
  
-@@ -207,8 +215,10 @@ impl page::Page<crate::pages::Message> for Page {
+         let dialog_element = match dialog {
+             Dialog::AddNewUser(user) => {
++                let (complete_maybe, validation_msg) = new_user(user);
++                let enter = complete_maybe.clone().map(|m| move |_| m.clone());
                  let full_name_input = widget::container(
                      widget::text_input("", &user.full_name)
                          .label(&self.fullname_label)
@@ -784,7 +787,123 @@ index 2e48195..fa585ad 100644
                                  full_name: value,
                                  ..user.clone()
                              })))
-@@ -446,7 +456,10 @@ impl Page {
+-                        }),
++                        })
++                        .on_submit_maybe(enter.clone()),
+                 );
+ 
+                 let username_input = widget::container(
+@@ -223,7 +236,8 @@ impl page::Page<crate::pages::Message> for Page {
+                                 username: value,
+                                 ..user.clone()
+                             })))
+-                        }),
++                        })
++                        .on_submit_maybe(enter.clone()),
+                 );
+ 
+                 let password_input = widget::container(
+@@ -239,7 +253,8 @@ impl page::Page<crate::pages::Message> for Page {
+                             password: value,
+                             ..user.clone()
+                         })))
+-                    }),
++                    })
++                    .on_submit_maybe(enter.clone()),
+                 );
+ 
+                 let password_confirm_input = widget::container(
+@@ -255,7 +270,8 @@ impl page::Page<crate::pages::Message> for Page {
+                             password_confirm: value,
+                             ..user.clone()
+                         })))
+-                    }),
++                    })
++                    .on_submit_maybe(enter),
+                 );
+ 
+                 let admin_toggler = widget::toggler(user.is_admin).on_toggle(|value| {
+@@ -265,34 +281,6 @@ impl page::Page<crate::pages::Message> for Page {
+                     })))
+                 });
+ 
+-                // validation
+-                let mut validation_msg = String::new();
+-                let username_regex = Regex::new("^[a-z][a-z0-9-]{0,30}$").unwrap();
+-                let username_valid = username_regex.is_match(&user.username);
+-                let complete_maybe = if !username_valid && !user.username.is_empty() {
+-                    validation_msg = fl!("invalid-username");
+-                    None
+-                } else if user.password != user.password_confirm
+-                    && !user.password.is_empty()
+-                    && !user.password_confirm.is_empty()
+-                {
+-                    validation_msg = fl!("password-mismatch");
+-                    None
+-                } else if user.full_name.is_empty()
+-                    || user.username.is_empty()
+-                    || user.password.is_empty()
+-                    || user.password_confirm.is_empty()
+-                {
+-                    None
+-                } else {
+-                    Some(Message::NewUser(
+-                        user.username.clone(),
+-                        user.full_name.clone(),
+-                        user.password.clone(),
+-                        user.is_admin,
+-                    ))
+-                };
+-
+                 let add_user_button = widget::button::suggested(fl!("add-user"))
+                     .on_press_maybe(complete_maybe)
+                     .apply(Element::from);
+@@ -331,6 +319,8 @@ impl page::Page<crate::pages::Message> for Page {
+             }
+ 
+             Dialog::UpdatePassword(user) => {
++                let (complete_maybe, validation_msg) = new_password(user);
++                let enter = complete_maybe.clone().map(|m| move |_| m.clone());
+                 let password_input = widget::container(
+                     widget::secure_input(
+                         "",
+@@ -344,7 +334,8 @@ impl page::Page<crate::pages::Message> for Page {
+                             password: value,
+                             ..user.clone()
+                         })))
+-                    }),
++                    })
++                    .on_submit_maybe(enter.clone()),
+                 );
+ 
+                 let password_confirm_input = widget::container(
+@@ -360,23 +351,10 @@ impl page::Page<crate::pages::Message> for Page {
+                             password_confirm: value,
+                             ..user.clone()
+                         })))
+-                    }),
++                    })
++                    .on_submit_maybe(enter),
+                 );
+ 
+-                // validation
+-                let mut validation_msg = String::new();
+-                let complete_maybe = if user.password != user.password_confirm
+-                    && !user.password.is_empty()
+-                    && !user.password_confirm.is_empty()
+-                {
+-                    validation_msg = fl!("password-mismatch");
+-                    None
+-                } else if user.password.is_empty() || user.password_confirm.is_empty() {
+-                    None
+-                } else {
+-                    Some(Message::SaveNewPassword(user.clone()))
+-                };
+-
+                 let save_button = widget::button::suggested(fl!("save"))
+                     .on_press_maybe(complete_maybe)
+                     .apply(Element::from);
+@@ -446,7 +424,10 @@ impl Page {
                      .icon_file()
                      .await
                      .ok()
@@ -796,7 +915,7 @@ index 2e48195..fa585ad 100644
                  is_admin: match user_proxy.account_type().await {
                      Ok(1) => true,
                      Ok(_) => false,
-@@ -698,7 +711,11 @@ impl Page {
+@@ -698,7 +679,11 @@ impl Page {
              Message::Dialog(dialog) => {
                  self.password_hidden = true;
                  self.password_confirm_hidden = true;
@@ -808,7 +927,7 @@ index 2e48195..fa585ad 100644
              }
  
              Message::NewUser(username, full_name, password, is_admin) => {
-@@ -729,7 +746,6 @@ impl Page {
+@@ -729,7 +714,6 @@ impl Page {
                      match accounts_zbus::UserProxy::new(&conn, user_object_path).await {
                          Ok(user) => {
                              _ = user.set_password(&password_hashed, "").await;
@@ -816,7 +935,59 @@ index 2e48195..fa585ad 100644
                          }
  
                          Err(why) => {
-@@ -1030,3 +1046,101 @@ fn get_encrypt_method() -> String {
+@@ -772,6 +756,51 @@ impl Page {
+ 
+ impl page::AutoBind<crate::pages::Message> for Page {}
+ 
++/// What the button and Enter do in the question about a new user, once
++/// everything is filled in, and what to say when something is not right.
++fn new_user(user: &User) -> (Option<Message>, String) {
++    let username_regex = Regex::new("^[a-z][a-z0-9-]{0,30}$").unwrap();
++    if !username_regex.is_match(&user.username) && !user.username.is_empty() {
++        return (None, fl!("invalid-username"));
++    }
++    if passwords_differ(user) {
++        return (None, fl!("password-mismatch"));
++    }
++    let empty = [
++        &user.full_name,
++        &user.username,
++        &user.password,
++        &user.password_confirm,
++    ];
++    let complete = !empty.iter().any(|text| text.is_empty());
++    let message = complete.then(|| {
++        Message::NewUser(
++            user.username.clone(),
++            user.full_name.clone(),
++            user.password.clone(),
++            user.is_admin,
++        )
++    });
++    (message, String::new())
++}
++
++/// The same for the question about a new password.
++fn new_password(user: &User) -> (Option<Message>, String) {
++    if passwords_differ(user) {
++        return (None, fl!("password-mismatch"));
++    }
++    let complete = !user.password.is_empty() && !user.password_confirm.is_empty();
++    let message = complete.then(|| Message::SaveNewPassword(user.clone()));
++    (message, String::new())
++}
++
++/// Both typed, and not the same.
++fn passwords_differ(user: &User) -> bool {
++    user.password != user.password_confirm
++        && !user.password.is_empty()
++        && !user.password_confirm.is_empty()
++}
++
+ fn user_list() -> Section<crate::pages::Message> {
+     crate::slab!(descriptions {
+         user_type_standard = fl!("users", "standard");
+@@ -1030,3 +1059,121 @@ fn get_encrypt_method() -> String {
      }
      value
  }
@@ -898,6 +1069,26 @@ index 2e48195..fa585ad 100644
 +        ] {
 +            assert_eq!(suggest_username(full_name), username, "{full_name}");
 +        }
++    }
++
++    #[test]
++    fn enter_adds_a_user_once_everything_is_filled_in() {
++        let mut user = User {
++            full_name: "Maria".into(),
++            username: "maria".into(),
++            password: "harbour".into(),
++            ..User::default()
++        };
++        assert!(matches!(new_user(&user), (None, said) if said.is_empty()));
++        assert!(new_password(&user).0.is_none());
++        user.password_confirm = "harbor".into();
++        assert!(matches!(new_user(&user), (None, said) if !said.is_empty()));
++        assert!(new_password(&user).0.is_none());
++        user.password_confirm = "harbour".into();
++        assert!(matches!(new_user(&user).0, Some(Message::NewUser(name, ..)) if name == "maria"));
++        assert!(new_password(&user).0.is_some());
++        user.username = "Maria P".into();
++        assert!(matches!(new_user(&user), (None, said) if !said.is_empty()));
 +    }
 +
 +    #[test]
