@@ -1,8 +1,8 @@
 diff --git a/src/input/actions.rs b/src/input/actions.rs
-index 36248ac..2beb959 100644
+index f697dac..c94cbba 100644
 --- a/src/input/actions.rs
 +++ b/src/input/actions.rs
-@@ -38,6 +38,20 @@ use std::{os::unix::process::CommandExt, thread};
+@@ -41,6 +41,20 @@ use std::{os::unix::process::CommandExt, thread};
  use super::gestures;
  
  const MAX_ZOOM: f64 = 256.0;
@@ -23,7 +23,7 @@ index 36248ac..2beb959 100644
  
  fn propagate_by_default(action: &shortcuts::Action) -> bool {
      matches!(
-@@ -1198,14 +1212,7 @@ impl State {
+@@ -1203,14 +1217,7 @@ impl State {
          }
  
          if zoom_seat == *seat {
@@ -39,7 +39,7 @@ index 36248ac..2beb959 100644
              shell.trigger_zoom(
                  seat,
                  Some(&output),
-@@ -1282,3 +1289,22 @@ fn to_previous_workspace(
+@@ -1287,3 +1294,22 @@ fn to_previous_workspace(
          workspace_state,
      )
  }

@@ -120,6 +120,10 @@
   alphabetical order.
 - Settings, Language names the right keys for switching the keyboard layout
   when the Mac shortcuts are on.
+- With two keyboard layouts and the Mac shortcuts, ⌘C, ⌘V and the like no
+  longer switch back to the first layout: writing Greek goes on in Greek.
+- Settings: when a panel with a list opens (keyboard layouts, time zones,
+  languages), you can type to search it at once, and Esc closes it.
 
 ## 0.2.19 (2026-12-24)
 

@@ -12,10 +12,10 @@ index f73b8c2..8d8f8bc 100644
      MacKey(crate::input::mac_keys::MacKey, u32),
      Resizing(
 diff --git a/src/input/actions.rs b/src/input/actions.rs
-index fb21863..36248ac 100644
+index cd83989..f697dac 100644
 --- a/src/input/actions.rs
 +++ b/src/input/actions.rs
-@@ -11,7 +11,8 @@ use crate::{
+@@ -14,7 +14,8 @@ use crate::{
      },
      utils::prelude::*,
      wayland::{
@@ -25,7 +25,7 @@ index fb21863..36248ac 100644
      },
  };
  use cosmic_comp_config::{TileBehavior, workspace::WorkspaceLayout};
-@@ -20,6 +21,7 @@ use cosmic_settings_config::shortcuts;
+@@ -23,6 +24,7 @@ use cosmic_settings_config::shortcuts;
  use cosmic_settings_config::shortcuts::action::{Direction, FocusDirection};
  use smithay::{
      backend::input::{InputTime, KeyState},
@@ -33,9 +33,9 @@ index fb21863..36248ac 100644
      input::{
          Seat,
          keyboard::{Keycode, ModifiersState},
-@@ -115,6 +117,26 @@ impl State {
-                 keyboard.set_modifier_state(held);
-                 keyboard.advertise_modifier_state(self);
+@@ -120,6 +122,26 @@ impl State {
+                 }
+                 mac_keys::hold(&keyboard, self, held);
              }
 +            Action::Private(PrivateAction::CloseMenus) => {
 +                if let Some(mut grab) = seat

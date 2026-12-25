@@ -58,19 +58,22 @@ index bf35129..2e58fdb 100644
      all
  }
 diff --git a/src/input/actions.rs b/src/input/actions.rs
-index 42c776b..fb21863 100644
+index 42c776b..cd83989 100644
 --- a/src/input/actions.rs
 +++ b/src/input/actions.rs
-@@ -2,7 +2,7 @@
+@@ -2,7 +2,10 @@
  
  use crate::{
      config::{Action, PrivateAction},
 -    input::InputBackendId,
-+    input::{InputBackendId, mac_keys::MacKey},
++    input::{
++        InputBackendId,
++        mac_keys::{self, MacKey},
++    },
      shell::{
          FocusResult, InvalidWorkspaceIndex, ModalBehavior, MoveResult, SeatExt, Trigger,
          WorkspaceDelta,
-@@ -19,8 +19,12 @@ use cosmic_config::ConfigSet;
+@@ -19,8 +22,12 @@ use cosmic_config::ConfigSet;
  use cosmic_settings_config::shortcuts;
  use cosmic_settings_config::shortcuts::action::{Direction, FocusDirection};
  use smithay::{
@@ -85,7 +88,7 @@ index 42c776b..fb21863 100644
      utils::{Point, Serial},
  };
  #[cfg(not(feature = "debug"))]
-@@ -78,6 +82,39 @@ impl State {
+@@ -78,6 +85,41 @@ impl State {
                      action, backend_id, seat, serial, time, pattern, direction, propagate,
                  )
              }
@@ -107,30 +110,32 @@ index 42c776b..fb21863 100644
 +                // the ones that are really held again.
 +                let keyboard = seat.get_keyboard().unwrap();
 +                let held = keyboard.modifier_state();
-+                keyboard.set_modifier_state(ModifiersState {
-+                    ctrl,
-+                    alt,
-+                    shift,
-+                    logo: false,
-+                    ..held
-+                });
-+                keyboard.advertise_modifier_state(self);
++                mac_keys::hold(
++                    &keyboard,
++                    self,
++                    ModifiersState {
++                        ctrl,
++                        alt,
++                        shift,
++                        logo: false,
++                        ..held
++                    },
++                );
 +                let key = Keycode::new(code.unwrap_or(pressed));
 +                for state in [KeyState::Pressed, KeyState::Released] {
 +                    keyboard.input_forward(self, key, state, serial, time, false);
 +                }
-+                keyboard.set_modifier_state(held);
-+                keyboard.advertise_modifier_state(self);
++                mac_keys::hold(&keyboard, self, held);
 +            }
              Action::Private(PrivateAction::Escape) => {
                  {
                      let mut shell = self.common.shell.write();
 diff --git a/src/input/mac_keys.rs b/src/input/mac_keys.rs
 new file mode 100644
-index 0000000..127ef25
+index 0000000..6304c79
 --- /dev/null
 +++ b/src/input/mac_keys.rs
-@@ -0,0 +1,375 @@
+@@ -0,0 +1,449 @@
 +//! Iliada: the ⌘ key in apps, with Mac shortcuts on.
 +//!
 +//! Apps here listen for Ctrl. Holding ⌘ and pressing C sends the app Ctrl+C,
@@ -141,7 +146,10 @@ index 0000000..127ef25
 +use std::sync::atomic::{AtomicBool, Ordering};
 +
 +use cosmic_settings_config::shortcuts;
-+use smithay::input::keyboard::{Keysym, ModifiersState};
++use smithay::input::{
++    SeatHandler,
++    keyboard::{KeyboardHandle, Keysym, ModifiersState},
++};
 +
 +/// On with Mac shortcuts, unless the ⌘ and Ctrl keys are swapped (then ⌘ is
 +/// Ctrl already).
@@ -153,6 +161,18 @@ index 0000000..127ef25
 +
 +pub fn is_on() -> bool {
 +    ON.load(Ordering::Relaxed)
++}
++
++/// The app sees these modifiers as held. The keyboard layout stays: on its
++/// own, `set_modifier_state` goes back to the first one, so ⌘C while writing
++/// Greek went on in English.
++pub fn hold<D: SeatHandler>(keyboard: &KeyboardHandle<D>, data: &mut D, held: ModifiersState) {
++    let layout = keyboard.with_xkb_state(data, |context| {
++        context.xkb().lock().unwrap().active_layout()
++    });
++    keyboard.set_modifier_state(held);
++    keyboard.with_xkb_state(data, |mut context| context.set_layout(layout));
++    keyboard.advertise_modifier_state(data);
 +}
 +
 +/// What a key pressed with ⌘ or ⌥ does.
@@ -310,6 +330,65 @@ index 0000000..127ef25
 +#[cfg(test)]
 +mod tests {
 +    use super::*;
++    use smithay::{
++        input::{
++            SeatState,
++            keyboard::{Layout, XkbConfig},
++        },
++        reexports::wayland_server::{Client, protocol::wl_surface::WlSurface},
++        wayland::{
++            compositor::{CompositorClientState, CompositorHandler, CompositorState},
++            pointer_constraints::PointerConstraintsHandler,
++        },
++    };
++
++    /// A keyboard without a screen or apps.
++    struct Desk(SeatState<Desk>);
++
++    impl SeatHandler for Desk {
++        type KeyboardFocus = WlSurface;
++        type PointerFocus = WlSurface;
++        type TouchFocus = WlSurface;
++        fn seat_state(&mut self) -> &mut SeatState<Self> {
++            &mut self.0
++        }
++    }
++    impl PointerConstraintsHandler for Desk {}
++    impl CompositorHandler for Desk {
++        fn compositor_state(&mut self) -> &mut CompositorState {
++            unreachable!("no apps")
++        }
++        fn client_compositor_state<'a>(&self, _: &'a Client) -> &'a CompositorClientState {
++            unreachable!("no apps")
++        }
++        fn commit(&mut self, _: &WlSurface) {}
++    }
++
++    #[test]
++    fn a_command_key_leaves_the_keyboard_layout() {
++        let mut desk = Desk(SeatState::new());
++        let mut seat = desk.0.new_seat("test");
++        let greek_too = XkbConfig {
++            layout: "us,gr",
++            ..Default::default()
++        };
++        let keyboard = seat.add_keyboard(greek_too, 600, 25).unwrap();
++        let layout = |desk: &mut Desk| {
++            keyboard.with_xkb_state(desk, |context| {
++                context.xkb().lock().unwrap().active_layout()
++            })
++        };
++        for wanted in [Layout(1), Layout(0)] {
++            keyboard.with_xkb_state(&mut desk, |mut context| context.set_layout(wanted));
++            // ⌘C: the app sees Ctrl, then ⌘ again, then nothing.
++            for names in ["cmd", "ctrl", "cmd", ""] {
++                hold(&keyboard, &mut desk, held(names));
++                assert_eq!(layout(&mut desk), wanted, "{names}");
++                assert_eq!(keyboard.modifier_state().ctrl, names == "ctrl");
++                assert_eq!(keyboard.modifier_state().logo, names == "cmd");
++            }
++        }
++    }
 +
 +    #[test]
 +    fn command_with_a_letter_is_not_a_tap_on_command() {

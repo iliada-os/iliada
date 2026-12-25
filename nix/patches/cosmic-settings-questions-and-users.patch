@@ -1,5 +1,5 @@
 diff --git a/cosmic-settings/src/app.rs b/cosmic-settings/src/app.rs
-index 468d15e..96f28d0 100644
+index 468d15e..c78e09d 100644
 --- a/cosmic-settings/src/app.rs
 +++ b/cosmic-settings/src/app.rs
 @@ -121,9 +121,10 @@ impl SettingsApp {
@@ -30,31 +30,67 @@ index 468d15e..96f28d0 100644
          }
      }
  
-@@ -305,6 +307,11 @@ impl cosmic::Application for SettingsApp {
+@@ -305,12 +307,24 @@ impl cosmic::Application for SettingsApp {
      }
  
      fn on_escape(&mut self) -> Task<Self::Message> {
-+        // As its Cancel button does.
-+        if let Some(cancel) = self.pages.cancel_dialog(self.active_page) {
-+            return self.update(Message::PageMessage(cancel));
-+        }
-+
-         if self.search_active {
-             self.search_active = false;
-             self.search_clear();
-@@ -417,6 +424,11 @@ impl cosmic::Application for SettingsApp {
+-        if self.search_active {
+-            self.search_active = false;
+-            self.search_clear();
++        let question = self.pages.cancel_dialog(self.active_page);
++        let panel = self
++            .active_context_page
++            .filter(|_| self.core.window.show_context)
++            .and_then(|page| self.pages.info.get(page))
++            .map(|info| info.id.as_ref());
++        match esc_closes(question.is_some(), self.search_active, panel) {
++            Some(Closes::Question) => question.map_or_else(Task::none, |cancel| {
++                self.update(Message::PageMessage(cancel))
++            }),
++            Some(Closes::Search) => {
++                self.search_active = false;
++                self.search_clear();
++                Task::none()
++            }
++            Some(Closes::Panel) => self.close_context_drawer(),
++            None => Task::none(),
+         }
+-
+-        Task::none()
+     }
+ 
+     fn on_nav_select(&mut self, id: nav_bar::Id) -> Task<Self::Message> {
+@@ -417,6 +431,12 @@ impl cosmic::Application for SettingsApp {
              Message::SearchActivate => return self.on_search(),
  
              Message::SearchActivateWith(phrase) => {
-+                // Typing belongs to the question, never to the search behind
-+                // it: a password would stand there for all to read.
-+                if self.dialog().is_some() {
++                // Typing belongs to the question or the side panel, never to
++                // the search behind it: a password would stand there for all
++                // to read.
++                if self.dialog().is_some() || self.core.window.show_context {
 +                    return Task::none();
 +                }
                  return self.on_search().chain(self.search_changed(phrase));
              }
  
-@@ -1349,23 +1361,59 @@ const EVERYDAY: &[(&str, &str)] = &[
+@@ -904,6 +924,16 @@ impl cosmic::Application for SettingsApp {
+             Message::OpenContextDrawer(page) => {
+                 self.core.window.show_context = true;
+                 self.active_context_page = Some(page);
++                // Its search box, if it has one, takes what is typed. The
++                // shortcuts put the cursor where they need it.
++                if self
++                    .pages
++                    .info
++                    .get(page)
++                    .is_some_and(|info| !TAKES_ESC.contains(&info.id.as_ref()))
++                {
++                    return cosmic::widget::text_input::focus(PANEL_SEARCH.clone());
++                }
+             }
+ 
+             Message::Error(error) => {
+@@ -1349,23 +1379,59 @@ const EVERYDAY: &[(&str, &str)] = &[
      ("wifi", "wifi wireless internet ασυρματο ιντερνετ δικτυο"),
      ("wired", "ethernet cable internet καλωδιο ιντερνετ"),
      ("bluetooth", "headphones earphones pair ακουστικα συζευξη"),
@@ -126,7 +162,7 @@ index 468d15e..96f28d0 100644
  ];
  
  /// Small letters, no Greek accents.
-@@ -1389,12 +1437,15 @@ fn plain(text: &str) -> String {
+@@ -1389,12 +1455,15 @@ fn plain(text: &str) -> String {
  fn called(page: &str, phrase: &str) -> bool {
      let phrase = plain(&phrase.replace('-', ""));
      phrase.chars().count() > 2
@@ -148,6 +184,67 @@ index 468d15e..96f28d0 100644
  }
  
  /// How well a page fits what was typed, best first; None when it does not.
+@@ -1414,6 +1483,42 @@ fn page_rank(title: &str, description: &str, phrase: &str) -> Option<u8> {
+     }
+ }
+ 
++/// The search box of a side panel (keyboard layouts, time zones, languages).
++pub static PANEL_SEARCH: std::sync::LazyLock<cosmic::widget::Id> =
++    std::sync::LazyLock::new(|| cosmic::widget::Id::new("panel-search"));
++
++/// Pages whose side panel takes Esc itself, while a shortcut is typed.
++const TAKES_ESC: &[&str] = &[
++    "accessibility-shortcuts",
++    "custom-shortcuts",
++    "keyboard-shortcuts",
++    "manage-windows",
++    "move-windows",
++    "nav-shortcuts",
++    "system-shortcut",
++    "window-tiling",
++];
++
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++enum Closes {
++    Question,
++    Search,
++    Panel,
++}
++
++/// One Esc closes one thing: what is in front.
++fn esc_closes(question: bool, search: bool, panel: Option<&str>) -> Option<Closes> {
++    if question {
++        Some(Closes::Question)
++    } else if search {
++        Some(Closes::Search)
++    } else {
++        panel
++            .filter(|page| !TAKES_ESC.contains(page))
++            .map(|_| Closes::Panel)
++    }
++}
++
+ /// Esc while typing in the search box: the box keeps the key and only stops
+ /// the typing, so `on_escape` never hears of it. One Esc closes the search.
+ fn search_box_took_esc(key: &keyboard::Key, status: event::Status) -> bool {
+@@ -1425,6 +1530,17 @@ fn search_box_took_esc(key: &keyboard::Key, status: event::Status) -> bool {
+ mod iliada_tests {
+     use super::*;
+ 
++    #[test]
++    fn esc_closes_what_is_in_front() {
++        let layouts = Some("keyboard");
++        assert_eq!(esc_closes(true, true, layouts), Some(Closes::Question));
++        assert_eq!(esc_closes(false, true, layouts), Some(Closes::Search));
++        assert_eq!(esc_closes(false, false, layouts), Some(Closes::Panel));
++        assert_eq!(esc_closes(false, false, None), None);
++        // There, Esc stops the recording of a shortcut.
++        assert_eq!(esc_closes(false, false, Some("custom-shortcuts")), None);
++    }
++
+     #[test]
+     fn search_finds_pages_by_name() {
+         let about = "Accent colors and theming";
 diff --git a/cosmic-settings/src/pages/applications/startup_apps.rs b/cosmic-settings/src/pages/applications/startup_apps.rs
 index 289b4b5..3ac4bda 100644
 --- a/cosmic-settings/src/pages/applications/startup_apps.rs
@@ -183,6 +280,18 @@ index 12bb73f..3cfcab5 100644
      fn dialog(&self) -> Option<Element<'_, crate::pages::Message>> {
          match self.dialog.as_ref()? {
              Dialog::RequestConfirmation {
+diff --git a/cosmic-settings/src/pages/desktop/panel/applets_inner.rs b/cosmic-settings/src/pages/desktop/panel/applets_inner.rs
+index 8f75940..401c422 100644
+--- a/cosmic-settings/src/pages/desktop/panel/applets_inner.rs
++++ b/cosmic-settings/src/pages/desktop/panel/applets_inner.rs
+@@ -132,6 +132,7 @@ impl page::Page<crate::pages::Message> for Page {
+         Some(match self.context {
+             Some(ContextDrawerVariant::AddApplet) => {
+                 let search_input = text_input::search_input(fl!("search-applets"), &self.search)
++                    .id(crate::app::PANEL_SEARCH.clone())
+                     .on_input(Message::Search)
+                     .on_paste(Message::Search)
+                     .width(Length::Fixed(312.0))
 diff --git a/cosmic-settings/src/pages/display/mod.rs b/cosmic-settings/src/pages/display/mod.rs
 index 4f5836c..6c83994 100644
 --- a/cosmic-settings/src/pages/display/mod.rs
@@ -262,6 +371,18 @@ index f9556c3..0bd4588 100644
              }
  
              fn on_enter(&mut self) -> Task<crate::pages::Message> {
+diff --git a/cosmic-settings/src/pages/input/keyboard/mod.rs b/cosmic-settings/src/pages/input/keyboard/mod.rs
+index f53b9e3..f99e322 100644
+--- a/cosmic-settings/src/pages/input/keyboard/mod.rs
++++ b/cosmic-settings/src/pages/input/keyboard/mod.rs
+@@ -349,6 +349,7 @@ impl page::Page<crate::pages::Message> for Page {
+         self.context.as_ref().map(|context| match context {
+             Context::ShowInputSourcesContext => {
+                 let search = widget::search_input("", &self.input_source_search)
++                    .id(crate::app::PANEL_SEARCH.clone())
+                     .on_input(Message::InputSourceSearch)
+                     .on_clear(Message::InputSourceSearch(String::new()))
+                     .apply(Element::from)
 diff --git a/cosmic-settings/src/pages/input/keyboard/shortcuts/accessibility.rs b/cosmic-settings/src/pages/input/keyboard/shortcuts/accessibility.rs
 index a93dba8..57c2089 100644
 --- a/cosmic-settings/src/pages/input/keyboard/shortcuts/accessibility.rs
@@ -688,6 +809,100 @@ index 2e48195..fa585ad 100644
 +        ));
 +    }
 +}
+diff --git a/cosmic-settings/src/pages/time/date.rs b/cosmic-settings/src/pages/time/date.rs
+index 611b555..f189d1f 100644
+--- a/cosmic-settings/src/pages/time/date.rs
++++ b/cosmic-settings/src/pages/time/date.rs
+@@ -20,10 +20,10 @@ pub use timedate_zbus::TimeDateProxy;
+ use tracing::error;
+ 
+ crate::cache_dynamic_lazy! {
+-    static WEEKDAYS: [String; 4] = [fl!("time-format", "friday"), fl!("time-format", "saturday"), fl!("time-format", "sunday"), fl!("time-format", "monday")];
+-    static SHOW_WEEKDAY: String = fl!("time-format", "show-weekday");
+-    static SHOW_SECONDS: String = fl!("time-format", "show-seconds");
+-    static SHOW_DATE: String = fl!("time-format", "date");}
++static WEEKDAYS: [String; 4] = [fl!("time-format", "friday"), fl!("time-format", "saturday"), fl!("time-format", "sunday"), fl!("time-format", "monday")];
++static SHOW_WEEKDAY: String = fl!("time-format", "show-weekday");
++static SHOW_SECONDS: String = fl!("time-format", "show-seconds");
++static SHOW_DATE: String = fl!("time-format", "date");}
+ 
+ #[derive(Debug, Clone)]
+ pub struct Info {
+@@ -185,6 +185,7 @@ impl page::Page<crate::pages::Message> for Page {
+     fn context_drawer(&self) -> Option<ContextDrawer<'_, crate::pages::Message>> {
+         if self.timezone_context {
+             let search = widget::search_input("", &self.timezone_search)
++                .id(crate::app::PANEL_SEARCH.clone())
+                 .on_input(Message::TimezoneSearch)
+                 .on_clear(Message::TimezoneSearch(String::new()))
+                 .apply(Element::from)
+@@ -384,17 +385,19 @@ impl Page {
+     fn date_time_applet_view(&self) -> Element<'_, crate::pages::Message> {
+         let mut list = widget::list_column();
+ 
+-        list = list.add(
+-            settings::item::builder(&*SHOW_DATE)
+-                        .toggler(self.show_date_in_top_panel, Message::ShowDate)
+-        )
+-        .add(
+-            settings::item::builder(&*SHOW_WEEKDAY)
+-                .toggler(self.show_weekday, Message::ShowWeekday),
+-        )
+-        .add(
+-            settings::item::builder(&*SHOW_SECONDS)
+-                        .toggler(self.show_seconds, Message::ShowSeconds));
++        list = list
++            .add(
++                settings::item::builder(&*SHOW_DATE)
++                    .toggler(self.show_date_in_top_panel, Message::ShowDate),
++            )
++            .add(
++                settings::item::builder(&*SHOW_WEEKDAY)
++                    .toggler(self.show_weekday, Message::ShowWeekday),
++            )
++            .add(
++                settings::item::builder(&*SHOW_SECONDS)
++                    .toggler(self.show_seconds, Message::ShowSeconds),
++            );
+ 
+         list.apply(Element::from)
+             .map(crate::pages::Message::DateAndTime)
+@@ -499,11 +502,10 @@ fn format() -> Section<crate::pages::Message> {
+                     ),
+                 )
+                 // Show a Context Drawer which contains settings for how the Date and Time applet displays the date.
+-                .add(
+-                    crate::widget::go_next_with_item(
+-                        &section.descriptions[date_time_applet_settings_label],
+-                        "",
+-                        Message::DateAndTimeContext,
++                .add(crate::widget::go_next_with_item(
++                    &section.descriptions[date_time_applet_settings_label],
++                    "",
++                    Message::DateAndTimeContext,
+                 ))
+                 .apply(cosmic::Element::from)
+                 .map(crate::pages::Message::DateAndTime)
+diff --git a/cosmic-settings/src/pages/time/region.rs b/cosmic-settings/src/pages/time/region.rs
+index 7da958a..976990a 100644
+--- a/cosmic-settings/src/pages/time/region.rs
++++ b/cosmic-settings/src/pages/time/region.rs
+@@ -163,6 +163,7 @@ impl page::Page<crate::pages::Message> for Page {
+         Some(match self.context.as_ref()? {
+             ContextView::AddLanguage => {
+                 let search = widget::search_input("", &self.add_language_search)
++                    .id(crate::app::PANEL_SEARCH.clone())
+                     .on_input(Message::AddLanguageSearch)
+                     .on_clear(Message::AddLanguageSearch(String::new()))
+                     .apply(Element::from)
+@@ -191,6 +192,7 @@ impl page::Page<crate::pages::Message> for Page {
+             }
+             ContextView::Region => {
+                 let search = widget::search_input("", &self.add_language_search)
++                    .id(crate::app::PANEL_SEARCH.clone())
+                     .on_input(Message::AddLanguageSearch)
+                     .on_clear(Message::AddLanguageSearch(String::new()))
+                     .apply(Element::from)
 diff --git a/page/src/binder.rs b/page/src/binder.rs
 index fe7f43e..ba2acb5 100644
 --- a/page/src/binder.rs
