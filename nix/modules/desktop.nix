@@ -180,6 +180,9 @@ in
             ../patches/cosmic-files-app-bundles.patch
             # A file that no app opens: ask which app, not nothing at all.
             ../patches/cosmic-files-ask-how-to-open.patch
+            # While a question is open, keys are for it: Delete trashed the
+            # file behind it. And its Open button is never cut off.
+            ../patches/cosmic-files-keys-for-the-question.patch
           ];
         })));
         # A new document is offered a name to save it under, and Esc cancels

@@ -61,6 +61,9 @@
 - The power menu says Sleep, Restart and Shut Down under the icons.
 - Music opens in Media Player with a double click. Before, nothing
   happened. For a file that no app opens, Files now asks which app to use.
+- While Files asks something, the keyboard no longer acts on the files
+  behind it, and the Open and Cancel buttons are no longer cut off.
+- Esc on a question in an Open or Save window closes only the question.
 - In Files, ⌘⌫ moves to the Trash, ⌘↑ goes to the folder above and ⌘↓
   opens, as on a Mac.
 - ⌘W closes Photos, Media Player, Document Reader and System Monitor too.

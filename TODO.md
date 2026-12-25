@@ -292,5 +292,8 @@ they belong; keep each one short enough to act on.
 - Classic: on a screen up to 1600 wide some icons of the taskbar go behind
   "•••". Smaller icons, or the apps on the left.
 
+- At sign-in on a slow computer the dock comes up in pieces: first the
+  Applications icon alone, then it widens for the rest. Show it once it
+  is whole.
 - Opening a file shows nothing while its app starts. Let the app's icon hop
   in the dock, as when it is opened from there.
