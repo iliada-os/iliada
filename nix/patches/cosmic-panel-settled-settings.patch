@@ -1,8 +1,17 @@
 diff --git a/cosmic-panel-bin/src/config_watching.rs b/cosmic-panel-bin/src/config_watching.rs
-index 71bec40..dce88dc 100644
+index 71bec40..14c6bea 100644
 --- a/cosmic-panel-bin/src/config_watching.rs
 +++ b/cosmic-panel-bin/src/config_watching.rs
-@@ -26,14 +26,63 @@ enum ThemeUpdate {
+@@ -12,6 +12,8 @@ use tracing::{error, info};
+ 
+ #[derive(Debug, Clone)]
+ enum ConfigUpdate {
++    /// Iliada: the bars there are now; any other goes away
++    Keep(Vec<String>),
+     Entries(Vec<String>),
+     EntryChanged(CosmicPanelConfig),
+ }
+@@ -26,14 +28,80 @@ enum ThemeUpdate {
      Light(theme::CosmicTheme),
  }
  
@@ -14,21 +23,24 @@ index 71bec40..dce88dc 100644
 +/// Iliada: settings are written one file at a time, and each file is an
 +/// update with all of them. A new style is dozens of files, so the panel
 +/// redrew, and closed and started its applets, over and over. This passes on
-+/// only the newest update of each kind (`same`) once they stop coming.
++/// only the newest update of each kind (`same`) once they stop coming, those
++/// with the lowest `turn` first.
 +fn settled<T: Send + 'static>(
 +    rx: std::sync::mpsc::Receiver<T>,
 +    same: impl Fn(&T, &T) -> bool + Send + 'static,
++    turn: impl Fn(&T) -> u8 + Send + 'static,
 +) -> channel::Channel<T> {
 +    let (tx, settled_rx) = channel::sync_channel::<T>(30);
 +    std::thread::spawn(move || {
 +        while let Ok(first) = rx.recv() {
 +            let mut newest = vec![first];
 +            let until = std::time::Instant::now() + LONGEST;
-+            while let Ok(next) = rx.recv_timeout(
-+                STILL.min(until.saturating_duration_since(std::time::Instant::now())),
-+            ) {
++            while let Ok(next) = rx
++                .recv_timeout(STILL.min(until.saturating_duration_since(std::time::Instant::now())))
++            {
 +                keep_newest(&mut newest, next, &same);
 +            }
++            newest.sort_by_key(&turn);
 +            for update in newest {
 +                if tx.send(update).is_err() {
 +                    return;
@@ -43,6 +55,18 @@ index 71bec40..dce88dc 100644
 +fn keep_newest<T>(updates: &mut Vec<T>, next: T, same: impl Fn(&T, &T) -> bool) {
 +    updates.retain(|u| !same(u, &next));
 +    updates.push(next);
++}
++
++/// Iliada: bars that are gone leave first, then the ones that stay change, and
++/// new ones come last. A bar that moves to another edge starts the others
++/// again: a new dock was started, closed and started once more, and one about
++/// to go was started again first.
++fn turn(update: &ConfigUpdate) -> u8 {
++    match update {
++        ConfigUpdate::Keep(_) => 0,
++        ConfigUpdate::EntryChanged(_) => 1,
++        ConfigUpdate::Entries(_) => 2,
++    }
 +}
 +
 +/// Iliada: whether a bar whose settings changed is still there. The style
@@ -61,13 +85,15 @@ index 71bec40..dce88dc 100644
      let config_light_helper = Theme::light_config().map_err(|e| anyhow!(format!("{:?}", e)))?;
      let config_mode_helper = ThemeMode::config().map_err(|e| anyhow!(format!("{:?}", e)))?;
  
-+    let entries_rx = settled(entries_rx, |a: &ThemeUpdate, b: &ThemeUpdate| {
-+        std::mem::discriminant(a) == std::mem::discriminant(b)
-+    });
++    let entries_rx = settled(
++        entries_rx,
++        |a: &ThemeUpdate, b: &ThemeUpdate| std::mem::discriminant(a) == std::mem::discriminant(b),
++        |_| 0,
++    );
      handle.insert_source(entries_rx, move |event, _, state| {
          match event {
              channel::Event::Msg(ThemeUpdate::Dark(theme)) => {
-@@ -101,10 +150,15 @@ pub fn watch_config(
+@@ -101,10 +169,20 @@ pub fn watch_config(
      config: &CosmicPanelContainerConfig,
      handle: LoopHandle<GlobalState>,
  ) -> Result<HashMap<String, RecommendedWatcher>, Box<dyn std::error::Error>> {
@@ -76,15 +102,31 @@ index 71bec40..dce88dc 100644
  
      let entries_tx_clone = entries_tx.clone();
  
-+    let entries_rx = settled(entries_rx, |a: &ConfigUpdate, b: &ConfigUpdate| match (a, b) {
-+        (ConfigUpdate::Entries(_), ConfigUpdate::Entries(_)) => true,
-+        (ConfigUpdate::EntryChanged(a), ConfigUpdate::EntryChanged(b)) => a.name == b.name,
-+        _ => false,
-+    });
++    let entries_rx = settled(
++        entries_rx,
++        |a: &ConfigUpdate, b: &ConfigUpdate| match (a, b) {
++            (ConfigUpdate::Keep(_), ConfigUpdate::Keep(_)) => true,
++            (ConfigUpdate::Entries(_), ConfigUpdate::Entries(_)) => true,
++            (ConfigUpdate::EntryChanged(a), ConfigUpdate::EntryChanged(b)) => a.name == b.name,
++            _ => false,
++        },
++        turn,
++    );
      handle.insert_source(entries_rx, move |event, _, state| {
          match event {
              channel::Event::Msg(ConfigUpdate::Entries(entries)) => {
-@@ -180,6 +234,9 @@ pub fn watch_config(
+@@ -166,7 +244,9 @@ pub fn watch_config(
+                         state.client_state.overlap_notify.clone(),
+                     );
+                 }
+-                info!("Removing entries: {:?}", entries);
++            },
++            channel::Event::Msg(ConfigUpdate::Keep(entries)) => {
++                info!("Keeping entries: {:?}", entries);
+                 let to_remove = state
+                     .space
+                     .config
+@@ -180,6 +260,9 @@ pub fn watch_config(
                  }
              },
              channel::Event::Msg(ConfigUpdate::EntryChanged(config)) => {
@@ -94,20 +136,46 @@ index 71bec40..dce88dc 100644
                  state.space.update_space(
                      config,
                      &state.client_state.compositor_state,
-@@ -243,3 +300,24 @@ pub fn watch_config(
+@@ -204,7 +287,8 @@ pub fn watch_config(
+         .watch(move |helper, keys| match helper.get::<Vec<String>>(&keys[0]) {
+             Ok(entries) => {
+                 entries_tx_clone
+-                    .send(ConfigUpdate::Entries(entries))
++                    .send(ConfigUpdate::Keep(entries.clone()))
++                    .and_then(|()| entries_tx_clone.send(ConfigUpdate::Entries(entries)))
+                     .expect("Failed to send entries");
+             },
+             Err(err) => {
+@@ -243,3 +327,40 @@ pub fn watch_config(
  
      Ok(watchers)
  }
 +
 +#[cfg(test)]
 +mod tests {
-+    use super::{in_use, keep_newest};
++    use super::{ConfigUpdate, in_use, keep_newest, turn};
++    use cosmic_panel_config::CosmicPanelConfig;
 +
 +    #[test]
 +    fn a_dock_that_was_taken_away_stays_away() {
 +        let bars = ["Panel".to_string()];
 +        assert!(in_use(bars.iter(), "Panel"));
 +        assert!(!in_use(bars.iter(), "Dock"));
++    }
++
++    #[test]
++    fn a_bar_that_moves_does_not_start_a_new_dock_twice() {
++        let entries = || vec!["Panel".to_string(), "Dock".to_string()];
++        let mut updates = [
++            ConfigUpdate::Entries(entries()),
++            ConfigUpdate::EntryChanged(CosmicPanelConfig::default()),
++            ConfigUpdate::Keep(entries()),
++        ];
++        updates.sort_by_key(turn);
++        assert!(matches!(
++            updates,
++            [ConfigUpdate::Keep(_), ConfigUpdate::EntryChanged(_), ConfigUpdate::Entries(_)]
++        ));
 +    }
 +
 +    #[test]
@@ -119,3 +187,51 @@ index 71bec40..dce88dc 100644
 +        assert_eq!(updates, [("bar", 2), ("dock", 3)]);
 +    }
 +}
+diff --git a/cosmic-panel-bin/src/space/panel_space.rs b/cosmic-panel-bin/src/space/panel_space.rs
+index 17ea5fd..f000b9e 100644
+--- a/cosmic-panel-bin/src/space/panel_space.rs
++++ b/cosmic-panel-bin/src/space/panel_space.rs
+@@ -276,6 +276,30 @@ impl PanelColors {
+     pub fn panel_blur(&self, alpha: f32) -> bool {
+         self.theme.cosmic().frosted_panel && alpha > 0.001
+     }
++
++    /// Iliada: whether the bar really is frosted glass: the desktop can also
++    /// be without it (no graphics chip), and a bar that started again there
++    /// turned see-through, with nothing blurred behind it.
++    pub fn glass(&self, alpha: f32) -> bool {
++        self.blur_enabled && self.panel_blur(alpha)
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::PanelColors;
++
++    #[test]
++    fn no_glass_where_the_desktop_has_none() {
++        let mut theme = cosmic_theme::Theme::dark_default();
++        theme.frosted_panel = true;
++        let mut colors = PanelColors::new(cosmic::Theme::system(std::sync::Arc::new(theme)));
++        assert!(!colors.glass(1.0));
++        assert_eq!(colors.bg_color(1.0, false)[3], 1.0);
++        colors.enable_blur();
++        assert!(colors.glass(1.0));
++        assert!(!colors.glass(0.0));
++    }
+ }
+ 
+ #[derive(Default, Debug, Clone, PartialEq, Eq, Hash)]
+diff --git a/cosmic-panel-bin/src/space_container/space_container.rs b/cosmic-panel-bin/src/space_container/space_container.rs
+index db2616f..bf97768 100644
+--- a/cosmic-panel-bin/src/space_container/space_container.rs
++++ b/cosmic-panel-bin/src/space_container/space_container.rs
+@@ -392,7 +392,7 @@ impl SpaceContainer {
+                         .map(|(wl_output, ..)| Some(wl_output) != force_output.as_ref())
+                         .unwrap_or_default();
+             if !keep {
+-                was_blurred = s.colors.panel_blur(s.config.opacity);
++                was_blurred = s.colors.glass(s.config.opacity);
+             }
+             keep
+         });
