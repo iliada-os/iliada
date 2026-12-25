@@ -59,6 +59,9 @@
 - After a wrong password on the lock screen you can type again at once, and
   the message is easier to read.
 - One Esc closes the search in Settings.
+- While an app asks something, such as "Save changes?", what you type no
+  longer goes into the document behind the question. In Text Editor, Esc
+  cancels it.
 - The close button of the magnifier turns it off. The screen stayed big.
 - Homer's notifications have his icon.
 - Super+Escape locks the screen, as the power menu says. It only said that

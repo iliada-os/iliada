@@ -1,0 +1,65 @@
+diff --git a/src/main.rs b/src/main.rs
+index 4b9cbba..3f8d309 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -1586,12 +1586,18 @@ impl Application for App {
+ 
+     //TODO: currently the first escape unfocuses, and the second calls this function
+     fn on_escape(&mut self) -> Task<Message> {
+-        if self.core.window.show_context {
++        match esc_closes(
++            self.dialog_page_opt.is_some(),
++            self.core.window.show_context,
++            self.find_opt.is_some(),
++        ) {
++            // As its Cancel button does
++            Some(Closes::Dialog) => self.dialog_page_opt = None,
+             // Close context drawer if open
+-            self.core.window.show_context = false;
+-        } else if self.find_opt.is_some() {
++            Some(Closes::Drawer) => self.core.window.show_context = false,
+             // Close find if open
+-            self.find_opt = None;
++            Some(Closes::Find) => self.find_opt = None,
++            None => {}
+         }
+ 
+         // Focus correct widget
+@@ -3487,3 +3493,37 @@ impl Application for App {
+         Subscription::batch(subscriptions)
+     }
+ }
++
++/// What Esc closes: what is on top, one thing at a time.
++#[derive(Debug, PartialEq)]
++enum Closes {
++    Dialog,
++    Drawer,
++    Find,
++}
++
++fn esc_closes(dialog: bool, drawer: bool, find: bool) -> Option<Closes> {
++    if dialog {
++        Some(Closes::Dialog)
++    } else if drawer {
++        Some(Closes::Drawer)
++    } else if find {
++        Some(Closes::Find)
++    } else {
++        None
++    }
++}
++
++#[cfg(test)]
++mod iliada_tests {
++    use super::*;
++
++    #[test]
++    fn esc_cancels_the_question_about_saving_first() {
++        assert_eq!(esc_closes(true, false, false), Some(Closes::Dialog));
++        assert_eq!(esc_closes(true, true, true), Some(Closes::Dialog));
++        assert_eq!(esc_closes(false, true, true), Some(Closes::Drawer));
++        assert_eq!(esc_closes(false, false, true), Some(Closes::Find));
++        assert_eq!(esc_closes(false, false, false), None);
++    }
++}

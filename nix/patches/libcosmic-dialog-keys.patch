@@ -1,0 +1,53 @@
+diff --git a/src/widget/popover.rs b/src/widget/popover.rs
+index 4368925..bdf307b 100644
+--- a/src/widget/popover.rs
++++ b/src/widget/popover.rs
+@@ -161,6 +161,11 @@ where
+                     shell.capture_event();
+                     return;
+                 }
++                // Typing belongs to the question, not to the text behind it.
++                // Not captured: the app still hears its shortcuts and Esc.
++                if types(event) {
++                    return;
++                }
+             } else if let Some(on_close) = self.on_close.as_ref() {
+                 if matches!(
+                     event,
+@@ -515,3 +520,36 @@ fn content_tree(tree: &Tree) -> &Tree {
+ fn content_tree_mut(tree: &mut Tree) -> &mut Tree {
+     &mut tree.children[0]
+ }
++
++/// A key or an input method putting something in. Letting go of a key and
++/// changes of the modifiers still reach the content, so no key stays held.
++fn types(event: &Event) -> bool {
++    matches!(
++        event,
++        Event::Keyboard(iced_core::keyboard::Event::KeyPressed { .. }) | Event::InputMethod(_)
++    )
++}
++
++#[cfg(test)]
++mod iliada_tests {
++    use super::types;
++    use iced_core::keyboard::{self, Key, Location, Modifiers, key};
++    use iced_core::{Event, mouse};
++
++    #[test]
++    fn keys_do_not_reach_the_text_behind_a_question() {
++        let press = keyboard::Event::KeyPressed {
++            key: Key::Character("a".into()),
++            modified_key: Key::Character("a".into()),
++            physical_key: key::Physical::Code(key::Code::KeyA),
++            location: Location::Standard,
++            modifiers: Modifiers::default(),
++            text: Some("a".into()),
++            repeat: false,
++        };
++        assert!(types(&Event::Keyboard(press)));
++        let held = keyboard::Event::ModifiersChanged(Modifiers::default());
++        assert!(!types(&Event::Keyboard(held)));
++        assert!(!types(&Event::Mouse(mouse::Event::CursorLeft)));
++    }
++}

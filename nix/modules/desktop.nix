@@ -155,7 +155,11 @@ in
             patch -d "$lc" -p1 < ${libcosmicPatch}
           '';
         });
-        patchLibcosmic = patchLibcosmicWith ../patches/libcosmic-window-buttons.patch;
+        # While an app asks something ("Save changes?"), typing no longer
+        # reaches the text behind the question.
+        patchLibcosmic = pkg:
+          patchLibcosmicWith ../patches/libcosmic-dialog-keys.patch
+            (patchLibcosmicWith ../patches/libcosmic-window-buttons.patch pkg);
         # The app's own name as Iliada gives it ("Files", not "COSMIC Files")
         # in its window title and About, in English and Greek, as in the dock
         # (renamedApps). Extra sed commands ($2) come first.
@@ -171,8 +175,10 @@ in
         cosmic-files = patchLibcosmic (plainName "" (prev.cosmic-files.overrideAttrs (old: {
           patches = (old.patches or [ ]) ++ [ ../patches/cosmic-files-app-bundles.patch ];
         })));
-        # A new document is offered a name to save it under.
+        # A new document is offered a name to save it under, and Esc cancels
+        # the question about saving.
         cosmic-edit = patchLibcosmic (plainName "" (prev.cosmic-edit.overrideAttrs (old: {
+          patches = (old.patches or [ ]) ++ [ ../patches/cosmic-edit-esc-cancels.patch ];
           postPatch = (old.postPatch or "") + ''
             substituteInPlace src/main.rs --replace-fail \
               'None => (String::new(), None),' \
