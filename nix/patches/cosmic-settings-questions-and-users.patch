@@ -737,7 +737,7 @@ index 3a1bf86..ae2932d 100644
          self.dialog.as_ref().map(|dialog| match dialog {
              WiredDialog::RemoveProfile(uuid) => {
 diff --git a/cosmic-settings/src/pages/system/users/mod.rs b/cosmic-settings/src/pages/system/users/mod.rs
-index 2e48195..4544946 100644
+index 2e48195..69c7fcb 100644
 --- a/cosmic-settings/src/pages/system/users/mod.rs
 +++ b/cosmic-settings/src/pages/system/users/mod.rs
 @@ -23,7 +23,9 @@ use std::sync::Arc;
@@ -751,7 +751,15 @@ index 2e48195..4544946 100644
  const USERS_ADMIN_POLKIT_POLICY_ID: &str = "com.system76.CosmicSettings.Users.Admin";
  
  // AccountsService has a hard limit of 1MB for icon files
-@@ -85,7 +87,7 @@ impl Default for Page {
+@@ -57,6 +59,7 @@ pub enum EditorField {
+ pub enum Dialog {
+     AddNewUser(User),
+     UpdatePassword(User),
++    RemoveUser(User),
+ }
+ 
+ #[derive(Clone, Debug)]
+@@ -85,7 +88,7 @@ impl Default for Page {
              users: Vec::default(),
              selected_user_idx: None,
              dialog: None,
@@ -760,7 +768,7 @@ index 2e48195..4544946 100644
              password_label: crate::fl!("password"),
              password_confirm_label: crate::fl!("password-confirm"),
              username_label: crate::fl!("username"),
-@@ -199,20 +201,31 @@ impl page::Page<crate::pages::Message> for Page {
+@@ -199,20 +202,31 @@ impl page::Page<crate::pages::Message> for Page {
              .description(fl!("xdg-entry-users-comment"))
      }
  
@@ -793,7 +801,7 @@ index 2e48195..4544946 100644
                  );
  
                  let username_input = widget::container(
-@@ -223,7 +236,8 @@ impl page::Page<crate::pages::Message> for Page {
+@@ -223,7 +237,8 @@ impl page::Page<crate::pages::Message> for Page {
                                  username: value,
                                  ..user.clone()
                              })))
@@ -803,7 +811,7 @@ index 2e48195..4544946 100644
                  );
  
                  let password_input = widget::container(
-@@ -239,7 +253,8 @@ impl page::Page<crate::pages::Message> for Page {
+@@ -239,7 +254,8 @@ impl page::Page<crate::pages::Message> for Page {
                              password: value,
                              ..user.clone()
                          })))
@@ -813,7 +821,7 @@ index 2e48195..4544946 100644
                  );
  
                  let password_confirm_input = widget::container(
-@@ -255,7 +270,8 @@ impl page::Page<crate::pages::Message> for Page {
+@@ -255,7 +271,8 @@ impl page::Page<crate::pages::Message> for Page {
                              password_confirm: value,
                              ..user.clone()
                          })))
@@ -823,7 +831,7 @@ index 2e48195..4544946 100644
                  );
  
                  let admin_toggler = widget::toggler(user.is_admin).on_toggle(|value| {
-@@ -265,34 +281,6 @@ impl page::Page<crate::pages::Message> for Page {
+@@ -265,34 +282,6 @@ impl page::Page<crate::pages::Message> for Page {
                      })))
                  });
  
@@ -858,16 +866,29 @@ index 2e48195..4544946 100644
                  let add_user_button = widget::button::suggested(fl!("add-user"))
                      .on_press_maybe(complete_maybe)
                      .apply(Element::from);
-@@ -331,6 +319,8 @@ impl page::Page<crate::pages::Message> for Page {
+@@ -330,7 +319,21 @@ impl page::Page<crate::pages::Message> for Page {
+                     .apply(Element::from)
              }
  
++            Dialog::RemoveUser(user) => widget::dialog()
++                .title(fl!("remove-user-question", name = shown_name(user)))
++                .body(fl!("remove-user-question", "desc"))
++                .primary_action(
++                    widget::button::destructive(fl!("remove-user"))
++                        .on_press(Message::SelectedUserDelete(user.id)),
++                )
++                .secondary_action(
++                    widget::button::standard(fl!("cancel")).on_press(Message::Dialog(None)),
++                )
++                .apply(Element::from),
++
              Dialog::UpdatePassword(user) => {
 +                let (complete_maybe, validation_msg) = new_password(user);
 +                let enter = complete_maybe.clone().map(|m| move |_| m.clone());
                  let password_input = widget::container(
                      widget::secure_input(
                          "",
-@@ -344,7 +334,8 @@ impl page::Page<crate::pages::Message> for Page {
+@@ -344,7 +347,8 @@ impl page::Page<crate::pages::Message> for Page {
                              password: value,
                              ..user.clone()
                          })))
@@ -877,7 +898,7 @@ index 2e48195..4544946 100644
                  );
  
                  let password_confirm_input = widget::container(
-@@ -360,23 +351,10 @@ impl page::Page<crate::pages::Message> for Page {
+@@ -360,23 +364,10 @@ impl page::Page<crate::pages::Message> for Page {
                              password_confirm: value,
                              ..user.clone()
                          })))
@@ -903,7 +924,7 @@ index 2e48195..4544946 100644
                  let save_button = widget::button::suggested(fl!("save"))
                      .on_press_maybe(complete_maybe)
                      .apply(Element::from);
-@@ -446,7 +424,10 @@ impl Page {
+@@ -446,7 +437,10 @@ impl Page {
                      .icon_file()
                      .await
                      .ok()
@@ -915,7 +936,22 @@ index 2e48195..4544946 100644
                  is_admin: match user_proxy.account_type().await {
                      Ok(1) => true,
                      Ok(_) => false,
-@@ -698,7 +679,11 @@ impl Page {
+@@ -670,6 +664,8 @@ impl Page {
+             }
+ 
+             Message::SelectedUserDelete(uid) => {
++                self.dialog = None;
++
+                 return cosmic::task::future(async move {
+                     let Ok(conn) = zbus::Connection::system().await else {
+                         return Message::None;
+@@ -693,12 +689,17 @@ impl Page {
+ 
+             Message::DeletedUser(uid) => {
+                 self.users.retain(|user| user.id != uid);
++                self.selected_user_idx = None;
+             }
+ 
              Message::Dialog(dialog) => {
                  self.password_hidden = true;
                  self.password_confirm_hidden = true;
@@ -927,7 +963,7 @@ index 2e48195..4544946 100644
              }
  
              Message::NewUser(username, full_name, password, is_admin) => {
-@@ -729,7 +714,6 @@ impl Page {
+@@ -729,7 +730,6 @@ impl Page {
                      match accounts_zbus::UserProxy::new(&conn, user_object_path).await {
                          Ok(user) => {
                              _ = user.set_password(&password_hashed, "").await;
@@ -935,10 +971,29 @@ index 2e48195..4544946 100644
                          }
  
                          Err(why) => {
-@@ -772,6 +756,51 @@ impl Page {
+@@ -772,6 +772,70 @@ impl Page {
  
  impl page::AutoBind<crate::pages::Message> for Page {}
  
++/// Whether nobody else can change this computer's settings. Such a person
++/// stays, and stays an administrator, or the computer has none.
++fn only_admin(users: &[User], user: &User) -> bool {
++    user.is_admin && !users.iter().any(|u| u.is_admin && u.id != user.id)
++}
++
++/// Nobody removes themselves while signed in.
++fn may_remove(users: &[User], current: u64, user: &User) -> bool {
++    user.id != current && !only_admin(users, user)
++}
++
++fn shown_name(user: &User) -> &str {
++    if user.full_name.is_empty() {
++        &user.username
++    } else {
++        &user.full_name
++    }
++}
++
 +/// What the button and Enter do in the question about a new user, once
 +/// everything is filled in, and what to say when something is not right.
 +fn new_user(user: &User) -> (Option<Message>, String) {
@@ -987,7 +1042,34 @@ index 2e48195..4544946 100644
  fn user_list() -> Section<crate::pages::Message> {
      crate::slab!(descriptions {
          user_type_standard = fl!("users", "standard");
-@@ -1030,3 +1059,121 @@ fn get_encrypt_method() -> String {
+@@ -878,17 +942,21 @@ fn user_list() -> Section<crate::pages::Message> {
+                                     .into(),
+                                 horizontal().width(5.).into(),
+                                 widget::toggler(user.is_admin)
+-                                    .on_toggle(|enabled| {
+-                                        Message::SelectedUserSetAdmin(user.id, enabled)
+-                                    })
++                                    .on_toggle_maybe(
++                                        (!only_admin(&page.users, user)).then_some(move |enabled| {
++                                            Message::SelectedUserSetAdmin(user.id, enabled)
++                                        }),
++                                    )
+                                     .into(),
+                             ]));
+ 
+-                        if page.users.len() > 1 {
++                        if may_remove(&page.users, page.current_user_id, user) {
+                             user_list = user_list.add(settings::item_row(vec![
+                                 horizontal().width(Length::Fill).into(),
+                                 widget::button::destructive(crate::fl!("remove-user"))
+-                                    .on_press(Message::SelectedUserDelete(user.id))
++                                    .on_press(Message::Dialog(Some(Dialog::RemoveUser(
++                                        user.clone(),
++                                    ))))
+                                     .into(),
+                             ]));
+                         }
+@@ -1030,3 +1098,142 @@ fn get_encrypt_method() -> String {
      }
      value
  }
@@ -1089,6 +1171,27 @@ index 2e48195..4544946 100644
 +        assert!(new_password(&user).0.is_some());
 +        user.username = "Maria P".into();
 +        assert!(matches!(new_user(&user), (None, said) if !said.is_empty()));
++    }
++
++    #[test]
++    fn there_is_always_an_administrator() {
++        let user = |id, is_admin| User {
++            id,
++            is_admin,
++            ..User::default()
++        };
++        let (me, child, parent) = (user(1000, true), user(1001, false), user(1002, true));
++        let alone = [me.clone(), child.clone()];
++        assert!(only_admin(&alone, &me));
++        assert!(!only_admin(&alone, &child));
++        assert!(may_remove(&alone, me.id, &child));
++        assert!(!may_remove(&alone, me.id, &me));
++        // Signed in as the child, with an administrator's password.
++        assert!(!may_remove(&alone, child.id, &me));
++        let two = [me.clone(), child, parent.clone()];
++        assert!(!only_admin(&two, &me));
++        assert!(may_remove(&two, me.id, &parent));
++        assert!(!may_remove(&two, me.id, &me));
 +    }
 +
 +    #[test]
@@ -1203,6 +1306,32 @@ index 7da958a..976990a 100644
                      .on_input(Message::AddLanguageSearch)
                      .on_clear(Message::AddLanguageSearch(String::new()))
                      .apply(Element::from)
+diff --git a/i18n/el/cosmic_settings.ftl b/i18n/el/cosmic_settings.ftl
+index d1c9a09..26e0e3f 100644
+--- a/i18n/el/cosmic_settings.ftl
++++ b/i18n/el/cosmic_settings.ftl
+@@ -252,6 +252,8 @@ online-accounts = Διαδικτυακοί λογαριασμοί
+ open-workspaces-view = Άνοιγμα επισκόπησης χώρων εργασίας
+ all = Όλα
+ remove-user = Αφαίρεση χρήστη
++remove-user-question = Αφαίρεση χρήστη { $name };
++    .desc = Δεν θα μπορεί πια να συνδεθεί. Τα αρχεία μένουν σε αυτόν τον υπολογιστή.
+ sound-input = Είσοδος ήχου
+     .volume = Ένταση εισόδου
+     .device = Συσκευή εισόδου
+diff --git a/i18n/en/cosmic_settings.ftl b/i18n/en/cosmic_settings.ftl
+index 08e8712..177613b 100644
+--- a/i18n/en/cosmic_settings.ftl
++++ b/i18n/en/cosmic_settings.ftl
+@@ -1117,6 +1117,8 @@ administrator = Administrator
+ add-user = Add user
+ change-password = Change password
+ remove-user = Remove user
++remove-user-question = Remove { $name }?
++    .desc = They will no longer be able to sign in. Their files stay on this computer.
+ full-name = Full name
+ invalid-username = Invalid username
+ password-mismatch = Password and confirmation must match
 diff --git a/page/src/binder.rs b/page/src/binder.rs
 index fe7f43e..ba2acb5 100644
 --- a/page/src/binder.rs

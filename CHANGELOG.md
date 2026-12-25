@@ -11,6 +11,9 @@
   open question or side panel closes first. F11 goes in and out of it.
 - Ctrl+Left and Ctrl+Right move between workspaces with the Mac shortcuts.
   On most computers they did nothing.
+- Settings asks before it removes a user, and says that their files stay. You
+  cannot remove yourself or the only administrator any more; it took one
+  click, and nobody could change the computer's settings after it.
 - Enter adds the user, or saves the new password, once everything is filled
   in.
 - Search in Settings: Enter opens the first page found, and the pages found
