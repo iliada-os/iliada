@@ -11,6 +11,8 @@
   open question or side panel closes first. F11 goes in and out of it.
 - Ctrl+Left and Ctrl+Right move between workspaces with the Mac shortcuts.
   On most computers they did nothing.
+- Command F in Homer searches your conversations, and Esc shows them all
+  again.
 - Settings asks before it removes a user, and says that their files stay. You
   cannot remove yourself or the only administrator any more; it took one
   click, and nobody could change the computer's settings after it.
