@@ -243,6 +243,9 @@ in
             # window does not offer a new one. Open and Save windows and the
             # system's questions get no icon of their own.
             ../patches/cosmic-app-list-one-menu.patch
+            # An app that takes its time to open: its icon hops until the
+            # window comes, and another click does not open it twice.
+            ../patches/cosmic-app-list-starting.patch
             # As on a Mac, the top bar shows the keyboard layout ("us") only
             # when there is more than one to switch between.
             ../patches/cosmic-applets-input-sources-one-layout.patch
@@ -312,6 +315,9 @@ in
             # machines): slow there, and it crashed the whole desktop while
             # the workspace overview was open.
             ../patches/cosmic-comp-no-glass-without-chip.patch
+            # The window in front has coloured buttons, not grey ones, also
+            # when the system draws its title bar (Chrome's first windows).
+            ../patches/cosmic-comp-title-bar-in-front.patch
           ];
           env = (old.env or { }) // { CARGO_PROFILE_RELEASE_LTO = "thin"; };
           # On a PC with a graphics chip, GTK 4 apps (Calculator, Text Editor,

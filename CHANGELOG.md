@@ -38,6 +38,10 @@
   the Notification Center to ⌃⌘N. Search opens when you tap ⌘ on its own,
   and no longer after a shortcut like ⌘C.
 - Settings has fewer technical words.
+- Click an app in the dock and its icon hops until the window opens, as on
+  a Mac. Clicking again while it starts no longer opens it twice.
+- The window in front always has its red, yellow and green buttons. In some
+  apps they stayed grey.
 - The dock's menus: right-clicking another icon opens its menu at once, a
   menu closes as soon as you choose something, and Settings, agora and Homer
   no longer offer a second window. With Mac shortcuts, clicking the icon of

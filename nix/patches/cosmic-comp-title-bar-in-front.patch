@@ -1,0 +1,31 @@
+diff --git a/src/shell/element/window.rs b/src/shell/element/window.rs
+index 70a8e21..7a8eaa1 100644
+--- a/src/shell/element/window.rs
++++ b/src/shell/element/window.rs
+@@ -901,7 +901,7 @@ impl Decorations<CosmicWindowInternal, Message> for DefaultDecorations {
+             .title(win.last_title.lock().unwrap().clone())
+             .on_drag(Message::DragStart)
+             .on_close(Message::Close)
+-            .focused(win.window.is_activated(false))
++            .focused(win.activated.load(Ordering::SeqCst))
+             .on_double_click(Message::Maximize)
+             .on_right_click(Message::Menu)
+             .is_ssd(true)
+@@ -950,12 +950,15 @@ impl SpaceElement for CosmicWindow {
+             .0
+             .with_program(|p| p.activated.load(Ordering::SeqCst) != activated)
+         {
+-            SpaceElement::set_activate(&self.0, activated);
+-            self.0.force_redraw();
++            // Iliada: first the window, then its title bar. COSMIC drew the
++            // title bar as it was before: the window in front had grey
++            // buttons, and the one left behind had coloured ones.
+             self.0.with_program(|p| {
+                 p.activated.store(activated, Ordering::SeqCst);
+                 SpaceElement::set_activate(&p.window, activated);
+             });
++            SpaceElement::set_activate(&self.0, activated);
++            self.0.force_redraw();
+         }
+     }
+     #[profiling::function]
