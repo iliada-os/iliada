@@ -197,7 +197,11 @@ in
           '';
         })));
         cosmic-term = patchLibcosmic (plainName "" prev.cosmic-term);
-        cosmic-player = patchLibcosmic (plainName "" prev.cosmic-player);
+        # On a slow disk the first video showed a music note and no picture,
+        # and its own full screen came back without a title bar.
+        cosmic-player = patchLibcosmic (plainName "" (prev.cosmic-player.overrideAttrs (old: {
+          patches = (old.patches or [ ]) ++ [ ../patches/cosmic-player-slow-start-and-full-screen.patch ];
+        })));
         cosmic-viewer = patchLibcosmic (plainName "s/COSMIC Viewer/Photos/; s/την Προβολή εικόνων COSMIC/τις Φωτογραφίες/; s/Προβολή εικόνων COSMIC/Φωτογραφίες/;" prev.cosmic-viewer);
         cosmic-monitor = patchLibcosmic (plainName "s/COSMIC Monitor/System Monitor/; s/Εποπτεία COSMIC/Εποπτεία συστήματος/;" prev.cosmic-monitor);
         # File dialogs (Open, Save) come from the desktop portal.

@@ -1,0 +1,154 @@
+diff --git a/src/main.rs b/src/main.rs
+index 02303e8..d1412f2 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -8,7 +8,6 @@ use cosmic::iced::event::{self, Event};
+ use cosmic::iced::keyboard::key::Physical;
+ use cosmic::iced::keyboard::{Event as KeyEvent, Key, Modifiers};
+ use cosmic::iced::mouse::{Event as MouseEvent, ScrollDelta};
+-use cosmic::iced::window::{self, set_mode};
+ use cosmic::iced::{
+     Alignment, Background, Border, Color, ContentFit, Length, Limits, Subscription,
+ };
+@@ -359,7 +358,6 @@ pub struct App {
+     controls_time: Instant,
+     controls_hovered: bool,
+     dropdown_opt: Option<DropdownKind>,
+-    fullscreen: bool,
+     key_binds: HashMap<KeyBind, Action>,
+     mpris_meta: MprisMeta,
+     mpris_opt: Option<(MprisMeta, MprisState, mpsc::UnboundedSender<MprisEvent>)>,
+@@ -661,7 +659,9 @@ impl App {
+                 .as_ref()
+                 .is_some_and(|video| video.has_video())
+         {
+-            self.core.window.show_headerbar = !self.fullscreen;
++            // In full screen too: the menus and the way out come with the
++            // controls.
++            self.core.window.show_headerbar = true;
+             self.controls = true;
+             self.controls_time = Instant::now();
+         } else if self.controls && self.controls_time.elapsed() > CONTROLS_TIMEOUT {
+@@ -800,7 +800,7 @@ impl App {
+     fn update_mpris_state(&mut self) {
+         if let Some((_, old, tx)) = &mut self.mpris_opt {
+             let mut new = MprisState {
+-                fullscreen: self.fullscreen,
++                fullscreen: self.core.window.is_fullscreen,
+                 position_micros: (self.position * 1_000_000.0) as i64,
+                 paused: true,
+                 volume: 0.0,
+@@ -938,7 +938,6 @@ impl Application for App {
+             controls_time: Instant::now(),
+             controls_hovered: false,
+             dropdown_opt: None,
+-            fullscreen: false,
+             key_binds: key_binds(),
+             mpris_meta: MprisMeta::default(),
+             mpris_opt: None,
+@@ -993,14 +992,6 @@ impl Application for App {
+         Some(&self.nav_model)
+     }
+ 
+-    fn on_escape(&mut self) -> Task<Self::Message> {
+-        if self.fullscreen {
+-            self.update(Message::Fullscreen)
+-        } else {
+-            Task::none()
+-        }
+-    }
+-
+     fn on_nav_select(&mut self, id: nav_bar::Id) -> Task<Message> {
+         // Toggle open state and get clone of node data
+         let node_opt = match self.nav_model.data_mut::<ProjectNode>(id) {
+@@ -1221,18 +1212,10 @@ impl Application for App {
+                 //TODO: cleanest way to close dropdowns
+                 self.dropdown_opt = None;
+ 
+-                if let Some(window_id) = self.core.main_window_id() {
+-                    self.fullscreen = !self.fullscreen;
+-                    self.core.window.show_headerbar = !self.fullscreen;
+-                    return set_mode(
+-                        window_id,
+-                        if self.fullscreen {
+-                            window::Mode::Fullscreen
+-                        } else {
+-                            window::Mode::Windowed
+-                        },
+-                    );
+-                }
++                // As the green button does, so that Esc and the button know of
++                // it. The player kept its own count, and came back from full
++                // screen without its title bar.
++                return cosmic::task::message(action::cosmic(cosmic::app::Action::Fullscreen));
+             }
+             Message::Key(modifiers, physical, key) => {
+                 for (key_bind, action) in self.key_binds.iter() {
+diff --git a/src/video.rs b/src/video.rs
+index 9df43f2..fd89ae7 100644
+--- a/src/video.rs
++++ b/src/video.rs
+@@ -3,6 +3,7 @@ use iced_video_player::{Video, gst, gst_app, gst_pbutils};
+ 
+ use cosmic::action;
+ use cosmic::app::Task;
++use std::time::{Duration, Instant};
+ 
+ const SUSPICIOUS_AUDIO_GAP_DURATION: gst::ClockTime = gst::ClockTime::SECOND;
+ 
+@@ -94,6 +95,8 @@ pub fn new_video(
+     let video_sink = bin.by_name("iced_video").unwrap();
+     let video_sink = video_sink.downcast::<gst_app::AppSink>().unwrap();
+ 
++    wait_until_loaded(&pipeline);
++
+     match Video::from_gst_pipeline(pipeline.clone(), video_sink, None) {
+         Ok(ok) => Ok(ok),
+         Err(err) => {
+@@ -122,6 +125,46 @@ pub fn new_video(
+     }
+ }
+ 
++/// Iliada: gives the file time to load. `from_gst_pipeline` waits five seconds
++/// and then takes a video for music, which on a slow disk hid the picture of
++/// the first video opened. A file of music is not waited for: it is ready.
++fn wait_until_loaded(pipeline: &gst::Pipeline) {
++    if pipeline.set_state(gst::State::Playing).is_err() {
++        return; // from_gst_pipeline meets the same error, and tells.
++    }
++    let start = Instant::now();
++    while still_loading(
++        &pipeline.state(gst::ClockTime::from_seconds(1)).0,
++        start.elapsed(),
++    ) {}
++}
++
++fn still_loading(
++    state: &Result<gst::StateChangeSuccess, gst::StateChangeError>,
++    waited: Duration,
++) -> bool {
++    matches!(state, Ok(gst::StateChangeSuccess::Async)) && waited < Duration::from_secs(40)
++}
++
++#[cfg(test)]
++mod iliada_tests {
++    use super::*;
++
++    #[test]
++    fn a_video_that_loads_slowly_is_waited_for() {
++        let state = |state| still_loading(&state, Duration::from_secs(9));
++        assert!(state(Ok(gst::StateChangeSuccess::Async)));
++        assert!(!state(Ok(gst::StateChangeSuccess::Success)));
++        assert!(!state(Ok(gst::StateChangeSuccess::NoPreroll)), "live");
++        assert!(!state(Err(gst::StateChangeError)));
++        let loading = Ok(gst::StateChangeSuccess::Async);
++        assert!(
++            !still_loading(&loading, Duration::from_secs(60)),
++            "not for ever"
++        );
++    }
++}
++
+ #[cfg(test)]
+ mod tests {
+     use super::is_suspicious_audio_gap;

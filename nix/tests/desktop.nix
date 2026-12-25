@@ -128,7 +128,7 @@
 
     with subtest("F11 opens full screen and Esc leaves it, in apps with and without Wayland's window state"):
         # Each app's own messages to the desktop tell what it asked for.
-        for app in ["cosmic-reader", "cosmic-edit"]:
+        for app in ["cosmic-reader", "cosmic-player", "cosmic-edit"]:
             log = f"/tmp/{app}.log"
             session(f"WAYLAND_DEBUG=1 setsid {app} >{log} 2>&1 &")
             machine.wait_until_succeeds(f"grep -q 'get_toplevel' {log}", timeout=120)

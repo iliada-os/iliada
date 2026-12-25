@@ -66,7 +66,10 @@
 - Document Reader finds words: ⌘F marks them in yellow and goes to the page,
   and Enter goes to the next one. Before, its search showed nothing.
 - Esc and the green button always leave full screen, also in Document Reader,
-  which could get stuck there and come back without its title bar.
+  which could get stuck there. It and Media Player came back from it without
+  their title bar.
+- A video always shows its picture. On a slow computer the first one opened
+  could play as if it were music.
 - A damaged or locked PDF says so, instead of showing an empty window.
 - While Files asks something, the keyboard no longer acts on the files
   behind it, and the Open and Cancel buttons are no longer cut off.
