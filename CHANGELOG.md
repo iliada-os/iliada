@@ -11,6 +11,10 @@
   open question or side panel closes first. F11 goes in and out of it.
 - Ctrl+Left and Ctrl+Right move between workspaces with the Mac shortcuts.
   On most computers they did nothing.
+- A click on a web link before there is a browser shows the browsers in
+  agora. Nothing happened before.
+- agora and Search find apps by the words people use: "browser" finds
+  Firefox and Chromium, "word" finds LibreOffice Writer, "photoshop" GIMP.
 - With Mac shortcuts, Command Backspace clears a line up to its start, in
   text fields, browsers, Text Editor and the terminal. In Files it still
   moves to the Trash.

@@ -433,6 +433,8 @@ impl Engine {
                     && let Some(s) = fz.score(&o.name)
                 {
                     hits.push(o.hit().score(700 + s + w / 2));
+                } else if iliada_catalog::words::called(&o.id, q) {
+                    hits.push(o.hit().score(700));
                 }
             }
         }
@@ -701,12 +703,20 @@ mod tests {
             .unwrap()
         })
         .collect();
-        let offers = vec![Offer {
-            id: "org.gimp.GIMP".into(),
-            name: "GIMP".into(),
-            summary: "Photos".into(),
-            category: String::new(),
-        }];
+        let offers = vec![
+            Offer {
+                id: "org.gimp.GIMP".into(),
+                name: "GIMP".into(),
+                summary: "Photos".into(),
+                category: String::new(),
+            },
+            Offer {
+                id: "org.debian.firefox-esr".into(),
+                name: "Firefox".into(),
+                summary: "Browse the web".into(),
+                category: "Internet".into(),
+            },
+        ];
         let dir = tempfile::tempdir().unwrap();
         let usage = Usage::load(&dir.path().join("u.json"));
         Engine::new(files, apps, offers, usage, None)
@@ -729,6 +739,11 @@ mod tests {
 
     fn titles(e: &Engine, q: &str, homer: bool) -> Vec<String> {
         e.search(q, homer, 8).into_iter().map(|h| h.title).collect()
+    }
+
+    #[test]
+    fn everyday_words_find_apps_in_agora() {
+        assert!(titles(&engine(), "browser", false).contains(&"Firefox".to_owned()));
     }
 
     #[test]

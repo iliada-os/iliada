@@ -1299,13 +1299,18 @@ impl cosmic::Application for App {
 
 #[cfg(test)]
 mod tests {
-    /// It answers email links when there is no mail app. With an icon,
-    /// Settings offers it as a mail app; it shows only apps that have one.
+    /// They answer links when there is no mail app or browser. With an
+    /// icon, Settings offers them as one; it shows only apps that have it.
     #[test]
-    fn the_helper_for_email_links_is_not_offered_as_a_mail_app() {
-        let entry = include_str!("../res/org.iliada.EmailLinks.desktop");
-        assert!(entry.contains("\nMimeType=x-scheme-handler/mailto;"));
-        assert!(entry.contains("\nNoDisplay=true"));
-        assert!(!entry.contains("\nIcon"));
+    fn the_helpers_for_links_are_not_offered_as_apps() {
+        for (entry, kinds) in [
+            (include_str!("../res/org.iliada.EmailLinks.desktop"), "x-scheme-handler/mailto;"),
+            (include_str!("../res/org.iliada.WebLinks.desktop"), "x-scheme-handler/http;x-scheme-handler/https;"),
+        ] {
+            assert!(entry.contains(&format!("\nMimeType={kinds}\n")));
+            assert!(entry.contains("\nExec=iliada-search link %u\n"));
+            assert!(entry.contains("\nNoDisplay=true"));
+            assert!(!entry.contains("\nIcon"));
+        }
     }
 }

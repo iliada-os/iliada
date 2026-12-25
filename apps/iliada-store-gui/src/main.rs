@@ -19,7 +19,7 @@ use cosmic::widget::{self, nav_bar};
 use cosmic::{ApplicationExt, Core, Element, executor};
 use futures_util::{Stream, StreamExt};
 use iliada_bundle::policy::{AppFacts, Policy};
-use iliada_catalog::{AppEntry, Catalog};
+use iliada_catalog::{AppEntry, Catalog, words};
 use iliada_settings::Progress;
 use iliada_store::translate::{self, DebianApp};
 use iliada_store::{Installed, Store, StoreConfig};
@@ -500,11 +500,10 @@ impl App {
         let mut list = widget::column::with_capacity(8).spacing(spacing.space_s);
         let mut found = false;
         if let Some(Ok(catalog)) = &self.catalog {
-            for app in catalog
-                .apps
-                .iter()
-                .filter(|a| [&a.name, &a.summary, &a.category].iter().any(|f| f.to_lowercase().contains(&needle)))
-            {
+            for app in catalog.apps.iter().filter(|a| {
+                [&a.name, &a.summary, &a.category].iter().any(|f| f.to_lowercase().contains(&needle))
+                    || words::called(&a.id, &needle)
+            }) {
                 list = list.push(self.row(app));
                 found = true;
             }
@@ -512,7 +511,7 @@ impl App {
         for m in makers().filter(|m| {
             m.name.to_lowercase().contains(&needle)
                 || m.names.iter().any(|n| n.contains(&needle))
-                || ["browser", "web", "internet"].iter().any(|w| needle.contains(w))
+                || words::called("google-chrome", &needle)
         }) {
             list = list.push(self.maker_row(m));
             found = true;

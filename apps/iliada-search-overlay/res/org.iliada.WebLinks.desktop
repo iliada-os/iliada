@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Web links
+Name[el]=Σύνδεσμοι ιστού
+Exec=iliada-search link %u
+MimeType=x-scheme-handler/http;x-scheme-handler/https;
+NoDisplay=true
