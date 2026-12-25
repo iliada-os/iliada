@@ -251,6 +251,9 @@ in
             ../patches/cosmic-panel-button-icon-size.patch
             # Search in the top bar is a magnifier, as on a Mac.
             ../patches/cosmic-applets-search-icon.patch
+            # No brightness sliders (at 0% and "NaN%") on a computer whose
+            # screen and keyboard cannot be dimmed.
+            ../patches/cosmic-applets-no-light-no-slider.patch
           ];
           # The dock's menu in a Mac's words: Open, not Run, and Keep in
           # Dock, not Pin to app tray.

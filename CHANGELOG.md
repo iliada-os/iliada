@@ -46,6 +46,8 @@
   details stay out of the way, and the Save window no longer adds a grey gear
   to the dock.
 - Search in the top bar is a magnifier.
+- The power menu has no brightness sliders on a computer that cannot dim its
+  screen or keyboard. They stood at 0% and "NaN%".
 - Esc closes the menus of the bar, and pointing at the clock no longer covers
   the time.
 - Search no longer offers windows that are gone, and finds the open ones

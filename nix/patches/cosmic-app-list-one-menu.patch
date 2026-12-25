@@ -1,8 +1,36 @@
 diff --git a/cosmic-app-list/src/app.rs b/cosmic-app-list/src/app.rs
-index e700a87..d19c606 100644
+index e700a87..336f158 100644
 --- a/cosmic-app-list/src/app.rs
 +++ b/cosmic-app-list/src/app.rs
-@@ -385,6 +385,45 @@ pub enum PopupType {
+@@ -56,6 +56,7 @@ use cosmic::{
+     desktop::fde::{self, DesktopEntry, get_languages_from_env, unicase::Ascii},
+     widget::DndSource,
+ };
++use cosmic::iced::core::mouse::Button as MouseButton;
+ use cosmic_app_list_config::{APP_ID, AppListConfig};
+ use cosmic_protocols::toplevel_info::v1::client::zcosmic_toplevel_handle_v1::State;
+ use futures::future::pending;
+@@ -287,7 +288,7 @@ impl DockItem {
+             .selected(is_focused)
+             .class(app_list_icon_style(is_focused));
+ 
+-        let icon_button: Element<_> = if interaction_enabled {
++        let icon_button: Element<_> = if icon_answers(MouseButton::Left, !interaction_enabled) {
+             mouse_area(
+                 icon_button
+                     .on_press_maybe(if toplevel_count == 0 {
+@@ -308,6 +309,10 @@ impl DockItem {
+                     .unwrap_or(Message::Popup(*id, window_id))
+             })
+             .into()
++        } else if icon_answers(MouseButton::Right, !interaction_enabled) {
++            mouse_area(icon_button)
++                .on_right_release(Message::Popup(*id, window_id))
++                .into()
+         } else {
+             icon_button.into()
+         };
+@@ -385,6 +390,59 @@ pub enum PopupType {
      ToplevelList,
  }
  
@@ -10,6 +38,20 @@ index e700a87..d19c606 100644
 +/// closes it.
 +fn is_same_menu(open: (u32, &PopupType), asked: (u32, &PopupType)) -> bool {
 +    open == asked
++}
++
++/// Iliada: whether an icon answers this button. COSMIC switches the icons off
++/// while a menu is open, so a quick right click or a tap on another icon only
++/// closed that menu.
++fn icon_answers(button: MouseButton, menu_open: bool) -> bool {
++    !menu_open || button == MouseButton::Right
++}
++
++/// Iliada: whether pressing this button on the dock closes the open menu. The
++/// right one is left to the icon under it: it closes its own menu, and opens
++/// its own in the place of another.
++fn press_closes_menu(button: MouseButton) -> bool {
++    button != MouseButton::Right
 +}
 +
 +/// Iliada: what an app's desktop entry says in `SingleMainWindow`.
@@ -48,7 +90,7 @@ index e700a87..d19c606 100644
  #[derive(Debug, Clone)]
  enum Message {
      Wayland(WaylandUpdate),
-@@ -878,14 +917,22 @@ impl cosmic::Application for CosmicAppList {
+@@ -878,14 +936,22 @@ impl cosmic::Application for CosmicAppList {
      fn update(&mut self, message: Self::Message) -> app::Task<Self::Message> {
          match message {
              Message::Popup(id, parent_window_id) => {
@@ -73,7 +115,7 @@ index e700a87..d19c606 100644
                      } else {
                          self.overflow_active_popup = None;
                          self.overflow_favorites_popup = None;
-@@ -902,7 +949,7 @@ impl cosmic::Application for CosmicAppList {
+@@ -902,7 +968,7 @@ impl cosmic::Application for CosmicAppList {
                      let Some(rectangle) = self.rectangles.get(&toplevel_group.id.into()).copied()
                      else {
                          tracing::error!("No rectangle found for toplevel group");
@@ -82,7 +124,7 @@ index e700a87..d19c606 100644
                      };
                      let corners = self.core.system_theme().cosmic().corner_radii.radius_s;
                      let popup_task =
-@@ -944,18 +991,27 @@ impl cosmic::Application for CosmicAppList {
+@@ -944,18 +1010,27 @@ impl cosmic::Application for CosmicAppList {
                      let gpu_update = Task::perform(try_get_gpus(), |gpus| {
                          cosmic::Action::App(Message::GpuRequest(gpus))
                      });
@@ -113,7 +155,7 @@ index e700a87..d19c606 100644
                      } else {
                          self.overflow_active_popup = None;
                          self.overflow_favorites_popup = None;
-@@ -977,7 +1033,7 @@ impl cosmic::Application for CosmicAppList {
+@@ -977,7 +1052,7 @@ impl cosmic::Application for CosmicAppList {
  
                      let Some(rectangle) = self.rectangles.get(&toplevel_group.id.into()).copied()
                      else {
@@ -122,7 +164,7 @@ index e700a87..d19c606 100644
                      };
                      let new_id = window::Id::unique();
                      self.popup = Some(Popup {
-@@ -1035,8 +1091,9 @@ impl cosmic::Application for CosmicAppList {
+@@ -1035,8 +1110,9 @@ impl cosmic::Application for CosmicAppList {
                              None,
                          ));
  
@@ -133,7 +175,7 @@ index e700a87..d19c606 100644
              }
              Message::PinApp(id) => {
                  if let Some(i) = self.active_list.iter().position(|t| t.id == id) {
-@@ -1079,7 +1136,8 @@ impl cosmic::Application for CosmicAppList {
+@@ -1079,7 +1155,8 @@ impl cosmic::Application for CosmicAppList {
              }
              Message::Toggle(handle) => {
                  if let Some(tx) = self.wayland_sender.as_ref() {
@@ -143,7 +185,7 @@ index e700a87..d19c606 100644
                          ToplevelRequest::Minimize(handle)
                      } else {
                          ToplevelRequest::Activate(handle)
-@@ -1334,6 +1392,9 @@ impl cosmic::Application for CosmicAppList {
+@@ -1334,6 +1411,9 @@ impl cosmic::Application for CosmicAppList {
                      }
                      WaylandUpdate::Toplevel(event) => match event {
                          ToplevelUpdate::Add(mut info) => {
@@ -153,7 +195,7 @@ index e700a87..d19c606 100644
                              let unicase_appid = fde::unicase::Ascii::new(&*info.app_id);
                              let new_desktop_info =
                                  self.find_desktop_entry_for_toplevel(&info, unicase_appid);
-@@ -1422,6 +1483,9 @@ impl cosmic::Application for CosmicAppList {
+@@ -1422,6 +1502,9 @@ impl cosmic::Application for CosmicAppList {
                                          .retain(|(t_info, _)| t_info.app_id != info.app_id);
                                  }
                                  self.active_list.retain(|t| !t.toplevels.is_empty());
@@ -163,7 +205,7 @@ index e700a87..d19c606 100644
  
                                  // find a new one for it
                                  let new_desktop_entry = self.find_desktop_entry_for_toplevel(
-@@ -1510,6 +1574,9 @@ impl cosmic::Application for CosmicAppList {
+@@ -1510,6 +1593,9 @@ impl cosmic::Application for CosmicAppList {
                          terminal,
                      });
                  }
@@ -173,7 +215,7 @@ index e700a87..d19c606 100644
              }
              Message::Rectangle(u) => match u {
                  RectangleUpdate::Rectangle(r) => {
-@@ -2116,10 +2183,18 @@ impl cosmic::Application for CosmicAppList {
+@@ -2116,10 +2202,18 @@ impl cosmic::Application for CosmicAppList {
  
                      if let Some(exec) = desktop_info.exec() {
                          if !toplevels.is_empty() {
@@ -196,7 +238,18 @@ index e700a87..d19c606 100644
                          } else if let Some(gpus) = self.gpus.as_ref() {
                              let default_idx = preferred_gpu_idx(desktop_info, gpus.iter());
                              for (i, gpu) in gpus.iter().enumerate() {
-@@ -2578,3 +2653,38 @@ impl AsMimeTypes for DndPathBuf {
+@@ -2497,8 +2591,8 @@ impl cosmic::Application for CosmicAppList {
+                     event::wayland::SeatEvent::Leave => Some(Message::RemovedSeat),
+                 },
+                 cosmic::iced::core::Event::Mouse(
+-                    cosmic::iced::core::mouse::Event::ButtonPressed(_),
+-                ) => Some(Message::Pressed(id)),
++                    cosmic::iced::core::mouse::Event::ButtonPressed(button),
++                ) if press_closes_menu(button) => Some(Message::Pressed(id)),
+                 _ => None,
+             }),
+             rectangle_tracker_subscription(0).map(|update| Message::Rectangle(update.1)),
+@@ -2578,3 +2672,51 @@ impl AsMimeTypes for DndPathBuf {
          Some(Cow::Owned(self.0.to_str()?.as_bytes().to_vec()))
      }
  }
@@ -211,6 +264,19 @@ index e700a87..d19c606 100644
 +        assert!(is_same_menu((1, &RightClickMenu), (1, &RightClickMenu)));
 +        assert!(!is_same_menu((1, &RightClickMenu), (2, &RightClickMenu)));
 +        assert!(!is_same_menu((1, &ToplevelList), (1, &RightClickMenu)));
++        // With a menu open the icons still get the right click, and the press
++        // does not close the menu before the icon knows of it.
++        assert!(icon_answers(MouseButton::Right, true));
++        assert!(!press_closes_menu(MouseButton::Right));
++    }
++
++    #[test]
++    fn a_left_click_beside_an_open_menu_only_closes_it() {
++        assert!(!icon_answers(MouseButton::Left, true));
++        assert!(press_closes_menu(MouseButton::Left));
++        for button in [MouseButton::Left, MouseButton::Middle, MouseButton::Right] {
++            assert!(icon_answers(button, false));
++        }
 +    }
 +
 +    #[test]

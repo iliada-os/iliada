@@ -1,0 +1,61 @@
+diff --git a/.DS_Store b/.DS_Store
+index cd16e3b..82604e8 100644
+Binary files a/.DS_Store and b/.DS_Store differ
+diff --git a/cosmic-applet-battery/src/app.rs b/cosmic-applet-battery/src/app.rs
+index 85cb8c6..f70c6df 100644
+--- a/cosmic-applet-battery/src/app.rs
++++ b/cosmic-applet-battery/src/app.rs
+@@ -172,9 +172,9 @@ impl CosmicBatteryApplet {
+ 
+     fn panel_icon_name(&self) -> &str {
+         if self.no_battery {
+-            if self.screen_brightness.is_some() {
++            if self.max_screen_brightness.is_some() && self.screen_brightness.is_some() {
+                 self.display_icon_name.as_str()
+-            } else if self.kbd_brightness.is_some() {
++            } else if self.max_kbd_brightness.is_some() && self.kbd_brightness.is_some() {
+                 "keyboard-brightness-symbolic"
+             } else {
+                 "plugged-into-power-symbolic"
+@@ -422,7 +422,7 @@ impl cosmic::Application for CosmicBatteryApplet {
+                     self.kbd_sender = Some(tx);
+                 }
+                 KeyboardBacklightUpdate::MaxBrightness(max_brightness) => {
+-                    self.max_kbd_brightness = Some(max_brightness);
++                    self.max_kbd_brightness = dimmable(max_brightness);
+                 }
+                 KeyboardBacklightUpdate::Brightness(brightness) => {
+                     if !self.dragging_kbd_brightness {
+@@ -516,7 +516,7 @@ impl cosmic::Application for CosmicBatteryApplet {
+                     self.settings_daemon_sender = Some(tx);
+                 }
+                 settings_daemon::Event::MaxDisplayBrightness(max_brightness) => {
+-                    self.max_screen_brightness = Some(max_brightness);
++                    self.max_screen_brightness = dimmable(max_brightness);
+                 }
+                 settings_daemon::Event::DisplayBrightness(brightness) => {
+                     if !self.dragging_screen_brightness {
+@@ -996,3 +996,23 @@ impl cosmic::Application for CosmicBatteryApplet {
+         Some(cosmic::applet::style())
+     }
+ }
++
++/// Iliada: the brightest a light goes, or nothing when there is none to dim. A
++/// desktop PC reports 0 for its screen and its keyboard, and COSMIC showed two
++/// sliders that did nothing, at 0% and "NaN%".
++fn dimmable(max_brightness: i32) -> Option<i32> {
++    (max_brightness > 0).then_some(max_brightness)
++}
++
++#[cfg(test)]
++mod iliada_tests {
++    use super::dimmable;
++
++    #[test]
++    fn no_slider_for_a_light_that_is_not_there() {
++        assert_eq!(dimmable(0), None);
++        assert_eq!(dimmable(-1), None);
++        assert_eq!(dimmable(1), Some(1));
++        assert_eq!(dimmable(19200), Some(19200));
++    }
++}
