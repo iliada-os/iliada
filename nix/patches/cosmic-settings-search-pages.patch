@@ -1,0 +1,162 @@
+diff --git a/cosmic-settings/src/app.rs b/cosmic-settings/src/app.rs
+index 4c44192..df2f343 100644
+--- a/cosmic-settings/src/app.rs
++++ b/cosmic-settings/src/app.rs
+@@ -65,6 +65,7 @@ pub struct SettingsApp {
+     search_id: cosmic::widget::Id,
+     search_scroll_id: cosmic::iced::id::Id,
+     search_input: String,
++    search_pages: Vec<page::Entity>,
+     search_selections: Vec<(page::Entity, section::Entity)>,
+     context_title: Option<String>,
+ }
+@@ -216,6 +217,7 @@ impl cosmic::Application for SettingsApp {
+             search_id: cosmic::widget::Id::unique(),
+             search_scroll_id: cosmic::iced::id::Id::new("COSMIC_search_results_scrollable"),
+             search_input: String::new(),
++            search_pages: Vec::default(),
+             search_selections: Vec::default(),
+             context_title: None,
+         };
+@@ -1160,20 +1162,24 @@ impl SettingsApp {
+ 
+         let mut tasks = Vec::new();
+ 
+-        // Create a case-insensitive regular expression for the search function.
+-        let search_expression = regex::RegexBuilder::new(&phrase)
+-            .case_insensitive(true)
+-            .unicode(true)
+-            .ignore_whitespace(true)
+-            .size_limit(16 * 1024)
+-            .build();
++        // Pages whose name or description says it, the names first.
++        let mut pages: Vec<_> = self
++            .pages
++            .info
++            .iter()
++            .filter_map(|(id, info)| Some((page_rank(&info.title, &info.description, &phrase)?, id)))
++            .collect();
++        pages.sort_by_key(|(rank, _)| *rank);
++        self.search_pages = pages.into_iter().map(|(_, id)| id).collect();
+ 
+-        if let Ok(expression) = search_expression {
++        if let Some(expression) = search_expression(&phrase) {
+             // With the new search expression, generate new search results.
+             let results: Vec<_> = self.pages.search(&expression).collect();
+ 
+-            // Use the results if results were found.
+-            if !results.is_empty() {
++            // Nothing found: not the results of what was typed before.
++            if results.is_empty() {
++                self.search_selections.clear();
++            } else {
+                 self.search_selections = results;
+ 
+                 let mut unload = BTreeSet::new();
+@@ -1223,6 +1229,7 @@ impl SettingsApp {
+ 
+     /// Clears the search results so that the search page will not be shown.
+     fn search_clear(&mut self) {
++        self.search_pages.clear();
+         self.search_selections.clear();
+         self.search_input.clear();
+     }
+@@ -1231,6 +1238,13 @@ impl SettingsApp {
+     fn search_view(&self) -> cosmic::Element<'_, Message> {
+         let mut sections: Vec<cosmic::Element<Message>> = Vec::new();
+ 
++        for page in self.search_pages.iter().copied() {
++            sections.push(search_header(&self.pages, page));
++        }
++        if self.search_pages.is_empty() && self.search_selections.is_empty() {
++            sections.push(cosmic::widget::text::body(crate::fl!("search-nothing")).into());
++        }
++
+         let mut current_page = page::Entity::default();
+         for (page, section) in self.search_selections.iter().copied() {
+             let section = &self.pages.sections[section];
+@@ -1316,6 +1330,32 @@ impl SettingsApp {
+     }
+ }
+ 
++/// What was typed, as it is: spaces count, and signs such as "(" are signs.
++fn search_expression(phrase: &str) -> Option<regex::Regex> {
++    regex::RegexBuilder::new(&regex::escape(phrase.trim()))
++        .case_insensitive(true)
++        .unicode(true)
++        .build()
++        .ok()
++}
++
++/// How well a page fits what was typed, best first; None when it does not.
++fn page_rank(title: &str, description: &str, phrase: &str) -> Option<u8> {
++    let phrase = phrase.trim().to_lowercase();
++    let title = title.to_lowercase();
++    if phrase.is_empty() || title.is_empty() {
++        None
++    } else if title.starts_with(&phrase) {
++        Some(0)
++    } else if title.contains(&phrase) {
++        Some(1)
++    } else if phrase.chars().count() > 2 && description.to_lowercase().contains(&phrase) {
++        Some(2)
++    } else {
++        None
++    }
++}
++
+ /// Esc while typing in the search box: the box keeps the key and only stops
+ /// the typing, so `on_escape` never hears of it. One Esc closes the search.
+ fn search_box_took_esc(key: &keyboard::Key, status: event::Status) -> bool {
+@@ -1327,6 +1367,27 @@ fn search_box_took_esc(key: &keyboard::Key, status: event::Status) -> bool {
+ mod iliada_tests {
+     use super::*;
+ 
++    #[test]
++    fn search_finds_pages_by_name() {
++        let about = "Accent colors and theming";
++        assert_eq!(page_rank("Appearance", about, "appear"), Some(0));
++        assert_eq!(page_rank("Appearance", about, " APPEARANCE "), Some(0));
++        assert_eq!(page_rank("Date & time", "", "time"), Some(1));
++        assert_eq!(page_rank("Appearance", about, "colors"), Some(2));
++        assert_eq!(page_rank("Εμφάνιση", "", "ΕΜΦΆ"), Some(0));
++        assert_eq!(page_rank("Appearance", about, "zebra"), None);
++        assert_eq!(page_rank("Appearance", about, " "), None);
++    }
++
++    #[test]
++    fn search_takes_the_words_as_typed() {
++        let finds = |phrase, text| search_expression(phrase).unwrap().is_match(text);
++        assert!(finds("dark mode", "Switch to dark mode"));
++        assert!(finds("Dark ", "dark mode"));
++        assert!(!finds("a.c", "abc"));
++        assert!(finds("(us", "English (US)"));
++    }
++
+     #[test]
+     fn one_esc_closes_the_search() {
+         let esc = keyboard::Key::Named(keyboard::key::Named::Escape);
+diff --git a/i18n/el/cosmic_settings.ftl b/i18n/el/cosmic_settings.ftl
+index 534417e..d1c9a09 100644
+--- a/i18n/el/cosmic_settings.ftl
++++ b/i18n/el/cosmic_settings.ftl
+@@ -328,6 +328,7 @@ mac-shortcuts = Συντομεύσεις Mac
+     .desc = Το ⌘Space κάνει αναζήτηση, το ⌘M ελαχιστοποιεί, τα ⌘⇧3 και ⌘⇧4 τραβούν στιγμιότυπα, το F3 ή το Ctrl+Πάνω δείχνει τους χώρους εργασίας και το Ctrl+Αριστερά ή Δεξιά μετακινεί ανάμεσά τους. Στα περισσότερα πληκτρολόγια το ⌘ είναι το πλήκτρο Windows.
+     .command-as-control = Το ⌘ λειτουργεί ως Control στις εφαρμογές
+     .command-as-control-desc = Το ⌘C αντιγράφει, το ⌘V επικολλά και το ⌘S αποθηκεύει σε κάθε εφαρμογή, όπως σε Mac. Οι συντομεύσεις της επιφάνειας εργασίας που χρησιμοποιούσαν το ⌘ πάνε στο Control. Σε τερματικό, το ⌘C σταματά ό,τι εκτελείται.
++search-nothing = Δεν βρέθηκε τίποτα. Δοκιμάστε μια άλλη λέξη.
+ 
+ nav-shortcuts = Πλοήγηση
+     .prev-output = Εστίαση στην προηγούμενη έξοδο
+diff --git a/i18n/en/cosmic_settings.ftl b/i18n/en/cosmic_settings.ftl
+index 38e121c..08e8712 100644
+--- a/i18n/en/cosmic_settings.ftl
++++ b/i18n/en/cosmic_settings.ftl
+@@ -1,6 +1,7 @@
+ dbus-connection-error = Failed to connect to DBus
+ ok = OK
+ unknown = Unknown
++search-nothing = Nothing found. Try another word.
+ 
+ number = { $number }
+ 

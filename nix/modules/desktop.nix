@@ -387,6 +387,9 @@ in
             ../patches/cosmic-settings-one-about.patch
             # One Esc closes the search, not two.
             ../patches/cosmic-settings-esc-closes-search.patch
+            # Search finds pages by name ("appearance"), takes words with a
+            # space, and says so when there is nothing.
+            ../patches/cosmic-settings-search-pages.patch
           ];
           postPatch = (old.postPatch or "") + ''
             cp -r ${iliadaSource} iliada

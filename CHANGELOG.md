@@ -64,6 +64,9 @@
 - ⌘W closes Photos, Media Player, Document Reader and System Monitor too.
 - agora searches as soon as you type, or with ⌘F, and Esc clears it. A
   click on a category shows it, also after a search.
+- Search in Settings finds pages by their name: "appearance" shows
+  Appearance. Two words work too, and when nothing is found it says so
+  instead of leaving the last results there.
 - One Esc closes the search in Settings.
 - While an app asks something, such as "Save changes?", what you type no
   longer goes into the document behind the question. In Text Editor, Esc
