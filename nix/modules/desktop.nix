@@ -379,8 +379,10 @@ in
             # The magnifier's close button turns it off. It hid its bar for
             # ever and left the screen big.
             ../patches/cosmic-comp-magnifier-off.patch
-            # Command Backspace clears up to the start of the line.
-            ../patches/cosmic-comp-mac-delete-line.patch
+            # In apps from agora too: Esc leaves full screen, Command W closes
+            # a window that has no tabs, and Command Backspace clears up to
+            # the start of the line.
+            ../patches/cosmic-comp-every-app.patch
           ];
           env = (old.env or { }) // { CARGO_PROFILE_RELEASE_LTO = "thin"; };
           # On a PC with a graphics chip, GTK 4 apps (Calculator, Text Editor,
