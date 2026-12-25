@@ -280,3 +280,6 @@ they belong; keep each one short enough to act on.
 
 - Nothing opens an email link (`mailto:`) until a mail app is installed.
   Offer one in agora, or open the person's web mail.
+
+- Settings, Appearance: in light mode no accent color has the tick, though
+  the Mac-like blue is in use.

@@ -21,6 +21,8 @@ say en xdg-entry-panel-comment "The bar with the clock, the menus and the status
 say el xdg-entry-panel-comment "Η γραμμή με το ρολόι, τα μενού και τα εικονίδια κατάστασης"
 say en xdg-entry-dock-comment "Your apps at the edge of the screen"
 say el xdg-entry-dock-comment "Οι εφαρμογές σας στην άκρη της οθόνης"
+say en xdg-entry-appearance-comment "Light or dark, and the colors of windows and buttons"
+say el xdg-entry-appearance-comment "Φωτεινή ή σκούρα εμφάνιση και τα χρώματα των παραθύρων και των κουμπιών"
 say en xdg-entry-startup-apps-comment "Apps that open when you sign in"
 say el xdg-entry-startup-apps-comment "Εφαρμογές που ανοίγουν όταν συνδέεστε"
 say en xdg-entry-x11-applications "Older apps"
