@@ -85,6 +85,8 @@ they belong; keep each one short enough to act on.
 
 ## To check
 
+- Searching Settings for the wallpaper shows its preview black until the
+  page itself has been opened.
 - With the Notifications panel open, the edge of a banner shows behind it.
   Banners should go away when the panel opens.
 - The clock once ignored a click right after three notifications came in.

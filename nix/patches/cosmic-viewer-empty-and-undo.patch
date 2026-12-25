@@ -1,5 +1,5 @@
 diff --git a/cosmic-viewer/src/app.rs b/cosmic-viewer/src/app.rs
-index 9cb0b66..c395b9e 100644
+index 9cb0b66..aad490a 100644
 --- a/cosmic-viewer/src/app.rs
 +++ b/cosmic-viewer/src/app.rs
 @@ -145,6 +145,8 @@ pub struct CosmicViewer {
@@ -80,7 +80,7 @@ index 9cb0b66..c395b9e 100644
                      // Auto-dismiss (the Task `push` returns) needs libcosmic's "tokio" feature.
                      let toast = toaster::Toast::new(label)
                          .action(fl!("toast-undo"), move |id| {
-@@ -2266,29 +2281,8 @@ impl Application for CosmicViewer {
+@@ -2266,43 +2281,19 @@ impl Application for CosmicViewer {
              }
              ViewerMessage::UndoTrash(toast_id, recently_trashed) => {
                  self.toasts.remove(toast_id);
@@ -112,7 +112,26 @@ index 9cb0b66..c395b9e 100644
              }
              ViewerMessage::UndoTrashStart(items) => {
                  if !items.is_empty() {
-@@ -3974,6 +3968,13 @@ impl Application for CosmicViewer {
+-                    let restore = future(async move {
++                    let show = shown_again(&items, self.has_unsaved_edits());
++                    tasks.push(future(async move {
+                         if let Err(e) = trash::os_limited::restore_all(items) {
+                             tracing::error!("failed to restore from trash: {e}");
++                            return Action::App(ViewerMessage::WatcherRescan);
+                         }
+-
+-                        // Trigger a directory rescan
+-                        Action::App(ViewerMessage::Cancelled)
+-                    });
+-
+-                    // Rescan the directory to pickup the restored image
+-                    tasks.push(restore.chain(self.reload_image_list()));
++                        Action::App(show.map_or(ViewerMessage::WatcherRescan, ViewerMessage::Open))
++                    }));
+                 }
+             }
+             ViewerMessage::TrashResult(result) => {
+@@ -3974,6 +3965,15 @@ impl Application for CosmicViewer {
                          self.viewport.select_target = None;
                          self.move_start = None;
                      }
@@ -120,13 +139,15 @@ index 9cb0b66..c395b9e 100644
 +                    // moved to the Trash comes back.
 +                    EditMessage::Undo if !self.viewport.can_undo() => {
 +                        if let Some(paths) = self.trashed.pop() {
++                            // "... is in the Trash" is no longer true
++                            self.toasts = Toasts::new(ViewerMessage::CloseToast);
 +                            tasks.push(take_out_of_trash(paths));
 +                        }
 +                    }
                      EditMessage::Undo => {
                          self.viewport.select_target = None;
                          if let Some(op) = self.viewport.undo() {
-@@ -4538,3 +4539,53 @@ fn tool_toggle_class(selected: bool) -> theme::Button {
+@@ -4538,3 +4538,75 @@ fn tool_toggle_class(selected: bool) -> theme::Button {
          }),
      }
  }
@@ -137,6 +158,14 @@ index 9cb0b66..c395b9e 100644
 +        let items = trash::os_limited::list().unwrap_or_default();
 +        Action::App(ViewerMessage::UndoTrashStart(newest_of(&items, &paths)))
 +    })
++}
++
++/// The picture to show once these are back from the Trash: without it, the last
++/// picture of a folder came back to a window that still said it had none. Not
++/// while the one on screen has changes that are not saved.
++fn shown_again(items: &[trash::TrashItem], unsaved: bool) -> Option<PathBuf> {
++    let item = items.first().filter(|_| !unsaved)?;
++    Some(item.original_parent.join(&item.name))
 +}
 +
 +/// What was at these places before the Trash. Of two with the same name, the
@@ -158,6 +187,20 @@ index 9cb0b66..c395b9e 100644
 +#[cfg(test)]
 +mod iliada_tests {
 +    use super::*;
++
++    #[test]
++    fn a_picture_back_from_the_trash_is_shown() {
++        let items = [trash::TrashItem {
++            id: "1".into(),
++            name: "cat.jpg".into(),
++            original_parent: "/home/me/Pictures".into(),
++            time_deleted: 1,
++        }];
++        let cat = PathBuf::from("/home/me/Pictures/cat.jpg");
++        assert_eq!(shown_again(&items, false), Some(cat));
++        assert_eq!(shown_again(&items, true), None);
++        assert_eq!(shown_again(&[], false), None);
++    }
 +
 +    #[test]
 +    fn undo_brings_back_the_picture_deleted_last() {
