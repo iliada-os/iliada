@@ -370,6 +370,8 @@ in
             ../patches/cosmic-settings-wallpaper-in-use.patch
             # One About page, Iliada's: COSMIC's was there too, under System.
             ../patches/cosmic-settings-one-about.patch
+            # One Esc closes the search, not two.
+            ../patches/cosmic-settings-esc-closes-search.patch
           ];
           postPatch = (old.postPatch or "") + ''
             cp -r ${iliadaSource} iliada
@@ -439,6 +441,8 @@ in
           patches = (old.patches or [ ]) ++ [
             ../patches/cosmic-greeter-people.patch
             ../patches/cosmic-greeter-avatar.patch
+            # After a wrong password: still in the box, and a readable message.
+            ../patches/cosmic-greeter-try-again.patch
           ];
           postPatch = (old.postPatch or "") + ''
             # res/background.jpg in 1.11, .png upstream; the image is read by

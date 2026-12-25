@@ -1689,7 +1689,8 @@ fn maker_and_model(maker: &str, product: &str) -> Option<String> {
 /// Free and total space of this computer's disk, in gigabytes as sold.
 /// Asked at most every ten seconds: the page is drawn far more often.
 fn storage() -> Option<(u64, u64)> {
-    static LAST: std::sync::Mutex<Option<(std::time::Instant, Option<(u64, u64)>)>> = std::sync::Mutex::new(None);
+    type Answer = (std::time::Instant, Option<(u64, u64)>);
+    static LAST: std::sync::Mutex<Option<Answer>> = std::sync::Mutex::new(None);
     let mut last = LAST.lock().ok()?;
     if let Some((when, value)) = *last
         && when.elapsed().as_secs() < 10

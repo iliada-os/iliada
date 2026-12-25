@@ -56,6 +56,9 @@
 - Search in the top bar is a magnifier.
 - The power menu has no brightness sliders on a computer that cannot dim its
   screen or keyboard. They stood at 0% and "NaN%".
+- After a wrong password on the lock screen you can type again at once, and
+  the message is easier to read.
+- One Esc closes the search in Settings.
 - Super+Escape locks the screen, as the power menu says. It only said that
   Homer had stopped. While Homer is using an app it still stops him.
 - Esc closes the menus of the bar, and pointing at the clock no longer covers
