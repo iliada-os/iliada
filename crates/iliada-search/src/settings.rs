@@ -186,7 +186,7 @@ pub const PAGES: &[Page] = &[
     },
     Page {
         title: "Services",
-        words: "services ssh server daemons",
+        words: "services printer printing scanner sharing ssh server daemons",
         icon: "network-server-symbolic",
         args: &["iliada", "services"],
     },
@@ -198,7 +198,7 @@ pub const PAGES: &[Page] = &[
     },
     Page {
         title: "About This Computer",
-        words: "about system version hardware memory disk",
+        words: "about system version hardware memory disk storage space",
         icon: "help-about-symbolic",
         args: &["iliada", "about"],
     },
@@ -302,9 +302,15 @@ pub const ACTIONS: &[QuickAction] = &[
     },
     QuickAction {
         title: "Take a Screenshot",
-        words: "screenshot screen capture print",
+        words: "screenshot screen capture printscreen",
         icon: "camera-photo-symbolic",
         what: Quick::Command(&["iliada-screenshot", "--choose"]),
+    },
+    QuickAction {
+        title: "Trash",
+        words: "trash bin recycle deleted files",
+        icon: "user-trash-symbolic",
+        what: Quick::Command(&["cosmic-files", "--trash"]),
     },
     QuickAction {
         title: "Check for Updates",
@@ -441,9 +447,9 @@ fn greek_page(title: &str) -> (&'static str, &'static str) {
         "Homer Settings" => ("Ρυθμίσεις του Ομήρου", "όμηρος βοηθός μοντέλο κλειδί"),
         "Updates" => ("Ενημερώσεις", "ενημερώσεις έκδοση αναβάθμιση"),
         "Backup" => ("Αντίγραφα ασφαλείας", "αντίγραφα ασφαλείας επαναφορά github"),
-        "Services" => ("Υπηρεσίες", "υπηρεσίες ssh διακομιστής"),
+        "Services" => ("Υπηρεσίες", "υπηρεσίες εκτυπωτής εκτύπωση σαρωτής ssh διακομιστής"),
         "Command-Line Tools" => ("Εργαλεία γραμμής εντολών", "εργαλεία τερματικό πακέτα"),
-        "About This Computer" => ("Σχετικά με αυτόν τον υπολογιστή", "σχετικά σύστημα έκδοση υλικό μνήμη δίσκος"),
+        "About This Computer" => ("Σχετικά με αυτόν τον υπολογιστή", "σχετικά σύστημα έκδοση υλικό μνήμη δίσκος χώρος"),
         _ => ("", ""),
     }
 }
@@ -461,6 +467,7 @@ fn greek_action(title: &str) -> (&'static str, &'static str) {
         "Turn Wi-Fi Off" => ("Απενεργοποίηση Wi-Fi", "wifi απενεργοποίηση ασύρματο"),
         "Turn Wi-Fi On" => ("Ενεργοποίηση Wi-Fi", "wifi ενεργοποίηση ασύρματο"),
         "Take a Screenshot" => ("Στιγμιότυπο οθόνης", "στιγμιότυπο οθόνη"),
+        "Trash" => ("Κάδος", "κάδος απορρίμματα ανακύκλωση διαγραμμένα"),
         "Check for Updates" => ("Έλεγχος για ενημερώσεις", "ενημέρωση έλεγχος"),
         _ => ("", ""),
     }

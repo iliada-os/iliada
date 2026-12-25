@@ -15,6 +15,7 @@
   agora. Nothing happened before.
 - agora and Search find apps by the words people use: "browser" finds
   Firefox and Chromium, "word" finds LibreOffice Writer, "photoshop" GIMP.
+- Search opens the Trash, and "printer" leads to the printing service.
 - With Mac shortcuts, Command Backspace clears a line up to its start, in
   text fields, browsers, Text Editor and the terminal. In Files it still
   moves to the Trash.

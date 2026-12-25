@@ -742,6 +742,20 @@ mod tests {
     }
 
     #[test]
+    fn everyday_words_find_what_the_computer_does() {
+        let e = engine();
+        for (typed, first) in [("trash", "Trash"), ("recycle", "Trash"), ("print", "Services"), ("printer", "Services")]
+        {
+            assert_eq!(titles(&e, typed, false)[0], first, "{typed}");
+        }
+        assert_eq!(titles(&e, "screenshot", false)[0], "Take a Screenshot");
+        // Every action has a Greek name and words.
+        for a in crate::settings::ACTIONS {
+            assert!(!a.title_el().is_empty() && !a.words_el().is_empty(), "{}", a.title);
+        }
+    }
+
+    #[test]
     fn everyday_words_find_apps_in_agora() {
         assert!(titles(&engine(), "browser", false).contains(&"Firefox".to_owned()));
     }
