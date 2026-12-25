@@ -121,6 +121,7 @@
 
     with subtest("everyday files have an app that opens them"):
         kinds = "image/jpeg image/png text/plain application/pdf video/mp4 inode/directory"
+        kinds += " x-scheme-handler/mailto"
         kinds += " audio/mpeg audio/mp4 audio/flac audio/ogg audio/vnd.wave audio/x-ms-wma"
         for kind in kinds.split():
             app = session(f"XDG_DATA_DIRS=/run/current-system/sw/share xdg-mime query default {kind}").strip()

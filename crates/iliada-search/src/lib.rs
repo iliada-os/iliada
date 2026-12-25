@@ -35,6 +35,7 @@ pub mod calc;
 pub mod clipboard;
 pub mod clipboard_watch;
 pub mod currency;
+pub mod email;
 pub mod engine;
 pub mod extensions;
 pub mod files;

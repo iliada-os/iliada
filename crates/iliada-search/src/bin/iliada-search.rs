@@ -7,6 +7,7 @@
 //!     iliada-search query <words>   print results and how long they took
 //!     iliada-search stats           what the index holds
 //!     iliada-search forget          forget what you opened (frecency)
+//!     iliada-search email <link>    open an email link (mailto:)
 //!     iliada-search install <id> <name>   install an agora app, with notifications
 //!
 //! The first three tell the overlay (already running, hidden) through its
@@ -91,6 +92,16 @@ fn main() -> ExitCode {
                 }
             }
         }
+        Some("email") if args.len() == 2 => {
+            let apps = iliada_search::apps::load(&iliada_search::apps::entry_dirs(), &[]);
+            match iliada_search::actions::spawn(&iliada_search::email::command(&apps, &args[1])) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(e) => {
+                    eprintln!("iliada-search: {e:#}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
         Some("install") if args.len() >= 2 => {
             let id = &args[1];
             let name = args.get(2).unwrap_or(id);
@@ -117,7 +128,7 @@ fn main() -> ExitCode {
         }
         _ => {
             eprintln!(
-                "usage: iliada-search [toggle | homer | clipboard | query <words> | stats | forget | install <id> <name>]"
+                "usage: iliada-search [toggle | homer | clipboard | query <words> | stats | forget | email <link> | install <id> <name>]"
             );
             ExitCode::from(2)
         }

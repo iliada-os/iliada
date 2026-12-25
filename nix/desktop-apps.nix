@@ -52,6 +52,7 @@ rustPlatform.buildRustPackage {
     chmod +x $out/bin/iliada-ask
     install -Dm644 -t $out/share/applications \
       apps/iliada-store-gui/res/org.iliada.Agora.desktop \
+      apps/iliada-search-overlay/res/org.iliada.EmailLinks.desktop \
       apps/iliada-settings/res/org.iliada.Settings.desktop \
       apps/iliada-settings/res/org.iliada.Setup.desktop \
       apps/iliada-settings/res/org.iliada.Assistant.desktop \

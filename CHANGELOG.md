@@ -142,6 +142,8 @@
   line numbers changes it for each.
 - With Mac shortcuts on, menus name the keys as a Mac does: ⌘C, ⇧⌘S,
   ⌘[ to go back.
+- A click on an email address opens your mail app, or shows the mail apps in
+  agora when there is none. Nothing happened before.
 
 ## 0.2.19 (2026-12-24)
 

@@ -80,10 +80,7 @@ they belong; keep each one short enough to act on.
     on what they are for: nmap, Wireshark, Metasploit, Burp Suite, sqlmap,
     hashcat, John the Ripper, aircrack-ng, Ghidra (all in nixpkgs).
 
-15. **Email links.** A click on a `mailto:` link with no mail app installed
-    offers one from agora.
-
-16. **Backup without a GitHub account.** To a backup server of our own, kept
+15. **Backup without a GitHub account.** To a backup server of our own, kept
     in its own repository. Waits for that server.
 
 ## To check
