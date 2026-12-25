@@ -283,6 +283,10 @@ in
               --replace-fail "run-on = Εκτέλεση με" "run-on = Άνοιγμα με"
           '';
         });
+        # Applications in the order of the alphabet: "agora" first, not last.
+        cosmic-applibrary = prev.cosmic-applibrary.overrideAttrs (old: {
+          patches = (old.patches or [ ]) ++ [ ../patches/cosmic-applibrary-alphabet.patch ];
+        });
         cosmic-notifications = prev.cosmic-notifications.overrideAttrs (old: {
           patches = (old.patches or [ ]) ++ [
             ../patches/cosmic-notifications-iliada.patch
@@ -487,6 +491,7 @@ in
         "cosmic-reader"
         "cosmic-applets"
         "cosmic-notifications"
+        "cosmic-applibrary"
         "cosmic-greeter"
         "xdg-desktop-portal-cosmic"
       ] (name: quick prev.${name}));
