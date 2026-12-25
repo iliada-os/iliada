@@ -1,5 +1,5 @@
 diff --git a/cosmic-settings/src/app.rs b/cosmic-settings/src/app.rs
-index 468d15e..c78e09d 100644
+index 468d15e..66e2977 100644
 --- a/cosmic-settings/src/app.rs
 +++ b/cosmic-settings/src/app.rs
 @@ -121,9 +121,10 @@ impl SettingsApp {
@@ -73,7 +73,17 @@ index 468d15e..c78e09d 100644
                  return self.on_search().chain(self.search_changed(phrase));
              }
  
-@@ -904,6 +924,16 @@ impl cosmic::Application for SettingsApp {
+@@ -429,6 +449,9 @@ impl cosmic::Application for SettingsApp {
+ 
+             Message::SearchSubmit => {
+                 self.search_active = true;
++                if let Some(page) = first_found(&self.search_pages, &self.search_selections) {
++                    return self.activate_page(page);
++                }
+             }
+ 
+             Message::PageMessage(message) => match message {
+@@ -904,6 +927,16 @@ impl cosmic::Application for SettingsApp {
              Message::OpenContextDrawer(page) => {
                  self.core.window.show_context = true;
                  self.active_context_page = Some(page);
@@ -90,7 +100,36 @@ index 468d15e..c78e09d 100644
              }
  
              Message::Error(error) => {
-@@ -1349,23 +1379,59 @@ const EVERYDAY: &[(&str, &str)] = &[
+@@ -1243,7 +1276,14 @@ impl SettingsApp {
+         let mut sections: Vec<cosmic::Element<Message>> = Vec::new();
+ 
+         for page in self.search_pages.iter().copied() {
+-            sections.push(search_header(&self.pages, page));
++            let info = &self.pages.info[page];
++            sections.push(crate::widget::page_list_item(
++                info.title.as_str(),
++                info.description.as_str(),
++                "",
++                &info.icon_name,
++                Message::Page(page),
++            ));
+         }
+         if self.search_pages.is_empty() && self.search_selections.is_empty() {
+             sections.push(cosmic::widget::text::body(crate::fl!("search-nothing")).into());
+@@ -1334,6 +1374,12 @@ impl SettingsApp {
+     }
+ }
+ 
++/// Where Enter in the search box goes: the page on top.
++fn first_found<P: Copy, S>(pages: &[P], sections: &[(P, S)]) -> Option<P> {
++    let in_sections = || sections.first().map(|(page, _)| *page);
++    pages.first().copied().or_else(in_sections)
++}
++
+ /// What was typed, as it is: spaces count, and signs such as "(" are signs.
+ fn search_expression(phrase: &str) -> Option<regex::Regex> {
+     regex::RegexBuilder::new(&regex::escape(phrase.trim()))
+@@ -1349,23 +1395,59 @@ const EVERYDAY: &[(&str, &str)] = &[
      ("wifi", "wifi wireless internet ασυρματο ιντερνετ δικτυο"),
      ("wired", "ethernet cable internet καλωδιο ιντερνετ"),
      ("bluetooth", "headphones earphones pair ακουστικα συζευξη"),
@@ -162,7 +201,7 @@ index 468d15e..c78e09d 100644
  ];
  
  /// Small letters, no Greek accents.
-@@ -1389,12 +1455,15 @@ fn plain(text: &str) -> String {
+@@ -1389,12 +1471,15 @@ fn plain(text: &str) -> String {
  fn called(page: &str, phrase: &str) -> bool {
      let phrase = plain(&phrase.replace('-', ""));
      phrase.chars().count() > 2
@@ -184,7 +223,7 @@ index 468d15e..c78e09d 100644
  }
  
  /// How well a page fits what was typed, best first; None when it does not.
-@@ -1414,6 +1483,42 @@ fn page_rank(title: &str, description: &str, phrase: &str) -> Option<u8> {
+@@ -1414,6 +1499,42 @@ fn page_rank(title: &str, description: &str, phrase: &str) -> Option<u8> {
      }
  }
  
@@ -227,7 +266,7 @@ index 468d15e..c78e09d 100644
  /// Esc while typing in the search box: the box keeps the key and only stops
  /// the typing, so `on_escape` never hears of it. One Esc closes the search.
  fn search_box_took_esc(key: &keyboard::Key, status: event::Status) -> bool {
-@@ -1425,6 +1530,17 @@ fn search_box_took_esc(key: &keyboard::Key, status: event::Status) -> bool {
+@@ -1425,6 +1546,24 @@ fn search_box_took_esc(key: &keyboard::Key, status: event::Status) -> bool {
  mod iliada_tests {
      use super::*;
  
@@ -240,6 +279,13 @@ index 468d15e..c78e09d 100644
 +        assert_eq!(esc_closes(false, false, None), None);
 +        // There, Esc stops the recording of a shortcut.
 +        assert_eq!(esc_closes(false, false, Some("custom-shortcuts")), None);
++    }
++
++    #[test]
++    fn enter_opens_what_the_search_shows_first() {
++        assert_eq!(first_found(&["users"], &[("sound", 1)]), Some("users"));
++        assert_eq!(first_found(&[], &[("sound", 1), ("power", 2)]), Some("sound"));
++        assert_eq!(first_found::<&str, u8>(&[], &[]), None);
 +    }
 +
      #[test]
