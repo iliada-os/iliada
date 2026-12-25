@@ -1,5 +1,5 @@
 diff --git a/src/app.rs b/src/app.rs
-index ca25d35..98372ad 100644
+index ca25d35..6773a2d 100644
 --- a/src/app.rs
 +++ b/src/app.rs
 @@ -64,7 +64,7 @@ use crate::config::{
@@ -44,7 +44,7 @@ index ca25d35..98372ad 100644
 -                        if key_bind.matches(modifiers, &key, Some(&physical_key)) {
 +                    match pressed(
 +                        &self.key_binds,
-+                        !self.dialog_pages.is_empty(),
++                        self.dialog_pages.front().is_some(),
 +                        modifiers,
 +                        &key,
 +                        &physical_key,
