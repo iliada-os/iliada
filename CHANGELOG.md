@@ -43,6 +43,12 @@
   Opening Applications closes Workspaces; they lay on top of each other.
 - With Notifications or Search open, a click on the bar or the dock does what
   it says. The bar's buttons did nothing, or needed a second click.
+- A link opens in the browser window you have open. With Firefox open, a link
+  or a search said "Firefox is already running, but is not responding".
+  Documents open in the app that is open too, and an app that needs your
+  permission asks once, not once for each file.
+- Opening a file whose name has spaces or Greek letters from a link to it
+  works in every app.
 - An app you remove leaves the dock too, and is no longer the default browser
   or the app that opens a kind of file.
 - Homer suggests light mode when it is dark, and Firefox only when you do not
