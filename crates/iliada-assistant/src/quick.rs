@@ -883,6 +883,8 @@ mod tests {
             ("uninstall Sudoku", "remove_app", json!({ "app": "Sudoku" })),
             // What Homer's window suggests in Greek.
             ("Άλλαξε σε σκοτεινή λειτουργία", "set_appearance", json!({ "dark": true })),
+            ("Άλλαξε σε φωτεινή λειτουργία", "set_appearance", json!({ "dark": false })),
+            ("Switch to light mode", "set_appearance", json!({ "dark": false })),
             ("Εγκατάστησε το Firefox", "install_app", json!({ "app": "Firefox" })),
             ("Βάλε την ένταση στο 40%", "set_volume", json!({ "percent": 40, "muted": false })),
         ] {

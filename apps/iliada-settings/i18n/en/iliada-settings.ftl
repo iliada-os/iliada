@@ -537,6 +537,7 @@ homer-terminal = Terminal · { $dir }
 homer-tasks = Tasks ({ $count }) { $mark }
 homer-intro = Ask in your own words. I can install and remove apps and software, change settings, turn services on, send email and more. Everything I do is listed in Activity, and most of it can be undone.
 homer-suggest-dark = Switch to dark mode
+homer-suggest-light = Switch to light mode
 homer-suggest-firefox = Install Firefox
 homer-suggest-volume = Set the volume to 40%
 homer-suggest-disk = What's taking up space on my disk?

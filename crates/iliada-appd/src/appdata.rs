@@ -43,6 +43,8 @@ pub struct Paths {
     pub trash: PathBuf,
     /// What this service has seen installed (`~/.local/state/iliada/installed-apps.json`).
     pub state: PathBuf,
+    /// This person's settings (`~/.config`).
+    pub config: PathBuf,
 }
 
 impl Paths {
@@ -54,12 +56,14 @@ impl Paths {
         };
         let data_home = xdg("XDG_DATA_HOME", ".local/share");
         let state_home = xdg("XDG_STATE_HOME", ".local/state");
+        let config = xdg("XDG_CONFIG_HOME", ".config");
         Ok(Self {
             applications,
             data: data_home.join("iliada/apps"),
             removed: data_home.join("iliada/removed"),
             trash: data_home.join("Trash"),
             state: state_home.join("iliada/installed-apps.json"),
+            config,
         })
     }
 }
@@ -159,6 +163,7 @@ pub fn check(paths: &Paths, answers: &mut dyn Answers, greek: bool) -> Result<Re
         if trash_app_data(paths, answers, &id, &name, greek)? {
             report.trashed.push(name);
         }
+        forget_choices(paths, &id)?;
         state.installed.remove(&id);
     }
     state.missing = missing;
@@ -184,6 +189,64 @@ pub fn check(paths: &Paths, answers: &mut dyn Answers, greek: bool) -> Result<Re
 
     write_atomically(&paths.state, &serde_json::to_vec_pretty(&state)?)?;
     Ok(report)
+}
+
+/// Take a removed app out of the dock, and stop opening files and links with
+/// it: its icon stayed there and did nothing, and it was still the default
+/// browser.
+fn forget_choices(paths: &Paths, id: &str) -> Result<()> {
+    let launcher = format!("{}{id}", iliada_bundle::DESKTOP_ENTRY_PREFIX);
+    let cosmic = paths.config.join("cosmic");
+    let dock = fs::read_to_string(cosmic.join(DOCK).join("v1/favorites")).ok();
+    if let Some(left) = dock.and_then(|d| without_in_dock(&d, &launcher)) {
+        iliada_types::cosmic::write_key(&cosmic, DOCK, 1, "favorites", &left).context("changing the dock")?;
+    }
+    let defaults = paths.config.join("mimeapps.list");
+    let chosen = fs::read_to_string(&defaults).ok();
+    if let Some(left) = chosen.and_then(|c| without_default(&c, &format!("{launcher}.desktop"))) {
+        write_atomically(&defaults, left.as_bytes()).context("changing the default apps")?;
+    }
+    Ok(())
+}
+
+/// The dock's settings.
+const DOCK: &str = "com.system76.CosmicAppList";
+
+/// The dock's list (COSMIC's RON list of launcher ids) without `id`; `None`
+/// when it is not there.
+fn without_in_dock(favorites: &str, id: &str) -> Option<String> {
+    let quoted = format!("\"{id}\"");
+    let at = favorites.find(&quoted)?;
+    let (before, after) = (&favorites[..at], &favorites[at + quoted.len()..]);
+    let after = after.strip_prefix(',').unwrap_or(after);
+    // Its line goes with it.
+    let after = match (before.trim_end_matches([' ', '\t']).ends_with('\n'), after.strip_prefix('\n')) {
+        (true, Some(next)) => return Some(format!("{}{next}", before.trim_end_matches([' ', '\t']))),
+        _ => after,
+    };
+    Some(format!("{before}{after}"))
+}
+
+/// `mimeapps.list` without the app `launcher`; `None` when it is not there.
+fn without_default(list: &str, launcher: &str) -> Option<String> {
+    let mut found = false;
+    let mut out = String::new();
+    for line in list.lines() {
+        let kept = match line.split_once('=') {
+            Some((kind, apps)) if !line.starts_with(['#', '[']) && apps.split(';').any(|a| a.trim() == launcher) => {
+                found = true;
+                let rest: Vec<&str> = apps.split(';').filter(|a| !a.is_empty() && a.trim() != launcher).collect();
+                if rest.is_empty() {
+                    continue;
+                }
+                format!("{kind}={}", rest.join(";"))
+            }
+            _ => line.to_owned(),
+        };
+        out.push_str(&kept);
+        out.push('\n');
+    }
+    found.then_some(out)
 }
 
 /// The item's name in the Trash.
@@ -316,6 +379,7 @@ mod tests {
             removed: dir.join("home/.local/share/iliada/removed"),
             trash: dir.join("home/.local/share/Trash"),
             state: dir.join("home/.local/state/iliada/installed-apps.json"),
+            config: dir.join("home/.config"),
         };
         fs::create_dir_all(&p.applications).unwrap();
         p
@@ -393,6 +457,49 @@ mod tests {
         assert!(trash_items(&p).is_empty());
         assert!(!p.trash.join("info/Krita data.trashinfo").exists());
         assert_eq!(fs::read_dir(&p.removed).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn a_removed_app_leaves_the_dock_and_opens_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = paths(dir.path());
+        let mut answers = Memory::default();
+        let dock = p.config.join("cosmic/com.system76.CosmicAppList/v1/favorites");
+        let defaults = p.config.join("mimeapps.list");
+        fs::create_dir_all(dock.parent().unwrap()).unwrap();
+        let with = "[\n    \"com.system76.CosmicFiles\",\n    \"iliada-org.example.web\",\n    \"iliada-org.example.web2\",\n]\n";
+        fs::write(&dock, with).unwrap();
+        fs::write(
+            &defaults,
+            "[Default Applications]\nx-scheme-handler/https=iliada-org.example.web.desktop\n\
+             text/html=iliada-org.example.web.desktop;iliada-org.example.web2.desktop;\nimage/png=photos.desktop\n",
+        )
+        .unwrap();
+        install(&p, "org.example.web", "Web");
+        check(&p, &mut answers, false).unwrap();
+        check(&p, &mut answers, false).unwrap();
+        assert_eq!(fs::read_to_string(&dock).unwrap(), with, "nothing changes while it is installed");
+
+        uninstall(&p, "Web");
+        check(&p, &mut answers, false).unwrap();
+        assert_eq!(fs::read_to_string(&dock).unwrap(), with, "missing once may be an update");
+        check(&p, &mut answers, false).unwrap();
+        assert_eq!(
+            fs::read_to_string(&dock).unwrap(),
+            "[\n    \"com.system76.CosmicFiles\",\n    \"iliada-org.example.web2\",\n]\n"
+        );
+        assert_eq!(
+            fs::read_to_string(&defaults).unwrap(),
+            "[Default Applications]\ntext/html=iliada-org.example.web2.desktop\nimage/png=photos.desktop\n"
+        );
+    }
+
+    #[test]
+    fn the_docks_list_on_one_line() {
+        assert_eq!(without_in_dock(r#"["a","iliada-b","c"]"#, "iliada-b").as_deref(), Some(r#"["a","c"]"#));
+        assert_eq!(without_in_dock(r#"["a","iliada-b"]"#, "iliada-b").as_deref(), Some(r#"["a",]"#));
+        assert_eq!(without_in_dock(r#"["a"]"#, "iliada-b"), None);
+        assert_eq!(without_default("[Default Applications]\n", "x.desktop"), None);
     }
 
     #[test]

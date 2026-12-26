@@ -43,15 +43,21 @@ use iliada_system::protocol::{AssistantMode, AssistantSettings, Provider, model_
 use serde_json::Value;
 use tokio::sync::{Mutex, mpsc, oneshot};
 
-/// Things people commonly ask, shown before the first question.
-fn suggestions() -> [String; 5] {
-    [
-        iliada_settings::fl!("homer-suggest-dark"),
-        iliada_settings::fl!("homer-suggest-firefox"),
-        iliada_settings::fl!("homer-suggest-volume"),
-        iliada_settings::fl!("homer-suggest-disk"),
-        iliada_settings::fl!("homer-suggest-week"),
-    ]
+/// Things people commonly ask, shown before the first question. Not what is
+/// so already: he offered dark mode when it was dark.
+fn suggestions(dark: bool, firefox: bool) -> Vec<String> {
+    let mut out = vec![if dark {
+        iliada_settings::fl!("homer-suggest-light")
+    } else {
+        iliada_settings::fl!("homer-suggest-dark")
+    }];
+    if !firefox {
+        out.push(iliada_settings::fl!("homer-suggest-firefox"));
+    }
+    out.push(iliada_settings::fl!("homer-suggest-volume"));
+    out.push(iliada_settings::fl!("homer-suggest-disk"));
+    out.push(iliada_settings::fl!("homer-suggest-week"));
+    out
 }
 
 /// Esc while typing in a box: the box keeps the key, so `on_escape` never
@@ -805,7 +811,8 @@ impl App {
             } else {
                 self.not_ready()
             });
-            let chips: Vec<Element<_>> = suggestions()
+            let firefox = std::path::Path::new("/Applications/Firefox.app").exists();
+            let chips: Vec<Element<_>> = suggestions(cosmic::theme::is_dark(), firefox)
                 .into_iter()
                 // Only what he can do as he is.
                 .filter(|s| self.converses || iliada_assistant::quick::parse(s).is_some())
@@ -1623,7 +1630,7 @@ fn plain(text: &str) -> String {
 mod tests {
     use super::{
         ASK, BUSY, Flags, Key, Line, LineKind, Named, TAKE_OVER, TakeOver, box_took_esc, meanwhile_at, show_request,
-        take_over,
+        suggestions, take_over,
     };
     use std::io::{BufRead, Write};
 
@@ -1634,6 +1641,15 @@ mod tests {
         // Nobody took it: on_escape hears of it.
         assert!(!box_took_esc(&Key::Named(Named::Escape), Ignored));
         assert!(!box_took_esc(&Key::Named(Named::Enter), Captured));
+    }
+
+    /// It was dark, and he suggested dark mode.
+    #[test]
+    fn he_suggests_only_what_is_not_so_already() {
+        assert_ne!(suggestions(true, false)[0], suggestions(false, false)[0]);
+        assert!(suggestions(false, false).contains(&iliada_settings::fl!("homer-suggest-dark")));
+        assert!(!suggestions(true, true).contains(&iliada_settings::fl!("homer-suggest-dark")));
+        assert!(!suggestions(true, true).contains(&iliada_settings::fl!("homer-suggest-firefox")));
     }
 
     #[test]

@@ -43,6 +43,10 @@
   Opening Applications closes Workspaces; they lay on top of each other.
 - With Notifications or Search open, a click on the bar or the dock does what
   it says. The bar's buttons did nothing, or needed a second click.
+- An app you remove leaves the dock too, and is no longer the default browser
+  or the app that opens a kind of file.
+- Homer suggests light mode when it is dark, and Firefox only when you do not
+  have it.
 - Photos says so when a picture is damaged. It said that there are no
   pictures, or kept showing the one before.
 - "Close Files" and "minimize Settings" work for Iliada's own apps too. Homer
