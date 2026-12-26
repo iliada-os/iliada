@@ -110,11 +110,15 @@ index 753671f..aef4148 100644
      }
  
 diff --git a/src/key_bind.rs b/src/key_bind.rs
-index a82e25c..d93c54d 100644
+index a82e25c..0b55348 100644
 --- a/src/key_bind.rs
 +++ b/src/key_bind.rs
-@@ -77,6 +77,7 @@ pub fn key_binds(mode: &tab::Mode) -> HashMap<KeyBind, Action> {
+@@ -75,8 +75,11 @@ pub fn key_binds(mode: &tab::Mode) -> HashMap<KeyBind, Action> {
+         bind!([Ctrl], Key::Character("x".into()), Cut);
+         bind!([], Key::Named(Named::Delete), Delete);
          bind!([Shift], Key::Named(Named::Delete), PermanentlyDelete);
++        // ⇧⌘⌫ on a Mac's keyboard. It asks first.
++        bind!([Ctrl, Shift], Key::Named(Named::Delete), EmptyTrash);
          bind!([Shift], Key::Named(Named::Enter), OpenInNewWindow);
          bind!([Ctrl], Key::Character("v".into()), Paste);
 +        bind!([Ctrl], Key::Character("z".into()), Undo);

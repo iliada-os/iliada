@@ -191,6 +191,15 @@
   starts it twice.
 - An app you move to the Trash while it is open is asked to close. It stayed
   in the dock with a grey gear.
+- Photos shows the pictures in folders inside Pictures too, screenshots among
+  them, and no longer starts at "0%".
+- Document Viewer names the file it shows in its title, and has its zoom
+  choices in Greek.
+- ⇧⌘⌫ in Files empties the Trash, after asking.
+- Welcome: Page Up, Page Down and the arrows move a page that is longer than
+  the window.
+- Settings calls the key with the Windows sign or ⌘ by that name. It said
+  "Super key".
 
 ## 0.2.19 (2026-12-24)
 

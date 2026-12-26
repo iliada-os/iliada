@@ -467,6 +467,10 @@ in
             sed -i 's/^    \.launcher = Άνοιγμα γραμμής εκκίνησης$/    .launcher = Άνοιγμα αναζήτησης/' i18n/el/cosmic_settings.ftl
             # The Greek sidebar kept the English name.
             sed -i 's/^bluetooth = Bluetooth$/bluetooth = Μπλουτούθ/' i18n/el/cosmic_settings.ftl
+            # The key by the name that is on it.
+            sed -i 's/^super-key = Super key action$/super-key = Windows or ⌘ key/; s/^xdg-entry-window-management-comment = .*/xdg-entry-window-management-comment = What the Windows or ⌘ key opens, window buttons and tiling/' i18n/en/cosmic_settings.ftl
+            sed -i 's/^super-key = .*/super-key = Πλήκτρο Windows ή ⌘/' i18n/el/cosmic_settings.ftl
+            grep -q '^super-key = Windows' i18n/en/cosmic_settings.ftl
             sh ${../plain-words.sh}
           '';
           cargoDeps = final.rustPlatform.importCargoLock {
