@@ -1,0 +1,40 @@
+"How do you want to open" listed Files itself. A file opened with Files only
+leads back to the same question.
+
+diff --git a/src/mime_app.rs b/src/mime_app.rs
+index fe45d39..693943f 100644
+--- a/src/mime_app.rs
++++ b/src/mime_app.rs
+@@ -311,6 +311,7 @@ impl MimeAppCache {
+             });
+         }
+ 
++        results.retain(|(app, _)| opens(&app.id, mime_type));
+         results
+     }
+ 
+@@ -607,10 +608,24 @@ impl Default for MimeAppCache {
+     }
+ }
+ 
++/// Whether an app is a way to open this kind of file. Files is where the
++/// question comes from: it opens folders, and a file only leads back to it.
++fn opens(app: &str, mime_type: &Mime) -> bool {
++    mime_type.type_() == "inode" || app.trim_end_matches(".desktop") != "com.system76.CosmicFiles"
++}
++
+ #[cfg(test)]
+ mod tests {
+     use super::exec_to_command;
+ 
++    #[test]
++    fn files_does_not_offer_itself_for_a_file() {
++        let kind = |k: &str| k.parse().unwrap();
++        assert!(!super::opens("com.system76.CosmicFiles", &kind("application/x-unknown")));
++        assert!(super::opens("com.system76.CosmicFiles", &kind("inode/directory")));
++        assert!(super::opens("com.system76.CosmicEdit", &kind("application/x-unknown")));
++    }
++
+     #[test]
+     fn keys_within_words() {
+         let exec = "/usr/bin/foo --option=%f";

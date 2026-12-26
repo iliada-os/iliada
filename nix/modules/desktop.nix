@@ -205,6 +205,7 @@ in
             ../patches/cosmic-files-unpack-here.patch
             # ⌘Z takes back the last thing: deleted, renamed, moved, made.
             ../patches/cosmic-files-undo.patch
+            ../patches/cosmic-files-not-in-its-own-list.patch
           ];
         })));
         # A new document is offered a name to save it under, and Esc cancels
