@@ -345,6 +345,8 @@ impl Ingestor {
             self.walk_dependencies(&idx, dep_roots, None, false, staging.path(), &mut deps).await?;
             index = Some(idx);
         }
+        let mut roots = roots;
+        roots.extend(loaded_while_running(&control.depends(), &deps.available));
         let mut closure = compute_closure(&roots, &provided, &provided_needed, &self.runtime, &deps.available);
         if let Some(idx) = &index {
             // Second chance: some library packages are not named lib* (zlib1g).
@@ -379,7 +381,6 @@ impl Ingestor {
         let in_use = |c: &Closure| -> BTreeSet<String> {
             c.records.iter().filter_map(|r| r.package.clone()).chain(deps.data.iter().cloned()).collect()
         };
-        let mut roots = roots;
         loop {
             let extra: BTreeSet<String> = in_use(&closure)
                 .iter()
@@ -1205,6 +1206,41 @@ fn add_companions(includes: &mut Vec<(String, bool)>, depends: &[Vec<String>]) {
         if uses && !includes.iter().any(|(n, _)| n == companion) {
             includes.push((companion.into(), false));
         }
+    }
+}
+
+/// The toolkit an app loads only once it runs, so no file of it says so:
+/// Google Chrome asks GTK which side its window buttons are on, and had them
+/// on the right in the Mac-like style without it. Its package does name GTK.
+fn loaded_while_running(depends: &[Vec<String>], available: &BTreeMap<String, LibCandidate>) -> BTreeSet<String> {
+    [("libgtk-3-0", "libgtk-3.so.0"), ("libgtk-4-1", "libgtk-4.so.1")]
+        .into_iter()
+        .filter(|(package, _)| depends.iter().flatten().any(|d| d.starts_with(package)))
+        .map(|(_, library)| library.to_owned())
+        .filter(|library| available.contains_key(library))
+        .collect()
+}
+
+#[cfg(test)]
+mod toolkit_tests {
+    use super::*;
+
+    #[test]
+    fn chrome_brings_the_toolkit_its_package_names() {
+        let gtk3 = LibCandidate {
+            package: "libgtk-3-0t64".into(),
+            path: PathBuf::from("/x"),
+            needed: vec!["libgdk-3.so.0".into()],
+            suggested_by: None,
+        };
+        let available = BTreeMap::from([("libgtk-3.so.0".to_owned(), gtk3)]);
+        let depends = |names: &[&str]| vec![names.iter().map(|n| n.to_string()).collect::<Vec<_>>()];
+        // Google Chrome's: `libgtk-3-0 (>= 3.9.10) | libgtk-4-1`.
+        let chrome = depends(&["libgtk-3-0", "libgtk-4-1"]);
+        assert_eq!(loaded_while_running(&chrome, &available), ["libgtk-3.so.0".to_owned()].into());
+        // Not for an app that never asked, and never as a missing library.
+        assert!(loaded_while_running(&depends(&["libc6", "libgtk2.0-0"]), &available).is_empty());
+        assert!(loaded_while_running(&chrome, &BTreeMap::new()).is_empty());
     }
 }
 

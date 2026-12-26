@@ -450,8 +450,8 @@ impl App {
             Action::FocusWindow { identifier } => {
                 match self.call(&Request::FocusWindow { identifier: identifier.clone() }) {
                     Some(iliada_search::Response::Done) => self.hide(),
-                    Some(iliada_search::Response::Error { message }) => {
-                        self.note = Some(fl!("window-focus-failed", error = message));
+                    Some(iliada_search::Response::Error { .. }) => {
+                        self.note = Some(fl!("window-focus-failed"));
                         Task::none()
                     }
                     _ => {
@@ -1294,5 +1294,23 @@ impl cosmic::Application for App {
 
     fn view_window(&self, id: window::Id) -> Element<'_, Message> {
         if Some(id) == self.surface { self.panel() } else { widget::text("").into() }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// They answer links when there is no mail app or browser. With an
+    /// icon, Settings offers them as one; it shows only apps that have it.
+    #[test]
+    fn the_helpers_for_links_are_not_offered_as_apps() {
+        for (entry, kinds) in [
+            (include_str!("../res/org.iliada.EmailLinks.desktop"), "x-scheme-handler/mailto;"),
+            (include_str!("../res/org.iliada.WebLinks.desktop"), "x-scheme-handler/http;x-scheme-handler/https;"),
+        ] {
+            assert!(entry.contains(&format!("\nMimeType={kinds}\n")));
+            assert!(entry.contains("\nExec=iliada-search link %u\n"));
+            assert!(entry.contains("\nNoDisplay=true"));
+            assert!(!entry.contains("\nIcon"));
+        }
     }
 }

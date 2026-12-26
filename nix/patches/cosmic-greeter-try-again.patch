@@ -1,0 +1,73 @@
+diff --git a/src/common.rs b/src/common.rs
+index 442a5a1..77ba3ae 100644
+--- a/src/common.rs
++++ b/src/common.rs
+@@ -328,9 +328,9 @@ impl<M: From<Message> + Send + 'static> Common<M> {
+                 }
+             }
+             Message::Prompt(prompt, secret, value_opt) => {
+-                let prompt_was_none = self.prompt_opt.is_none();
++                let asks = asks_afresh(self.prompt_opt.is_some(), value_opt.as_deref());
+                 self.prompt_opt = Some((prompt, secret, value_opt));
+-                if prompt_was_none
++                if asks
+                     && let Some(surface_id) = self.active_surface_id_opt
+                     && let Some(text_input_id) = self
+                         .surface_names
+@@ -525,3 +525,30 @@ impl<M> Common<M> {
+         ));
+     }
+ }
++
++/// Whether to put the person in the password box: at the first question, and
++/// when it is asked again after a wrong password, which empties the box.
++fn asks_afresh(asked_before: bool, value: Option<&str>) -> bool {
++    !asked_before || value == Some("")
++}
++
++/// The color for "Incorrect password": the theme's, readable on its card.
++pub fn error_class() -> cosmic::theme::Text {
++    let color = cosmic::theme::active().cosmic().destructive_text_color();
++    cosmic::theme::Text::Color(color.into())
++}
++
++#[cfg(test)]
++mod iliada_tests {
++    use super::asks_afresh;
++
++    #[test]
++    fn a_wrong_password_leaves_the_person_in_the_box() {
++        assert!(asks_afresh(false, Some("")));
++        assert!(asks_afresh(true, Some("")), "asked again after a wrong one");
++        // Typing: the box has the keyboard already.
++        assert!(!asks_afresh(true, Some("secr")));
++        // Only a message, with nothing to type.
++        assert!(!asks_afresh(true, None));
++    }
++}
+diff --git a/src/greeter.rs b/src/greeter.rs
+index 6442f2d..fcab8a2 100644
+--- a/src/greeter.rs
++++ b/src/greeter.rs
+@@ -965,7 +965,7 @@ impl App {
+             } else if let Some(error) = &self.common.error_opt {
+                 column = column.push(
+                     widget::text(error)
+-                        .class(theme::Text::Color(iced::Color::from_rgb(1.0, 0.0, 0.0))),
++                        .class(common::error_class()),
+                 );
+                 if !self.common.caps_lock {
+                     column = column.push(widget::text(""));
+diff --git a/src/locker.rs b/src/locker.rs
+index 33df9f1..9c2bcc8 100644
+--- a/src/locker.rs
++++ b/src/locker.rs
+@@ -612,7 +612,7 @@ impl App {
+             } else if let Some(error) = &self.common.error_opt {
+                 column = column.push(
+                     widget::text(error)
+-                        .class(theme::Text::Color(iced::Color::from_rgb(1.0, 0.0, 0.0))),
++                        .class(common::error_class()),
+                 );
+                 if !self.common.caps_lock {
+                     column = column.push(widget::text(""));

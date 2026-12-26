@@ -52,6 +52,12 @@ pub async fn rebuild(dir: &Path, log: &(dyn Fn(String) + Sync)) -> Result<()> {
     run_logged("nixos-rebuild", &["switch", "--flake", &flake], log).await
 }
 
+/// One step after another: the second starts only when the first worked.
+pub async fn in_order(first: impl Future<Output = Result<()>>, second: impl Future<Output = Result<()>>) -> Result<()> {
+    first.await?;
+    second.await
+}
+
 /// Is `name` a package in the system's nixpkgs?
 pub async fn package_exists(dir: &Path, name: &str) -> bool {
     let attr = format!("git+file://{}#nixosConfigurations.iliada.pkgs.{name}.name", dir.display());
@@ -62,4 +68,26 @@ pub async fn package_exists(dir: &Path, name: &str) -> bool {
         .status()
         .await
         .is_ok_and(|s| s.success())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    async fn second_ran(first: Result<()>) -> (bool, bool) {
+        let ran = AtomicBool::new(false);
+        let done = in_order(async { first }, async {
+            ran.store(true, Ordering::SeqCst);
+            Ok(())
+        })
+        .await;
+        (done.is_ok(), ran.load(Ordering::SeqCst))
+    }
+
+    #[tokio::test]
+    async fn nothing_is_installed_when_the_step_before_it_failed() {
+        assert_eq!(second_ran(Err(anyhow::anyhow!("no internet"))).await, (false, false));
+        assert_eq!(second_ran(Ok(())).await, (true, true));
+    }
 }

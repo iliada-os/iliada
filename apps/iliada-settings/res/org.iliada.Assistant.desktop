@@ -13,3 +13,4 @@ Keywords=ai;assistant;homer;claude;help;ask;
 Keywords[el]=όμηρος;βοηθός;τεχνητή νοημοσύνη;βοήθεια;ερώτηση;
 StartupNotify=true
 StartupWMClass=org.iliada.Assistant
+SingleMainWindow=true

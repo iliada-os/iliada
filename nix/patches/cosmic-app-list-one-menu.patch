@@ -1,0 +1,303 @@
+diff --git a/cosmic-app-list/src/app.rs b/cosmic-app-list/src/app.rs
+index e700a87..336f158 100644
+--- a/cosmic-app-list/src/app.rs
++++ b/cosmic-app-list/src/app.rs
+@@ -56,6 +56,7 @@ use cosmic::{
+     desktop::fde::{self, DesktopEntry, get_languages_from_env, unicase::Ascii},
+     widget::DndSource,
+ };
++use cosmic::iced::core::mouse::Button as MouseButton;
+ use cosmic_app_list_config::{APP_ID, AppListConfig};
+ use cosmic_protocols::toplevel_info::v1::client::zcosmic_toplevel_handle_v1::State;
+ use futures::future::pending;
+@@ -287,7 +288,7 @@ impl DockItem {
+             .selected(is_focused)
+             .class(app_list_icon_style(is_focused));
+ 
+-        let icon_button: Element<_> = if interaction_enabled {
++        let icon_button: Element<_> = if icon_answers(MouseButton::Left, !interaction_enabled) {
+             mouse_area(
+                 icon_button
+                     .on_press_maybe(if toplevel_count == 0 {
+@@ -308,6 +309,10 @@ impl DockItem {
+                     .unwrap_or(Message::Popup(*id, window_id))
+             })
+             .into()
++        } else if icon_answers(MouseButton::Right, !interaction_enabled) {
++            mouse_area(icon_button)
++                .on_right_release(Message::Popup(*id, window_id))
++                .into()
+         } else {
+             icon_button.into()
+         };
+@@ -385,6 +390,59 @@ pub enum PopupType {
+     ToplevelList,
+ }
+ 
++/// Iliada: whether the click asks for the menu that is open already, which
++/// closes it.
++fn is_same_menu(open: (u32, &PopupType), asked: (u32, &PopupType)) -> bool {
++    open == asked
++}
++
++/// Iliada: whether an icon answers this button. COSMIC switches the icons off
++/// while a menu is open, so a quick right click or a tap on another icon only
++/// closed that menu.
++fn icon_answers(button: MouseButton, menu_open: bool) -> bool {
++    !menu_open || button == MouseButton::Right
++}
++
++/// Iliada: whether pressing this button on the dock closes the open menu. The
++/// right one is left to the icon under it: it closes its own menu, and opens
++/// its own in the place of another.
++fn press_closes_menu(button: MouseButton) -> bool {
++    button != MouseButton::Right
++}
++
++/// Iliada: what an app's desktop entry says in `SingleMainWindow`.
++fn has_one_window(entry: Option<&str>) -> bool {
++    entry.is_some_and(|value| value.trim() == "true")
++}
++
++/// Iliada: whether clicking the icon of a window hides it. COSMIC hides the
++/// one in front, as Windows does; on a Mac it stays.
++fn click_hides(in_front: bool, like_a_mac: bool) -> bool {
++    in_front && !like_a_mac
++}
++
++/// Whether Mac shortcuts are on: this computer behaves like a Mac.
++fn like_a_mac() -> bool {
++    use cosmic::cosmic_config::ConfigGet;
++    Config::new("com.system76.CosmicComp", 1)
++        .is_ok_and(|config| config.get::<bool>("mac_shortcuts").unwrap_or(false))
++}
++
++/// Iliada: windows with no icon of their own in the dock: Open and Save
++/// windows and the questions the system asks. They showed as a grey gear, and
++/// the dock moved as they came and went.
++fn is_part_of_another_app(app_id: &str) -> bool {
++    [
++        "com.system76.CosmicFilesDialog",
++        "xdg-desktop-portal-cosmic",
++        "org.iliada.Prompt",
++        "iliada-prompt",
++        "org.iliada.HomerBanner",
++    ]
++    .iter()
++    .any(|id| app_id.eq_ignore_ascii_case(id))
++}
++
+ #[derive(Debug, Clone)]
+ enum Message {
+     Wayland(WaylandUpdate),
+@@ -878,14 +936,22 @@ impl cosmic::Application for CosmicAppList {
+     fn update(&mut self, message: Self::Message) -> app::Task<Self::Message> {
+         match message {
+             Message::Popup(id, parent_window_id) => {
++                // Iliada: with another icon's menu open, this one opens in its
++                // place at once, as on a Mac. COSMIC only closed the first,
++                // and a second click was needed.
++                let mut closing = Task::none();
+                 if let Some(Popup {
+                     parent,
+                     id: popup_id,
+-                    ..
++                    dock_item,
++                    popup_type,
+                 }) = self.popup.take()
+                 {
+                     if parent == parent_window_id {
+-                        return destroy_popup(popup_id);
++                        if is_same_menu((dock_item.id, &popup_type), (id, &PopupType::RightClickMenu)) {
++                            return destroy_popup(popup_id);
++                        }
++                        closing = destroy_popup(popup_id);
+                     } else {
+                         self.overflow_active_popup = None;
+                         self.overflow_favorites_popup = None;
+@@ -902,7 +968,7 @@ impl cosmic::Application for CosmicAppList {
+                     let Some(rectangle) = self.rectangles.get(&toplevel_group.id.into()).copied()
+                     else {
+                         tracing::error!("No rectangle found for toplevel group");
+-                        return Task::none();
++                        return closing;
+                     };
+                     let corners = self.core.system_theme().cosmic().corner_radii.radius_s;
+                     let popup_task =
+@@ -944,18 +1010,27 @@ impl cosmic::Application for CosmicAppList {
+                     let gpu_update = Task::perform(try_get_gpus(), |gpus| {
+                         cosmic::Action::App(Message::GpuRequest(gpus))
+                     });
+-                    return Task::batch([gpu_update, popup_task]);
++                    return closing.chain(Task::batch([gpu_update, popup_task]));
+                 }
++                return closing;
+             }
+             Message::ToplevelListPopup(id, parent_window_id) => {
++                // Iliada: with another icon's menu open, this one opens in its
++                // place at once, as on a Mac. COSMIC only closed the first,
++                // and a second click was needed.
++                let mut closing = Task::none();
+                 if let Some(Popup {
+                     parent,
+                     id: popup_id,
+-                    ..
++                    dock_item,
++                    popup_type,
+                 }) = self.popup.take()
+                 {
+                     if parent == parent_window_id {
+-                        return destroy_popup(popup_id);
++                        if is_same_menu((dock_item.id, &popup_type), (id, &PopupType::ToplevelList)) {
++                            return destroy_popup(popup_id);
++                        }
++                        closing = destroy_popup(popup_id);
+                     } else {
+                         self.overflow_active_popup = None;
+                         self.overflow_favorites_popup = None;
+@@ -977,7 +1052,7 @@ impl cosmic::Application for CosmicAppList {
+ 
+                     let Some(rectangle) = self.rectangles.get(&toplevel_group.id.into()).copied()
+                     else {
+-                        return Task::none();
++                        return closing;
+                     };
+                     let new_id = window::Id::unique();
+                     self.popup = Some(Popup {
+@@ -1035,8 +1110,9 @@ impl cosmic::Application for CosmicAppList {
+                             None,
+                         ));
+ 
+-                    return popup_task;
++                    return closing.chain(popup_task);
+                 }
++                return closing;
+             }
+             Message::PinApp(id) => {
+                 if let Some(i) = self.active_list.iter().position(|t| t.id == id) {
+@@ -1079,7 +1155,8 @@ impl cosmic::Application for CosmicAppList {
+             }
+             Message::Toggle(handle) => {
+                 if let Some(tx) = self.wayland_sender.as_ref() {
+-                    let _ = tx.send(WaylandRequest::Toplevel(if self.is_focused(&handle) {
++                    let hide = click_hides(self.is_focused(&handle), like_a_mac());
++                    let _ = tx.send(WaylandRequest::Toplevel(if hide {
+                         ToplevelRequest::Minimize(handle)
+                     } else {
+                         ToplevelRequest::Activate(handle)
+@@ -1334,6 +1411,9 @@ impl cosmic::Application for CosmicAppList {
+                     }
+                     WaylandUpdate::Toplevel(event) => match event {
+                         ToplevelUpdate::Add(mut info) => {
++                            if is_part_of_another_app(&info.app_id) {
++                                return Task::none();
++                            }
+                             let unicase_appid = fde::unicase::Ascii::new(&*info.app_id);
+                             let new_desktop_info =
+                                 self.find_desktop_entry_for_toplevel(&info, unicase_appid);
+@@ -1422,6 +1502,9 @@ impl cosmic::Application for CosmicAppList {
+                                         .retain(|(t_info, _)| t_info.app_id != info.app_id);
+                                 }
+                                 self.active_list.retain(|t| !t.toplevels.is_empty());
++                                if is_part_of_another_app(&info.app_id) {
++                                    return Task::none();
++                                }
+ 
+                                 // find a new one for it
+                                 let new_desktop_entry = self.find_desktop_entry_for_toplevel(
+@@ -1510,6 +1593,9 @@ impl cosmic::Application for CosmicAppList {
+                         terminal,
+                     });
+                 }
++                // Iliada: the menu goes as soon as something in it is chosen,
++                // not when the app's window shows up.
++                return self.close_popups();
+             }
+             Message::Rectangle(u) => match u {
+                 RectangleUpdate::Rectangle(r) => {
+@@ -2116,10 +2202,18 @@ impl cosmic::Application for CosmicAppList {
+ 
+                     if let Some(exec) = desktop_info.exec() {
+                         if !toplevels.is_empty() {
+-                            content =
+-                                content.push(menu_button(text::body(fl!("new-window"))).on_press(
+-                                    Message::Exec(exec.to_string(), None, desktop_info.terminal()),
+-                                ));
++                            // Iliada: not for an app that has only one window.
++                            if !has_one_window(desktop_info.desktop_entry("SingleMainWindow")) {
++                                content = content.push(
++                                    menu_button(text::body(fl!("new-window"))).on_press(
++                                        Message::Exec(
++                                            exec.to_string(),
++                                            None,
++                                            desktop_info.terminal(),
++                                        ),
++                                    ),
++                                );
++                            }
+                         } else if let Some(gpus) = self.gpus.as_ref() {
+                             let default_idx = preferred_gpu_idx(desktop_info, gpus.iter());
+                             for (i, gpu) in gpus.iter().enumerate() {
+@@ -2497,8 +2591,8 @@ impl cosmic::Application for CosmicAppList {
+                     event::wayland::SeatEvent::Leave => Some(Message::RemovedSeat),
+                 },
+                 cosmic::iced::core::Event::Mouse(
+-                    cosmic::iced::core::mouse::Event::ButtonPressed(_),
+-                ) => Some(Message::Pressed(id)),
++                    cosmic::iced::core::mouse::Event::ButtonPressed(button),
++                ) if press_closes_menu(button) => Some(Message::Pressed(id)),
+                 _ => None,
+             }),
+             rectangle_tracker_subscription(0).map(|update| Message::Rectangle(update.1)),
+@@ -2578,3 +2672,51 @@ impl AsMimeTypes for DndPathBuf {
+         Some(Cow::Owned(self.0.to_str()?.as_bytes().to_vec()))
+     }
+ }
++
++#[cfg(test)]
++mod iliada_tests {
++    use super::*;
++
++    #[test]
++    fn a_click_on_another_icon_opens_its_menu() {
++        use PopupType::{RightClickMenu, ToplevelList};
++        assert!(is_same_menu((1, &RightClickMenu), (1, &RightClickMenu)));
++        assert!(!is_same_menu((1, &RightClickMenu), (2, &RightClickMenu)));
++        assert!(!is_same_menu((1, &ToplevelList), (1, &RightClickMenu)));
++        // With a menu open the icons still get the right click, and the press
++        // does not close the menu before the icon knows of it.
++        assert!(icon_answers(MouseButton::Right, true));
++        assert!(!press_closes_menu(MouseButton::Right));
++    }
++
++    #[test]
++    fn a_left_click_beside_an_open_menu_only_closes_it() {
++        assert!(!icon_answers(MouseButton::Left, true));
++        assert!(press_closes_menu(MouseButton::Left));
++        for button in [MouseButton::Left, MouseButton::Middle, MouseButton::Right] {
++            assert!(icon_answers(button, false));
++        }
++    }
++
++    #[test]
++    fn a_click_on_the_app_in_front_keeps_it_there_on_a_mac() {
++        assert!(!click_hides(true, true));
++        assert!(click_hides(true, false));
++        assert!(!click_hides(false, false));
++    }
++
++    #[test]
++    fn save_windows_have_no_icon_in_the_dock() {
++        assert!(is_part_of_another_app("com.system76.CosmicFilesDialog"));
++        assert!(is_part_of_another_app("org.iliada.Prompt"));
++        assert!(!is_part_of_another_app("com.system76.CosmicFiles"));
++        assert!(!is_part_of_another_app(""));
++    }
++
++    #[test]
++    fn new_window_only_for_apps_that_can_have_one() {
++        assert!(has_one_window(Some("true")));
++        assert!(!has_one_window(Some("false")));
++        assert!(!has_one_window(None));
++    }
++}

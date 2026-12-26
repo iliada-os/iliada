@@ -1,0 +1,77 @@
+diff --git a/src/backend/render/wayland/blur_effect.rs b/src/backend/render/wayland/blur_effect.rs
+index b8a7935..a68d9db 100644
+--- a/src/backend/render/wayland/blur_effect.rs
++++ b/src/backend/render/wayland/blur_effect.rs
+@@ -221,6 +221,11 @@ impl BlurElement {
+         if strength == 0 || geometry.size.w == 0. || geometry.size.h == 0. {
+             return Ok(None);
+         }
++        // Iliada: also for windows and menus that ask for blur anyway (see
++        // `has_graphics_chip` in background_effect.rs).
++        if Borrow::<GlesRenderer>::borrow(renderer.glow_renderer()).is_software() {
++            return Ok(None);
++        }
+ 
+         let geo = geometry.to_physical_precise_round(output_scale);
+         let mut extended_geo = geo;
+diff --git a/src/wayland/handlers/background_effect.rs b/src/wayland/handlers/background_effect.rs
+index 28682e0..fa389a8 100644
+--- a/src/wayland/handlers/background_effect.rs
++++ b/src/wayland/handlers/background_effect.rs
+@@ -7,7 +7,7 @@ use smithay::{
+     },
+ };
+ 
+-use crate::state::State;
++use crate::state::{BackendData, State};
+ 
+ #[derive(Debug, Clone, Default)]
+ pub struct ComputedBlurRegionCachedState {
+@@ -27,7 +27,17 @@ impl Cacheable for ComputedBlurRegionCachedState {
+ 
+ impl ExtBackgroundEffectHandler for State {
+     fn capabilities(&self) -> Capability {
+-        Capability::Blur
++        let blur = match &self.backend {
++            BackendData::Kms(kms) => {
++                has_graphics_chip(kms.drm_devices.values().map(|dev| dev.inner.is_software))
++            }
++            _ => true,
++        };
++        if blur {
++            Capability::Blur
++        } else {
++            Capability::empty()
++        }
+     }
+ 
+     fn set_blur_region(&mut self, surface: WlSurface, region: RegionAttributes) {
+@@ -57,3 +67,28 @@ impl ExtBackgroundEffectHandler for State {
+         })
+     }
+ }
++
++/// Iliada: frosted glass needs a graphics chip. Without one (most virtual
++/// machines) Mesa draws in software: glass is slow there, and drawing it for
++/// the workspace overview took the whole desktop down. Apps, the bar and the
++/// dock then hear that there is no blur, and use plain colours.
++fn has_graphics_chip(software: impl IntoIterator<Item = bool>) -> bool {
++    let mut devices = software.into_iter().peekable();
++    devices.peek().is_none() || devices.any(|software| !software)
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn no_frosted_glass_when_drawing_in_software() {
++        assert!(!has_graphics_chip([true]));
++        assert!(!has_graphics_chip([true, true]));
++        assert!(has_graphics_chip([false]));
++        // A second screen on a device without its own chip.
++        assert!(has_graphics_chip([true, false]));
++        // Not known yet.
++        assert!(has_graphics_chip([]));
++    }
++}

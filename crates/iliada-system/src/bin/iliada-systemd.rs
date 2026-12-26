@@ -381,13 +381,10 @@ impl Service {
             let _ = init::git(dir, &["checkout", "--", "flake.lock"]);
         };
         let url = format!("git+file://{}", self.dir.display());
-        let locked = apply::run_logged(
-            "nix",
-            &["--extra-experimental-features", "nix-command flakes", "flake", "update", "iliada", "--flake", &url],
-            log,
-        )
-        .await;
-        if let Err(e) = locked.and(apply::rebuild(&self.dir, log).await) {
+        let args =
+            ["--extra-experimental-features", "nix-command flakes", "flake", "update", "iliada", "--flake", &url];
+        let locked = apply::run_logged("nix", &args, log);
+        if let Err(e) = apply::in_order(locked, apply::rebuild(&self.dir, log)).await {
             undo(&self.dir);
             return Err(e.context(format!("Iliada {} could not be installed; nothing was changed", rel.version)));
         }

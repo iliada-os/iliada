@@ -6,7 +6,7 @@
 #   [services]
 #   ssh = true                  SSH server: installed and started at boot
 #                               ("manual": installed, started only by hand; false: not installed)
-#   printing = false            CUPS
+#   printing = true             CUPS; on unless this says false
 #   nginx, postgresql, mariadb, redis, docker   (agora's Services)
 #   [language]
 #   locale = "el_GR.UTF-8"      the computer's language (English when absent)
@@ -16,7 +16,8 @@ let
   s = if cfg.settingsFile == null then { } else builtins.fromTOML (builtins.readFile cfg.settingsFile);
   services = s.services or { };
   # Three levels, as on Debian or Fedora: on (true or "on"), "manual", off.
-  state = name: let v = services.${name} or false; in
+  # As ON_BY_DEFAULT in crates/iliada-system/src/settings.rs.
+  state = name: let v = services.${name} or (name == "printing"); in
     if v == true || v == "on" then "on" else if v == "manual" then "manual" else "off";
   installed = name: state name != "off";
   manual = name: state name == "manual";
@@ -62,6 +63,12 @@ in
     environment.systemPackages = map toPkg (cfg.tools ++ (s.tools.packages or [ ]));
     services.openssh.enable = lib.mkIf (installed "ssh") true;
     services.printing.enable = lib.mkIf (installed "printing") true;
+    # Printers on the network show up by themselves. Avahi only looks: this
+    # computer does not announce itself.
+    services.avahi = lib.mkIf (installed "printing") {
+      enable = lib.mkDefault true;
+      nssmdns4 = lib.mkDefault true;
+    };
     # Background services from agora. They listen on this computer; the
     # firewall stays closed to them unless configured otherwise.
     services.nginx = lib.mkIf (installed "nginx") {

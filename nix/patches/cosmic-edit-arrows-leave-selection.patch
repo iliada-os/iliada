@@ -1,0 +1,79 @@
+diff --git a/src/text_box.rs b/src/text_box.rs
+index de7050a..fd82d9f 100644
+--- a/src/text_box.rs
++++ b/src/text_box.rs
+@@ -999,6 +999,15 @@ where
+             } else {
+                 original_motion
+             };
++            // The first arrow leaves the selection, at the side it points to.
++            if !modifiers.shift()
++                && let Some(edge) = selection_edge(motion, editor.selection_bounds())
++            {
++                editor.set_selection(Selection::None);
++                editor.set_cursor(edge);
++                editor.set_redraw(true);
++                return;
++            }
+             let cursor = editor.cursor();
+             match editor.selection() {
+                 Selection::None => {
+@@ -1083,7 +1092,7 @@ where
+                     shell.capture_event();
+                 }
+                 Named::Backspace => {
+-                    delete_modifiers(&mut editor, Motion::LeftWord, *modifiers);
++                    delete_modifiers(&mut editor, backspace_motion(*modifiers), *modifiers);
+                     editor.action(Action::Backspace);
+                     editor.set_redraw(true);
+                     shell.capture_event();
+@@ -1483,3 +1492,49 @@ impl operation::Focusable for State {
+         self.is_focused = false;
+     }
+ }
++
++/// Where the left and right arrows go while text is selected: to the start or
++/// the end of the selection. None for the other keys, and with nothing
++/// selected.
++fn selection_edge(motion: Motion, selected: Option<(Cursor, Cursor)>) -> Option<Cursor> {
++    let (start, end) = selected.filter(|(start, end)| start != end)?;
++    match motion {
++        Motion::Left => Some(start),
++        Motion::Right => Some(end),
++        _ => None,
++    }
++}
++
++/// How far Ctrl+Backspace goes: a word, or with Shift to the start of the
++/// line, as in browsers. The desktop sends that for Command Backspace.
++fn backspace_motion(held: Modifiers) -> Motion {
++    if held.shift() {
++        Motion::Home
++    } else {
++        Motion::LeftWord
++    }
++}
++
++#[cfg(test)]
++mod iliada_tests {
++    use super::*;
++
++    #[test]
++    fn command_backspace_clears_to_the_start_of_the_line() {
++        assert_eq!(backspace_motion(Modifiers::CTRL), Motion::LeftWord);
++        let both = Modifiers::CTRL | Modifiers::SHIFT;
++        assert_eq!(backspace_motion(both), Motion::Home);
++    }
++
++    #[test]
++    fn arrows_leave_a_selection_at_its_side() {
++        let all = Some((Cursor::new(0, 0), Cursor::new(1, 6)));
++        assert_eq!(selection_edge(Motion::Left, all), Some(Cursor::new(0, 0)));
++        assert_eq!(selection_edge(Motion::Right, all), Some(Cursor::new(1, 6)));
++        assert_eq!(selection_edge(Motion::RightWord, all), None);
++        // Nothing selected: one letter, as always.
++        let nothing = Some((Cursor::new(1, 2), Cursor::new(1, 2)));
++        assert_eq!(selection_edge(Motion::Right, nothing), None);
++        assert_eq!(selection_edge(Motion::Right, None), None);
++    }
++}

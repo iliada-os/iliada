@@ -1,0 +1,315 @@
+diff --git a/cosmic-panel-bin/src/space/panel_space.rs b/cosmic-panel-bin/src/space/panel_space.rs
+index f000b9e..f8eb565 100644
+--- a/cosmic-panel-bin/src/space/panel_space.rs
++++ b/cosmic-panel-bin/src/space/panel_space.rs
+@@ -361,6 +361,12 @@ pub struct PanelSpace {
+     pub dimensions: Size<i32, Logical>,
+     // Logical size of the panel, with the applied animation state
+     pub container_length: i32,
++    /// Iliada: when the bar first drew itself on the screen
++    pub first_drawn: Option<Instant>,
++    /// Iliada: not to be drawn yet, the old bar is still there
++    pub held: bool,
++    /// Iliada: how many of the applets have come with their window
++    pub applets_here: usize,
+     pub is_dirty: bool,
+     /// Set alongside `is_dirty`, cleared when a layout pass runs, unlike
+     /// `is_dirty`, which is only cleared after rendering.
+@@ -469,6 +475,9 @@ impl PanelSpace {
+             actual_size: (0, 0).into(),
+             input_region: None,
+             damage_tracked_renderer: None,
++            first_drawn: None,
++            held: false,
++            applets_here: 0,
+             is_dirty: false,
+             needs_layout: false,
+             has_frame: true,
+diff --git a/cosmic-panel-bin/src/space/render.rs b/cosmic-panel-bin/src/space/render.rs
+index 692fa12..87944e8 100644
+--- a/cosmic-panel-bin/src/space/render.rs
++++ b/cosmic-panel-bin/src/space/render.rs
+@@ -101,7 +101,8 @@ impl PanelSpace {
+         throttle: Option<Duration>,
+         qh: &QueueHandle<GlobalState>,
+     ) -> anyhow::Result<()> {
+-        if self.space_event.get().is_some()
++        if self.held
++            || self.space_event.get().is_some()
+             || ((self.actual_size.w <= 20 || self.actual_size.h <= 20)
+                 || (self.dimensions.w <= 20 || self.dimensions.h <= 20))
+         {
+@@ -312,6 +313,7 @@ impl PanelSpace {
+ 
+                 self.is_dirty = false;
+                 self.has_frame = false;
++                self.first_drawn.get_or_insert_with(std::time::Instant::now);
+             }
+         }
+         let clear_color = [0.0, 0.0, 0.0, 0.0];
+diff --git a/cosmic-panel-bin/src/space/wrapper_space.rs b/cosmic-panel-bin/src/space/wrapper_space.rs
+index 6ffc4d2..87cf286 100644
+--- a/cosmic-panel-bin/src/space/wrapper_space.rs
++++ b/cosmic-panel-bin/src/space/wrapper_space.rs
+@@ -136,6 +136,7 @@ impl WrapperSpace for PanelSpace {
+     }
+ 
+     fn add_window(&mut self, w: Window) {
++        self.applets_here += 1;
+         self.is_dirty = true;
+         self.needs_layout = true;
+         if let Some(t) = w.toplevel() {
+diff --git a/cosmic-panel-bin/src/space_container/mod.rs b/cosmic-panel-bin/src/space_container/mod.rs
+index 4c64b83..869c303 100644
+--- a/cosmic-panel-bin/src/space_container/mod.rs
++++ b/cosmic-panel-bin/src/space_container/mod.rs
+@@ -4,6 +4,7 @@
+ 
+ use crate::space::PanelSpace;
+ 
++mod old_picture;
+ mod space_container;
+ pub(crate) mod toplevel;
+ pub(crate) mod workspace;
+diff --git a/cosmic-panel-bin/src/space_container/old_picture.rs b/cosmic-panel-bin/src/space_container/old_picture.rs
+new file mode 100644
+index 0000000..e43f8e0
+--- /dev/null
++++ b/cosmic-panel-bin/src/space_container/old_picture.rs
+@@ -0,0 +1,149 @@
++//! Iliada: a bar whose applets change is closed and a new one started. Until
++//! the new one had drawn itself there was no bar and no dock, for a second or
++//! two after every change of style. The old one now stays on the screen as a
++//! picture, without its applets, until the new one is there.
++
++use std::time::{Duration, Instant};
++
++use cosmic_protocols::corner_radius::v1::client::cosmic_corner_radius_layer_v1::CosmicCornerRadiusLayerV1;
++use sctk::compositor::{CompositorState, Region};
++use sctk::reexports::client::protocol::wl_output::WlOutput;
++use sctk::shell::WaylandSurface;
++use sctk::shell::wlr_layer::LayerSurface;
++use smithay::backend::egl::surface::EGLSurface;
++use wayland_protocols::ext::background_effect::v1::client::ext_background_effect_surface_v1::ExtBackgroundEffectSurfaceV1;
++
++use crate::space::PanelSpace;
++
++/// The new bar draws itself once its applets are all there and have been still
++/// for this long: they come one by one, and a half full dock showed first.
++const STILL: Duration = Duration::from_millis(100);
++/// The longest it waits for them.
++const LONGEST_WAIT: Duration = Duration::from_millis(1500);
++/// From the new bar's first drawing until it is surely on the screen.
++const SETTLE: Duration = Duration::from_millis(100);
++/// A new bar that never draws does not keep the old picture for ever.
++const LONGEST: Duration = Duration::from_secs(3);
++
++pub(crate) struct OldPicture {
++    // Dropped before the surface it draws on, as in `PanelSpace`.
++    _egl_surface: Option<EGLSurface>,
++    blur: Option<ExtBackgroundEffectSurfaceV1>,
++    corners: Option<CosmicCornerRadiusLayerV1>,
++    _layer: LayerSurface,
++    bar: String,
++    output: Option<WlOutput>,
++    since: Instant,
++}
++
++impl OldPicture {
++    /// What stays of `space`, if it was on the screen at all.
++    pub(crate) fn of(mut space: PanelSpace, compositor: &CompositorState) -> Option<Self> {
++        space.first_drawn?;
++        let layer = space.layer.take()?;
++        // It keeps no room for itself, which is the new bar's to take, and
++        // clicks go past it.
++        layer.set_exclusive_zone(-1);
++        if let Ok(nowhere) = Region::new(compositor) {
++            layer.wl_surface().set_input_region(Some(nowhere.wl_region()));
++        }
++        layer.commit();
++        Some(Self {
++            _egl_surface: space.egl_surface.take(),
++            blur: space.blur_surface.take(),
++            corners: space.corner_radius_wlr.take(),
++            _layer: layer,
++            bar: space.config.name.clone(),
++            output: space.output.as_ref().map(|o| o.0.clone()),
++            since: Instant::now(),
++        })
++    }
++
++    pub(crate) fn is_on(&self, output: &WlOutput) -> bool {
++        self.output.as_ref() == Some(output)
++    }
++
++    fn is_of(&self, space: &PanelSpace) -> bool {
++        space.config.name == self.bar && space.output.as_ref().map(|o| &o.0) == self.output.as_ref()
++    }
++
++    /// Whether the bar that takes this one's place should not draw itself yet.
++    pub(crate) fn holds(&self, space: &PanelSpace) -> bool {
++        self.is_of(space)
++            && space.first_drawn.is_none()
++            && waits(
++                space.applets_here < applets(space),
++                space.last_dirty.map(|t| t.elapsed()),
++                self.since.elapsed(),
++            )
++    }
++
++    pub(crate) fn stays(&self, spaces: &[PanelSpace]) -> bool {
++        let new = spaces.iter().find(|s| self.is_of(s));
++        stays(new.map(|s| s.first_drawn.map(|t| t.elapsed())), self.since.elapsed())
++    }
++}
++
++impl Drop for OldPicture {
++    fn drop(&mut self) {
++        if let Some(blur) = self.blur.take() {
++            blur.destroy();
++        }
++        if let Some(corners) = self.corners.take() {
++            corners.destroy();
++        }
++    }
++}
++
++fn applets(space: &PanelSpace) -> usize {
++    [&space.clients_left, &space.clients_center, &space.clients_right]
++        .into_iter()
++        .map(|clients| clients.lock().unwrap().len())
++        .sum()
++}
++
++/// Whether the new bar waits for its applets: `missing` when some have not come
++/// yet, and `changed` is how long ago one of them last did, if any has.
++fn waits(missing: bool, changed: Option<Duration>, shown: Duration) -> bool {
++    shown < LONGEST_WAIT && (missing || changed.is_none_or(|ago| ago < STILL))
++}
++
++/// Whether the old picture is still needed: `new` is the bar that takes its
++/// place, if there is one, and how long ago it first drew itself.
++fn stays(new: Option<Option<Duration>>, shown: Duration) -> bool {
++    match new {
++        None => false,
++        Some(drawn) => shown < LONGEST && drawn.is_none_or(|ago| ago < SETTLE),
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn the_new_bar_comes_with_its_applets_in_it() {
++        let ms = Duration::from_millis;
++        assert!(waits(true, None, ms(300)));
++        assert!(waits(false, Some(ms(20)), ms(300)));
++        assert!(!waits(false, Some(ms(200)), ms(500)));
++        // The dock's buttons were there, its apps came later.
++        assert!(waits(true, Some(ms(400)), ms(900)));
++        // An applet that never comes, or never stops moving, does not keep it
++        // away.
++        assert!(!waits(true, Some(ms(0)), LONGEST_WAIT));
++        assert!(LONGEST_WAIT + SETTLE < LONGEST);
++    }
++
++    #[test]
++    fn the_old_bar_stays_until_the_new_one_is_there() {
++        let ms = Duration::from_millis;
++        assert!(stays(Some(None), ms(900)));
++        assert!(stays(Some(Some(ms(50))), ms(900)));
++        assert!(!stays(Some(Some(ms(400))), ms(900)));
++        // A dock the new style does not have goes at once.
++        assert!(!stays(None, ms(1)));
++        // And nothing stays for ever.
++        assert!(!stays(Some(None), LONGEST));
++    }
++}
+diff --git a/cosmic-panel-bin/src/space_container/space_container.rs b/cosmic-panel-bin/src/space_container/space_container.rs
+index bf97768..7e6543e 100644
+--- a/cosmic-panel-bin/src/space_container/space_container.rs
++++ b/cosmic-panel-bin/src/space_container/space_container.rs
+@@ -42,12 +42,15 @@ use tracing::{error, info};
+ use wayland_protocols::ext::background_effect::v1::client::ext_background_effect_manager_v1::ExtBackgroundEffectManagerV1;
+ use wayland_server::Resource;
+ 
++use super::old_picture::OldPicture;
+ use super::space_for_client_mut;
+ 
+ pub struct SpaceContainer {
+     pub(crate) connection: Option<Connection>,
+     pub(crate) config: CosmicPanelContainerConfig,
+     pub(crate) space_list: Vec<PanelSpace>,
++    /// Iliada: bars that are being replaced
++    pub(crate) old_pictures: Vec<OldPicture>,
+     pub(crate) renderer: Option<GlesRenderer>,
+     pub(crate) s_display: Option<wayland_server::DisplayHandle>,
+     pub(crate) outputs: Vec<(WlOutput, Output, OutputInfo)>,
+@@ -125,6 +128,7 @@ impl SpaceContainer {
+             connection: None,
+             config,
+             space_list: Vec::with_capacity(1),
++            old_pictures: Vec::new(),
+             renderer: None,
+             s_display: None,
+             outputs: vec![],
+@@ -383,7 +387,7 @@ impl SpaceContainer {
+         let blur_manager = self.blur_manager.clone();
+         let mut was_blurred = false;
+         // remove old one if it exists
+-        self.space_list.retain(|s| {
++        let old = self.space_list.extract_if(.., |s| {
+             // keep if the name is different or the output is different
+             let keep = s.config.name != entry.name
+                 || force_output.is_some()
+@@ -394,8 +398,9 @@ impl SpaceContainer {
+             if !keep {
+                 was_blurred = s.colors.glass(s.config.opacity);
+             }
+-            keep
++            !keep
+         });
++        self.old_pictures.extend(old.filter_map(|s| OldPicture::of(s, compositor_state)));
+ 
+         let outputs: Vec<_> = match &entry.output {
+             CosmicPanelOuput::Active => {
+@@ -470,11 +475,12 @@ impl SpaceContainer {
+                 }
+                 let space_blur_manager = self.blur_manager.clone();
+                 // remove old one if it exists
+-                self.space_list.retain(|s| {
++                let old = self.space_list.extract_if(.., |s| {
+                     // keep if the name is different or the output is different
+-                    s.config.name != c.name
+-                        || s.output.as_ref().is_some_and(|(_, o, _)| o.name() != output_name)
++                    s.config.name == c.name
++                        && s.output.as_ref().is_none_or(|(_, o, _)| o.name() == output_name)
+                 });
++                self.old_pictures.extend(old.filter_map(|s| OldPicture::of(s, compositor_state)));
+                 let mut new_config = (*c).clone();
+                 if maximized_output {
+                     new_config.maximize();
+diff --git a/cosmic-panel-bin/src/space_container/wrapper_space.rs b/cosmic-panel-bin/src/space_container/wrapper_space.rs
+index f046882..209ac97 100644
+--- a/cosmic-panel-bin/src/space_container/wrapper_space.rs
++++ b/cosmic-panel-bin/src/space_container/wrapper_space.rs
+@@ -392,6 +392,10 @@ impl WrapperSpace for SpaceContainer {
+         time: u32,
+         throttle: Option<Duration>,
+     ) -> std::time::Instant {
++        self.old_pictures.retain(|old| old.stays(&self.space_list));
++        for s in &mut self.space_list {
++            s.held = self.old_pictures.iter().any(|old| old.holds(s));
++        }
+         self.space_list
+             .iter_mut()
+             .fold(None, |mut acc, s| {
+@@ -772,6 +776,7 @@ impl WrapperSpace for SpaceContainer {
+     ) -> anyhow::Result<()> {
+         self.outputs.retain(|o| o.0 != c_output);
+         self.space_list.retain(|s| s.output.as_ref().map(|o| &o.0) != Some(&c_output));
++        self.old_pictures.retain(|old| !old.is_on(&c_output));
+         Ok(())
+     }
+ 

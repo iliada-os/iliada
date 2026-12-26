@@ -1,0 +1,264 @@
+diff --git a/cosmic-viewer/src/app.rs b/cosmic-viewer/src/app.rs
+index 9cb0b66..aad490a 100644
+--- a/cosmic-viewer/src/app.rs
++++ b/cosmic-viewer/src/app.rs
+@@ -145,6 +145,8 @@ pub struct CosmicViewer {
+     watcher_rescan_pending: bool,
+     was_narrow: bool,
+     toasts: Toasts<ViewerMessage>,
++    /// Pictures moved to the Trash, the last one last, for Ctrl+Z.
++    trashed: Vec<Arc<[PathBuf]>>,
+     about: About,
+ }
+ 
+@@ -223,10 +225,14 @@ impl CosmicViewer {
+                     .file_name()
+                     .map(|f| f.to_string_lossy().to_string())
+                     .unwrap_or_default(),
+-                None => "No Open File".to_string(),
++                None => String::new(),
+             };
+ 
+-            let window_title = format!("{title} - {}", fl!("app-name"));
++            let window_title = if title.is_empty() {
++                fl!("app-name")
++            } else {
++                format!("{title} - {}", fl!("app-name"))
++            };
+             Task::batch([
+                 if let Some(window_id) = self.core.main_window_id() {
+                     self.set_window_title(window_title, window_id)
+@@ -1505,6 +1511,7 @@ impl Application for CosmicViewer {
+             watcher_rescan_pending: false,
+             was_narrow: false,
+             toasts: Toasts::new(ViewerMessage::CloseToast),
++            trashed: Vec::new(),
+             about: About::default()
+                 .name(fl!("app-name"))
+                 .icon(icon::from_name(Self::APP_ID))
+@@ -1538,7 +1545,7 @@ impl Application for CosmicViewer {
+         vec![menu_bar(
+             &self.core,
+             &self.key_binds,
+-            self.viewport.can_undo(),
++            self.viewport.can_undo() || !self.trashed.is_empty(),
+             self.viewport.can_redo(),
+             has_image,
+         )]
+@@ -1577,7 +1584,7 @@ impl Application for CosmicViewer {
+     // reason: thumbnail size is a small in-range pixel count; exact as f32.
+     #[allow(clippy::cast_precision_loss)]
+     fn nav_bar(&self) -> Option<Element<'_, Action<Self::Message>>> {
+-        if !self.core().nav_bar_active() {
++        if !self.core().nav_bar_active() || self.nav.total() == 0 {
+             return None;
+         }
+ 
+@@ -1694,7 +1701,13 @@ impl Application for CosmicViewer {
+         } else {
+             Column::new()
+                 .push(Space::new().height(Length::Fill))
+-                .push(text("No image selected").center())
++                .push(text::title4(fl!("no-pictures")).center())
++                .push(text::body(fl!("no-pictures-hint")).center())
++                .push(Space::new().height(12))
++                .push(
++                    button::standard(fl!("menu-open-folder"))
++                        .on_press(ViewerMessage::OpenFolderDialog),
++                )
+                 .push(Space::new().height(Length::Fill))
+                 .align_x(Horizontal::Center)
+                 .width(Length::Fill)
+@@ -2254,7 +2267,9 @@ impl Application for CosmicViewer {
+                         Action::App(ViewerMessage::TrashResult(result))
+                     }));
+ 
+-                    let label = format!("Moved {file_name} to trash");
++                    self.trashed.push(paths.clone());
++
++                    let label = fl!("toast-trashed", name = file_name);
+                     // Auto-dismiss (the Task `push` returns) needs libcosmic's "tokio" feature.
+                     let toast = toaster::Toast::new(label)
+                         .action(fl!("toast-undo"), move |id| {
+@@ -2266,43 +2281,19 @@ impl Application for CosmicViewer {
+             }
+             ViewerMessage::UndoTrash(toast_id, recently_trashed) => {
+                 self.toasts.remove(toast_id);
+-
+-                tasks.push(future(async move {
+-                    // Rescan trash to find matching TrashItem entries
+-                    let mut items_to_restore = Vec::new();
+-
+-                    if let Ok(trash_items) = trash::os_limited::list() {
+-                        for path in &*recently_trashed {
+-                            let target_parent = path.parent().unwrap_or_else(|| Path::new("/"));
+-                            let target_name =
+-                                path.file_name().unwrap_or_default().to_string_lossy();
+-
+-                            for item in &trash_items {
+-                                if item.original_parent == target_parent
+-                                    && item.name == target_name.as_ref()
+-                                {
+-                                    items_to_restore.push(item.clone());
+-                                    break;
+-                                }
+-                            }
+-                        }
+-                    }
+-                    Action::App(ViewerMessage::UndoTrashStart(items_to_restore))
+-                }));
++                self.trashed.retain(|paths| *paths != recently_trashed);
++                tasks.push(take_out_of_trash(recently_trashed));
+             }
+             ViewerMessage::UndoTrashStart(items) => {
+                 if !items.is_empty() {
+-                    let restore = future(async move {
++                    let show = shown_again(&items, self.has_unsaved_edits());
++                    tasks.push(future(async move {
+                         if let Err(e) = trash::os_limited::restore_all(items) {
+                             tracing::error!("failed to restore from trash: {e}");
++                            return Action::App(ViewerMessage::WatcherRescan);
+                         }
+-
+-                        // Trigger a directory rescan
+-                        Action::App(ViewerMessage::Cancelled)
+-                    });
+-
+-                    // Rescan the directory to pickup the restored image
+-                    tasks.push(restore.chain(self.reload_image_list()));
++                        Action::App(show.map_or(ViewerMessage::WatcherRescan, ViewerMessage::Open))
++                    }));
+                 }
+             }
+             ViewerMessage::TrashResult(result) => {
+@@ -3974,6 +3965,15 @@ impl Application for CosmicViewer {
+                         self.viewport.select_target = None;
+                         self.move_start = None;
+                     }
++                    // Nothing to undo in this picture: the last one that was
++                    // moved to the Trash comes back.
++                    EditMessage::Undo if !self.viewport.can_undo() => {
++                        if let Some(paths) = self.trashed.pop() {
++                            // "... is in the Trash" is no longer true
++                            self.toasts = Toasts::new(ViewerMessage::CloseToast);
++                            tasks.push(take_out_of_trash(paths));
++                        }
++                    }
+                     EditMessage::Undo => {
+                         self.viewport.select_target = None;
+                         if let Some(op) = self.viewport.undo() {
+@@ -4538,3 +4538,75 @@ fn tool_toggle_class(selected: bool) -> theme::Button {
+         }),
+     }
+ }
++
++/// Iliada: puts pictures back from the Trash.
++fn take_out_of_trash(paths: Arc<[PathBuf]>) -> Task<Action<ViewerMessage>> {
++    future(async move {
++        let items = trash::os_limited::list().unwrap_or_default();
++        Action::App(ViewerMessage::UndoTrashStart(newest_of(&items, &paths)))
++    })
++}
++
++/// The picture to show once these are back from the Trash: without it, the last
++/// picture of a folder came back to a window that still said it had none. Not
++/// while the one on screen has changes that are not saved.
++fn shown_again(items: &[trash::TrashItem], unsaved: bool) -> Option<PathBuf> {
++    let item = items.first().filter(|_| !unsaved)?;
++    Some(item.original_parent.join(&item.name))
++}
++
++/// What was at these places before the Trash. Of two with the same name, the
++/// one deleted last.
++fn newest_of(items: &[trash::TrashItem], paths: &[PathBuf]) -> Vec<trash::TrashItem> {
++    let was_at = |item: &trash::TrashItem, path: &Path| {
++        item.original_parent == path.parent().unwrap_or_else(|| Path::new("/"))
++            && Some(Path::new(&item.name).as_os_str()) == path.file_name()
++    };
++    paths
++        .iter()
++        .filter_map(|path| {
++            let same = items.iter().filter(|item| was_at(item, path));
++            same.max_by_key(|item| item.time_deleted).cloned()
++        })
++        .collect()
++}
++
++#[cfg(test)]
++mod iliada_tests {
++    use super::*;
++
++    #[test]
++    fn a_picture_back_from_the_trash_is_shown() {
++        let items = [trash::TrashItem {
++            id: "1".into(),
++            name: "cat.jpg".into(),
++            original_parent: "/home/me/Pictures".into(),
++            time_deleted: 1,
++        }];
++        let cat = PathBuf::from("/home/me/Pictures/cat.jpg");
++        assert_eq!(shown_again(&items, false), Some(cat));
++        assert_eq!(shown_again(&items, true), None);
++        assert_eq!(shown_again(&[], false), None);
++    }
++
++    #[test]
++    fn undo_brings_back_the_picture_deleted_last() {
++        let item = |id: &str, folder: &str, time_deleted| trash::TrashItem {
++            id: id.into(),
++            name: "cat.jpg".into(),
++            original_parent: folder.into(),
++            time_deleted,
++        };
++        let items = [
++            item("old", "/home/me/Pictures", 1),
++            item("new", "/home/me/Pictures", 3),
++            item("other folder", "/home/me/Downloads", 5),
++        ];
++        let found = |path: &str| -> Vec<_> {
++            let items = newest_of(&items, &[PathBuf::from(path)]);
++            items.into_iter().map(|item| item.id).collect()
++        };
++        assert_eq!(found("/home/me/Pictures/cat.jpg"), ["new"]);
++        assert!(found("/home/me/Pictures/dog.jpg").is_empty());
++    }
++}
+diff --git a/cosmic-viewer/src/menu.rs b/cosmic-viewer/src/menu.rs
+index 5e64172..d6629b3 100644
+--- a/cosmic-viewer/src/menu.rs
++++ b/cosmic-viewer/src/menu.rs
+@@ -73,7 +73,7 @@ fn build_edit_menu(
+         |name, keybind, action| menu::Item::ButtonDisabled(name, keybind, action)
+     };
+     let undo_item = if can_undo {
+-        make_button(fl!("menu-undo"), None, MenuAction::Undo)
++        menu::Item::Button(fl!("menu-undo"), None, MenuAction::Undo)
+     } else {
+         menu::Item::ButtonDisabled(fl!("menu-undo"), None, MenuAction::Undo)
+     };
+diff --git a/i18n/el/cosmic_viewer.ftl b/i18n/el/cosmic_viewer.ftl
+index c2ff8da..478dc09 100644
+--- a/i18n/el/cosmic_viewer.ftl
++++ b/i18n/el/cosmic_viewer.ftl
+@@ -92,3 +92,8 @@ image-created = Ημερομηνία δημιουργίας:
+ image-modified = Ημερομηνία τροποποίησης:
+ image-accessed = Ημερομηνία πρόσβασης:
+ shapes-block = Μπλοκ
++
++# Iliada
++no-pictures = Δεν υπάρχουν ακόμα εικόνες
++no-pictures-hint = Εδώ φαίνονται όσες βάζετε στον φάκελο «Εικόνες».
++toast-trashed = Το { $name } είναι στα Απορρίμματα
+diff --git a/i18n/en/cosmic_viewer.ftl b/i18n/en/cosmic_viewer.ftl
+index 6302b66..c690e36 100644
+--- a/i18n/en/cosmic_viewer.ftl
++++ b/i18n/en/cosmic_viewer.ftl
+@@ -122,3 +122,8 @@ startup = Startup
+ show-navbar = Show navigation bar on launch
+ 
+ type-here = Type here...
++
++# Iliada
++no-pictures = No pictures here yet
++no-pictures-hint = Pictures in your Pictures folder show up here.
++toast-trashed = { $name } is in the Trash

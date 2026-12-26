@@ -38,6 +38,7 @@ pub mod currency;
 pub mod engine;
 pub mod extensions;
 pub mod files;
+pub mod links;
 pub mod preview;
 pub mod proto;
 pub mod recent;

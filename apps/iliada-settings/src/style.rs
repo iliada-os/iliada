@@ -247,8 +247,14 @@ fn wallpaper_entry(path: &Path) -> String {
 /// subfolder, then moved into place. Programs watching the settings (the
 /// panel, the wallpaper) see that move as the new value; they skip
 /// `.atomicwrite` files, and ignore a rename within the same folder.
+///
+/// A key that already holds `value` is left alone: every write makes the
+/// bar, the dock and each open app read their settings again.
 fn write_key(root: &Path, id: &str, version: u64, key: &str, value: &str) -> Result<()> {
     let dir = root.join(id).join(format!("v{version}"));
+    if std::fs::read_to_string(dir.join(key)).is_ok_and(|now| now == value) {
+        return Ok(());
+    }
     let tmp_dir = dir.join(format!(".atomicwrite-iliada-{}", std::process::id()));
     std::fs::create_dir_all(&tmp_dir)?;
     let tmp = tmp_dir.join(key);
@@ -259,13 +265,39 @@ fn write_key(root: &Path, id: &str, version: u64, key: &str, value: &str) -> Res
     Ok(())
 }
 
+/// Write `style`'s themes under `<root>/cosmic`. The theme on the screen
+/// comes first, so the change shows at once; the other mode's follows. They
+/// are made in a folder of their own, and only the keys that differ are
+/// moved over: writing all of them (some 200 files) made the bar, the dock
+/// and every app draw themselves again and again.
 fn write_themes(style: Style, root: &Path) -> Result<()> {
-    for (builder, builder_id, theme_id) in
-        [(style.dark(), DARK_THEME_BUILDER_ID, DARK_THEME_ID), (style.light(), LIGHT_THEME_BUILDER_ID, LIGHT_THEME_ID)]
-    {
-        builder.write_entry(&Config::with_custom_path(builder_id, ThemeBuilder::VERSION, root.to_owned())?)?;
-        builder.build().write_entry(&Config::with_custom_path(theme_id, Theme::VERSION, root.to_owned())?)?;
-        write_older_theme(&root.join("cosmic"), theme_id)?;
+    let cosmic = root.join("cosmic");
+    let made = root.join(format!(".iliada-style-{}", std::process::id()));
+    let dark = (style.dark(), DARK_THEME_BUILDER_ID, DARK_THEME_ID);
+    let light = (style.light(), LIGHT_THEME_BUILDER_ID, LIGHT_THEME_ID);
+    let dark_now = read_key(&cosmic, THEME_MODE_ID, "is_dark").is_none_or(|v| v != "false");
+    let written = (|| {
+        for (builder, builder_id, theme_id) in if dark_now { [dark, light] } else { [light, dark] } {
+            builder.clone().build().write_entry(&Config::with_custom_path(theme_id, Theme::VERSION, made.clone())?)?;
+            move_changed(&made.join("cosmic"), &cosmic, theme_id, Theme::VERSION)?;
+            builder.write_entry(&Config::with_custom_path(builder_id, ThemeBuilder::VERSION, made.clone())?)?;
+            move_changed(&made.join("cosmic"), &cosmic, builder_id, ThemeBuilder::VERSION)?;
+            write_older_theme(&cosmic, theme_id)?;
+        }
+        Ok(())
+    })();
+    let _ = std::fs::remove_dir_all(&made);
+    written
+}
+
+/// Write each key of `id` in `from` that is not the same in `to`.
+fn move_changed(from: &Path, to: &Path, id: &str, version: u64) -> Result<()> {
+    for entry in std::fs::read_dir(from.join(id).join(format!("v{version}")))? {
+        let path = entry?.path();
+        let Some(key) = path.file_name().and_then(|n| n.to_str()) else { continue };
+        if !key.starts_with('.') && path.is_file() {
+            write_key(to, id, version, key, &std::fs::read_to_string(&path)?)?;
+        }
     }
     Ok(())
 }
@@ -331,6 +363,9 @@ pub fn write_defaults(dir: &Path, wallpapers: &Path) -> Result<()> {
     }
     let wallpaper = wallpaper_entry(&wallpapers.join(Style::DEFAULT.wallpaper()));
     write_key(&root, "com.system76.CosmicBackground", 1, "all", &wallpaper)?;
+    // The volume ends at 100: the bar, the keys and Settings, Sound, where a
+    // switch allows more.
+    write_key(&root, "com.system76.CosmicAudio", 1, "amplification_sink", "false")?;
     // Off until Settings turns Mac shortcuts on. Written so the compositor
     // finds the key instead of logging that it is missing.
     write_key(&root, "com.system76.CosmicComp", 1, "mac_shortcuts", "false")?;
@@ -340,6 +375,12 @@ pub fn write_defaults(dir: &Path, wallpapers: &Path) -> Result<()> {
         write_key(&root, "com.system76.CosmicComp", 1, key, value)?;
     }
     Ok(())
+}
+
+/// Light or dark, chosen by the person: it stays so at sunrise and sunset.
+pub fn set_dark(root: &Path, dark: bool) -> Result<()> {
+    write_key(root, THEME_MODE_ID, ThemeMode::VERSION, "auto_switch", "false")?;
+    write_key(root, THEME_MODE_ID, ThemeMode::VERSION, "is_dark", &dark.to_string())
 }
 
 /// COSMIC's compositor defaults, as cosmic-config writes them. Workspaces
@@ -462,15 +503,26 @@ pub fn set_mac_behaviour(root: &Path, on: bool) -> Result<()> {
 /// Workspaces side by side, as a Mac's: swiping sideways and Ctrl+Left or
 /// Right move between them (COSMIC uses Left and Right only then).
 fn workspaces_side_by_side(root: &Path) -> Result<()> {
-    let value = match read_key(root, "com.system76.CosmicComp", "workspaces") {
-        Some(v) if v.contains("workspace_layout: Horizontal") => return Ok(()),
-        Some(v) if v.contains("workspace_layout:") => {
-            v.replace("workspace_layout: Vertical", "workspace_layout: Horizontal")
-        }
-        Some(v) if v.starts_with('(') => v.replacen('(', "(\n    workspace_layout: Horizontal,", 1),
-        _ => "(\n    workspace_mode: OutputBound,\n    workspace_layout: Horizontal,\n)".to_owned(),
+    let now = read_key(root, "com.system76.CosmicComp", "workspaces");
+    write_key(root, "com.system76.CosmicComp", 1, "workspaces", &side_by_side(now.as_deref()))
+}
+
+/// The workspaces setting `now` with the workspaces side by side, however
+/// it is spaced: Settings writes `workspace_layout: Vertical` over several
+/// lines, the system's defaults `workspace_layout:Vertical` on one.
+fn side_by_side(now: Option<&str>) -> String {
+    const KEY: &str = "workspace_layout";
+    let fresh = || "(\n    workspace_mode: OutputBound,\n    workspace_layout: Horizontal,\n)".to_owned();
+    let Some(now) = now.filter(|v| v.starts_with('(')) else { return fresh() };
+    let Some(at) = now.find(KEY) else {
+        return now.replacen('(', "(\n    workspace_layout: Horizontal,", 1);
     };
-    write_key(root, "com.system76.CosmicComp", 1, "workspaces", &value)
+    let after = &now[at + KEY.len()..];
+    let Some(colon) = after.find(':') else { return fresh() };
+    let value = &after[colon + 1..];
+    let start = value.len() - value.trim_start().len();
+    let end = value[start..].find(|c: char| !c.is_alphanumeric()).map_or(value.len(), |i| start + i);
+    format!("{}{KEY}{}{}Horizontal{}", &now[..at], &after[..=colon], &value[..start], &value[end..])
 }
 
 /// Apply `style` to this person's desktop (under `root`, normally
@@ -656,6 +708,107 @@ mod tests {
         std::fs::remove_dir_all(&config).unwrap();
     }
 
+    /// Ctrl+Right did nothing on a computer whose setting was written on one
+    /// line: the compositor uses Left and Right only side by side.
+    #[test]
+    fn workspaces_go_side_by_side_however_the_setting_is_written() {
+        let (_, default) = COMP_DEFAULTS.iter().find(|(k, _)| *k == "workspaces").unwrap();
+        for now in [
+            *default,
+            "(workspace_mode:Global,workspace_layout:Vertical)",
+            "(workspace_layout : Vertical)",
+            "(\n    workspace_mode: OutputBound,\n    workspace_layout: Vertical,\n)",
+            "(workspace_mode:Global)",
+            "()",
+            "",
+        ] {
+            let new: String = side_by_side(Some(now)).split_whitespace().collect();
+            assert!(new.contains("workspace_layout:Horizontal"), "{now:?} became {new:?}");
+            assert!(!new.contains("Vertical"), "{now:?} became {new:?}");
+            assert_eq!(now.contains("Global"), new.contains("workspace_mode:Global"), "{now:?} became {new:?}");
+            assert_eq!(now.contains("wraparound:true"), new.contains("workspace_wraparound:true"));
+            assert_eq!(side_by_side(Some(&new)), new, "already side by side: unchanged");
+        }
+        assert!(side_by_side(None).contains("workspace_layout: Horizontal"));
+    }
+
+    /// From the system's own defaults, as every new computer has them.
+    #[test]
+    fn the_mac_style_puts_the_default_workspaces_side_by_side() {
+        let config = temp("default-workspaces");
+        let root = config.join("cosmic");
+        write_defaults(&config, Path::new("/w")).unwrap();
+        apply(Style::Mac, &root, false, true).unwrap();
+        let w = read_key(&root, "com.system76.CosmicComp", "workspaces").unwrap();
+        assert!(w.contains("Horizontal") && !w.contains("Vertical"), "{w}");
+        std::fs::remove_dir_all(&config).unwrap();
+    }
+
+    /// Every settings file under `dir`, with when it was last replaced.
+    fn files(dir: &Path) -> std::collections::BTreeMap<PathBuf, u64> {
+        use std::os::unix::fs::MetadataExt;
+        let mut found = std::collections::BTreeMap::new();
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                found.extend(files(&path));
+            } else {
+                found.insert(path.clone(), path.metadata().unwrap().ino());
+            }
+        }
+        found
+    }
+
+    #[test]
+    fn picking_the_same_style_again_writes_nothing() {
+        let config = temp("again");
+        let root = config.join("cosmic");
+        apply(Style::Mac, &root, true, true).unwrap();
+        let before = files(&config);
+        apply(Style::Mac, &root, true, true).unwrap();
+        assert_eq!(before, files(&config), "every write makes the bar and the apps read their settings again");
+        std::fs::remove_dir_all(&config).unwrap();
+    }
+
+    #[test]
+    fn a_new_style_writes_only_what_differs_and_leaves_nothing_behind() {
+        let config = temp("differs");
+        let root = config.join("cosmic");
+        apply(Style::Mac, &root, true, true).unwrap();
+        let before = files(&config);
+        apply(Style::Iliada, &root, true, true).unwrap();
+        let after = files(&config);
+        let kept = after.iter().filter(|(p, ino)| before.get(*p) == Some(ino)).count();
+        assert!(kept > after.len() / 4, "only {kept} of {} were left alone", after.len());
+        let left: Vec<_> =
+            after.keys().filter(|p| p.components().any(|c| c.as_os_str().to_string_lossy().starts_with('.'))).collect();
+        assert!(left.is_empty(), "left behind: {left:?}");
+        // The same files as on a computer that only ever had this style.
+        let fresh = temp("fresh");
+        apply(Style::Iliada, &fresh.join("cosmic"), true, false).unwrap();
+        for id in [DARK_THEME_ID, LIGHT_THEME_ID, DARK_THEME_BUILDER_ID, LIGHT_THEME_BUILDER_ID] {
+            for path in files(&fresh.join("cosmic").join(id)).keys() {
+                let here = config.join(path.strip_prefix(&fresh).unwrap());
+                assert_eq!(std::fs::read_to_string(&here).ok(), std::fs::read_to_string(path).ok(), "{here:?}");
+            }
+        }
+        std::fs::remove_dir_all(&config).unwrap();
+        std::fs::remove_dir_all(&fresh).unwrap();
+    }
+
+    #[test]
+    fn choosing_light_or_dark_stays_at_sunset() {
+        let root = temp("light").join("cosmic");
+        write_key(&root, THEME_MODE_ID, 1, "auto_switch", "true").unwrap();
+        for dark in [false, true] {
+            set_dark(&root, dark).unwrap();
+            let mode = Config::with_custom_path(THEME_MODE_ID, 1, root.parent().unwrap().to_owned()).unwrap();
+            let mode = ThemeMode::get_entry(&mode).unwrap();
+            assert_eq!((mode.is_dark, mode.auto_switch), (dark, false));
+        }
+        std::fs::remove_dir_all(root.parent().unwrap()).unwrap();
+    }
+
     #[test]
     fn a_personal_wallpaper_is_recognised() {
         let config = temp("own");
@@ -678,6 +831,8 @@ mod tests {
         let bg = std::fs::read_to_string(root.join("com.system76.CosmicBackground/v1/all")).unwrap();
         assert!(bg.contains("/nix/store/x-wallpapers/share/backgrounds/iliada/dunes.png"), "{bg}");
         assert_eq!(read_key(&root, "com.system76.CosmicTk", "mac_window_buttons").as_deref(), Some("true"));
+        // The volume slider ends at 100.
+        assert_eq!(read_key(&root, "com.system76.CosmicAudio", "amplification_sink").as_deref(), Some("false"));
         assert!(root.join("com.system76.CosmicPanel/v1/entries").exists());
         assert_eq!(
             std::fs::read_to_string(root.join("com.system76.CosmicComp/v1/mac_shortcuts")).unwrap().trim(),

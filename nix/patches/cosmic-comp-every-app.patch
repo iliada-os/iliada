@@ -1,0 +1,250 @@
+diff --git a/src/input/mac_keys.rs b/src/input/mac_keys.rs
+index 6304c79..95ee088 100644
+--- a/src/input/mac_keys.rs
++++ b/src/input/mac_keys.rs
+@@ -53,6 +53,7 @@ pub enum MacKey {
+ }
+ 
+ // Keycodes as xkb counts them (the kernel's, plus 8).
++const U: u32 = 30;
+ const ENTER: u32 = 36;
+ const HOME: u32 = 110;
+ const UP: u32 = 111;
+@@ -61,6 +62,18 @@ const RIGHT: u32 = 114;
+ const END: u32 = 115;
+ const DELETE: u32 = 119;
+ 
++/// Whether Esc takes the window of `app` out of full screen. Not when the
++/// app went there by itself (a film, a game): Esc is then its own. Iliada's
++/// and COSMIC's apps do it themselves, once nothing inside them wants Esc,
++/// and in a terminal programs need the key.
++pub fn escape_leaves_full_screen(app: &str, by_itself: bool, menu_open: bool) -> bool {
++    !by_itself
++        && !menu_open
++        && !app.starts_with("org.iliada.")
++        && !app.starts_with("com.system76.")
++        && !is_terminal(app)
++}
++
+ fn is_terminal(app: &str) -> bool {
+     let app = app.to_lowercase();
+     [
+@@ -82,7 +95,8 @@ fn is_terminal(app: &str) -> bool {
+ }
+ 
+ /// Apps whose windows have no tabs, and that do nothing with Ctrl+W: Iliada's
+-/// own, and COSMIC's but for the three with tabs.
++/// own, COSMIC's but for the three with tabs, and some of agora's. The others
++/// get Ctrl+W: closing the window could take a browser's tabs with it.
+ fn closes_as_a_whole(app: &str) -> bool {
+     const WITH_TABS: [&str; 3] = [
+         "com.system76.CosmicFiles",
+@@ -91,6 +105,9 @@ fn closes_as_a_whole(app: &str) -> bool {
+     ];
+     app.starts_with("org.iliada.")
+         || (app.starts_with("com.system76.") && !WITH_TABS.contains(&app))
++        || ["gnome-sudoku", "gnome-mines", "gnome-clocks", "vlc"]
++            .iter()
++            .any(|name| app.contains(name))
+ }
+ 
+ /// What the app in front should get for this key; None to pass it on as is.
+@@ -116,6 +133,10 @@ pub fn translate(key: Keysym, held: &ModifiersState, app: &str) -> Option<MacKey
+     if !held.logo || held.alt {
+         return None;
+     }
++    if app == "com.system76.CosmicViewer" && key == Keysym::BackSpace && !held.shift {
++        // Photos: the picture goes to the Trash.
++        return send(Some(DELETE), false, false);
++    }
+     if app == "com.system76.CosmicFiles" && !held.shift {
+         // As in the Finder. Not with Shift: Files then deletes for good.
+         match key {
+@@ -131,6 +152,16 @@ pub fn translate(key: Keysym, held: &ModifiersState, app: &str) -> Option<MacKey
+         Keysym::Right => send(Some(END), false, false),
+         Keysym::Up => send(Some(HOME), true, false),
+         Keysym::Down => send(Some(END), true, false),
++        // All up to the start of the line: Ctrl+U in a terminal, and what
++        // browsers and most apps have for it.
++        Keysym::BackSpace if held.shift || app == "com.system76.CosmicFiles" => None,
++        Keysym::BackSpace if is_terminal(app) => send(Some(U), true, false),
++        Keysym::BackSpace => Some(MacKey::Send {
++            code: None,
++            ctrl: true,
++            alt: false,
++            shift: true,
++        }),
+         // Back and forward.
+         Keysym::bracketleft if !held.shift => send(Some(LEFT), false, true),
+         Keysym::bracketright if !held.shift => send(Some(RIGHT), false, true),
+@@ -372,11 +403,61 @@ mod tests {
+         };
+         let press = |key, names, app| translate(key, &held(names), app);
+         assert_eq!(press(Keysym::BackSpace, "cmd", files), to(DELETE, false));
++        let photos = "com.system76.CosmicViewer";
++        assert_eq!(press(Keysym::BackSpace, "cmd", photos), to(DELETE, false));
++        assert_eq!(press(Keysym::BackSpace, "cmd shift", photos), None);
+         assert_eq!(press(Keysym::Up, "cmd", files), to(UP, true));
+         assert_eq!(press(Keysym::Down, "cmd", files), to(ENTER, false));
+         // Never the Shift+Delete that deletes for good.
+         assert_eq!(press(Keysym::BackSpace, "cmd shift", files), None);
+-        assert_eq!(press(Keysym::BackSpace, "cmd", "gimp"), None);
++    }
++
++    #[test]
++    fn escape_leaves_full_screen_in_every_app() {
++        for app in ["iliada-org.debian.gnome-sudoku", "firefox", ""] {
++            assert!(escape_leaves_full_screen(app, false, false), "{app}");
++            // The film in the browser, and a menu that is open.
++            assert!(!escape_leaves_full_screen(app, true, false), "{app}");
++            assert!(!escape_leaves_full_screen(app, false, true), "{app}");
++        }
++        for app in ["org.iliada.Agora", "com.system76.CosmicEdit", "kitty"] {
++            assert!(!escape_leaves_full_screen(app, false, false), "{app}");
++        }
++    }
++
++    #[test]
++    fn command_w_closes_apps_of_agora_without_tabs() {
++        let press = |app| translate(Keysym::w, &held("cmd"), app);
++        for app in [
++            "iliada-org.debian.gnome-sudoku",
++            "iliada-org.debian.vlc-bin",
++        ] {
++            assert_eq!(press(app), Some(MacKey::CloseWindow), "{app}");
++        }
++        for app in ["iliada-org.debian.firefox-esr", "iliada-org.debian.evince"] {
++            assert_ne!(press(app), Some(MacKey::CloseWindow), "{app}");
++        }
++    }
++
++    #[test]
++    fn command_backspace_clears_to_the_start_of_the_line() {
++        let press = |names, app| translate(Keysym::BackSpace, &held(names), app);
++        let send = |code, shift| {
++            Some(MacKey::Send {
++                code,
++                ctrl: true,
++                alt: false,
++                shift,
++            })
++        };
++        assert_eq!(press("cmd", "firefox"), send(None, true));
++        assert_eq!(
++            press("cmd", "com.system76.CosmicTerm"),
++            send(Some(U), false)
++        );
++        assert_eq!(press("cmd shift", "firefox"), None);
++        // A word.
++        assert_eq!(press("opt", "firefox"), send(None, false));
+     }
+ 
+     #[test]
+diff --git a/src/input/mod.rs b/src/input/mod.rs
+index 18ed106..aceb2ce 100644
+--- a/src/input/mod.rs
++++ b/src/input/mod.rs
+@@ -2716,6 +2716,34 @@ impl State {
+             seat.modifiers_shortcut_queue().clear(backend_id);
+         }
+ 
++        // Iliada: Esc leaves full screen, also in apps that do nothing with it.
++        if !shortcuts_inhibited
++            && let Some(KeyboardFocusTarget::Fullscreen(window)) = current_focus.as_ref()
++            && escape_closes_menus(
++                handle.modified_sym(),
++                key_state == KeyState::Pressed,
++                modifiers,
++                true,
++            )
++            && mac_keys::escape_leaves_full_screen(
++                &window.app_id(),
++                crate::shell::full_screen_by_itself(window)
++                    .load(std::sync::atomic::Ordering::Relaxed),
++                menu_is_open(seat, |_| true),
++            )
++        {
++            seat.supressed_keys().add(backend_id, &handle, None);
++            return FilterResult::Intercept(Some((
++                Action::Shortcut(shortcuts::Action::Fullscreen),
++                shortcuts::Binding {
++                    modifiers: shortcuts::Modifiers::default(),
++                    keycode: None,
++                    key: Some(Keysym::Escape),
++                    description: None,
++                },
++            )));
++        }
++
+         // Iliada: ⌘C and the like reach the app as its own shortcut.
+         if mac_keys::is_on() && !shortcuts_inhibited && key_state == KeyState::Pressed {
+             let app = current_focus
+@@ -3348,6 +3376,13 @@ pub fn update_output_image_copy_cursor_position(
+ /// Iliada: whether a menu of the bar or the dock is open. Menus of windows
+ /// are the app's own business.
+ fn menu_of_a_bar_is_open(seat: &Seat<State>) -> bool {
++    menu_is_open(seat, |focus| {
++        matches!(focus, Some(KeyboardFocusTarget::LayerSurface(_)))
++    })
++}
++
++/// Iliada: whether a menu is open whose keys went to `of` before.
++fn menu_is_open(seat: &Seat<State>, of: impl Fn(&Option<KeyboardFocusTarget>) -> bool) -> bool {
+     let Some(data) = seat
+         .user_data()
+         .get::<crate::wayland::handlers::xdg_shell::PopupGrabData>()
+@@ -3356,11 +3391,7 @@ fn menu_of_a_bar_is_open(seat: &Seat<State>) -> bool {
+     };
+     let grab = data.take();
+     let open = grab.as_ref().is_some_and(|grab| {
+-        !grab.has_ended()
+-            && matches!(
+-                grab.keyboard_grab_start_data().focus,
+-                Some(KeyboardFocusTarget::LayerSurface(_))
+-            )
++        !grab.has_ended() && of(&grab.keyboard_grab_start_data().focus)
+     });
+     data.set(grab);
+     open
+diff --git a/src/shell/mod.rs b/src/shell/mod.rs
+index b31aa73..dfa3e55 100644
+--- a/src/shell/mod.rs
++++ b/src/shell/mod.rs
+@@ -5,7 +5,10 @@ use indexmap::IndexMap;
+ use layout::TilingExceptions;
+ use std::{
+     collections::HashMap,
+-    sync::{Mutex, atomic::Ordering},
++    sync::{
++        Mutex,
++        atomic::{AtomicBool, Ordering},
++    },
+     thread,
+     time::{Duration, Instant},
+ };
+@@ -327,6 +330,15 @@ pub struct SessionLock {
+     pub surfaces: HashMap<Output, LockSurface>,
+ }
+ 
++/// Iliada: whether the window's app went to full screen by itself, and not a
++/// person with the green button or the keyboard.
++pub fn full_screen_by_itself(window: &CosmicSurface) -> &AtomicBool {
++    struct ByItself(AtomicBool);
++    let data = window.user_data();
++    data.insert_if_missing_threadsafe(|| ByItself(AtomicBool::new(false)));
++    &data.get::<ByItself>().unwrap().0
++}
++
+ #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+ pub enum ModalBehavior {
+     /// Reject the request and shake the dialog if the window has a modal child.
+@@ -5231,6 +5243,9 @@ impl Shell {
+             );
+         };
+ 
++        // Iliada: Esc leaves full screen, but not when the app asked for it.
++        full_screen_by_itself(&window).store(modal == ModalBehavior::Ignore, Ordering::Relaxed);
++
+         Some(KeyboardFocusTarget::Fullscreen(window))
+     }
+ 

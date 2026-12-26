@@ -1,0 +1,79 @@
+diff --git a/cosmic-applet-power/i18n/en/cosmic_applet_power.ftl b/cosmic-applet-power/i18n/en/cosmic_applet_power.ftl
+index 13b01fc..79414c2 100644
+--- a/cosmic-applet-power/i18n/en/cosmic_applet_power.ftl
++++ b/cosmic-applet-power/i18n/en/cosmic_applet_power.ftl
+@@ -4,16 +4,16 @@ lock-screen = Lock Screen
+ lock-screen-shortcut = Super + Escape
+ log-out = Log Out
+ log-out-shortcut = Super + Shift + Escape
+-suspend = Suspend
++suspend = Sleep
+ restart = Restart
+-shutdown = Shutdown
++shutdown = Shut Down
+ confirm = Confirm
+ cancel = Cancel
+ confirm-button = {
+     $action -> 
+         [restart] { restart }
+         [suspend] { suspend}
+-        [shutdown] Power off
++        [shutdown] { shutdown }
+         [log-out] { log-out }
+         *[other] { confirm}
+ }
+@@ -28,8 +28,8 @@ confirm-title =
+ confirm-body = 
+     The system will { $action ->
+         [restart] restart
+-        [suspend] suspend
+-        [shutdown] power off
++        [suspend] go to sleep
++        [shutdown] shut down
+         [lock-screen] lock the screen
+         [log-out] log out
+         *[other] apply the selected action
+diff --git a/cosmic-applet-power/src/lib.rs b/cosmic-applet-power/src/lib.rs
+index c75d3e0..e3cb66e 100644
+--- a/cosmic-applet-power/src/lib.rs
++++ b/cosmic-applet-power/src/lib.rs
+@@ -255,14 +255,17 @@ impl cosmic::Application for Power {
+             let power = row![
+                 power_buttons(
+                     "system-suspend-symbolic",
++                    fl!("suspend"),
+                     Message::Action(PowerAction::Suspend)
+                 ),
+                 power_buttons(
+                     "system-reboot-symbolic",
++                    fl!("restart"),
+                     Message::Action(PowerAction::Restart)
+                 ),
+                 power_buttons(
+                     "system-shutdown-symbolic",
++                    fl!("shutdown"),
+                     Message::Action(PowerAction::Shutdown)
+                 )
+             ]
+@@ -295,11 +298,17 @@ impl cosmic::Application for Power {
+     }
+ }
+ 
+-fn power_buttons(name: &str, on_press: Message) -> button::Button<'_, Message> {
++/// An icon with its word under it: sleep, restart and shut down are not to
++/// be guessed.
++fn power_buttons(name: &str, label: String, on_press: Message) -> button::Button<'_, Message> {
+     button::custom(
+-        widget::container(text_icon(name, 40))
+-            .width(Length::Fill)
+-            .center(Length::Fill),
++        widget::container(
++            column![text_icon(name, 32), text::caption(label)]
++                .align_x(Alignment::Center)
++                .spacing(4),
++        )
++        .width(Length::Fill)
++        .center(Length::Fill),
+     )
+     .on_press(on_press)
+     .width(Length::Fill)

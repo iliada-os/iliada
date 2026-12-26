@@ -1,0 +1,93 @@
+diff --git a/src/input/actions.rs b/src/input/actions.rs
+index f697dac..c94cbba 100644
+--- a/src/input/actions.rs
++++ b/src/input/actions.rs
+@@ -41,6 +41,20 @@ use std::{os::unix::process::CommandExt, thread};
+ use super::gestures;
+ 
+ const MAX_ZOOM: f64 = 256.0;
++/// A change that ends any zoom.
++pub const ZOOM_OFF: f64 = -MAX_ZOOM;
++
++/// The zoom after a step: a larger one for more than 0, a smaller one for less.
++fn zoom_after(current: f64, change: f64) -> f64 {
++    let factor = 1.0 + change.abs();
++    let level = if change < 0. {
++        current / factor
++    } else {
++        current * factor
++    }
++    .clamp(1.0, MAX_ZOOM);
++    if level < 1.01 { 1.0 } else { level }
++}
+ 
+ fn propagate_by_default(action: &shortcuts::Action) -> bool {
+     matches!(
+@@ -1203,14 +1217,7 @@ impl State {
+         }
+ 
+         if zoom_seat == *seat {
+-            let factor = 1.0 + change.abs();
+-            let new_level = if change < 0. {
+-                current_level / factor
+-            } else {
+-                current_level * factor
+-            }
+-            .clamp(1.0, MAX_ZOOM);
+-            let new_level = if new_level < 1.01 { 1.0 } else { new_level };
++            let new_level = zoom_after(current_level, change);
+             shell.trigger_zoom(
+                 seat,
+                 Some(&output),
+@@ -1287,3 +1294,22 @@ fn to_previous_workspace(
+         workspace_state,
+     )
+ }
++
++#[cfg(test)]
++mod iliada_tests {
++    use super::*;
++
++    #[test]
++    fn closing_the_magnifier_ends_any_zoom() {
++        for level in [1.0, 1.02, 1.5, 2.25, 40.0, MAX_ZOOM] {
++            assert_eq!(zoom_after(level, ZOOM_OFF), 1.0, "from {level}");
++        }
++    }
++
++    #[test]
++    fn steps_go_up_and_back() {
++        assert_eq!(zoom_after(1.0, 0.5), 1.5);
++        assert_eq!(zoom_after(1.5, -0.5), 1.0);
++        assert_eq!(zoom_after(MAX_ZOOM, 0.5), MAX_ZOOM);
++    }
++}
+diff --git a/src/shell/zoom.rs b/src/shell/zoom.rs
+index b3a795e..a2a9743 100644
+--- a/src/shell/zoom.rs
++++ b/src/shell/zoom.rs
+@@ -838,20 +838,11 @@ impl Program for ZoomProgram {
+                 }
+             }
+             ZoomMessage::Close => {
++                // Turns the magnifier off. Only hiding its bar, and for ever,
++                // left people with a big screen and no way back.
+                 let _ = loop_handle.insert_idle(|state| {
+-                    state
+-                        .common
+-                        .config
+-                        .cosmic_conf
+-                        .accessibility_zoom
+-                        .show_overlay = false;
+-                    if let Err(err) = state.common.config.cosmic_helper.set(
+-                        "accessibility_zoom",
+-                        state.common.config.cosmic_conf.accessibility_zoom,
+-                    ) {
+-                        error!(?err, "Failed to update zoom config");
+-                    }
+-                    state.common.update_config();
++                    let seat = state.common.shell.read().seats.last_active().clone();
++                    state.update_zoom(&seat, crate::input::actions::ZOOM_OFF, true);
+                 });
+             }
+             ZoomMessage::Update {

@@ -1,0 +1,774 @@
+diff --git a/i18n/el/cosmic_reader.ftl b/i18n/el/cosmic_reader.ftl
+index b6df856..37b436a 100644
+--- a/i18n/el/cosmic_reader.ftl
++++ b/i18n/el/cosmic_reader.ftl
+@@ -1,2 +1,4 @@
+ open-file = Άνοιγμα αρχείου
+ no-file-open = Κανένα ανοικτό αρχείο
++search-nothing = Δεν βρέθηκε τίποτα
++cannot-open = Αυτό το αρχείο δεν ανοίγει. Ίσως έχει χαλάσει ή είναι κλειδωμένο με κωδικό.
+diff --git a/i18n/en/cosmic_reader.ftl b/i18n/en/cosmic_reader.ftl
+index 69891f0..8014f82 100644
+--- a/i18n/en/cosmic_reader.ftl
++++ b/i18n/en/cosmic_reader.ftl
+@@ -1,2 +1,4 @@
+ no-file-open = No file open
+-open-file = Open file
+\ No newline at end of file
++open-file = Open file
++search-nothing = Nothing found
++cannot-open = This file cannot be opened. It may be damaged, or locked with a password.
+diff --git a/src/mupdf/keys.rs b/src/mupdf/keys.rs
+new file mode 100644
+index 0000000..8335510
+--- /dev/null
++++ b/src/mupdf/keys.rs
+@@ -0,0 +1,86 @@
++//! Iliada: what the keys do. A letter pressed with Ctrl (or ⌘) is not the
++//! letter alone: Ctrl+F searches, F fits the page.
++
++use super::Zoom;
++use cosmic::iced::keyboard::key::Named;
++use cosmic::iced::keyboard::{Key, Modifiers};
++
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub enum Do {
++    PageUp,
++    PageDown,
++    FirstPage,
++    LastPage,
++    Fullscreen,
++    Search,
++    /// The next page with the words, or the one before.
++    SearchNext(bool),
++    Open,
++    Close,
++    ZoomBy(i16),
++    Zoom(Zoom),
++}
++
++pub fn pressed(modifiers: Modifiers, key: &Key) -> Option<Do> {
++    let ctrl = modifiers.control();
++    if modifiers.alt() || modifiers.logo() {
++        return None;
++    }
++    match key {
++        Key::Named(Named::Home) => Some(Do::FirstPage),
++        Key::Named(Named::End) => Some(Do::LastPage),
++        Key::Named(Named::ArrowUp | Named::ArrowLeft | Named::PageUp) if !ctrl => Some(Do::PageUp),
++        Key::Named(Named::ArrowDown | Named::ArrowRight | Named::PageDown) if !ctrl => {
++            Some(Do::PageDown)
++        }
++        Key::Named(Named::Enter) if !ctrl => Some(Do::Fullscreen),
++        Key::Character(c) => match (ctrl, c.to_lowercase().as_str()) {
++            (_, "-") => Some(Do::ZoomBy(-25)),
++            (_, "=" | "+") => Some(Do::ZoomBy(25)),
++            (_, "0") => Some(Do::Zoom(Zoom::Percent(100))),
++            (true, "f") | (false, "s" | "/") => Some(Do::Search),
++            (true, "g") => Some(Do::SearchNext(!modifiers.shift())),
++            (true, "o") => Some(Do::Open),
++            (true, "w" | "q") => Some(Do::Close),
++            (false, "f") => Some(Do::Zoom(Zoom::FitBoth)),
++            (false, "h") => Some(Do::Zoom(Zoom::FitHeight)),
++            (false, "w") => Some(Do::Zoom(Zoom::FitWidth)),
++            _ => None,
++        },
++        _ => None,
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn a_letter_with_ctrl_is_not_the_letter() {
++        let press = |modifiers, letter: &str| pressed(modifiers, &Key::Character(letter.into()));
++        let (none, ctrl) = (Modifiers::empty(), Modifiers::CTRL);
++        assert_eq!(press(ctrl, "f"), Some(Do::Search));
++        assert_eq!(press(none, "f"), Some(Do::Zoom(Zoom::FitBoth)));
++        assert_eq!(press(ctrl, "w"), Some(Do::Close));
++        assert_eq!(press(none, "w"), Some(Do::Zoom(Zoom::FitWidth)));
++        assert_eq!(press(ctrl, "o"), Some(Do::Open));
++        assert_eq!(press(ctrl, "g"), Some(Do::SearchNext(true)));
++        assert_eq!(
++            press(ctrl | Modifiers::SHIFT, "G"),
++            Some(Do::SearchNext(false))
++        );
++        // Not ours, so nothing happens.
++        for (modifiers, letter) in [(ctrl, "h"), (ctrl, "s"), (Modifiers::ALT, "f")] {
++            assert_eq!(press(modifiers, letter), None, "{letter}");
++        }
++        for modifiers in [none, ctrl] {
++            assert_eq!(press(modifiers, "="), Some(Do::ZoomBy(25)));
++            assert_eq!(press(modifiers, "-"), Some(Do::ZoomBy(-25)));
++        }
++        assert_eq!(
++            pressed(ctrl, &Key::Named(Named::Home)),
++            Some(Do::FirstPage),
++            "⌘ and the up arrow"
++        );
++    }
++}
+diff --git a/src/mupdf/mod.rs b/src/mupdf/mod.rs
+index 3956a0d..80848c9 100644
+--- a/src/mupdf/mod.rs
++++ b/src/mupdf/mod.rs
+@@ -22,6 +22,8 @@ use crate::fl;
+ const THUMBNAIL_WIDTH: u16 = 128;
+ 
+ mod argparse;
++mod keys;
++mod search;
+ mod thumbnail;
+ 
+ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
+@@ -65,6 +67,62 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
+     Ok(())
+ }
+ 
++/// Reads the file: first its pages, then what is on each. Fails for a file
++/// that is damaged or locked with a password.
++fn load(
++    url: &url::Url,
++    send: &mut impl FnMut(Message) -> bool,
++) -> Result<(), Box<dyn std::error::Error>> {
++    let path = url
++        .to_file_path()
++        .map_err(|()| format!("{url} is not a path"))?;
++    let doc = mupdf::Document::open(path.as_os_str())?;
++    if doc.needs_password()? {
++        return Err("it needs a password".into());
++    }
++    let page_count = doc.page_count()?;
++    //TODO: use outline for document tree view eprintln!("{:#?}", doc.outlines());
++
++    // Generate the table of contents
++    let mut pages = Vec::new();
++    for index in 0..page_count {
++        //TODO: get label?
++        let bounds = doc.load_page(index)?.bounds()?;
++        pages.push(Page {
++            index,
++            bounds,
++            display_list: None,
++            icon_bounds: Cell::new(None),
++            icon_handle: None,
++            svg: None,
++            svg_handle: None,
++        });
++    }
++    if pages.is_empty() {
++        return Err("it has no pages".into());
++    }
++    if !send(Message::Pages(pages)) {
++        return Ok(());
++    }
++
++    // Generate display lists (cannot be threaded). A page that cannot be
++    // read stays empty; the others are still shown.
++    for index in 0..page_count {
++        match doc
++            .load_page(index)
++            .and_then(|page| page.to_display_list(false))
++        {
++            Ok(display_list) => {
++                if !send(Message::DisplayList(index, Arc::new(display_list))) {
++                    break;
++                }
++            }
++            Err(err) => log::warn!("failed to read page {}: {err}", index + 1),
++        }
++    }
++    Ok(())
++}
++
+ //TODO: return errors
+ fn display_list_to_image(display_list: &mupdf::DisplayList, scale: f32) -> widget::image::Handle {
+     let matrix = mupdf::Matrix::new_scale(scale, scale);
+@@ -88,12 +146,26 @@ struct Page {
+     display_list: Option<Arc<mupdf::DisplayList>>,
+     icon_bounds: Cell<Option<Rectangle>>,
+     icon_handle: Option<widget::image::Handle>,
++    /// The page as a drawing, before the found words are marked on it.
++    svg: Option<String>,
+     svg_handle: Option<widget::svg::Handle>,
+ }
+ 
++impl Page {
++    /// Draws the page again, with these words marked.
++    fn mark(&mut self, found: &[mupdf::Quad]) {
++        self.svg_handle = self
++            .svg
++            .as_ref()
++            .map(|svg| widget::svg::Handle::from_memory(search::marked(svg, found).into_bytes()));
++    }
++}
++
+ #[derive(Clone, Debug)]
+ enum Message {
+     DisplayList(i32, Arc<mupdf::DisplayList>),
++    /// The file could not be read.
++    Failed,
+     FileLoad(url::Url),
+     FileOpen,
+     Fullscreen,
+@@ -105,8 +177,10 @@ enum Message {
+     SearchActivate,
+     SearchClear,
+     SearchInput(String),
+-    SearchResults(Entity, Vec<mupdf::Quad>),
+-    Svg(Entity, widget::svg::Handle),
++    /// Go to the next page (or the one before) that has the words.
++    SearchNext(bool),
++    SearchResults(String, Vec<(Entity, Vec<mupdf::Quad>)>),
++    Svg(Entity, String),
+     Thumbnail(Entity, widget::image::Handle),
+     ZoomDropdown(usize),
+     ZoomScroll(ScrollDelta),
+@@ -164,13 +238,15 @@ impl fmt::Display for Zoom {
+ 
+ struct App {
+     core: Core,
++    failed: bool,
+     flags: Flags,
+-    fullscreen: bool,
+     modifiers: Modifiers,
+     nav_model: Model,
+     nav_scroll_id: widget::Id,
+     nav_viewport: Option<scrollable::Viewport>,
+     search_active: bool,
++    /// The pages with the words, in order. None while still looking.
++    search_found: Option<Vec<(Entity, Vec<mupdf::Quad>)>>,
+     search_id: widget::Id,
+     search_term: String,
+     view_ratio: Cell<f32>,
+@@ -191,6 +267,50 @@ impl App {
+         None
+     }
+ 
++    /// Forgets what was found and takes the marks off the pages.
++    fn search_forget(&mut self) {
++        for (entity, _) in self.search_found.take().unwrap_or_default() {
++            if let Some(page) = self.nav_model.data_mut::<Page>(entity) {
++                page.mark(&[]);
++            }
++        }
++    }
++
++    fn search_close(&mut self) {
++        self.search_active = false;
++        self.search_term.clear();
++        self.search_forget();
++    }
++
++    /// Goes to a page with the words: this one if it has them and `stay`.
++    fn search_go(&mut self, forward: bool, stay: bool) -> Task<Message> {
++        let here = self
++            .nav_model
++            .position(self.nav_model.active())
++            .unwrap_or(0);
++        let pages: Vec<u16> = self
++            .search_found
++            .iter()
++            .flatten()
++            .filter_map(|(entity, _)| self.nav_model.position(*entity))
++            .collect();
++        match search::page_to_show(&pages, here, forward, stay) {
++            Some(page) if page != here => {
++                self.nav_model.activate_position(page);
++                self.update_page()
++            }
++            _ => Task::none(),
++        }
++    }
++
++    fn zoom_by(&mut self, change: i16) {
++        let percent = match self.zoom {
++            Zoom::Percent(percent) => percent,
++            _ => ((self.view_ratio.get() * 4.0).round() as i16) * 25,
++        };
++        self.zoom = Zoom::Percent((percent + change).clamp(25, 500));
++    }
++
+     fn update_page(&mut self) -> Task<Message> {
+         let entity = self.nav_model.active();
+         let Some(page) = self.nav_model.data::<Page>(entity) else {
+@@ -232,7 +352,7 @@ impl App {
+                 async move {
+                     tokio::task::spawn_blocking(move || {
+                         let svg = display_list.to_svg(&mupdf::Matrix::IDENTITY).unwrap();
+-                        Message::Svg(entity, widget::svg::Handle::from_memory(svg.into_bytes()))
++                        Message::Svg(entity, svg)
+                     })
+                     .await
+                     .unwrap()
+@@ -270,8 +390,12 @@ impl Application for App {
+                     .id(self.search_id.clone())
+                     .on_clear(Message::SearchClear)
+                     .on_input(Message::SearchInput)
++                    .on_submit(|_| Message::SearchNext(true))
+                     .into(),
+             );
++            if self.search_found.as_ref().is_some_and(Vec::is_empty) {
++                elements.push(widget::text::body(fl!("search-nothing")).into());
++            }
+         } else {
+             elements.push(
+                 widget::button::icon(widget::icon::from_name("system-search-symbolic"))
+@@ -304,13 +428,14 @@ impl Application for App {
+         let mut app = Self {
+             core,
+             //TODO: what is the best value to use?
++            failed: false,
+             flags,
+-            fullscreen: false,
+             modifiers: Modifiers::default(),
+             nav_model: Model::default(),
+             nav_scroll_id: widget::Id::unique(),
+             nav_viewport: None,
+             search_active: false,
++            search_found: None,
+             search_id: widget::Id::unique(),
+             search_term: String::new(),
+             view_ratio: Cell::new(1.0),
+@@ -323,7 +448,7 @@ impl Application for App {
+     }
+ 
+     fn nav_bar(&self) -> Option<Element<'_, action::Action<Message>>> {
+-        if !self.core.nav_bar_active() || self.fullscreen {
++        if !self.core.nav_bar_active() {
+             return None;
+         }
+ 
+@@ -397,6 +522,11 @@ impl Application for App {
+         self.update_page()
+     }
+ 
++    fn on_escape(&mut self) -> Task<Message> {
++        self.search_close();
++        Task::none()
++    }
++
+     fn update(&mut self, message: Message) -> Task<Message> {
+         match message {
+             Message::DisplayList(index, display_list) => {
+@@ -426,7 +556,10 @@ impl Application for App {
+                     return Task::batch(tasks);
+                 }
+             }
++            Message::Failed => self.failed = true,
+             Message::FileLoad(url) => {
++                self.failed = false;
++                self.search_close();
+                 self.nav_model.clear();
+                 self.flags.url_opt = Some(url);
+             }
+@@ -449,86 +582,47 @@ impl Application for App {
+                     |x| x,
+                 );
+             }
++            // As the green button does: the title bar and the pages stay, and
++            // Esc leaves it.
+             Message::Fullscreen => {
+-                self.fullscreen = !self.fullscreen;
+-                self.core.window.show_headerbar = !self.fullscreen;
+-                if let Some(window_id) = self.core.main_window_id() {
+-                    return window::set_mode(
+-                        window_id,
+-                        if self.fullscreen {
+-                            window::Mode::Fullscreen
+-                        } else {
+-                            window::Mode::Windowed
+-                        },
+-                    );
+-                }
++                return cosmic::task::message(action::cosmic(cosmic::app::Action::Fullscreen));
+             }
+-            //TODO: move to key binds and set up menu
+-            Message::Key(_modifiers, key, _text) => match &key {
+-                Key::Named(Named::ArrowUp | Named::ArrowLeft | Named::PageUp) => {
+-                    let pos = self
+-                        .nav_model
+-                        .position(self.nav_model.active())
+-                        .unwrap_or(0);
+-                    if let Some(new_pos) = pos.checked_sub(1) {
+-                        self.nav_model.activate_position(new_pos);
+-                    }
+-                    return self.update_page();
+-                }
+-                Key::Named(Named::ArrowDown | Named::ArrowRight | Named::PageDown) => {
+-                    let pos = self
+-                        .nav_model
+-                        .position(self.nav_model.active())
+-                        .unwrap_or(0);
+-                    if let Some(new_pos) = pos.checked_add(1) {
+-                        self.nav_model.activate_position(new_pos);
+-                    }
+-                    return self.update_page();
+-                }
+-                Key::Named(Named::Enter) => {
+-                    return self.update(Message::Fullscreen);
+-                }
+-                Key::Named(Named::Escape) => {
+-                    self.search_active = false;
+-                }
+-                Key::Character(c) => match c.as_str() {
+-                    "0" => {
+-                        self.zoom = Zoom::Percent(100);
+-                        println!("{:?}", self.zoom)
+-                    }
+-                    "-" => {
+-                        let percent = match self.zoom {
+-                            Zoom::Percent(percent) => percent,
+-                            _ => ((self.view_ratio.get() * 4.0).round() as i16) * 25,
+-                        };
+-                        self.zoom = Zoom::Percent((percent - 25).clamp(25, 500));
+-                        println!("{:?}", self.zoom)
++            //TODO: set up menu
++            Message::Key(modifiers, key, _text) => {
++                let last = u16::try_from(self.nav_model.len()).unwrap_or(u16::MAX);
++                let here = self
++                    .nav_model
++                    .position(self.nav_model.active())
++                    .unwrap_or(0);
++                let page = match keys::pressed(modifiers, &key) {
++                    Some(keys::Do::PageUp) => here.checked_sub(1),
++                    Some(keys::Do::PageDown) => here.checked_add(1),
++                    Some(keys::Do::FirstPage) => Some(0),
++                    Some(keys::Do::LastPage) => last.checked_sub(1),
++                    Some(keys::Do::Fullscreen) => return self.update(Message::Fullscreen),
++                    Some(keys::Do::Search) => return self.update(Message::SearchActivate),
++                    Some(keys::Do::SearchNext(forward)) => {
++                        return self.update(Message::SearchNext(forward));
+                     }
+-                    "=" => {
+-                        let percent = match self.zoom {
+-                            Zoom::Percent(percent) => percent,
+-                            _ => ((self.view_ratio.get() * 4.0).round() as i16) * 25,
+-                        };
+-                        self.zoom = Zoom::Percent((percent + 25).clamp(25, 500));
+-                        println!("{:?}", self.zoom)
++                    Some(keys::Do::Open) => return self.update(Message::FileOpen),
++                    Some(keys::Do::Close) => {
++                        return cosmic::task::message(action::cosmic(cosmic::app::Action::Close));
+                     }
+-                    "f" => {
+-                        self.zoom = Zoom::FitBoth;
++                    Some(keys::Do::ZoomBy(change)) => {
++                        self.zoom_by(change);
++                        None
+                     }
+-                    "h" => {
+-                        self.zoom = Zoom::FitHeight;
++                    Some(keys::Do::Zoom(zoom)) => {
++                        self.zoom = zoom;
++                        None
+                     }
+-                    "w" => {
+-                        self.zoom = Zoom::FitWidth;
+-                    }
+-                    "s" | "/" => {
+-                        self.search_active = true;
+-                        return widget::text_input::focus(self.search_id.clone());
+-                    }
+-                    _ => {}
+-                },
+-                _ => {}
+-            },
++                    None => None,
++                };
++                if let Some(page) = page {
++                    self.nav_model.activate_position(page);
++                    return self.update_page();
++                }
++            }
+             Message::ModifiersChanged(modifiers) => {
+                 self.modifiers = modifiers;
+             }
+@@ -550,18 +644,35 @@ impl Application for App {
+                 self.search_active = true;
+                 return widget::text_input::focus(self.search_id.clone());
+             }
+-            Message::SearchClear => {
+-                self.search_active = false;
+-            }
++            Message::SearchClear => self.search_close(),
+             Message::SearchInput(term) => {
+-                self.search_term = term.clone();
++                self.search_forget();
++                self.search_term = term;
+             }
+-            Message::SearchResults(entity, quads) => {
+-                //TODO
++            Message::SearchNext(forward) => return self.search_go(forward, false),
++            Message::SearchResults(term, found) => {
++                // Not the answer to what was typed before.
++                if self.search_active && term == self.search_term {
++                    self.search_forget();
++                    for (entity, quads) in &found {
++                        if let Some(page) = self.nav_model.data_mut::<Page>(*entity) {
++                            page.mark(quads);
++                        }
++                    }
++                    self.search_found = Some(found);
++                    return self.search_go(true, true);
++                }
+             }
+-            Message::Svg(entity, handle) => {
++            Message::Svg(entity, svg) => {
++                let found = self
++                    .search_found
++                    .iter()
++                    .flatten()
++                    .find(|(with, _)| *with == entity)
++                    .map_or(&[][..], |(_, quads)| quads);
+                 if let Some(page) = self.nav_model.data_mut::<Page>(entity) {
+-                    page.svg_handle = Some(handle);
++                    page.svg = Some(svg);
++                    page.mark(found);
+                 }
+             }
+             Message::Thumbnail(entity, handle) => {
+@@ -651,7 +762,12 @@ impl Application for App {
+             .into();
+         }
+ 
+-        if self.flags.url_opt.is_none() {
++        if self.flags.url_opt.is_none() || self.failed {
++            let words = if self.failed {
++                fl!("cannot-open")
++            } else {
++                fl!("no-file-open")
++            };
+             //TODO: use space variables
+             let column = widget::column::with_capacity(4)
+                 .align_x(Alignment::Center)
+@@ -664,7 +780,7 @@ impl Application for App {
+                         .align_x(Alignment::Center)
+                         .spacing(8)
+                         .push(widget::icon::from_name("folder-symbolic").size(64))
+-                        .push(widget::text::body(fl!("no-file-open"))),
++                        .push(widget::text::body(words)),
+                 )
+                 .push(widget::button::suggested(fl!("open-file")).on_press(Message::FileOpen))
+                 .push(widget::space::vertical());
+@@ -687,7 +803,10 @@ impl Application for App {
+                     ..
+                 }) => match status {
+                     event::Status::Ignored => Some(Message::Key(modifiers, key, text)),
+-                    event::Status::Captured => None,
++                    // The search box keeps Esc and only stops the typing.
++                    event::Status::Captured => {
++                        (key == Key::Named(Named::Escape)).then_some(Message::SearchClear)
++                    }
+                 },
+                 Event::Keyboard(KeyEvent::ModifiersChanged(modifiers)) => {
+                     Some(Message::ModifiersChanged(modifiers))
+@@ -705,48 +824,15 @@ impl Application for App {
+                     stream::channel(
+                         16,
+                         |mut output: futures::channel::mpsc::Sender<Message>| async move {
+-                            //TODO: send errors to UI
+                             let handle = tokio::runtime::Handle::current();
+                             tokio::task::spawn_blocking(move || {
+-                                let Ok(path) = url.to_file_path() else { return };
+-                                let doc = mupdf::Document::open(path.as_os_str()).unwrap();
+-                                let page_count = doc.page_count().unwrap();
+-                                //TODO: use outline for document tree view eprintln!("{:#?}", doc.outlines());
+-
+-                                // Generate the table of contents
+-                                let mut pages =
+-                                    Vec::with_capacity(usize::try_from(page_count).unwrap());
+-                                for index in 0..page_count {
+-                                    let page = doc.load_page(index).unwrap();
+-                                    //TODO: get label?
+-                                    let bounds = page.bounds().unwrap();
+-                                    pages.push(Page {
+-                                        index,
+-                                        bounds,
+-                                        display_list: None,
+-                                        icon_bounds: Cell::new(None),
+-                                        icon_handle: None,
+-                                        svg_handle: None,
+-                                    });
+-                                }
+-                                handle
+-                                    .block_on(async { output.send(Message::Pages(pages)).await })
+-                                    .unwrap();
+-
+-                                // Generate display lists (cannot be threaded)
+-                                for index in 0..page_count {
+-                                    let page = doc.load_page(index).unwrap();
+-                                    let display_list = page.to_display_list(false).unwrap();
+-                                    handle
+-                                        .block_on(async {
+-                                            output
+-                                                .send(Message::DisplayList(
+-                                                    index,
+-                                                    Arc::new(display_list),
+-                                                ))
+-                                                .await
+-                                        })
+-                                        .unwrap();
++                                let mut send = |message| {
++                                    // The window may have closed meanwhile.
++                                    handle.block_on(output.send(message)).is_ok()
++                                };
++                                if let Err(err) = load(&url, &mut send) {
++                                    log::error!("failed to open {url}: {err}");
++                                    send(Message::Failed);
+                                 }
+                             })
+                             .await
+@@ -772,56 +858,48 @@ impl Application for App {
+             struct SearchSubscription;
+             struct Wrapper {
+                 term: String,
++                /// Looked through again once every page is read.
++                all_read: bool,
+                 display_lists: Vec<(Entity, Arc<mupdf::DisplayList>)>,
+             }
+             impl hash::Hash for Wrapper {
+                 fn hash<H: hash::Hasher>(&self, state: &mut H) {
+                     TypeId::of::<SearchSubscription>().hash(state);
+                     self.term.hash(state);
++                    self.all_read.hash(state);
+                 }
+             }
+             subscriptions.push(Subscription::run_with(
+                 Wrapper {
+                     term: self.search_term.clone(),
++                    all_read: display_lists.len() == self.nav_model.len(),
+                     display_lists,
+                 },
+                 |Wrapper {
+                      term,
+                      display_lists,
++                     ..
+                  }| {
+                     let term = term.clone();
+                     let display_lists = display_lists.clone();
+                     stream::channel(
+                         16,
+-                        |output: futures::channel::mpsc::Sender<Message>| async move {
+-                            let output = Arc::new(tokio::sync::Mutex::new(output));
+-                            let handle = tokio::runtime::Handle::current();
+-                            tokio::task::spawn_blocking(move || {
+-                                let timer = std::time::Instant::now();
+-                                display_lists.par_iter().for_each(|(entity, display_list)| {
+-                                    let quads = display_list.search(&term, 100).unwrap();
+-                                    if !quads.is_empty() {
+-                                        eprintln!("{:?}: {:?} results", entity, quads.len(),);
+-                                        let quads_vec: Vec<mupdf::Quad> =
+-                                            quads.into_iter().collect();
+-                                        let output = output.clone();
+-                                        handle
+-                                            .block_on(async move {
+-                                                output
+-                                                    .lock()
+-                                                    .await
+-                                                    .send(Message::SearchResults(
+-                                                        *entity, quads_vec,
+-                                                    ))
+-                                                    .await
+-                                            })
+-                                            .unwrap();
+-                                    }
+-                                });
+-                                eprintln!("searched for {:?} in {:?}", term, timer.elapsed());
++                        |mut output: futures::channel::mpsc::Sender<Message>| async move {
++                            let results = tokio::task::spawn_blocking(move || {
++                                let found = display_lists
++                                    .par_iter()
++                                    .filter_map(|(entity, display_list)| {
++                                        let quads = display_list.search(&term, 100).ok()?;
++                                        let quads: Vec<mupdf::Quad> = quads.into_iter().collect();
++                                        (!quads.is_empty()).then_some((*entity, quads))
++                                    })
++                                    .collect();
++                                Message::SearchResults(term, found)
+                             })
+-                            .await
+-                            .unwrap();
++                            .await;
++                            if let Ok(results) = results {
++                                let _ = output.send(results).await;
++                            }
+                             std::future::pending().await
+                         },
+                     )
+diff --git a/src/mupdf/search.rs b/src/mupdf/search.rs
+new file mode 100644
+index 0000000..99a9a52
+--- /dev/null
++++ b/src/mupdf/search.rs
+@@ -0,0 +1,68 @@
++//! Iliada: showing what a search found. COSMIC looked for the words and did
++//! nothing with the answer.
++
++/// The page, with these words marked in yellow.
++pub fn marked(svg: &str, found: &[mupdf::Quad]) -> String {
++    let Some(end) = svg.rfind("</svg>").filter(|_| !found.is_empty()) else {
++        return svg.to_string();
++    };
++    let marks: String = found
++        .iter()
++        .map(|quad| {
++            let corners = [&quad.ul, &quad.ur, &quad.lr, &quad.ll];
++            let points = corners.map(|point| format!("{},{}", point.x, point.y));
++            let points = points.join(" ");
++            format!(r##"<polygon points="{points}" fill="#ffd60a" fill-opacity="0.45"/>"##)
++        })
++        .collect();
++    format!("{}{marks}{}", &svg[..end], &svg[end..])
++}
++
++/// Which of `pages` (in order) to show, from page `here`: the next one, or
++/// the one before, going round at the end. With `stay`, `here` itself counts.
++pub fn page_to_show(pages: &[u16], here: u16, forward: bool, stay: bool) -> Option<u16> {
++    if stay && pages.contains(&here) {
++        return Some(here);
++    }
++    if forward {
++        let next = pages.iter().find(|page| **page > here);
++        next.or(pages.first()).copied()
++    } else {
++        let before = pages.iter().rev().find(|page| **page < here);
++        before.or(pages.last()).copied()
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use mupdf::{Point, Quad};
++
++    #[test]
++    fn found_words_are_marked_on_the_page() {
++        let point = |x, y| Point { x, y };
++        let quad = Quad::new(
++            point(1.0, 2.0),
++            point(9.0, 2.0),
++            point(1.0, 5.0),
++            point(9.0, 5.0),
++        );
++        let page = "<svg><g/></svg>\n";
++        let shown = marked(page, &[quad]);
++        assert!(shown.contains(r#"points="1,2 9,2 9,5 1,5""#), "{shown}");
++        assert!(shown.ends_with("</svg>\n") && shown.starts_with("<svg><g/>"));
++        assert_eq!(marked(page, &[]), page, "nothing left once it is closed");
++    }
++
++    #[test]
++    fn a_search_goes_round_the_pages_that_have_it() {
++        let pages = [2, 5, 9];
++        assert_eq!(page_to_show(&pages, 5, true, true), Some(5));
++        assert_eq!(page_to_show(&pages, 3, true, true), Some(5));
++        assert_eq!(page_to_show(&pages, 5, true, false), Some(9));
++        assert_eq!(page_to_show(&pages, 9, true, false), Some(2));
++        assert_eq!(page_to_show(&pages, 2, false, false), Some(9));
++        assert_eq!(page_to_show(&pages, 9, false, false), Some(5));
++        assert_eq!(page_to_show(&[], 1, true, true), None);
++    }
++}

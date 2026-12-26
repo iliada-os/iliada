@@ -1,0 +1,152 @@
+diff --git a/src/config/key_bindings.rs b/src/config/key_bindings.rs
+index f73b8c2..8d8f8bc 100644
+--- a/src/config/key_bindings.rs
++++ b/src/config/key_bindings.rs
+@@ -14,6 +14,8 @@ pub enum Action {
+ // Behaviors which are internally defined and emitted.
+ pub enum PrivateAction {
+     Escape,
++    /// Iliada: Esc closes the open menu of the bar or the dock.
++    CloseMenus,
+     /// Iliada: ⌘ in apps, as on a Mac (input/mac_keys.rs), and the key pressed.
+     MacKey(crate::input::mac_keys::MacKey, u32),
+     Resizing(
+diff --git a/src/input/actions.rs b/src/input/actions.rs
+index cd83989..f697dac 100644
+--- a/src/input/actions.rs
++++ b/src/input/actions.rs
+@@ -14,7 +14,8 @@ use crate::{
+     },
+     utils::prelude::*,
+     wayland::{
+-        handlers::xdg_activation::ActivationContext, protocols::workspace::WorkspaceUpdateGuard,
++        handlers::{xdg_activation::ActivationContext, xdg_shell::PopupGrabData},
++        protocols::workspace::WorkspaceUpdateGuard,
+     },
+ };
+ use cosmic_comp_config::{TileBehavior, workspace::WorkspaceLayout};
+@@ -23,6 +24,7 @@ use cosmic_settings_config::shortcuts;
+ use cosmic_settings_config::shortcuts::action::{Direction, FocusDirection};
+ use smithay::{
+     backend::input::{InputTime, KeyState},
++    desktop::PopupUngrabStrategy,
+     input::{
+         Seat,
+         keyboard::{Keycode, ModifiersState},
+@@ -120,6 +122,26 @@ impl State {
+                 }
+                 mac_keys::hold(&keyboard, self, held);
+             }
++            Action::Private(PrivateAction::CloseMenus) => {
++                if let Some(mut grab) = seat
++                    .user_data()
++                    .get::<PopupGrabData>()
++                    .and_then(|data| data.take())
++                {
++                    grab.ungrab(PopupUngrabStrategy::All);
++                }
++                // Ends the hold on the keyboard too, and gives it back to
++                // the window that had it.
++                let pointer = seat.get_pointer().unwrap();
++                if pointer.is_grabbed() {
++                    pointer.unset_grab(self, serial, time);
++                }
++                let keyboard = seat.get_keyboard().unwrap();
++                if keyboard.is_grabbed() {
++                    keyboard.unset_grab(self);
++                }
++                crate::shell::Shell::set_focus(self, None, seat, Some(serial), true);
++            }
+             Action::Private(PrivateAction::Escape) => {
+                 {
+                     let mut shell = self.common.shell.write();
+diff --git a/src/input/mod.rs b/src/input/mod.rs
+index 4f2bf36..18ed106 100644
+--- a/src/input/mod.rs
++++ b/src/input/mod.rs
+@@ -2536,6 +2536,27 @@ impl State {
+ 
+         std::mem::drop(shell);
+ 
++        // Iliada: Esc closes an open menu of the bar or the dock.
++        if !shortcuts_inhibited
++            && escape_closes_menus(
++                handle.modified_sym(),
++                key_state == KeyState::Pressed,
++                modifiers,
++                menu_of_a_bar_is_open(seat),
++            )
++        {
++            seat.supressed_keys().add(backend_id, &handle, None);
++            return FilterResult::Intercept(Some((
++                Action::Private(PrivateAction::CloseMenus),
++                shortcuts::Binding {
++                    modifiers: shortcuts::Modifiers::default(),
++                    keycode: None,
++                    key: Some(Keysym::Escape),
++                    description: None,
++                },
++            )));
++        }
++
+         // cancel grabs
+         if is_grabbed
+             && handle.modified_sym() == Keysym::Escape
+@@ -3323,3 +3344,57 @@ pub fn update_output_image_copy_cursor_position(
+         }
+     }
+ }
++
++/// Iliada: whether a menu of the bar or the dock is open. Menus of windows
++/// are the app's own business.
++fn menu_of_a_bar_is_open(seat: &Seat<State>) -> bool {
++    let Some(data) = seat
++        .user_data()
++        .get::<crate::wayland::handlers::xdg_shell::PopupGrabData>()
++    else {
++        return false;
++    };
++    let grab = data.take();
++    let open = grab.as_ref().is_some_and(|grab| {
++        !grab.has_ended()
++            && matches!(
++                grab.keyboard_grab_start_data().focus,
++                Some(KeyboardFocusTarget::LayerSurface(_))
++            )
++    });
++    data.set(grab);
++    open
++}
++
++/// Iliada: Esc by itself closes such a menu, as on a Mac. Every other key
++/// goes to the menu.
++fn escape_closes_menus(
++    key: Keysym,
++    pressed: bool,
++    held: &smithay::input::keyboard::ModifiersState,
++    menu_open: bool,
++) -> bool {
++    menu_open
++        && pressed
++        && key == Keysym::Escape
++        && !(held.alt || held.ctrl || held.logo || held.shift)
++}
++
++#[cfg(test)]
++mod iliada_menu_tests {
++    use super::*;
++
++    #[test]
++    fn escape_closes_an_open_menu_and_nothing_else_does() {
++        let none = Default::default();
++        let shift = smithay::input::keyboard::ModifiersState {
++            shift: true,
++            ..Default::default()
++        };
++        assert!(escape_closes_menus(Keysym::Escape, true, &none, true));
++        assert!(!escape_closes_menus(Keysym::Escape, true, &none, false));
++        assert!(!escape_closes_menus(Keysym::Escape, false, &none, true));
++        assert!(!escape_closes_menus(Keysym::Escape, true, &shift, true));
++        assert!(!escape_closes_menus(Keysym::a, true, &none, true));
++    }
++}

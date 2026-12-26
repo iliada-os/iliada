@@ -7,6 +7,7 @@
 
 #[cfg(feature = "builder")]
 pub mod suggest;
+pub mod words;
 
 use anyhow::{Context, Result, bail};
 use base64::Engine as _;

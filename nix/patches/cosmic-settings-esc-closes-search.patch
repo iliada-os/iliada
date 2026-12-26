@@ -1,0 +1,59 @@
+diff --git a/cosmic-settings/src/app.rs b/cosmic-settings/src/app.rs
+index c234fbe..4c44192 100644
+--- a/cosmic-settings/src/app.rs
++++ b/cosmic-settings/src/app.rs
+@@ -178,6 +178,7 @@ pub enum Message {
+     SearchActivateWith(String),
+     SearchChanged(String),
+     SearchClear,
++    SearchEscape,
+     SearchSubmit,
+     SetTheme(cosmic::theme::Theme),
+     SetWindowTitle,
+@@ -349,6 +350,11 @@ impl cosmic::Application for SettingsApp {
+                 }) if status == event::Status::Ignored && !m.control() && !m.alt() && !m.logo() => {
+                     Some(Message::SearchActivateWith(c.to_string()))
+                 }
++                iced::Event::Keyboard(keyboard::Event::KeyPressed { key, .. })
++                    if search_box_took_esc(&key, status) =>
++                {
++                    Some(Message::SearchEscape)
++                }
+                 _ => None,
+             }),
+             #[cfg(feature = "wayland")]
+@@ -417,6 +423,8 @@ impl cosmic::Application for SettingsApp {
+                 self.search_clear();
+             }
+ 
++            Message::SearchEscape => return self.on_escape(),
++
+             Message::SearchSubmit => {
+                 self.search_active = true;
+             }
+@@ -1307,3 +1315,25 @@ impl SettingsApp {
+             .into()
+     }
+ }
++
++/// Esc while typing in the search box: the box keeps the key and only stops
++/// the typing, so `on_escape` never hears of it. One Esc closes the search.
++fn search_box_took_esc(key: &keyboard::Key, status: event::Status) -> bool {
++    status == event::Status::Captured
++        && matches!(key, keyboard::Key::Named(keyboard::key::Named::Escape))
++}
++
++#[cfg(test)]
++mod iliada_tests {
++    use super::*;
++
++    #[test]
++    fn one_esc_closes_the_search() {
++        let esc = keyboard::Key::Named(keyboard::key::Named::Escape);
++        assert!(search_box_took_esc(&esc, event::Status::Captured));
++        // Nobody took it: on_escape already hears of it.
++        assert!(!search_box_took_esc(&esc, event::Status::Ignored));
++        let letter = keyboard::Key::Character("a".into());
++        assert!(!search_box_took_esc(&letter, event::Status::Captured));
++    }
++}

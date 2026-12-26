@@ -1,0 +1,28 @@
+diff --git a/src/platform_specific/wayland/event_loop/mod.rs b/src/platform_specific/wayland/event_loop/mod.rs
+index 01bd751..8014b99 100644
+--- a/src/platform_specific/wayland/event_loop/mod.rs
++++ b/src/platform_specific/wayland/event_loop/mod.rs
+@@ -88,6 +88,11 @@ impl SctkEventLoop {
+         calloop::channel::Sender<super::Action>,
+         Box<dyn std::any::Any + std::marker::Send>,
+     > {
++        // Iliada: this thread goes on for a moment as the app ends, and the
++        // main thread closes the connection under it, which crashed. Held
++        // like this, the connection ends with the app and never before.
++        std::mem::forget(display.clone());
++
+         let Ok(dh) = display.display_handle() else {
+             log::error!("Failed to get display handle");
+             return Err(Box::new(Error::NoDisplayHandle));
+@@ -508,6 +513,11 @@ impl SctkEventLoop {
+                                 "SCTK failed to send Control::AboutToWait. {err:?}"
+                             );
+                             if state.state.events_sender.is_closed() {
++                                // Iliada: the app is ending, and the main
++                                // thread closes the connection. Letting go
++                                // of the cursor and the rest through it
++                                // crashed; they end with the app.
++                                std::mem::forget(state);
+                                 return Ok(());
+                             }
+                         }

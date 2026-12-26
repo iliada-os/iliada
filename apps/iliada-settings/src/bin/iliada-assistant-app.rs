@@ -54,6 +54,12 @@ fn suggestions() -> [String; 5] {
     ]
 }
 
+/// Esc while typing in a box: the box keeps the key, so `on_escape` never
+/// hears of it.
+fn box_took_esc(key: &Key, status: cosmic::iced::event::Status) -> bool {
+    status == cosmic::iced::event::Status::Captured && matches!(key, Key::Named(Named::Escape))
+}
+
 #[derive(Debug, Clone, Default)]
 struct Flags {
     panel: bool,
@@ -269,6 +275,8 @@ enum Message {
     Dismiss,
     /// Typed in the sidebar's search field.
     Search(String),
+    /// Esc: all the conversations again, and back to writing.
+    EndSearch,
     /// Show or hide the Tasks section.
     ToggleTasks,
     /// "Clear history…": asks first.
@@ -319,6 +327,7 @@ struct App {
     notice: Option<String>,
     scroll: widget::Id,
     field: widget::Id,
+    search: widget::Id,
     /// Asked from the search before the assistant was ready.
     pending: Option<String>,
 }
@@ -1006,6 +1015,7 @@ impl cosmic::Application for App {
             notice: None,
             scroll: widget::Id::unique(),
             field: widget::Id::unique(),
+            search: widget::Id::unique(),
             pending: flags.ask.clone().filter(|q| !q.trim().is_empty()),
         };
         if app.panel {
@@ -1048,6 +1058,7 @@ impl cosmic::Application for App {
         }
         // The clear button only once there is something to clear.
         let mut search = widget::search_input(iliada_settings::fl!("homer-search"), &self.query)
+            .id(self.search.clone())
             .on_input(Message::Search)
             .width(Length::Fixed(240.0));
         if !self.query.is_empty() {
@@ -1085,6 +1096,15 @@ impl cosmic::Application for App {
         end
     }
 
+    /// ⌘F or Ctrl+F: the search over the conversations.
+    fn on_search(&mut self) -> Task<Message> {
+        if self.panel { Task::none() } else { widget::text_input::focus(self.search.clone()) }
+    }
+
+    fn on_escape(&mut self) -> Task<Message> {
+        self.update(Message::EndSearch)
+    }
+
     fn subscription(&self) -> Subscription<Message> {
         let mut subs = vec![Subscription::run(show_requests)];
         subs.push(cosmic::iced::event::listen_with(|event, _status, _window| {
@@ -1100,6 +1120,13 @@ impl cosmic::Application for App {
                     key: Key::Named(Named::Escape),
                     ..
                 }) => Some(Message::Close),
+                _ => None,
+            }));
+        } else {
+            subs.push(cosmic::iced::event::listen_with(|event, status, _window| match event {
+                cosmic::iced::Event::Keyboard(cosmic::iced::keyboard::Event::KeyPressed { key, .. }) => {
+                    box_took_esc(&key, status).then_some(Message::EndSearch)
+                }
                 _ => None,
             }));
         }
@@ -1339,6 +1366,13 @@ impl cosmic::Application for App {
                 self.query = q;
                 self.rebuild_nav();
             }
+            Message::EndSearch => {
+                if !self.query.is_empty() {
+                    self.query.clear();
+                    self.rebuild_nav();
+                    return widget::text_input::focus(self.field.clone());
+                }
+            }
             Message::ToggleTasks => {
                 self.show_tasks = !self.show_tasks;
                 self.rebuild_nav();
@@ -1474,8 +1508,17 @@ fn plain(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{ASK, BUSY, Flags, TAKE_OVER, TakeOver, show_request, take_over};
+    use super::{ASK, BUSY, Flags, Key, Named, TAKE_OVER, TakeOver, box_took_esc, show_request, take_over};
     use std::io::{BufRead, Write};
+
+    #[test]
+    fn esc_in_the_search_box_ends_the_search() {
+        use cosmic::iced::event::Status::{Captured, Ignored};
+        assert!(box_took_esc(&Key::Named(Named::Escape), Captured));
+        // Nobody took it: on_escape hears of it.
+        assert!(!box_took_esc(&Key::Named(Named::Escape), Ignored));
+        assert!(!box_took_esc(&Key::Named(Named::Enter), Captured));
+    }
 
     #[test]
     fn a_later_start_passes_on_its_question_or_conversation() {

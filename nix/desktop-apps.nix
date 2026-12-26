@@ -21,7 +21,7 @@ rustPlatform.buildRustPackage {
   buildAndTestSubdir = "apps";
   cargoLock = {
     lockFile = ../apps/Cargo.lock;
-    allowBuiltinFetchGit = true;
+    outputHashes = import ./git-libraries.nix { inherit lib; } ../apps/Cargo.lock;
   };
 
   # libcosmic: a text field's right-click menu (Cut, Copy, Paste) opened off
@@ -32,6 +32,11 @@ rustPlatform.buildRustPackage {
     patch -d "$lc" -p1 < ${./patches/libcosmic-context-menu-position.patch}
     # Window buttons as in the other COSMIC apps (nix/modules/desktop.nix).
     patch -d "$lc" -p1 < ${./patches/libcosmic-window-buttons.patch}
+    patch -d "$lc" -p1 < ${./patches/libcosmic-dialog-keys.patch}
+    patch -d "$lc" -p1 < ${./patches/libcosmic-button-hover.patch}
+    patch -d "$lc" -p1 < ${./patches/libcosmic-delete-to-start.patch}
+    iw=$(echo "$cargoDepsCopy"/*/src/platform_specific/wayland/event_loop/mod.rs)
+    patch -d "''${iw%/src/platform_specific/wayland/event_loop/mod.rs}" -p1 < ${./patches/iced-winit-quiet-exit.patch}
   '';
 
   nativeBuildInputs = [ libcosmicAppHook pkg-config librsvg ];
@@ -48,6 +53,8 @@ rustPlatform.buildRustPackage {
     chmod +x $out/bin/iliada-ask
     install -Dm644 -t $out/share/applications \
       apps/iliada-store-gui/res/org.iliada.Agora.desktop \
+      apps/iliada-search-overlay/res/org.iliada.EmailLinks.desktop \
+      apps/iliada-search-overlay/res/org.iliada.WebLinks.desktop \
       apps/iliada-settings/res/org.iliada.Settings.desktop \
       apps/iliada-settings/res/org.iliada.Setup.desktop \
       apps/iliada-settings/res/org.iliada.Assistant.desktop \

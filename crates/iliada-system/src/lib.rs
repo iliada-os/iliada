@@ -16,6 +16,7 @@ pub mod client;
 pub mod github;
 pub mod init;
 pub mod limits;
+pub mod one_window;
 pub mod protocol;
 pub mod settings;
 pub mod software;

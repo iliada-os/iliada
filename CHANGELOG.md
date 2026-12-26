@@ -2,6 +2,184 @@
 
 ## Unreleased
 
+- The first sign-in is much faster, and later ones a little. On a slow
+  computer it could be cut off half way, and the Mac shortcuts, the full
+  screen button and the gestures never came. The next sign-in now finishes it.
+- One Settings window. Clicking Settings again while it was slow or stuck
+  could still open a second one. The same goes for agora and Welcome.
+- Esc leaves full screen in Settings, Files and Iliada's other apps. An
+  open question or side panel closes first. F11 goes in and out of it.
+- Ctrl+Left and Ctrl+Right move between workspaces with the Mac shortcuts.
+  On most computers they did nothing.
+- Photos says what it is for when there are no pictures yet. Command
+  Backspace moves a picture to the Trash and Command Z brings it back.
+- Esc leaves full screen in every app, also those from agora, and Command W
+  closes the ones that ignored it (Sudoku, Mines, Clocks, VLC). A film or
+  game that went full screen by itself keeps Esc for itself, and so do
+  programs in a terminal.
+- A click on a web link before there is a browser shows the browsers in
+  agora. Nothing happened before.
+- agora and Search find apps by the words people use: "browser" finds
+  Firefox and Chromium, "word" finds LibreOffice Writer, "photoshop" GIMP.
+- Search opens the Trash, and "printer" leads to the printing service.
+- With Mac shortcuts, Command Backspace clears a line up to its start, in
+  text fields, browsers, Text Editor and the terminal. In Files it still
+  moves to the Trash.
+- Command F in Homer searches your conversations, and Esc shows them all
+  again.
+- Settings asks before it removes a user, and says that their files stay. You
+  cannot remove yourself or the only administrator any more; it took one
+  click, and nobody could change the computer's settings after it.
+- Enter adds the user, or saves the new password, once everything is filled
+  in.
+- Search in Settings: Enter opens the first page found, and the pages found
+  look like the others, with their icon and what they are for.
+- Media Player keeps the picture when you pause with the space bar or a
+  pause key; the window went empty until you moved the mouse.
+- ⌘Z in Files (Ctrl+Z without Mac shortcuts) takes back what you just did:
+  something moved to the Trash, renamed, moved or made. It is in the Edit
+  menu too.
+- An archive of one folder unpacks as that folder, not as a folder with
+  another inside.
+- On a computer without a graphics chip the bar and dock stay solid after a
+  change of style; they turned see-through until the next sign-in.
+- Changing the style is quicker, and the bar and dock change once instead
+  of closing and opening again and again.
+- Classic has only its taskbar: a dock used to come back on top of it, and
+  going back to another style left the wrong icons in the dock.
+- A new wallpaper replaces the old one directly, without a grey screen in
+  between.
+- Updates start much sooner: the computer no longer downloads hundreds of
+  megabytes of source code it does not need.
+- After an update there is a Restart now button, and the "is available"
+  notice goes away by itself.
+- While Iliada updates, Settings says how far it is in plain words, and the
+  password box asks for your password in plain words too.
+- In full screen, move the pointer to the top of the screen for the bar and
+  to the bottom for the dock. The window moves down a little, so its buttons
+  are never covered.
+- Buttons in the accent colour have white text where it is easy to read.
+- The bar and dock no longer disappear for a moment when you change the
+  style: the old ones stay until the new ones are ready.
+- Pointing at a style no longer makes it look chosen.
+- After a change of style the window you were in still has the keyboard.
+  The bar and the dock used to take it, so Esc and the shortcuts did
+  nothing until you clicked.
+- With Mac shortcuts, ⌘ works in every app: ⌘C and ⌘V copy and paste, ⌘N
+  opens a new window, ⌘W closes, ⌘Q quits, ⌘← and ⌘→ go to the start and end
+  of a line, ⌥← and ⌥→ move a word, ⌘[ goes back. In the terminal ⌘C copies
+  and Ctrl+C still stops a command. The clipboard history moves to ⌘⇧V and
+  the Notification Center to ⌃⌘N. Search opens when you tap ⌘ on its own,
+  and no longer after a shortcut like ⌘C.
+- Settings has fewer technical words, and one About page instead of two. It
+  now shows the computer's model and how much space is free. Users has its
+  own place in the list.
+- Click an app in the dock and its icon hops until the window opens, as on
+  a Mac. Clicking again while it starts no longer opens it twice.
+- Google Chrome has its window buttons on the same side as your other
+  windows, once it is installed or updated.
+- The window in front always has its red, yellow and green buttons. In some
+  apps they stayed grey.
+- The dock's menus: right-clicking another icon opens its menu at once, a
+  menu closes as soon as you choose something, and Settings, agora and Homer
+  no longer offer a second window. With Mac shortcuts, clicking the icon of
+  the app in front leaves it there.
+- Saving is simpler: a new text document comes with a name, the technical
+  details stay out of the way, and the Save window no longer adds a grey gear
+  to the dock.
+- Search in the top bar is a magnifier.
+- The power menu has no brightness sliders on a computer that cannot dim its
+  screen or keyboard. They stood at 0% and "NaN%".
+- After a wrong password on the lock screen you can type again at once, and
+  the message is easier to read.
+- The power menu says Sleep, Restart and Shut Down under the icons.
+- Music opens in Media Player with a double click. Before, nothing
+  happened. For a file that no app opens, Files now asks which app to use.
+- A click on the bar or the dock leaves the keyboard with the window you use:
+  after one, ⌘W, ⌘M and Esc did nothing.
+- Document Reader finds words: ⌘F marks them in yellow and goes to the page,
+  and Enter goes to the next one. Before, its search showed nothing.
+- Esc and the green button always leave full screen, also in Document Reader,
+  which could get stuck there. It and Media Player came back from it without
+  their title bar.
+- A video always shows its picture. On a slow computer the first one opened
+  could play as if it were music.
+- A damaged or locked PDF says so, instead of showing an empty window.
+- While Files asks something, the keyboard no longer acts on the files
+  behind it, and the Open and Cancel buttons are no longer cut off.
+- Esc on a question in an Open or Save window closes only the question.
+- In Files, ⌘⌫ moves to the Trash, ⌘↑ goes to the folder above and ⌘↓
+  opens, as on a Mac.
+- ⌘W closes Photos, Media Player, Document Reader and System Monitor too.
+- agora searches as soon as you type, or with ⌘F, and Esc clears it. A
+  click on a category shows it, also after a search.
+- Search in Settings finds pages by their name: "appearance" shows
+  Appearance, and everyday words work: "password", "wifi", "printer". When
+  nothing is found it says so instead of leaving the last results there.
+- The icons in the bar light up when you point at them, and no longer stay
+  lit after their menu closes.
+- Applications are in the order of the alphabet, capitals or not.
+- Messages stay long enough to read, and urgent ones until you close them.
+- One Esc closes the search in Settings.
+- While an app asks something, such as "Save changes?", what you type no
+  longer goes into the document behind the question. In Text Editor, Esc
+  cancels it.
+- The close button of the magnifier turns it off. The screen stayed big.
+- Homer's notifications have his icon.
+- Super+Escape locks the screen, as the power menu says. It only said that
+  Homer had stopped. While Homer is using an app it still stops him.
+- Esc closes the menus of the bar, and pointing at the clock no longer covers
+  the time.
+- Search no longer offers windows that are gone, and finds the open ones
+  again if the desktop had to restart.
+- The notice about an update goes away once it is installed.
+- New computers start with the Mac shortcuts, the green button that opens
+  full screen and the trackpad gestures. Settings, Desktop, Style turns
+  them off. Yours stay as they are when you update.
+- The workspace overview no longer crashes when you open it again quickly.
+- On a virtual machine without a graphics chip, the workspace overview
+  crashes the desktop less often, and is faster: Iliada leaves out the
+  frosted glass there. It can still happen, rarely.
+- The styles say how they differ: Classic is one taskbar for everything,
+  Mac-like is a bar at the top and a dock at the bottom.
+- Settings: Esc closes a question, and what you type while one is open no
+  longer lands in the search box behind it.
+- Adding a person: you can type at once, and the username is filled in from
+  the name. People without a picture show a face, not an empty circle.
+- When a change to the computer does not work, Settings says why in plain
+  words instead of showing what the program behind it wrote.
+- An update that cannot be prepared (no internet, say) stops there. It could
+  go on and install parts of it.
+- Settings, Privacy starts with what each app may use, and lists apps in
+  alphabetical order.
+- Settings, Language names the right keys for switching the keyboard layout
+  when the Mac shortcuts are on.
+- With two keyboard layouts and the Mac shortcuts, ⌘C, ⌘V and the like no
+  longer switch back to the first layout: writing Greek goes on in Greek.
+- Settings: when a panel with a list opens (keyboard layouts, time zones,
+  languages), you can type to search it at once, and Esc closes it.
+- Apps no longer crash now and then behind the scenes as they close.
+- Text Editor: with text selected, the left and right arrows go to its start
+  or end, as everywhere else.
+- On a new computer printing is on from the start, and printers on the
+  network show up by themselves. Settings, Services turns it off, or on for
+  a computer that has Iliada already.
+- Settings, Services shows the services for developers only when asked, or
+  when one is in use.
+- Search understands words typed with the other keyboard layout on:
+  "σεττινγσ" finds Settings and "arxe;ia" finds Files.
+- Welcome asks for light or dark, has a Back button, and Enter goes on.
+- The volume ends at 100, in the bar, with the keys and in Settings. A switch
+  in Settings, Sound allows more.
+- A double-clicked zip unpacks right where it is, into a folder of its name.
+  Files still asks where when it can't write there.
+- Text Editor shows line numbers in code and not in plain notes. View, Show
+  line numbers changes it for each.
+- With Mac shortcuts on, menus name the keys as a Mac does: ⌘C, ⇧⌘S,
+  ⌘[ to go back.
+- A click on an email address opens your mail app, or shows the mail apps in
+  agora when there is none. Nothing happened before.
+
 ## 0.2.19 (2026-12-24)
 
 - Updates finish by themselves. An update could wait for ever when an

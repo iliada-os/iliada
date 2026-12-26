@@ -80,8 +80,28 @@ they belong; keep each one short enough to act on.
     on what they are for: nmap, Wireshark, Metasploit, Burp Suite, sqlmap,
     hashcat, John the Ripper, aircrack-ng, Ghidra (all in nixpkgs).
 
+15. **Backup without a GitHub account.** To a backup server of our own, kept
+    in its own repository. Waits for that server.
+
 ## To check
 
+- "Sound Settings..." in the volume menu opens Settings, but the menu stays
+  open on top of it. Close it, and do the same for the other menus of the
+  bar that open Settings.
+- Without a graphics chip (virtual machines) the desktop can crash as the
+  workspaces overview opens, and every window closes with it. Seen twice,
+  among many overviews that were fine. Mesa's software drawing uses its
+  scene after losing it (`lp_setup_whole_tile`, Mesa 26.2.6), while
+  cosmic-comp draws the small picture of a workspace. Just before, five
+  picture buffers fail to open ("Erroneous EGL call"). Leaving out the
+  frosted glass made it rarer but was not the cause. Find out why the
+  buffers fail; also try `LP_NUM_THREADS=0` and a newer Mesa.
+- Searching Settings for the wallpaper shows its preview black until the
+  page itself has been opened.
+- With the Notifications panel open, the edge of a banner shows behind it.
+  Banners should go away when the panel opens.
+- The clock once ignored a click right after three notifications came in.
+  It did not happen again; keep an eye on it.
 - Apps written only in JavaScript or Python (Weather, Sound Recorder,
   Drawing, Foliate) are packaged without what runs them: the app builder
   follows an app's dependencies only when it has compiled programs of its
@@ -101,9 +121,6 @@ they belong; keep each one short enough to act on.
   filtered bus with only the portal's settings would fix it, and let open
   apps follow a change of mode at once.
 
-- Google Chrome has its window buttons on the right in the Mac-like style:
-  it asks GTK where they go, but loads GTK only while running, so the app
-  builder leaves it out. Its bundle should bring GTK along.
 - GIMP's script effects (Filters, Decor, and the older drop shadow) are
   missing: its scripts do not load in the sandbox ("unbound variable:
   script-fu-register-filter"). Its Python effects need Python, which the
@@ -117,11 +134,6 @@ they belong; keep each one short enough to act on.
 
 - agora's cards in a narrow window, and the Welcome page's cards, wrap an
   app's name over two lines.
-
-- The first sign-in after an install takes about 4 minutes in the dev VM to
-  copy the theme (`iliada-look`, one small program after another for each
-  of about 240 files). Write them all from one program, then time a real
-  computer.
 
 - After picking Classic, the old dock stays above the taskbar for some
   seconds before it goes.
@@ -252,3 +264,49 @@ they belong; keep each one short enough to act on.
   pass. Watch it on a real computer.
 
 - Panel applets render without the GPU (issue #32).
+
+- Text Editor's window title stays "New document" after the document is
+  saved under a name.
+
+- The network menu shows "IPv4 address", which most people do not need.
+  Put it behind the network's details in Settings.
+
+- Settings, going to a page by a shortcut or a menu can leave the chosen
+  page out of view in the sidebar.
+
+- The dock is hard to see over a dark full-screen window. Give it a thin
+  light edge.
+
+- Chrome's icon looks bigger than the others in the dock: it fills its
+  whole square, the others have a margin.
+
+- Renaming the computer: COSMIC's own field did nothing on Iliada and is
+  gone. Add one to Settings, About that changes Iliada's configuration.
+
+- In the Mac-like style, GNOME's apps (Calculator) have grey window buttons
+  on the left, not the red, yellow and green ones. GTK takes them from a
+  style sheet that the sandbox could lend, as it does the desktop's
+  settings.
+
+- Settings, Appearance: in light mode no accent color has the tick, though
+  the Mac-like blue is in use.
+
+- Text Editor: quitting with one new note offers a grey "Save all" next to
+  "Save as". Ask as ⌘W does, with one "Save".
+
+- "How do you want to open": Files is in its own list. Leave it out.
+
+- Classic: on a screen up to 1600 wide some icons of the taskbar go behind
+  "•••". Smaller icons, or the apps on the left.
+
+- Full screen as on a Mac: the window gets a workspace of its own, next to
+  the one it came from, and goes back when it leaves. Today it stays in its
+  workspace, so an app opened next appears on top of it, without the
+  wallpaper.
+- Document Reader: ask for the password of a locked PDF, and say "Fit to
+  window" in Greek too (its zoom list is only in English).
+- At sign-in on a slow computer the dock comes up in pieces: first the
+  Applications icon alone, then it widens for the rest. Show it once it
+  is whole.
+- Opening a file shows nothing while its app starts. Let the app's icon hop
+  in the dock, as when it is opened from there.

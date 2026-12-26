@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Email links
+Name[el]=Σύνδεσμοι email
+Exec=iliada-search link %u
+MimeType=x-scheme-handler/mailto;
+NoDisplay=true

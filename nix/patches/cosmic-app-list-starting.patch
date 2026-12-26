@@ -1,0 +1,288 @@
+diff --git a/cosmic-app-list/src/app.rs b/cosmic-app-list/src/app.rs
+index 336f158..98d384d 100644
+--- a/cosmic-app-list/src/app.rs
++++ b/cosmic-app-list/src/app.rs
+@@ -56,12 +56,19 @@ use cosmic::{
+     desktop::fde::{self, DesktopEntry, get_languages_from_env, unicase::Ascii},
+     widget::DndSource,
+ };
++use crate::starting::{Starting, lifted};
+ use cosmic::iced::core::mouse::Button as MouseButton;
+ use cosmic_app_list_config::{APP_ID, AppListConfig};
+ use cosmic_protocols::toplevel_info::v1::client::zcosmic_toplevel_handle_v1::State;
+ use futures::future::pending;
+ use rustc_hash::FxHashMap;
+-use std::{borrow::Cow, path::PathBuf, rc::Rc, str::FromStr, time::Duration};
++use std::{
++    borrow::Cow,
++    path::PathBuf,
++    rc::Rc,
++    str::FromStr,
++    time::{Duration, Instant},
++};
+ use switcheroo_control::Gpu;
+ use tokio::time::sleep;
+ use url::Url;
+@@ -189,6 +196,7 @@ impl DockItem {
+         is_focused: bool,
+         dot_border_radius: [f32; 4],
+         window_id: window::Id,
++        height: f32,
+         filter: Option<&dyn Fn(&ToplevelInfo) -> bool>,
+     ) -> Element<'_, Message> {
+         let Self {
+@@ -284,7 +292,7 @@ impl DockItem {
+         };
+ 
+         let icon_button = button::custom(icon_wrapper)
+-            .padding(app_icon.padding)
++            .padding(lifted(app_icon.padding, height))
+             .selected(is_focused)
+             .class(app_list_icon_style(is_focused));
+ 
+@@ -382,6 +390,7 @@ struct CosmicAppList {
+     locales: Vec<String>,
+     overflow_favorites_popup: Option<window::Id>,
+     overflow_active_popup: Option<window::Id>,
++    starting: Starting,
+ }
+ 
+ #[derive(Debug, Clone, PartialEq)]
+@@ -457,6 +466,7 @@ enum Message {
+     Activate(ExtForeignToplevelHandleV1),
+     Toggle(ExtForeignToplevelHandleV1),
+     Exec(String, Option<usize>, bool),
++    Hop,
+     CloseToplevel(ExtForeignToplevelHandleV1),
+     Quit(String),
+     NewSeat(WlSeat),
+@@ -1584,7 +1594,25 @@ impl cosmic::Application for CosmicAppList {
+             Message::RemovedSeat => {
+                 self.seat.take();
+             }
++            Message::Hop => {
++                let items = || self.active_list.iter().chain(self.pinned_list.iter());
++                self.starting.tidy(Instant::now(), |app| {
++                    items().any(|t| t.desktop_info.id() == app && !t.toplevels.is_empty())
++                });
++            }
+             Message::Exec(exec, gpu_idx, terminal) => {
++                // Iliada: the icon hops until the window comes.
++                if let Some(item) = self
++                    .active_list
++                    .iter()
++                    .chain(self.pinned_list.iter())
++                    .find(|t| t.toplevels.is_empty() && t.desktop_info.exec() == Some(&*exec))
++                    && !self
++                        .starting
++                        .click(item.desktop_info.id(), Instant::now())
++                {
++                    return self.close_popups();
++                }
+                 if let Some(tx) = self.wayland_sender.as_ref() {
+                     let _ = tx.send(WaylandRequest::TokenRequest {
+                         app_id: Self::APP_ID.to_string(),
+@@ -1886,6 +1914,8 @@ impl cosmic::Application for CosmicAppList {
+                             filtered_is_focused,
+                             dot_radius,
+                             self.core.main_window_id().unwrap(),
++                            self.starting
++                                .height(dock_item.desktop_info.id(), Instant::now()),
+                             Some(&|info| self.is_on_current_monitor_and_workspace(info)),
+                         ),
+                         dock_item
+@@ -1946,6 +1976,7 @@ impl cosmic::Application for CosmicAppList {
+                     filtered_is_focused,
+                     dot_radius,
+                     self.core.main_window_id().unwrap(),
++                    0.,
+                     Some(&|info| self.is_on_current_monitor_and_workspace(info)),
+                 ),
+             );
+@@ -1999,6 +2030,8 @@ impl cosmic::Application for CosmicAppList {
+                                 filtered_is_focused,
+                                 dot_radius,
+                                 self.core.main_window_id().unwrap(),
++                                self.starting
++                                    .height(dock_item.desktop_info.id(), Instant::now()),
+                                 Some(&|info| self.is_on_current_monitor_and_workspace(info)),
+                             ),
+                             dock_item
+@@ -2414,6 +2447,8 @@ impl cosmic::Application for CosmicAppList {
+                                 filtered_is_focused,
+                                 dot_radius,
+                                 id,
++                                self.starting
++                                    .height(dock_item.desktop_info.id(), Instant::now()),
+                                 Some(&|info| self.is_on_current_monitor_and_workspace(info)),
+                             ),
+                             dock_item
+@@ -2522,6 +2557,8 @@ impl cosmic::Application for CosmicAppList {
+                                 filtered_is_focused,
+                                 dot_radius,
+                                 id,
++                                self.starting
++                                    .height(dock_item.desktop_info.id(), Instant::now()),
+                                 Some(&|info| self.is_on_current_monitor_and_workspace(info)),
+                             ),
+                             dock_item
+@@ -2583,6 +2620,11 @@ impl cosmic::Application for CosmicAppList {
+     fn subscription(&self) -> Subscription<Message> {
+         Subscription::batch([
+             wayland_subscription().map(Message::Wayland),
++            if self.starting.is_empty() {
++                Subscription::none()
++            } else {
++                iced::time::every(Duration::from_millis(40)).map(|_| Message::Hop)
++            },
+             listen_with(|e, _, id| match e {
+                 cosmic::iced::core::Event::PlatformSpecific(event::PlatformSpecific::Wayland(
+                     event::wayland::Event::Seat(e, seat),
+diff --git a/cosmic-app-list/src/lib.rs b/cosmic-app-list/src/lib.rs
+index 51079cc..11d8b7f 100644
+--- a/cosmic-app-list/src/lib.rs
++++ b/cosmic-app-list/src/lib.rs
+@@ -3,6 +3,7 @@
+ 
+ mod app;
+ mod localize;
++mod starting;
+ mod wayland_handler;
+ mod wayland_subscription;
+ 
+diff --git a/cosmic-app-list/src/starting.rs b/cosmic-app-list/src/starting.rs
+new file mode 100644
+index 0000000..846b02f
+--- /dev/null
++++ b/cosmic-app-list/src/starting.rs
+@@ -0,0 +1,130 @@
++//! Iliada: apps clicked in the dock whose window has not come yet. As on a
++//! Mac their icon hops until it does, so people see that the click worked. A
++//! second click meanwhile does not start the app a second time.
++
++use cosmic::iced::Padding;
++use std::time::{Duration, Instant};
++
++/// How long an icon hops at most: some apps never show a window.
++const HOPS_FOR: Duration = Duration::from_secs(20);
++/// How long another click is taken for impatience. After it the app may well
++/// have failed to start, and the click tries again.
++const IGNORES_CLICKS_FOR: Duration = Duration::from_secs(10);
++const ONE_HOP: Duration = Duration::from_millis(700);
++
++#[derive(Debug, Clone, Default)]
++pub struct Starting(Vec<(String, Instant)>);
++
++impl Starting {
++    /// An app without a window was clicked: whether to start it.
++    pub fn click(&mut self, app: &str, now: Instant) -> bool {
++        match self.0.iter_mut().find(|(id, _)| id == app) {
++            Some((_, since)) if now.duration_since(*since) < IGNORES_CLICKS_FOR => false,
++            Some((_, since)) => {
++                *since = now;
++                true
++            }
++            None => {
++                self.0.push((app.to_string(), now));
++                true
++            }
++        }
++    }
++
++    /// Forget the apps that have a window now, or never got one.
++    pub fn tidy(&mut self, now: Instant, has_window: impl Fn(&str) -> bool) {
++        self.0
++            .retain(|(app, since)| now.duration_since(*since) < HOPS_FOR && !has_window(app));
++    }
++
++    pub fn is_empty(&self) -> bool {
++        self.0.is_empty()
++    }
++
++    /// How high the icon of this app is now, from 0 (still) to 1.
++    pub fn height(&self, app: &str, now: Instant) -> f32 {
++        self.0
++            .iter()
++            .find(|(id, _)| id == app)
++            .map_or(0., |(_, since)| {
++                let hops = now.duration_since(*since).as_secs_f32() / ONE_HOP.as_secs_f32();
++                4. * hops.fract() * (1. - hops.fract())
++            })
++    }
++}
++
++/// The space around an icon that hops this high: it moves, its button does not
++/// grow, and it never leaves the dock.
++pub fn lifted(space: Padding, height: f32) -> Padding {
++    let up = space.top.max(0.) * height.clamp(0., 1.);
++    Padding {
++        top: space.top - up,
++        bottom: space.bottom + up,
++        ..space
++    }
++}
++
++#[cfg(test)]
++mod iliada_tests {
++    use super::*;
++
++    fn after(start: Instant, ms: u64) -> Instant {
++        start + Duration::from_millis(ms)
++    }
++
++    #[test]
++    fn a_second_click_does_not_start_the_app_twice() {
++        let (mut starting, t) = (Starting::default(), Instant::now());
++        assert!(starting.click("chrome", t));
++        assert!(!starting.click("chrome", after(t, 300)));
++        assert!(!starting.click("chrome", after(t, 9_000)));
++        // Another app is not held back.
++        assert!(starting.click("files", after(t, 300)));
++        // It failed to start: a later click tries again.
++        assert!(starting.click("chrome", after(t, 11_000)));
++        assert!(!starting.click("chrome", after(t, 12_000)));
++    }
++
++    #[test]
++    fn the_icon_hops_until_the_window_comes() {
++        let (mut starting, t) = (Starting::default(), Instant::now());
++        assert_eq!(starting.height("chrome", t), 0.);
++        starting.click("chrome", t);
++        assert!(starting.height("chrome", after(t, 350)) > 0.99);
++        assert!(starting.height("chrome", after(t, 700)) < 0.01);
++        assert_eq!(starting.height("files", after(t, 350)), 0.);
++        starting.tidy(after(t, 400), |_| false);
++        assert!(!starting.is_empty());
++        starting.tidy(after(t, 500), |app| app == "chrome");
++        assert!(starting.is_empty());
++        // The app can be started again at once after it was closed.
++        assert!(starting.click("chrome", after(t, 600)));
++    }
++
++    #[test]
++    fn an_app_without_a_window_does_not_hop_for_ever() {
++        let (mut starting, t) = (Starting::default(), Instant::now());
++        starting.click("tool", t);
++        starting.tidy(after(t, 19_000), |_| false);
++        assert!(!starting.is_empty());
++        starting.tidy(after(t, 20_000), |_| false);
++        assert!(starting.is_empty());
++    }
++
++    #[test]
++    fn a_hop_stays_inside_the_dock() {
++        let space = Padding {
++            top: 8.,
++            right: 4.,
++            bottom: 3.,
++            left: 4.,
++        };
++        for height in [-1., 0., 0.5, 1., 3.] {
++            let moved = lifted(space, height);
++            assert!(moved.top >= 0. && moved.bottom >= 3.);
++            assert_eq!(moved.top + moved.bottom, 11.);
++        }
++        assert_eq!(lifted(space, 1.).top, 0.);
++        assert_eq!(lifted(space, 0.).top, 8.);
++    }
++}

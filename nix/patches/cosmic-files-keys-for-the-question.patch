@@ -1,0 +1,238 @@
+diff --git a/src/app.rs b/src/app.rs
+index ca25d35..6773a2d 100644
+--- a/src/app.rs
++++ b/src/app.rs
+@@ -64,7 +64,7 @@ use crate::config::{
+     TimeConfig, TypeToSearch,
+ };
+ use crate::dialog::{Dialog, DialogKind, DialogMessage, DialogResult, DialogSettings};
+-use crate::key_bind::key_binds;
++use crate::key_bind::{Pressed, key_binds, pressed};
+ use crate::localize::LANGUAGE_SORTER;
+ use crate::mime_app::{self, MimeApp, MimeAppCache, MimeAppMatch};
+ use crate::mounter::{
+@@ -773,6 +773,12 @@ pub struct App {
+     clipboard_cache: ClipboardCache,
+ }
+ 
++/// How tall the list of apps to open a file with may be: the window (none
++/// known: any) less the title, search and buttons around it.
++fn open_with_max_height(window: Option<f32>) -> f32 {
++    window.map_or(480.0, |height| (height - 256.0).clamp(96.0, 480.0))
++}
++
+ impl App {
+     /// Returns true if the clipboard cache contains pasteable content
+     fn clipboard_has_content(&self) -> bool {
+@@ -800,7 +806,10 @@ impl App {
+                     // As on a Mac, an app does not open from the Trash:
+                     // put it back first.
+                     if crate::trash::is_trash_path(p) {
+-                        let app = p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
++                        let app = p
++                            .file_stem()
++                            .map(|s| s.to_string_lossy().into_owned())
++                            .unwrap_or_default();
+                         tasks.push(
+                             self.toasts
+                                 .push(widget::toaster::Toast::new(fl!("app-in-trash", app = app)))
+@@ -3386,10 +3395,18 @@ impl Application for App {
+                 let in_surface_ids = false;
+                 if self.core.main_window_id() == Some(window_id) || in_surface_ids {
+                     let entity = self.tab_model.active();
+-                    for (key_bind, action) in &self.key_binds {
+-                        if key_bind.matches(modifiers, &key, Some(&physical_key)) {
++                    match pressed(
++                        &self.key_binds,
++                        self.dialog_pages.front().is_some(),
++                        modifiers,
++                        &key,
++                        &physical_key,
++                    ) {
++                        Pressed::Shortcut(action) => {
+                             return self.update(action.message(Some(entity)));
+                         }
++                        Pressed::Question => return Task::none(),
++                        Pressed::Other => {}
+                     }
+ 
+                     // Uncaptured keys with only shift modifiers go to the search or location box
+@@ -6048,20 +6065,11 @@ impl Application for App {
+                         })
+                         .on_submit(|_| Message::DialogComplete),
+                     )
+-                    .control(widget::scrollable(column).height({
+-                        let max_size = self
+-                            .size
+-                            .map_or(480.0, |size| (size.height - 256.0).min(480.0));
+-                        // (32 (item_height) + 5.0 (custom button padding)) + (space_xxs (list item spacing) * 2)
+-                        let scrollable_height = available_apps.len() as f32
+-                            * f32::from(space_xxs).mul_add(2.0, item_height + 5.0);
+-
+-                        if scrollable_height > max_size {
+-                            Length::Fixed(max_size)
+-                        } else {
+-                            Length::Shrink
+-                        }
+-                    }));
++                    // As tall as its apps, up to what leaves room for the buttons.
++                    .control(
++                        widget::container(widget::scrollable(column))
++                            .max_height(open_with_max_height(self.size.map(|size| size.height))),
++                    );
+ 
+                 if let Some(app) = store_opt {
+                     dialog = dialog.tertiary_action(
+@@ -7366,3 +7374,18 @@ pub(crate) mod test_utils {
+         );
+     }
+ }
++
++#[cfg(test)]
++mod iliada_tests {
++    use super::open_with_max_height;
++
++    #[test]
++    fn the_app_list_leaves_room_for_the_buttons() {
++        // The title, search and buttons take about 210.
++        for window in [360.0, 480.0, 590.0, 768.0, 1400.0] {
++            assert!(open_with_max_height(Some(window)) + 210.0 < window);
++        }
++        assert!(open_with_max_height(Some(100.0)) > 0.0);
++        assert!(open_with_max_height(None) > 0.0);
++    }
++}
+diff --git a/src/dialog.rs b/src/dialog.rs
+index d0037d2..1ce5e72 100644
+--- a/src/dialog.rs
++++ b/src/dialog.rs
+@@ -36,7 +36,7 @@ use crate::app::{
+ use crate::config::{
+     Config, DialogConfig, State, TIME_CONFIG_ID, ThumbCfg, TimeConfig, TypeToSearch,
+ };
+-use crate::key_bind::key_binds;
++use crate::key_bind::{Pressed, key_binds, pressed};
+ use crate::localize::LANGUAGE_SORTER;
+ use crate::mounter::{MOUNTERS, MounterItem, MounterItems, MounterKey, MounterMessage};
+ use crate::tab::{self, HeadingOptions, ItemMetadata, Location, SearchLocation, Tab};
+@@ -1309,6 +1309,11 @@ impl Application for App {
+     }
+ 
+     fn on_escape(&mut self) -> Task<Message> {
++        // Only the question goes away, not the whole window.
++        if self.dialog_pages.pop_front().is_some() {
++            return Task::none();
++        }
++
+         if self.tab.gallery {
+             // Close gallery if open
+             self.tab.gallery = false;
+@@ -1430,10 +1435,18 @@ impl Application for App {
+                 return self.rescan_tab(None);
+             }
+             Message::Key(modifiers, key, physical_key, text) => {
+-                for (key_bind, action) in &self.key_binds {
+-                    if key_bind.matches(modifiers, &key, Some(&physical_key)) {
++                match pressed(
++                    &self.key_binds,
++                    !self.dialog_pages.is_empty(),
++                    modifiers,
++                    &key,
++                    &physical_key,
++                ) {
++                    Pressed::Shortcut(action) => {
+                         return self.update(Message::from(action.message()));
+                     }
++                    Pressed::Question => return Task::none(),
++                    Pressed::Other => {}
+                 }
+ 
+                 // Check key binds from accept label
+diff --git a/src/key_bind.rs b/src/key_bind.rs
+index d3ddd59..a82e25c 100644
+--- a/src/key_bind.rs
++++ b/src/key_bind.rs
+@@ -1,5 +1,5 @@
+-use cosmic::iced::core::keyboard::key::Named;
+-use cosmic::iced::keyboard::Key;
++use cosmic::iced::core::keyboard::key::{Named, Physical};
++use cosmic::iced::keyboard::{Key, Modifiers};
+ use cosmic::widget::menu::key_bind::{KeyBind, Modifier};
+ use std::collections::HashMap;
+ 
+@@ -92,3 +92,75 @@ pub fn key_binds(mode: &tab::Mode) -> HashMap<KeyBind, Action> {
+ 
+     key_binds
+ }
++
++/// What a key press that no text field took is for.
++#[derive(Debug, PartialEq, Eq)]
++pub enum Pressed<A> {
++    Shortcut(A),
++    /// A question is open: keys are for it, never for the files behind it.
++    Question,
++    Other,
++}
++
++pub fn pressed<A: Copy>(
++    key_binds: &HashMap<KeyBind, A>,
++    question_open: bool,
++    modifiers: Modifiers,
++    key: &Key,
++    physical_key: &Physical,
++) -> Pressed<A> {
++    if question_open {
++        return Pressed::Question;
++    }
++    key_binds
++        .iter()
++        .find(|(key_bind, _)| key_bind.matches(modifiers, key, Some(physical_key)))
++        .map_or(Pressed::Other, |(_, action)| Pressed::Shortcut(*action))
++}
++
++#[cfg(test)]
++mod iliada_tests {
++    use super::*;
++    use cosmic::iced::core::keyboard::key::{Code, NativeCode};
++
++    #[test]
++    fn keys_do_not_reach_the_files_behind_a_question() {
++        let binds = key_binds(&tab::Mode::App);
++        let press = |question, modifiers, key: Key| {
++            let physical = match &key {
++                Key::Named(Named::Delete) => Physical::Code(Code::Delete),
++                _ => Physical::Unidentified(NativeCode::Unidentified),
++            };
++            pressed(&binds, question, modifiers, &key, &physical)
++        };
++        let find = Key::Character("f".into());
++        for (modifiers, key, action) in [
++            (
++                Modifiers::empty(),
++                Key::Named(Named::Delete),
++                Action::Delete,
++            ),
++            (
++                Modifiers::SHIFT,
++                Key::Named(Named::Delete),
++                Action::PermanentlyDelete,
++            ),
++            (Modifiers::empty(), Key::Named(Named::Enter), Action::Open),
++            (Modifiers::CTRL, find, Action::SearchActivate),
++        ] {
++            let normal = press(false, modifiers, key.clone());
++            assert_eq!(normal, Pressed::Shortcut(action));
++            assert_eq!(press(true, modifiers, key), Pressed::Question);
++        }
++        let letter = Key::Character("k".into());
++        assert_eq!(
++            press(false, Modifiers::empty(), letter.clone()),
++            Pressed::Other
++        );
++        assert_eq!(
++            press(true, Modifiers::empty(), letter),
++            Pressed::Question,
++            "typing does not search behind it"
++        );
++    }
++}

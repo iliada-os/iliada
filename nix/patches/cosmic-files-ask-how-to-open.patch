@@ -1,0 +1,45 @@
+diff --git a/src/app.rs b/src/app.rs
+index 8d3ac10..ca25d35 100644
+--- a/src/app.rs
++++ b/src/app.rs
+@@ -896,23 +896,23 @@ impl App {
+                 }
+             }
+ 
+-            // Fall back to using open crate
+-            for path in paths {
+-                match open::that_detached(&path) {
+-                    Ok(()) => {
+-                        if self.config.show_recents {
+-                            let _ = recently_used_xbel::update_recently_used(
+-                                &path,
+-                                Self::APP_ID.to_string(),
+-                                "cosmic-files".to_string(),
+-                                None,
+-                            );
+-                        }
+-                    }
+-                    Err(err) => {
+-                        log::warn!("failed to open {}: {}", path.display(), err);
+-                    }
+-                }
++            // No app opens this kind of file: ask, rather than do nothing.
++            // (xdg-open knows no more apps than we do, and says nothing.)
++            if let Some(path) = paths.into_iter().next() {
++                let store_opt = "x-scheme-handler/mime"
++                    .parse::<mime_guess::Mime>()
++                    .ok()
++                    .and_then(|mime| self.mime_app_cache.get(&mime).first().cloned());
++                tasks.push(self.push_dialog(
++                    DialogPage::OpenWith {
++                        path,
++                        mime,
++                        selected: 0,
++                        store_opt,
++                        search_app_name: String::new(),
++                    },
++                    None,
++                ));
+             }
+         }
+ 

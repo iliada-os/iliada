@@ -13,10 +13,11 @@ in
   # Every release in releases.nix updates to this code.
   system-update = pkgs.linkFarm "iliada-system-update" ([
     { name = "one-off-jobs"; path = import ./one-off-jobs.nix { inherit pkgs self; }; }
+    { name = "look"; path = import ./look.nix { inherit pkgs self; }; }
   ] ++ map (r: { name = "from-${r.version}"; path = updateFrom r; }) (import ./releases.nix));
 }
-# One at a time, to try by hand: system-update-from-0_2_18, one-off-jobs.
-// { one-off-jobs = import ./one-off-jobs.nix { inherit pkgs self; }; }
+# One at a time, to try by hand: system-update-from-0_2_18, one-off-jobs, look.
+// { one-off-jobs = import ./one-off-jobs.nix { inherit pkgs self; }; look = import ./look.nix { inherit pkgs self; }; }
 // pkgs.lib.listToAttrs (map
   (r: pkgs.lib.nameValuePair "system-update-from-${builtins.replaceStrings [ "." ] [ "_" ] r.version}" (updateFrom r))
   (import ./releases.nix))

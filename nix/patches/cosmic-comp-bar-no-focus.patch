@@ -1,0 +1,115 @@
+diff --git a/src/input/mod.rs b/src/input/mod.rs
+index 5b32519..e48053e 100644
+--- a/src/input/mod.rs
++++ b/src/input/mod.rs
+@@ -17,7 +17,7 @@ use crate::{
+         tablet_emu::PointerEmulationGrab,
+     },
+     shell::{
+-        ModalBehavior, SeatExt, Trigger,
++        ModalBehavior, SeatExt, Trigger, click_gives_keyboard,
+         focus::{
+             Stage, render_input_order,
+             target::{KeyboardFocusTarget, PointerFocusTarget},
+@@ -2856,9 +2856,11 @@ impl State {
+                             )
+                             .is_some()
+                             {
+-                                return ControlFlow::Break(Ok(Some(
+-                                    KeyboardFocusTarget::LayerSurface(layer),
+-                                )));
++                                return ControlFlow::Break(Ok(click_gives_keyboard(
++                                    layer.namespace(),
++                                    layer.cached_state().keyboard_interactivity,
++                                )
++                                .then_some(KeyboardFocusTarget::LayerSurface(layer))));
+                             }
+                         }
+                     }
+@@ -2873,7 +2875,10 @@ impl State {
+                         )
+                         .is_some()
+                         {
+-                            return ControlFlow::Break(Ok(if layer.can_receive_keyboard_focus() {
++                            return ControlFlow::Break(Ok(if click_gives_keyboard(
++                                layer.namespace(),
++                                layer.cached_state().keyboard_interactivity,
++                            ) {
+                                 Some(KeyboardFocusTarget::LayerSurface(layer))
+                             } else {
+                                 // Don't change keyboard focus if in input region of layer shell
+diff --git a/src/shell/mod.rs b/src/shell/mod.rs
+index 108307b..7aa9293 100644
+--- a/src/shell/mod.rs
++++ b/src/shell/mod.rs
+@@ -3217,8 +3217,11 @@ impl Shell {
+         let wants_focus = {
+             with_states(pending.surface.wl_surface(), |states| {
+                 let mut state = states.cached_state.get::<LayerSurfaceCachedState>();
+-                matches!(state.current().layer, Layer::Top | Layer::Overlay)
+-                    && state.current().keyboard_interactivity != KeyboardInteractivity::None
++                layer_takes_focus(
++                    pending.surface.namespace(),
++                    state.current().layer,
++                    state.current().keyboard_interactivity,
++                )
+             })
+         };
+ 
+@@ -5435,3 +5438,56 @@ pub fn check_grab_preconditions(
+ 
+     Some(start_data)
+ }
++
++/// Iliada: whether something that just opened over the windows gets the
++/// keyboard. A menu or question does. The bar and the dock do not: they start
++/// again when the style changes, and took the keyboard from the window in
++/// use. (They are known by name: they ask for their room on the screen only
++/// after they have opened.)
++fn layer_takes_focus(name: &str, layer: Layer, interactivity: KeyboardInteractivity) -> bool {
++    matches!(layer, Layer::Top | Layer::Overlay) && click_gives_keyboard(name, interactivity)
++}
++
++/// Iliada: whether a click on it takes the keyboard from the window in use.
++/// Not one on the bar or the dock, as on a Mac: after it ⌘W, ⌘M and Esc did
++/// nothing. (Their menus take the keyboard themselves as they open.)
++pub fn click_gives_keyboard(name: &str, interactivity: KeyboardInteractivity) -> bool {
++    match interactivity {
++        KeyboardInteractivity::None => false,
++        KeyboardInteractivity::OnDemand => !is_bar(name),
++        KeyboardInteractivity::Exclusive => true,
++    }
++}
++
++/// COSMIC's bar and dock.
++pub fn is_bar(name: &str) -> bool {
++    matches!(name, "Panel" | "Dock")
++}
++
++#[cfg(test)]
++mod iliada_tests {
++    use super::*;
++
++    #[test]
++    fn a_bar_that_starts_leaves_the_keyboard_with_the_window() {
++        use KeyboardInteractivity::{Exclusive, None, OnDemand};
++        for bar in ["Panel", "Dock"] {
++            assert!(!layer_takes_focus(bar, Layer::Top, OnDemand));
++            assert!(!layer_takes_focus(bar, Layer::Top, None));
++        }
++        assert!(layer_takes_focus("launcher", Layer::Overlay, OnDemand));
++        assert!(layer_takes_focus("launcher", Layer::Top, Exclusive));
++        assert!(!layer_takes_focus("launcher", Layer::Bottom, OnDemand));
++    }
++
++    #[test]
++    fn a_click_on_the_bar_leaves_the_keyboard_with_the_window() {
++        use KeyboardInteractivity::{Exclusive, None, OnDemand};
++        for bar in ["Panel", "Dock"] {
++            assert!(!click_gives_keyboard(bar, OnDemand));
++        }
++        assert!(click_gives_keyboard("iliada-prompt", OnDemand));
++        assert!(click_gives_keyboard("launcher", Exclusive));
++        assert!(!click_gives_keyboard("launcher", None));
++    }
++}

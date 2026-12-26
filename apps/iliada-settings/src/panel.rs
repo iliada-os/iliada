@@ -285,6 +285,7 @@ pub enum Message {
     Run(Request),
     Progress(Progress),
     ToolInput(String),
+    DeveloperServices(bool),
     AddTool,
     BackupName(String),
     OpenSignIn,
@@ -344,6 +345,8 @@ pub enum Message {
     NotifyApp(String, AppSwitch, bool),
     /// Log out (to see a new language).
     LogOut,
+    /// Restart, after asking (an update is installed).
+    Restart,
     /// COSMIC Settings' keyboard page (layouts, shortcuts).
     OpenKeyboard,
     /// Settings → Phone: the phone link's status (for one round of
@@ -360,7 +363,8 @@ pub enum Message {
 
 struct Job {
     request: Request,
-    line: String,
+    /// How far it is, for the line under its name.
+    step: Option<crate::progress::Step>,
 }
 
 pub struct Panel {
@@ -370,7 +374,11 @@ pub struct Panel {
     sign_in: Option<(String, String)>,
     error: Option<String>,
     notice: Option<String>,
+    /// The notice that asks for a restart, for its button.
+    restart_notice: Option<String>,
     tool_input: String,
+    /// The services for developers are shown.
+    developer_services: bool,
     backup_name: String,
     backups: Option<Result<Vec<Backup>, String>>,
     confirm: Option<Confirm>,
@@ -434,6 +442,20 @@ fn load_backups() -> Task<Message> {
     })
 }
 
+/// Printing is for everyone; the other services are for developers.
+fn everyday(service: &ServiceInfo) -> bool {
+    service.name == "printing"
+}
+
+fn developer_service_on(services: &[ServiceInfo]) -> bool {
+    services.iter().any(|s| s.on && !everyday(s))
+}
+
+/// Apps as people look for them: in alphabetical order, whatever the case.
+fn by_name(programs: &mut [AppFacts]) {
+    programs.sort_by_cached_key(|app| (app.name.to_lowercase(), app.id.clone()));
+}
+
 /// What to tell the user when a request succeeds.
 fn success(request: &Request, result: &serde_json::Value) -> Option<String> {
     let changed = result.get("changed").and_then(|c| c.as_bool()).unwrap_or(true);
@@ -467,6 +489,11 @@ fn success(request: &Request, result: &serde_json::Value) -> Option<String> {
     })
 }
 
+/// Whether what was just done takes effect only after a restart.
+fn needs_restart(request: &Request, result: &serde_json::Value) -> bool {
+    matches!(request, Request::UpdateSystem) && result["updated"].as_bool() == Some(true)
+}
+
 impl Panel {
     fn status(&self) -> Option<&Status> {
         self.status.as_ref().and_then(|s| s.as_ref().ok())
@@ -483,7 +510,7 @@ impl Panel {
         }
         self.error = None;
         self.notice = None;
-        self.job = Some(Job { request: request.clone(), line: String::new() });
+        self.job = Some(Job { request: request.clone(), step: None });
         cosmic::task::stream(run(request).map(Message::Progress))
     }
 
@@ -496,8 +523,8 @@ impl Panel {
                 r => crate::i18n::activity(r.activity()),
             };
             let mut col = widget::column::with_capacity(2).push(widget::text::heading(format!("{what}…")));
-            if !job.line.is_empty() {
-                col = col.push(widget::text::caption(job.line.as_str()));
+            if let Some(step) = job.step {
+                col = col.push(widget::text::caption(step.words()));
             }
             let row = widget::row::with_capacity(2)
                 .push(widget::progress_bar::circular::Circular::new().size(20.0))
@@ -515,6 +542,10 @@ impl Panel {
         let row = widget::row::with_capacity(3)
             .push(widget::icon::from_name(icon).size(20).icon())
             .push(widget::text::body(text).width(Length::Fill))
+            .push_maybe(
+                (!is_error && self.restart_notice.as_deref() == Some(text))
+                    .then(|| widget::button::suggested(fl!("restart-now")).on_press(Message::Restart)),
+            )
             .push(widget::button::icon(widget::icon::from_name("window-close-symbolic")).on_press(Message::Dismiss))
             .spacing(spacing.space_s)
             .align_y(Alignment::Center);
@@ -727,16 +758,29 @@ impl Panel {
     }
 
     fn services(&self, s: &Status) -> Element<'_, Message> {
-        // Printing is for everyone; the rest is what developers look for.
-        let everyday = |svc: &ServiceInfo| svc.name == "printing";
-        settings::view_column(vec![
-            self.service_section(settings::section(), s.services.iter().filter(|svc| everyday(svc))),
-            self.service_section(
+        // Printing is for everyone; the rest is what developers look for,
+        // shown when they ask or already use one.
+        let mut sections =
+            vec![self.service_section(settings::section(), s.services.iter().filter(|svc| everyday(svc)))];
+        let in_use = developer_service_on(&s.services);
+        if !in_use {
+            sections.push(
+                settings::section()
+                    .add(
+                        settings::item::builder(fl!("developer-services"))
+                            .description(fl!("developer-services-desc"))
+                            .toggler(self.developer_services, Message::DeveloperServices),
+                    )
+                    .into(),
+            );
+        }
+        if in_use || self.developer_services {
+            sections.push(self.service_section(
                 settings::section().title(fl!("for-developers")),
                 s.services.iter().filter(|svc| !everyday(svc)),
-            ),
-        ])
-        .into()
+            ));
+        }
+        settings::view_column(sections).into()
     }
 
     fn service_section<'a, 's>(
@@ -783,12 +827,11 @@ impl Panel {
             let programs = self.programs.clone();
             let _ = self.policy.edit(&programs, |_| Ok(()));
         }
+        by_name(&mut self.programs);
     }
 
     fn privacy(&self) -> Element<'_, Message> {
         let mut items: Vec<Element<_>> = vec![info(fl!("privacy-intro-title"), Some(fl!("privacy-intro")))];
-        items.push(self.clipboard_section());
-        items.push(self.search_section());
         let by = |label: String, v: PrivacyBy| {
             if self.privacy_by == v {
                 widget::button::suggested(label).on_press(Message::PrivacyBy(v))
@@ -901,6 +944,9 @@ impl Panel {
             }
             items.push(section.into());
         }
+        // After what the page is for: which app may use what.
+        items.push(self.clipboard_section());
+        items.push(self.search_section());
         settings::view_column(items).into()
     }
 
@@ -1063,7 +1109,7 @@ impl Panel {
                 .control(clear),
         );
         section = section.add(info(fl!("clipboard-exclude"), Some(fl!("clipboard-exclude-desc"))));
-        for app in &self.programs {
+        for app in self.programs.iter().filter(|a| a.source != policy::Source::Package) {
             let id = app.id.clone();
             let on = self.clip_exclude.iter().any(|e| clip_excludes(e, &app.id));
             let mut item = settings::item::builder(app.name.clone());
@@ -1513,7 +1559,8 @@ impl Panel {
         let section = settings::section()
             .title(fl!("this-computer"))
             .add(settings::item(fl!("name"), widget::text::body(s.hostname.clone())))
-            .add(settings::item(fl!("iliada"), widget::text::body(s.version.clone())));
+            .add(settings::item(fl!("iliada"), widget::text::body(s.version.clone())))
+            .add_maybe(computer_model().map(|m| settings::item(fl!("computer-model"), widget::text::body(m))));
         let section = match processor() {
             Some(p) => section.add(settings::item(fl!("processor"), widget::text::body(p))),
             None => section,
@@ -1522,6 +1569,9 @@ impl Panel {
             Some(gb) => section.add(settings::item(fl!("memory"), widget::text::body(fl!("memory-value", gb = gb)))),
             None => section,
         };
+        let section = section.add_maybe(storage().map(|(free, total)| {
+            settings::item(fl!("storage"), widget::text::body(fl!("storage-value", free = free, total = total)))
+        }));
         let (description, control): (String, Element<'_, Message>) = match &self.report {
             None => {
                 (fl!("report-desc"), widget::button::standard(fl!("save-report")).on_press(Message::SaveReport).into())
@@ -1644,6 +1694,54 @@ fn memory_gb() -> Option<u64> {
     Some(kb.div_ceil(1024 * 1024))
 }
 
+/// The computer's model, as its maker calls it.
+fn computer_model() -> Option<String> {
+    let read = |f: &str| std::fs::read_to_string(format!("/sys/class/dmi/id/{f}")).unwrap_or_default();
+    // Lenovo puts the name people know in the version ("ThinkPad X1").
+    let product = if read("sys_vendor").trim() == "LENOVO" { read("product_version") } else { read("product_name") };
+    maker_and_model(&read("sys_vendor"), &product)
+}
+
+/// Maker and product in one name, said once. `None` for a computer put
+/// together from parts, whose board says "To Be Filled By O.E.M.".
+fn maker_and_model(maker: &str, product: &str) -> Option<String> {
+    let known = |s: &str| {
+        let s = s.trim();
+        let low = s.to_lowercase();
+        let blank = ["", "none", "default string", "not applicable", "not specified", "invalid", "unknown", "o.e.m."];
+        let filler = ["to be filled", "system manufacturer", "system product name", "system version"];
+        (!blank.contains(&low.as_str()) && !filler.iter().any(|f| low.starts_with(f))).then(|| s.to_owned())
+    };
+    let product = known(product)?;
+    let Some(maker) = known(maker) else { return Some(product) };
+    let first = maker.split_whitespace().next().unwrap_or_default().to_lowercase();
+    if product.to_lowercase().starts_with(&first) { Some(product) } else { Some(format!("{maker} {product}")) }
+}
+
+/// Free and total space of this computer's disk, in gigabytes as sold.
+/// Asked at most every ten seconds: the page is drawn far more often.
+fn storage() -> Option<(u64, u64)> {
+    type Answer = (std::time::Instant, Option<(u64, u64)>);
+    static LAST: std::sync::Mutex<Option<Answer>> = std::sync::Mutex::new(None);
+    let mut last = LAST.lock().ok()?;
+    if let Some((when, value)) = *last
+        && when.elapsed().as_secs() < 10
+    {
+        return value;
+    }
+    let out = std::process::Command::new("df").args(["-B1", "--output=avail,size", "/"]).output().ok();
+    let value = out.and_then(|o| free_and_total(&String::from_utf8_lossy(&o.stdout)));
+    *last = Some((std::time::Instant::now(), value));
+    value
+}
+
+/// What `df` says: a title, then the free and the total bytes.
+fn free_and_total(df: &str) -> Option<(u64, u64)> {
+    let mut bytes = df.lines().nth(1)?.split_whitespace().map(|n| n.parse::<u64>().ok());
+    let (free, total) = (bytes.next()??, bytes.next()??);
+    (total > 0).then_some((free / 1_000_000_000, total.div_ceil(1_000_000_000)))
+}
+
 /// A style's name and one line about it, as Settings → Style shows them.
 fn style_names(style: Style) -> (String, String) {
     match style {
@@ -1676,7 +1774,9 @@ impl Panel {
             sign_in: None,
             error: None,
             notice: None,
+            restart_notice: None,
             tool_input: String::new(),
+            developer_services: false,
             backup_name: String::new(),
             backups: None,
             confirm: None,
@@ -1866,7 +1966,8 @@ impl Panel {
             Message::Progress(Progress::Event(e)) => match e {
                 Event::Log { line } => {
                     if let Some(job) = &mut self.job {
-                        job.line = line.chars().take(120).collect();
+                        // Only ever forward: nix downloads and builds by turns.
+                        job.step = job.step.max(crate::progress::step(&line));
                     }
                 }
                 Event::SignInCode { code, url } => {
@@ -1881,6 +1982,9 @@ impl Panel {
                 match (job, result) {
                     (Some(job), Ok(v)) => {
                         self.notice = success(&job.request, &v);
+                        if needs_restart(&job.request, &v) {
+                            self.restart_notice = self.notice.clone();
+                        }
                         if matches!(job.request, Request::AddTools { .. }) {
                             self.tool_input.clear();
                         }
@@ -1891,12 +1995,13 @@ impl Panel {
                             self.backups = None;
                         }
                     }
-                    (_, Err(e)) => self.error = Some(e),
+                    (_, Err(e)) => self.error = Some(crate::progress::in_plain_words(e)),
                     (None, Ok(_)) => {}
                 }
                 return load_status();
             }
             Message::ToolInput(s) => self.tool_input = s,
+            Message::DeveloperServices(show) => self.developer_services = show,
             Message::AddTool => {
                 let name = self.tool_input.trim().to_owned();
                 if iliada_system::settings::valid_tool_name(&name) && self.can_change() {
@@ -2226,6 +2331,9 @@ impl Panel {
             Message::LogOut => {
                 let _ = std::process::Command::new("cosmic-osd").arg("log-out").spawn();
             }
+            Message::Restart => {
+                let _ = std::process::Command::new("cosmic-osd").arg("restart").spawn();
+            }
             Message::OpenKeyboard => {
                 let _ = std::process::Command::new("cosmic-settings").arg("keyboard").spawn();
             }
@@ -2463,6 +2571,44 @@ mod tests {
     use super::*;
 
     #[test]
+    fn developer_services_show_by_themselves_only_when_one_is_used() {
+        let service = |name: &str, on| ServiceInfo { name: name.into(), description: String::new(), on, boot: on };
+        assert!(!developer_service_on(&[service("printing", true), service("docker", false)]));
+        assert!(developer_service_on(&[service("printing", false), service("docker", true)]));
+    }
+
+    #[test]
+    fn apps_are_listed_in_alphabetical_order() {
+        let mut apps: Vec<AppFacts> = ["Terminal", "agora", "Files", "Calculator"]
+            .map(|name| AppFacts::unsandboxed(name, name, policy::Source::BuiltIn))
+            .into();
+        by_name(&mut apps);
+        let names: Vec<&str> = apps.iter().map(|a| a.name.as_str()).collect();
+        assert_eq!(names, ["agora", "Calculator", "Files", "Terminal"]);
+    }
+
+    #[test]
+    fn the_model_is_named_as_people_know_it() {
+        let name = maker_and_model;
+        assert_eq!(name("Acme Inc.\n", "Notebook 14\n").as_deref(), Some("Acme Inc. Notebook 14"));
+        // The maker is not said twice.
+        assert_eq!(name("Acme", "ACME Notebook 14").as_deref(), Some("ACME Notebook 14"));
+        assert_eq!(name("To Be Filled By O.E.M.", "Notebook 14").as_deref(), Some("Notebook 14"));
+        // Made from parts: no line at all.
+        for blank in ["", "Default string", "System Product Name", "To be filled by O.E.M.", "None"] {
+            assert_eq!(name("Acme", blank), None, "{blank}");
+        }
+    }
+
+    #[test]
+    fn storage_is_read_from_df() {
+        assert_eq!(free_and_total("       Avail     1B-blocks\n120500000000 499963174912\n"), Some((120, 500)));
+        assert_eq!(free_and_total("Avail 1B-blocks\n0 0\n"), None);
+        assert_eq!(free_and_total("Avail 1B-blocks\n- -\n"), None);
+        assert_eq!(free_and_total(""), None);
+    }
+
+    #[test]
     fn cosmic_settings_takes_iliada_then_the_page() {
         assert_eq!(cosmic_settings_args(Page::Updates), ["iliada", "updates"]);
         assert_eq!(cosmic_settings_args(Page::Assistant), ["iliada", "homer"]);
@@ -2472,5 +2618,13 @@ mod tests {
             assert_eq!(id, p.id());
             assert_ne!(format!("iliada-{id}").as_str(), "iliada", "0.2.6 passed one glued argument");
         }
+    }
+
+    #[test]
+    fn only_an_installed_update_asks_for_a_restart() {
+        let done = |updated| serde_json::json!({ "updated": updated, "version": "0.2.20" });
+        assert!(needs_restart(&Request::UpdateSystem, &done(true)));
+        assert!(!needs_restart(&Request::UpdateSystem, &done(false)));
+        assert!(!needs_restart(&Request::UpdateApps, &done(true)));
     }
 }

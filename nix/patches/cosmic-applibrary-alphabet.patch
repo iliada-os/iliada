@@ -1,0 +1,67 @@
+diff --git a/src/app.rs b/src/app.rs
+index c579d35..5a40a2a 100644
+--- a/src/app.rs
++++ b/src/app.rs
+@@ -590,7 +590,7 @@ impl CosmicAppLibrary {
+         .filter(|d| d.exec.is_some())
+         .map(Arc::new)
+         .collect();
+-        self.all_entries.sort_by(|a, b| a.name.cmp(&b.name));
++        self.all_entries.sort_by_cached_key(|app| place_of(&app.name));
+ 
+         self.entry_path_input =
+             self.config
+@@ -642,7 +642,7 @@ impl CosmicAppLibrary {
+             iced::Task::perform(
+                 async move {
+                     let mut apps = config.filtered(cur_group, &input, &all_entries);
+-                    apps.sort_by(|a, b| a.name.cmp(&b.name));
++                    apps.sort_by_cached_key(|app| place_of(&app.name));
+                     (input, apps)
+                 },
+                 |(input, apps)| Message::FilterApps(input, apps),
+@@ -1929,3 +1929,44 @@ impl cosmic::Application for CosmicAppLibrary {
+         (self_, Task::batch([dummy_task, task]))
+     }
+ }
++
++/// Where a name goes in the alphabet: capitals and Greek accents do not
++/// count, so "agora" comes first and not after "Welcome".
++fn place_of(name: &str) -> (String, String) {
++    let plain = name
++        .to_lowercase()
++        .chars()
++        .map(|c| match c {
++            'ά' => 'α',
++            'έ' => 'ε',
++            'ή' => 'η',
++            'ί' | 'ϊ' | 'ΐ' => 'ι',
++            'ό' => 'ο',
++            'ύ' | 'ϋ' | 'ΰ' => 'υ',
++            'ώ' => 'ω',
++            c => c,
++        })
++        .collect();
++    (plain, name.to_owned())
++}
++
++#[cfg(test)]
++mod iliada_tests {
++    use super::place_of;
++
++    #[test]
++    fn apps_are_in_the_order_of_the_alphabet() {
++        let sorted = |mut names: Vec<&'static str>| {
++            names.sort_by_cached_key(|name| place_of(name));
++            names
++        };
++        assert_eq!(
++            sorted(vec!["Welcome", "Calculator", "agora", "Files"]),
++            ["agora", "Calculator", "Files", "Welcome"]
++        );
++        assert_eq!(
++            sorted(vec!["Ρυθμίσεις", "Έγγραφα", "Αρχεία", "Ήχος"]),
++            ["Αρχεία", "Έγγραφα", "Ήχος", "Ρυθμίσεις"]
++        );
++    }
++}

@@ -60,7 +60,8 @@ always wins. A file that cannot be read means off.
 
 ### 3. Visible, stoppable, confirmed, logged
 A banner, "Homer is controlling <App>", stays on screen while he works,
-with Stop. **Super+Escape** (and `iliada-control stop`) ends it at once;
+with Stop. **Super+Escape** (and `iliada-control stop`) ends it at once
+(when Homer is not using an app, Super+Escape locks the screen);
 Homer lets go until the person sends a new message. He asks before
 anything that sends, submits, deletes, posts or pays, even in Auto mode
 and even when the app was already allowed. Permission prompts, password

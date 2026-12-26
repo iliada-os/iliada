@@ -1,0 +1,86 @@
+diff --git a/src/main.rs b/src/main.rs
+index b184f8e..6d25018 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -3109,6 +3109,7 @@ impl Application for App {
+                     .on_auto_scroll(Message::AutoScroll)
+                     .on_changed(Message::TabChanged(tab_id))
+                     .has_context_menu(tab.context_menu_open)
++                    .vim(self.config.vim_bindings)
+                     .on_context_menu(move |open| Message::TabContextMenu(tab_id, open));
+                 if self.config.highlight_current_line {
+                     text_box = text_box.highlight_current_line();
+diff --git a/src/text_box.rs b/src/text_box.rs
+index fd82d9f..1b00860 100644
+--- a/src/text_box.rs
++++ b/src/text_box.rs
+@@ -54,6 +54,7 @@ pub struct TextBox<'a, Message> {
+     on_context_menu: Option<Box<dyn Fn(bool) -> Message + 'a>>,
+     highlight_current_line: bool,
+     line_numbers: bool,
++    vim: bool,
+ }
+ 
+ impl<'a, Message> TextBox<'a, Message>
+@@ -74,6 +75,7 @@ where
+             on_context_menu: None,
+             highlight_current_line: false,
+             line_numbers: false,
++            vim: false,
+         }
+     }
+ 
+@@ -112,6 +114,12 @@ where
+         self
+     }
+ 
++    /// Vim's keys are on, and Esc is one of them.
++    pub fn vim(mut self, vim: bool) -> Self {
++        self.vim = vim;
++        self
++    }
++
+     pub fn highlight_current_line(mut self) -> Self {
+         self.highlight_current_line = true;
+         self
+@@ -1084,8 +1092,11 @@ where
+                     shell.capture_event();
+                 }
+                 Named::Escape => {
++                    let selected = editor.selection() != Selection::None;
+                     editor.action(Action::Escape);
+-                    shell.capture_event();
++                    if keeps_escape(selected, self.vim, self.has_context_menu) {
++                        shell.capture_event();
++                    }
+                 }
+                 Named::Enter => {
+                     editor.action(Action::Enter);
+@@ -1505,6 +1516,12 @@ fn selection_edge(motion: Motion, selected: Option<(Cursor, Cursor)>) -> Option<
+     }
+ }
+ 
++/// Whether the text has a use for Esc. When it has none, Esc leaves full
++/// screen or closes the find bar: the text took every one of them.
++fn keeps_escape(selected: bool, vim: bool, menu_open: bool) -> bool {
++    selected || vim || menu_open
++}
++
+ /// How far Ctrl+Backspace goes: a word, or with Shift to the start of the
+ /// line, as in browsers. The desktop sends that for Command Backspace.
+ fn backspace_motion(held: Modifiers) -> Motion {
+@@ -1519,6 +1536,14 @@ fn backspace_motion(held: Modifiers) -> Motion {
+ mod iliada_tests {
+     use super::*;
+ 
++    #[test]
++    fn esc_is_free_to_leave_full_screen() {
++        assert!(!keeps_escape(false, false, false));
++        assert!(keeps_escape(true, false, false));
++        assert!(keeps_escape(false, true, false));
++        assert!(keeps_escape(false, false, true));
++    }
++
+     #[test]
+     fn command_backspace_clears_to_the_start_of_the_line() {
+         assert_eq!(backspace_motion(Modifiers::CTRL), Motion::LeftWord);

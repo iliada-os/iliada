@@ -155,7 +155,32 @@ in
             patch -d "$lc" -p1 < ${libcosmicPatch}
           '';
         });
-        patchLibcosmic = patchLibcosmicWith ../patches/libcosmic-window-buttons.patch;
+        # While an app asks something ("Save changes?"), typing no longer
+        # reaches the text behind the question.
+        patchLibcosmic = pkg: patchQuietExit (patchMenuKeys (patchHover (patchWindows pkg)));
+        # With Mac shortcuts on, menus say ⌘C and not "Ctrl + C".
+        # Command Backspace clears a text field up to its start.
+        patchMenuKeys = pkg:
+          patchLibcosmicWith ../patches/libcosmic-delete-to-start.patch
+            (patchLibcosmicWith ../patches/libcosmic-mac-key-names.patch pkg);
+        patchWindows = pkg:
+          patchLibcosmicWith ../patches/libcosmic-dialog-keys.patch
+            (patchLibcosmicWith ../patches/libcosmic-window-buttons.patch pkg);
+        # A button lights up when the pointer is on it and goes out when it
+        # leaves, also when a menu above it closed. The bar's icons stayed lit.
+        patchHover = patchLibcosmicWith ../patches/libcosmic-button-hover.patch;
+        # Apps now and then crashed as they closed.
+        patchQuietExit = pkg: pkg.overrideAttrs (old: {
+          postPatch = (old.postPatch or "") + ''
+            iw=
+            for f in "$cargoDepsCopy"/iced_winit-*/src/platform_specific/wayland/event_loop/mod.rs \
+                     "$cargoDepsCopy"/*/iced_winit-*/src/platform_specific/wayland/event_loop/mod.rs; do
+              [ -f "$f" ] && iw=''${f%/src/platform_specific/wayland/event_loop/mod.rs}
+            done
+            chmod -R u+w "$iw"
+            patch -d "$iw" -p1 < ${../patches/iced-winit-quiet-exit.patch}
+          '';
+        });
         # The app's own name as Iliada gives it ("Files", not "COSMIC Files")
         # in its window title and About, in English and Greek, as in the dock
         # (renamedApps). Extra sed commands ($2) come first.
@@ -169,12 +194,47 @@ in
         });
       in {
         cosmic-files = patchLibcosmic (plainName "" (prev.cosmic-files.overrideAttrs (old: {
-          patches = (old.patches or [ ]) ++ [ ../patches/cosmic-files-app-bundles.patch ];
+          patches = (old.patches or [ ]) ++ [
+            ../patches/cosmic-files-app-bundles.patch
+            # A file that no app opens: ask which app, not nothing at all.
+            ../patches/cosmic-files-ask-how-to-open.patch
+            # While a question is open, keys are for it: Delete trashed the
+            # file behind it. And its Open button is never cut off.
+            ../patches/cosmic-files-keys-for-the-question.patch
+            # A double-clicked archive unpacks beside itself, into one folder.
+            ../patches/cosmic-files-unpack-here.patch
+            # ⌘Z takes back the last thing: deleted, renamed, moved, made.
+            ../patches/cosmic-files-undo.patch
+          ];
         })));
-        cosmic-edit = patchLibcosmic (plainName "" prev.cosmic-edit);
+        # A new document is offered a name to save it under, and Esc cancels
+        # the question about saving. The left and right arrows leave selected
+        # text at its start or end, and Command Backspace clears the line.
+        cosmic-edit = patchLibcosmic (plainName "" (prev.cosmic-edit.overrideAttrs (old: {
+          patches = (old.patches or [ ]) ++ [
+            ../patches/cosmic-edit-esc-cancels.patch
+            ../patches/cosmic-edit-arrows-leave-selection.patch
+            # Line numbers are for code; notes start without them.
+            ../patches/cosmic-edit-notes-without-line-numbers.patch
+            ../patches/cosmic-edit-esc-leaves-full-screen.patch
+          ];
+          postPatch = (old.postPatch or "") + ''
+            substituteInPlace src/main.rs --replace-fail \
+              'None => (String::new(), None),' \
+              'None => (format!("{}.txt", fl!("new-document")), None),'
+          '';
+        })));
         cosmic-term = patchLibcosmic (plainName "" prev.cosmic-term);
-        cosmic-player = patchLibcosmic (plainName "" prev.cosmic-player);
-        cosmic-viewer = patchLibcosmic (plainName "s/COSMIC Viewer/Photos/; s/την Προβολή εικόνων COSMIC/τις Φωτογραφίες/; s/Προβολή εικόνων COSMIC/Φωτογραφίες/;" prev.cosmic-viewer);
+        # On a slow disk the first video showed a music note and no picture,
+        # and its own full screen came back without a title bar.
+        cosmic-player = patchLibcosmic (plainName "" (prev.cosmic-player.overrideAttrs (old: {
+          patches = (old.patches or [ ]) ++ [ ../patches/cosmic-player-slow-start-and-full-screen.patch ];
+        })));
+        cosmic-viewer = patchLibcosmic (plainName "s/COSMIC Viewer/Photos/; s/την Προβολή εικόνων COSMIC/τις Φωτογραφίες/; s/Προβολή εικόνων COSMIC/Φωτογραφίες/;" (prev.cosmic-viewer.overrideAttrs (old: {
+          # Photos without a picture says what it is for, and Command Z
+          # brings back a picture that was moved to the Trash.
+          patches = (old.patches or [ ]) ++ [ ../patches/cosmic-viewer-empty-and-undo.patch ];
+        })));
         cosmic-monitor = patchLibcosmic (plainName "s/COSMIC Monitor/System Monitor/; s/Εποπτεία COSMIC/Εποπτεία συστήματος/;" prev.cosmic-monitor);
         # File dialogs (Open, Save) come from the desktop portal.
         # The screenshot permission question shows COSMIC's camera, not a blank square.
@@ -211,17 +271,53 @@ in
             # A slow first sign-in can take longer than five seconds before
             # the notification daemon is listening.
             ../patches/cosmic-panel-notifications-wait.patch
+            # A new style is many settings files, written one after another.
+            # The bar and dock closed and started again for each; now they
+            # wait for the last one and change once.
+            ../patches/cosmic-panel-settled-settings.patch
+            # The old bar and dock stay on the screen, as a picture, until the
+            # new ones have drawn themselves. There were none for a second or
+            # two after every change of style.
+            ../patches/cosmic-panel-keep-the-old-bar.patch
           ];
         });
-        cosmic-applets = prev.cosmic-applets.overrideAttrs (old: {
+        # A new wallpaper is drawn over the old one. COSMIC took the old one
+        # away first, and the screen was grey while the picture loaded.
+        cosmic-bg = prev.cosmic-bg.overrideAttrs (old: {
+          patches = (old.patches or [ ]) ++ [ ../patches/cosmic-bg-keep-old-picture.patch ];
+        });
+        # Opening the workspace overview again just after closing it crashed
+        # it: a picture still on its way from the first time was used in the
+        # second.
+        cosmic-workspaces-epoch = prev.cosmic-workspaces-epoch.overrideAttrs (old: {
+          patches = (old.patches or [ ]) ++ [ ../patches/cosmic-workspaces-old-frames.patch ];
+        });
+        cosmic-applets = patchHover (prev.cosmic-applets.overrideAttrs (old: {
           patches = (old.patches or [ ]) ++ [
             ../patches/cosmic-app-list-new-apps.patch
+            # The dock's menus: another icon's opens at the first click, they
+            # close once something is chosen, and an app that has only one
+            # window does not offer a new one. Open and Save windows and the
+            # system's questions get no icon of their own.
+            ../patches/cosmic-app-list-one-menu.patch
+            # An app that takes its time to open: its icon hops until the
+            # window comes, and another click does not open it twice.
+            ../patches/cosmic-app-list-starting.patch
             # As on a Mac, the top bar shows the keyboard layout ("us") only
             # when there is more than one to switch between.
             ../patches/cosmic-applets-input-sources-one-layout.patch
             # Search and Applications asked the theme for a 24 px icon, then
             # the dock drew it at 48, so those two looked soft.
             ../patches/cosmic-panel-button-icon-size.patch
+            # Search in the top bar is a magnifier, as on a Mac.
+            ../patches/cosmic-applets-search-icon.patch
+            # No brightness sliders (at 0% and "NaN%") on a computer whose
+            # screen and keyboard cannot be dimmed.
+            ../patches/cosmic-applets-no-light-no-slider.patch
+            # Sleep, Restart and Shut Down in words, not only as icons.
+            ../patches/cosmic-applets-power-words.patch
+            # With Mac shortcuts on, the power menu names those keys.
+            ../patches/cosmic-applets-power-mac-keys.patch
           ];
           # The dock's menu in a Mac's words: Open, not Run, and Keep in
           # Dock, not Pin to app tray.
@@ -235,11 +331,17 @@ in
               --replace-fail "run = Εκτέλεση" "run = Άνοιγμα" \
               --replace-fail "run-on = Εκτέλεση με" "run-on = Άνοιγμα με"
           '';
-        });
+        }));
+        # Applications in the order of the alphabet: "agora" first, not last.
+        cosmic-applibrary = patchHover (prev.cosmic-applibrary.overrideAttrs (old: {
+          patches = (old.patches or [ ]) ++ [ ../patches/cosmic-applibrary-alphabet.patch ];
+        }));
         cosmic-notifications = prev.cosmic-notifications.overrideAttrs (old: {
           patches = (old.patches or [ ]) ++ [
             ../patches/cosmic-notifications-iliada.patch
             ../patches/cosmic-notifications-panel-wait.patch
+            # Messages stay 5 seconds, not 3, and urgent ones until closed.
+            ../patches/cosmic-notifications-reading-time.patch
           ];
         });
         # A sandboxed app's window that does not name itself (Google Chrome's
@@ -264,6 +366,32 @@ in
             ../patches/cosmic-comp-full-screen-button.patch
             # Mac shortcuts, from the shortcuts' `mac` key (installed below).
             ../patches/cosmic-comp-mac-shortcuts.patch
+            # A new style starts the bar and the dock again, and each took
+            # the keyboard as it came up: Esc and the shortcuts did nothing
+            # until the window was clicked.
+            ../patches/cosmic-comp-bar-no-focus.patch
+            # Full screen: touching an edge of the screen brings back the bar
+            # or the dock that lives there, as on a Mac.
+            ../patches/cosmic-comp-full-screen-bars.patch
+            # Mac shortcuts: ⌘C, ⌘V, ⌘W... in every app, with the real Ctrl
+            # key left alone (Ctrl+C still stops a command in a terminal).
+            ../patches/cosmic-comp-mac-app-keys.patch
+            # Esc closes an open menu of the bar or the dock.
+            ../patches/cosmic-comp-esc-closes-menus.patch
+            # No frosted glass without a graphics chip (most virtual
+            # machines): slow there, and it crashed the whole desktop while
+            # the workspace overview was open.
+            ../patches/cosmic-comp-no-glass-without-chip.patch
+            # The window in front has coloured buttons, not grey ones, also
+            # when the system draws its title bar (Chrome's first windows).
+            ../patches/cosmic-comp-title-bar-in-front.patch
+            # The magnifier's close button turns it off. It hid its bar for
+            # ever and left the screen big.
+            ../patches/cosmic-comp-magnifier-off.patch
+            # In apps from agora too: Esc leaves full screen, Command W closes
+            # a window that has no tabs, and Command Backspace clears up to
+            # the start of the line.
+            ../patches/cosmic-comp-every-app.patch
           ];
           env = (old.env or { }) // { CARGO_PROFILE_RELEASE_LTO = "thin"; };
           # On a PC with a graphics chip, GTK 4 apps (Calculator, Text Editor,
@@ -314,6 +442,15 @@ in
             ../patches/cosmic-settings-window-title.patch
             # Wallpaper: show the one in use, which is listed through a link.
             ../patches/cosmic-settings-wallpaper-in-use.patch
+            # One About page, Iliada's: COSMIC's was there too, under System.
+            ../patches/cosmic-settings-one-about.patch
+            # One Esc closes the search, not two.
+            ../patches/cosmic-settings-esc-closes-search.patch
+            # Search finds pages by name ("appearance"), takes words with a
+            # space, and says so when there is nothing.
+            ../patches/cosmic-settings-search-pages.patch
+            # Esc cancels a question, typing stays in it; adding a person.
+            ../patches/cosmic-settings-questions-and-users.patch
           ];
           postPatch = (old.postPatch or "") + ''
             cp -r ${iliadaSource} iliada
@@ -327,14 +464,30 @@ in
             sed -i 's/^    \.launcher = Άνοιγμα γραμμής εκκίνησης$/    .launcher = Άνοιγμα αναζήτησης/' i18n/el/cosmic_settings.ftl
             # The Greek sidebar kept the English name.
             sed -i 's/^bluetooth = Bluetooth$/bluetooth = Μπλουτούθ/' i18n/el/cosmic_settings.ftl
+            sh ${../plain-words.sh}
           '';
           cargoDeps = final.rustPlatform.importCargoLock {
             lockFile = ../patches/cosmic-settings-iliada.Cargo.lock;
-            allowBuiltinFetchGit = true;
+            outputHashes = import ../git-libraries.nix { inherit lib; } ../patches/cosmic-settings-iliada.Cargo.lock;
           };
           # The Iliada account's backups are compressed with zstd.
           buildInputs = (old.buildInputs or [ ]) ++ [ final.zstd ];
         }));
+        # The password box, in plain words ("Authentication Required").
+        cosmic-osd = prev.cosmic-osd.overrideAttrs (old: {
+          postPatch = (old.postPatch or "") + ''
+            words() { # <language> <message> <words>
+              grep -q "^$2 = " "i18n/$1/cosmic_osd.ftl"
+              sed -i "s/^$2 = .*/$2 = $3/" "i18n/$1/cosmic_osd.ftl"
+            }
+            words en authentication-required "Enter your password"
+            words en authenticate "OK"
+            words en invalid-password "That password is not right. Try again."
+            words el authentication-required "Δώστε τον κωδικό σας"
+            words el authenticate "OK"
+            words el invalid-password "Ο κωδικός δεν είναι σωστός. Δοκιμάστε ξανά."
+          '';
+        });
         # Every COSMIC app is built with this hook, which points at COSMIC
         # Settings' theme files. Give it the stock COSMIC Settings (same
         # theme files) so the other apps stay byte-identical to nixpkgs and
@@ -345,7 +498,11 @@ in
         # Document Reader OCR: English, Greek, and a few common languages
         # (every language together is ~1 GB). More can be added later by
         # widening this list. The live ISO leaves the reader out entirely.
-        cosmic-reader = patchLibcosmic (prev.cosmic-reader.override {
+        # Its search found the words and showed nothing, Ctrl+F was taken for
+        # F, full screen had no way out, and a damaged file was an empty
+        # window. (Its libcosmic is older, from before the buttons that stayed
+        # lit.)
+        cosmic-reader = patchWindows ((prev.cosmic-reader.override {
           tesseract = final.tesseract.override {
             enableLanguages = [
               "eng"
@@ -356,7 +513,9 @@ in
               "spa"
             ];
           };
-        });
+        }).overrideAttrs (old: {
+          patches = (old.patches or [ ]) ++ [ ../patches/cosmic-reader-search-and-full-screen.patch ];
+        }));
         # The login screen shows a picture of its own until someone has signed
         # in once (it shows each person's wallpaper after that): Iliada's
         # default wallpaper instead of COSMIC's nebula, so a new install
@@ -367,6 +526,8 @@ in
           patches = (old.patches or [ ]) ++ [
             ../patches/cosmic-greeter-people.patch
             ../patches/cosmic-greeter-avatar.patch
+            # After a wrong password: still in the box, and a readable message.
+            ../patches/cosmic-greeter-try-again.patch
           ];
           postPatch = (old.postPatch or "") + ''
             # res/background.jpg in 1.11, .png upstream; the image is read by
@@ -391,6 +552,7 @@ in
         "cosmic-reader"
         "cosmic-applets"
         "cosmic-notifications"
+        "cosmic-applibrary"
         "cosmic-greeter"
         "xdg-desktop-portal-cosmic"
       ] (name: quick prev.${name}));
@@ -563,6 +725,9 @@ in
             Videos,
         ]
         EOF
+        # Open and Save windows without the details panel (kinds of file,
+        # who may read them); their menu still has it.
+        echo '(show_details: false)' > $files/dialog
         apps=$out/share/applications
         mkdir -p $apps
         # COSMIC's apps by plain names ("Files", not "COSMIC Files"), and
@@ -593,6 +758,18 @@ in
         ${lib.concatMapStrings ({ pkg, id, name, el, about, aboutEl }: ''
           rename ${pkg}/share/applications/${id}.desktop "${name}" "${el}" "${about}" "${aboutEl}"
         '') renamedApps}
+        # Settings opens once (the dock then offers no New Window).
+        settings=$apps/com.system76.CosmicSettings.desktop
+        if [ -f "$settings" ] && ! grep -q '^SingleMainWindow=' "$settings"; then
+          sed -i '/^\[Desktop Entry\]$/a SingleMainWindow=true' "$settings"
+        fi
+        # Media Player plays music, but only said so for videos: a song in
+        # Files opened nothing.
+        player=$apps/com.system76.CosmicPlayer.desktop
+        if [ -f "$player" ] && ! grep -q '^MimeType=.*audio/mpeg' "$player"; then
+          sed -i '/^MimeType=/ s#;*$#;audio/mpeg;audio/mp4;audio/x-m4a;audio/aac;audio/ogg;audio/x-vorbis+ogg;audio/x-opus+ogg;audio/flac;audio/x-flac;audio/wav;audio/x-wav;audio/vnd.wave;audio/webm;audio/x-ms-wma;audio/x-aiff;audio/x-matroska;#' "$player"
+          grep -q '^MimeType=.*audio/mpeg' "$player"
+        fi
         for icon in ${../branding/cosmic-icons}/*.svg; do
           id=$(basename "$icon" .svg)
           install -Dm644 "$icon" $out/share/icons/hicolor/scalable/apps/$id.svg
@@ -641,7 +818,7 @@ in
         EOF
         # Iliada's search (Spotlight for Iliada) in place of COSMIC's
         # launcher: Super shows it, Super+O asks Homer, Super+V is the
-        # clipboard history, Super+Escape stops Homer in an app. Tiling's "toggle orientation" moves from Super+O to
+        # clipboard history, Super+Escape stops Homer in an app, or else locks the screen. Tiling's "toggle orientation" moves from Super+O to
         # Super+Shift+O. Alt+Space still opens Homer's quick panel
         # (Super+Space stays the keyboard-layout switch). Super+N opens the
         # Notification Center, Super+Shift+N switches Do Not Disturb, Print
@@ -660,7 +837,7 @@ in
             (modifiers: [Super], key: "o"): Spawn("iliada-search homer"),
             (modifiers: [Super, Shift], key: "o"): ToggleOrientation,
             (modifiers: [Super], key: "v"): Spawn("iliada-search clipboard"),
-            (modifiers: [Super], key: "Escape"): Spawn("iliada-control stop"),
+            (modifiers: [Super], key: "Escape"): Spawn("iliada-control stop-or-lock"),
             (modifiers: [Alt], key: "space"): Spawn("iliada-ask"),
             (modifiers: [Super], key: "n"): Spawn("iliada-notification-center toggle"),
             (modifiers: [Super, Shift], key: "n"): Spawn("iliada dnd toggle"),
@@ -669,9 +846,11 @@ in
         EOF
         # Mac shortcuts (Settings, Keyboard, Keyboard shortcuts; off until
         # turned on): the compositor puts these over COSMIC's defaults, and
-        # the person's own shortcuts still win. Written with Super as the ⌘
-        # key; when ⌘ works as Control in apps, the compositor swaps Super and
-        # Ctrl here so they stay on the same keys.
+        # the person's own shortcuts still win. COSMIC's shortcuts on ⌘ with a
+        # letter, digit or arrow make room: ⌘C, ⌘N, ⌘W and so on go to the
+        # app (cosmic-comp-mac-app-keys.patch). Written with Super as the ⌘
+        # key; when the ⌘ and Ctrl keys are swapped, the compositor swaps
+        # them here too, so they stay on the same keys.
         cat > $keys/mac <<'EOF'
         {
             (modifiers: [Super], key: "space"): Spawn("iliada-search"),
@@ -687,6 +866,11 @@ in
             (modifiers: [Super, Ctrl], key: "q"): System(LockScreen),
             (modifiers: [Super, Shift], key: "q"): System(LogOut),
             (modifiers: [Super, Alt], key: "Escape"): Close,
+            (modifiers: [Super], key: "q"): Close,
+            (modifiers: [Super, Ctrl], key: "n"): Spawn("iliada-notification-center toggle"),
+            (modifiers: [Super, Shift], key: "v"): Spawn("iliada-search clipboard"),
+            (modifiers: [Super, Alt], key: "equal"): ZoomIn,
+            (modifiers: [Super, Alt], key: "minus"): ZoomOut,
             (modifiers: [], key: "F3"): System(WorkspaceOverview),
             (modifiers: [Ctrl], key: "Up"): System(WorkspaceOverview),
             (modifiers: [Ctrl], key: "Left"): PreviousWorkspace,
@@ -755,6 +939,9 @@ in
     # Something asks for the portal before the desktop is up, and COSMIC's
     # crashed without a screen, taking the portal with it (no file dialogs
     # or dark mode for apps, for minutes). It waits until there is one.
+    # On a slow computer its first start took longer than the usual 90
+    # seconds. It was stopped, and dialogs stayed away until the next sign-in.
+    systemd.user.services."org.freedesktop.impl.portal.desktop.cosmic".serviceConfig.TimeoutStartSec = "5min";
     systemd.user.services."org.freedesktop.impl.portal.desktop.cosmic".serviceConfig.ExecStartPre =
       pkgs.writeShellScript "wait-for-the-desktop" ''
         for _ in $(${pkgs.coreutils}/bin/seq 100); do
@@ -787,164 +974,14 @@ in
     systemd.user.services.iliada-look = {
       description = "Iliada's look: its style's theme";
       wantedBy = [ "default.target" ];
-      path = [ pkgs.diffutils pkgs.gawk ];
+      path = [ pkgs.diffutils pkgs.gawk pkgs.gnugrep pkgs.gnused ];
       serviceConfig = {
         Type = "oneshot";
         # An update waits for it: never for ever.
-        TimeoutStartSec = "2min";
+        TimeoutStartSec = "5min";
       };
-      script = ''
-        base=''${XDG_CONFIG_HOME:-$HOME/.config}/cosmic
-        sys=/run/current-system/sw/share/cosmic
-        saved=''${XDG_STATE_HOME:-$HOME/.local/state}/iliada/look
-        # Write each theme key the way cosmic-config does, so the running
-        # panel never sees an empty folder. Deleting the live theme and
-        # copying it back made the panel log a theme read error.
-        put_theme_key() {
-          mkdir -p "$2/.atomicwrite-iliada"
-          cp -L "$1" "$2/.atomicwrite-iliada/$(basename "$1")"
-          chmod u+w "$2/.atomicwrite-iliada/$(basename "$1")"
-          mv "$2/.atomicwrite-iliada/$(basename "$1")" "$2/$(basename "$1")"
-        }
-        # Someone who picked a style keeps it: only the default style's own
-        # theme follows a newer Iliada. (Their theme can be the same as the
-        # one saved here, if it was the default when they picked it.)
-        style=$(tr -d '"[:space:]' < "$base/org.iliada.Style/v1/style" 2>/dev/null || true)
-        follows=true
-        case "$style" in ""|mac) ;; *) follows=false ;; esac
-        for id in ${themeIds}; do
-          for v in v1 v2; do
-            src=$sys/$id/$v
-            [ -d "$src" ] || continue
-            dst=$base/$id/$v
-            was=$saved/$id/$v
-            mkdir -p "$dst" "$was"
-            if [ -z "$(ls -A "$dst")" ] || { $follows && [ -d "$was" ] && diff -rq "$dst" "$was" >/dev/null; }; then
-              for f in "$src"/*; do
-                [ -f "$f" ] || continue
-                put_theme_key "$f" "$dst"
-                put_theme_key "$f" "$was"
-              done
-              rmdir "$dst/.atomicwrite-iliada" "$was/.atomicwrite-iliada" 2>/dev/null || true
-            fi
-          done
-        done
-        # Apps built on an older libcosmic (Document Reader) read the theme's
-        # version 1, with colours as numbers instead of "#RRGGBBAA". Iliada
-        # wrote only version 2, so they saved COSMIC's own theme there and
-        # drew in its cyan. Keep version 1 a copy of the person's theme (as
-        # Settings does when the style changes).
-        for id in com.system76.CosmicTheme.Dark com.system76.CosmicTheme.Light; do
-          if [ -d "$base/$id/v2" ]; then
-            mkdir -p "$base/$id/v1"
-            for f in "$base/$id/v2"/*; do
-              if [ -f "$f" ]; then
-                gawk '{
-                  while (match($0, /"#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?"/)) {
-                    h = substr($0, RSTART + 2, RLENGTH - 3)
-                    a = length(h) == 8 ? strtonum("0x" substr(h, 7, 2)) / 255 : 1
-                    c = sprintf("(red: %.7f, green: %.7f, blue: %.7f, alpha: %.7f)", strtonum("0x" substr(h, 1, 2)) / 255, strtonum("0x" substr(h, 3, 2)) / 255, strtonum("0x" substr(h, 5, 2)) / 255, a)
-                    $0 = substr($0, 1, RSTART - 1) c substr($0, RSTART + RLENGTH)
-                  }
-                  print
-                }' "$f" > "$base/$id/v1/.$(basename "$f").new"
-                mv "$base/$id/v1/.$(basename "$f").new" "$base/$id/v1/$(basename "$f")"
-              fi
-            done
-          fi
-        done
-        # Dark mode for a new person. Leave a choice they already made.
-        mode=$base/com.system76.CosmicTheme.Mode/v1
-        sys_mode=$sys/com.system76.CosmicTheme.Mode/v1
-        if [ ! -e "$mode/is_dark" ] && [ -f "$sys_mode/is_dark" ]; then
-          mkdir -p "$mode"
-          cp -L "$sys_mode/is_dark" "$mode"/
-          if [ -f "$sys_mode/auto_switch" ] && [ ! -e "$mode/auto_switch" ]; then
-            cp -L "$sys_mode/auto_switch" "$mode"/
-          fi
-          chmod -R u+w "$mode"
-        fi
-        # Early versions let COSMIC save its built-in dock settings at the
-        # first sign-in, with no room kept for the dock, so maximised windows
-        # went under it. Settings has no switch for this, so put it right
-        # once. Written as cosmic-config does, so the running dock sees it.
-        dockcfg=$base/com.system76.CosmicPanel.Dock/v1
-        if [ ! -e "$saved/dock-space" ] && [ "$(cat "$dockcfg/exclusive_zone" 2>/dev/null)" = false ]; then
-          mkdir -p "$dockcfg/.atomicwrite-iliada"
-          printf true > "$dockcfg/.atomicwrite-iliada/exclusive_zone"
-          mv "$dockcfg/.atomicwrite-iliada/exclusive_zone" "$dockcfg/exclusive_zone"
-          rmdir "$dockcfg/.atomicwrite-iliada"
-        fi
-        mkdir -p "$saved" && touch "$saved/dock-space"
-        # Files makes these on first open; if the large one is missing, the
-        # first pictures in a folder stay blank.
-        mkdir -p "$HOME/.cache/thumbnails/normal" "$HOME/.cache/thumbnails/large" \
-          "$HOME/.cache/thumbnails/x-large" "$HOME/.cache/thumbnails/xx-large"
-        # Mac shortcuts stay off until Settings turns them on, but the
-        # compositor must find the key: without it, it logs an error and
-        # Super+Space stays the layout switch. Workspaces also needs the
-        # rest of the compositor defaults; a missing key makes its load fail.
-        comp=$base/com.system76.CosmicComp/v1
-        sys_comp=$sys/com.system76.CosmicComp/v1
-        mkdir -p "$comp"
-        if [ -d "$sys_comp" ]; then
-          for src in "$sys_comp"/*; do
-            [ -f "$src" ] || continue
-            key=$(basename "$src")
-            case "$key" in .*) continue ;; esac
-            if [ ! -e "$comp/$key" ]; then
-              mkdir -p "$comp/.atomicwrite-iliada"
-              cp -L "$src" "$comp/.atomicwrite-iliada/$key"
-              mv "$comp/.atomicwrite-iliada/$key" "$comp/$key"
-              rmdir "$comp/.atomicwrite-iliada"
-            fi
-          done
-        fi
-        if [ ! -e "$comp/mac_shortcuts" ]; then
-          mkdir -p "$comp/.atomicwrite-iliada"
-          printf false > "$comp/.atomicwrite-iliada/mac_shortcuts"
-          mv "$comp/.atomicwrite-iliada/mac_shortcuts" "$comp/mac_shortcuts"
-          rmdir "$comp/.atomicwrite-iliada"
-        fi
-        # Top bars saved before 0.2.8 kept COSMIC's notifications button and
-        # its clock in the middle, so the clock didn't open the Notification
-        # Center and banners came down from the middle of the screen. Every
-        # style puts the Notification Center there (it shows the time), so
-        # an old button can only be left over: swap it, once.
-        bar=$base/com.system76.CosmicPanel.Panel/v1
-        if grep -qs '"com.system76.CosmicAppletNotifications"' "$bar/plugins_wings" \
-          && ! grep -qs '"org.iliada.NotificationCenterApplet"' "$bar/plugins_wings"; then
-          mkdir -p "$bar/.atomicwrite-iliada"
-          sed 's/"com\.system76\.CosmicAppletNotifications"/"org.iliada.NotificationCenterApplet"/' \
-            "$bar/plugins_wings" > "$bar/.atomicwrite-iliada/plugins_wings"
-          mv "$bar/.atomicwrite-iliada/plugins_wings" "$bar/plugins_wings"
-          if [ -f "$bar/plugins_center" ]; then
-            sed -E 's/"com\.system76\.CosmicAppletTime",?[[:space:]]*//' \
-              "$bar/plugins_center" > "$bar/.atomicwrite-iliada/plugins_center"
-            mv "$bar/.atomicwrite-iliada/plugins_center" "$bar/plugins_center"
-          fi
-          rmdir "$bar/.atomicwrite-iliada"
-        fi
-        # Dock ids that changed with an Iliada update. Same replacements as
-        # migrate_dock (iliada-cli): Settings since 0.2.6, agora after that.
-        fav=$base/com.system76.CosmicAppList/v1/favorites
-        if [ -f "$fav" ]; then
-          if grep -q '"org.iliada.Settings"' "$fav"; then
-            if grep -q '"com.system76.CosmicSettings"' "$fav"; then
-              grep -v '"org.iliada.Settings"' "$fav" > "$fav.new" && mv "$fav.new" "$fav"
-            else
-              sed -i 's/"org.iliada.Settings"/"com.system76.CosmicSettings"/' "$fav"
-            fi
-          fi
-          if grep -q '"org.iliada.Store"' "$fav"; then
-            if grep -q '"org.iliada.Agora"' "$fav"; then
-              grep -v '"org.iliada.Store"' "$fav" > "$fav.new" && mv "$fav.new" "$fav"
-            else
-              sed -i 's/"org.iliada.Store"/"org.iliada.Agora"/' "$fav"
-            fi
-          fi
-        fi
-      '';
+      environment.ILIADA_THEME_IDS = themeIds;
+      script = builtins.readFile ./look.sh;
     };
     services.displayManager.cosmic-greeter.enable = true;
     # Its helper reads each person's theme; for someone who never signed in

@@ -28,7 +28,7 @@ let
           <policyconfig>
             <vendor>Iliada</vendor>
             ${action "tools" "Install or remove command-line tools on this computer"}
-            ${action "services" "Turn a service such as remote login (SSH) on or off"}
+            ${action "services" "Turn a service such as printing on or off"}
             ${action "update" "Change how Iliada updates, or update it"}
             ${action "configure" "Change this computer's configuration"}
           </policyconfig>

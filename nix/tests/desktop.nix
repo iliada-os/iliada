@@ -86,6 +86,18 @@
         machine.sleep(20)
         machine.screenshot("desktop")
 
+    with subtest("someone new has the Mac behaviours of the default style"):
+        for key, value in {
+            "com.system76.CosmicComp/v1/mac_shortcuts": "true",
+            "com.system76.CosmicComp/v1/mac_gestures": "true",
+            "com.system76.CosmicTk/v1/maximize_full_screen": "true",
+            "org.iliada.Style/v1/mac_behaviour": "true",
+        }.items():
+            now = session(f"cat ~/.config/cosmic/{key}").strip()
+            assert now == value, f"{key} is {now}"
+        now = session("cat ~/.config/cosmic/com.system76.CosmicComp/v1/workspaces")
+        assert "workspace_layout:Horizontal" in now, now
+
     with subtest("Iliada's services run in the session"):
         for unit in ["iliada-notifyd", "iliada-searchd", "iliada-phoned", "iliada-control"]:
             machine.wait_until_succeeds(
@@ -107,6 +119,28 @@
         stop("^(/[^ ]*/)?iliada-setup --first-run")
         machine.wait_until_succeeds(f"! {PROCS} | grep -E '^(/[^ ]*/)?iliada-setup --first-run'", timeout=30)
 
+    with subtest("everyday files have an app that opens them"):
+        kinds = "image/jpeg image/png text/plain application/pdf video/mp4 inode/directory"
+        kinds += " x-scheme-handler/mailto x-scheme-handler/http x-scheme-handler/https"
+        kinds += " audio/mpeg audio/mp4 audio/flac audio/ogg audio/vnd.wave audio/x-ms-wma"
+        for kind in kinds.split():
+            app = session(f"XDG_DATA_DIRS=/run/current-system/sw/share xdg-mime query default {kind}").strip()
+            assert app.endswith(".desktop"), f"nothing opens {kind}"
+
+    with subtest("F11 opens full screen and Esc leaves it, in apps with and without Wayland's window state"):
+        # Each app's own messages to the desktop tell what it asked for.
+        for app in ["cosmic-reader", "cosmic-player", "cosmic-edit"]:
+            output = f"/tmp/{app}.log"
+            session(f"WAYLAND_DEBUG=1 setsid {app} >{output} 2>&1 &")
+            machine.wait_until_succeeds(f"grep -q 'get_toplevel' {output}", timeout=120)
+            machine.sleep(10)
+            machine.send_key("f11")
+            machine.wait_until_succeeds(f"grep -E '[.]set_fullscreen' {output}", timeout=30)
+            machine.sleep(3)
+            machine.send_key("esc")
+            machine.wait_until_succeeds(f"grep -E '[.]unset_fullscreen' {output}", timeout=30)
+            stop(f"^(/[^ ]*/)?{app}")
+
     with subtest("Settings opens one window, also when asked twice at once"):
         session("setsid cosmic-settings >/tmp/settings-1.log 2>&1 & sleep 1; setsid cosmic-settings >/tmp/settings-2.log 2>&1 &")
         try:
@@ -125,12 +159,71 @@
         machine.sleep(10)
         assert running("^(/[^ ]*/)?cosmic-settings $") == 1, f"{running('^(/[^ ]*/)?cosmic-settings $')} Settings"
         machine.screenshot("settings")
-        stop("^(/[^ ]*/)?cosmic-settings $")
+
+    with subtest("a Settings that stopped answering and went away leaves one, not one per click"):
+        settings = "^(/[^ ]*/)?cosmic-settings $"
+        owner = "busctl --user status com.system76.CosmicSettings | sed -n 's/^PID=//p'"
+        stuck = session(owner).strip()
+        machine.succeed(f"kill -STOP {stuck}")
+        session("for i in 1 2 3; do setsid cosmic-settings >/tmp/settings-again-$i.log 2>&1 & done")
+        machine.sleep(5)
+        assert running(settings) == 4, "the clicks should be waiting for the open Settings"
+        machine.succeed(f"kill -KILL {stuck}")
+        machine.wait_until_succeeds(f"test $({PROCS} | grep -cE '{settings}') = 1", timeout=120)
+        machine.sleep(10)
+        assert running(settings) == 1, f"one Settings should be left, not {running(settings)}"
+        assert session(owner).strip() != stuck, "the one left should answer"
+        stop(settings)
+
+    with subtest("agora opens one window, also when asked three times at once"):
+        session("for i in 1 2 3; do setsid iliada-store-gui >/tmp/agora-$i.log 2>&1 & done")
+        machine.wait_until_succeeds(
+            "runuser -u iliada -- env DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus "
+            "busctl --user status org.iliada.Agora",
+            timeout=120,
+        )
+        machine.sleep(10)
+        assert running("^(/[^ ]*/)?iliada-store-gui $") == 1, "one agora"
+        stop("^(/[^ ]*/)?iliada-store-gui $")
+
+    with subtest("workspaces left one above the other are put side by side for the Mac shortcuts"):
+        session(
+            "cd ~/.config/cosmic/com.system76.CosmicComp/v1 && printf true > mac_shortcuts && "
+            "echo '(workspace_mode:OutputBound,workspace_layout:Vertical,action_on_typing:None,workspace_wraparound:true)' > workspaces && "
+            "rm -f ~/.local/state/iliada/look/workspaces-side-by-side"
+        )
+        session("systemctl --user restart iliada-look")
+        now = session("cat ~/.config/cosmic/com.system76.CosmicComp/v1/workspaces")
+        assert "workspace_layout:Horizontal" in now and "workspace_wraparound:true" in now, now
 
     with subtest("the Welcome window stays closed once setup is finished"):
         session("mkdir -p ~/.config/iliada && touch ~/.config/iliada/setup-done")
         session("iliada-setup --first-run")
         left = machine.succeed(f"{PROCS} | grep -E '^(/[^ ]*/)?iliada-setup' || true")
         assert not left.strip(), f"still running: {left}"
+
+    with subtest("no app crashes as it closes"):
+        # It happened now and then, so more than once each.
+        for app in ["cosmic-settings displays", "iliada-store-gui", "cosmic-player"] * 3:
+            name = app.split()[0]
+            output = "/tmp/closing.log"
+            session(f"rm -f {output}; WAYLAND_DEBUG=1 setsid {app} >{output} 2>&1 &")
+            machine.wait_until_succeeds(f"grep -q 'get_toplevel' {output}", timeout=120)
+            machine.sleep(6)
+            machine.send_key("meta_l-q")
+            machine.wait_until_fails(f"{PROCS} | grep -E '^(/[^ ]*/)?{name}'", timeout=30)
+        crashed = machine.succeed("journalctl -b --no-pager -o cat -t systemd-coredump | grep -E 'cosmic-(setting|player)|iliada-store' || true")
+        assert not crashed.strip(), crashed
+
+    # Last: every open window goes with it.
+    with subtest("Search finds windows again after the desktop restarted"):
+        follows = (
+            "journalctl -b --no-pager _SYSTEMD_USER_UNIT=iliada-searchd.service"
+            " | grep -c 'following open windows'"
+        )
+        before = int(machine.succeed(f"{follows} || true").strip() or 0)
+        assert before >= 1, "Search was not following the open windows"
+        stop("^(/[^ ]*/)?cosmic-comp")
+        machine.wait_until_succeeds(f"test $({follows}) -gt {before}", timeout=120)
   '';
 }

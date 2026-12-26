@@ -1,0 +1,33 @@
+diff --git a/cosmic-settings/src/app.rs b/cosmic-settings/src/app.rs
+index dfdc040..c234fbe 100644
+--- a/cosmic-settings/src/app.rs
++++ b/cosmic-settings/src/app.rs
+@@ -81,7 +81,7 @@ impl SettingsApp {
+             #[cfg(feature = "page-accessibility")]
+             PageCommands::AccessibilityOsk => self.pages.page_id::<accessibility::osk::Page>(),
+             #[cfg(feature = "page-about")]
+-            PageCommands::About => self.pages.page_id::<system::about::Page>(),
++            PageCommands::About => self.pages.page_id::<crate::pages::iliada::About>(),
+             PageCommands::Appearance { command: _ } => {
+                 self.pages.page_id::<desktop::appearance::Page>()
+             }
+@@ -126,7 +126,7 @@ impl SettingsApp {
+             #[cfg(feature = "page-sound")]
+             PageCommands::Sound => self.pages.page_id::<sound::Page>(),
+             PageCommands::StartupApps => self.pages.page_id::<applications::startup_apps::Page>(),
+-            PageCommands::System => self.pages.page_id::<system::Page>(),
++            PageCommands::System => self.pages.page_id::<crate::pages::iliada::About>(),
+             PageCommands::Time => self.pages.page_id::<time::Page>(),
+             #[cfg(feature = "page-input")]
+             PageCommands::Touchpad => self.pages.page_id::<input::touchpad::Page>(),
+@@ -247,7 +247,9 @@ impl cosmic::Application for SettingsApp {
+         app.insert_page::<crate::pages::iliada::Updates>();
+         app.insert_page::<crate::pages::iliada::Backup>();
+         app.insert_page::<time::Page>();
+-        app.insert_page::<system::Page>();
++        // One About page, Iliada's, and Users without a page around it.
++        #[cfg(feature = "page-users")]
++        app.insert_page::<system::users::Page>();
+         app.insert_page::<crate::pages::iliada::Services>();
+         app.insert_page::<crate::pages::iliada::Tools>();
+         app.insert_page::<crate::pages::iliada::About>();

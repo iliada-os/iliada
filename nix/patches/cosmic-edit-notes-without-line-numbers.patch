@@ -1,0 +1,183 @@
+diff --git a/src/config.rs b/src/config.rs
+index 3eaaac0..8d1e133 100644
+--- a/src/config.rs
++++ b/src/config.rs
+@@ -6,7 +6,10 @@ use cosmic::{
+ };
+ use cosmic_text::Metrics;
+ use serde::{Deserialize, Serialize};
+-use std::{collections::VecDeque, path::PathBuf};
++use std::{
++    collections::VecDeque,
++    path::{Path, PathBuf},
++};
+ 
+ pub const CONFIG_VERSION: u64 = 1;
+ 
+@@ -47,6 +50,8 @@ pub struct Config {
+     pub font_size_zoom_step_mul_100: u16,
+     pub highlight_current_line: bool,
+     pub line_numbers: bool,
++    /// Line numbers in plain notes, which have a choice of their own.
++    pub line_numbers_in_notes: bool,
+     pub syntax_theme_dark: String,
+     pub syntax_theme_light: String,
+     pub tab_width: u16,
+@@ -67,6 +72,7 @@ impl Default for Config {
+             font_size_zoom_step_mul_100: 100,
+             highlight_current_line: true,
+             line_numbers: true,
++            line_numbers_in_notes: false,
+             syntax_theme_dark: "COSMIC Dark".to_string(),
+             syntax_theme_light: "COSMIC Light".to_string(),
+             tab_width: 4,
+@@ -76,7 +82,27 @@ impl Default for Config {
+     }
+ }
+ 
++/// A note, and not code: a new document, or a plain text or Markdown file.
++pub fn is_note(path: Option<&Path>) -> bool {
++    path.is_none_or(|path| {
++        path.extension().is_some_and(|e| {
++            ["txt", "text", "md", "markdown"]
++                .iter()
++                .any(|note| e.eq_ignore_ascii_case(note))
++        })
++    })
++}
++
+ impl Config {
++    /// Whether the document at `path` shows line numbers.
++    pub fn shows_line_numbers(&self, path: Option<&Path>) -> bool {
++        if is_note(path) {
++            self.line_numbers_in_notes
++        } else {
++            self.line_numbers
++        }
++    }
++
+     pub fn font_size_adjusted(&self, zoom_adj: i8) -> f32 {
+         let font_size = f32::from(self.font_size).max(1.0);
+         let adj = f32::from(zoom_adj);
+@@ -117,3 +143,28 @@ pub struct ConfigState {
+     pub recent_files: VecDeque<PathBuf>,
+     pub recent_projects: VecDeque<PathBuf>,
+ }
++
++#[cfg(test)]
++mod iliada_tests {
++    use super::*;
++
++    #[test]
++    fn code_has_line_numbers_and_notes_do_not() {
++        let config = Config::default();
++        let shows = |c: &Config, p: &str| c.shows_line_numbers(Some(Path::new(p)));
++        for code in ["a/main.rs", "Makefile", "x.py", "notes.d/run.sh"] {
++            assert!(shows(&config, code), "{code}");
++        }
++        for note in ["shop.txt", "README.md", "LIST.TXT"] {
++            assert!(!shows(&config, note), "{note}");
++        }
++        assert!(!config.shows_line_numbers(None), "a new document");
++        // Each keeps its own choice.
++        let notes = Config {
++            line_numbers_in_notes: true,
++            line_numbers: false,
++            ..config
++        };
++        assert!(shows(&notes, "shop.txt") && !shows(&notes, "main.rs"));
++    }
++}
+diff --git a/src/main.rs b/src/main.rs
+index 3f8d309..b184f8e 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -503,6 +503,14 @@ impl App {
+         self.tab_model.active_data()
+     }
+ 
++    /// The document in front is a note, not code.
++    fn open_note(&self) -> bool {
++        match self.active_tab() {
++            Some(Tab::Editor(tab)) => config::is_note(tab.path_opt.as_deref()),
++            _ => false,
++        }
++    }
++
+     pub fn active_tab_mut(&mut self) -> Option<&mut Tab> {
+         self.tab_model.active_data_mut()
+     }
+@@ -2673,6 +2681,8 @@ impl Application for App {
+                                 tab.path_opt = Some(paths.remove(0));
+                                 title_opt = Some(tab.title());
+                                 tab.save();
++                                // Its name may bring line numbers.
++                                tab.editor.lock().unwrap().set_redraw(true);
+                                 if let Some(path) = tab.path_opt.clone()
+                                     && let Ok(canonical) = fs::canonicalize(&path)
+                                 {
+@@ -2910,7 +2920,12 @@ impl Application for App {
+                 return self.update_config();
+             }
+             Message::ToggleLineNumbers => {
+-                config_set!(line_numbers, !self.config.line_numbers);
++                // Notes and code each keep their own choice.
++                if self.open_note() {
++                    config_set!(line_numbers_in_notes, !self.config.line_numbers_in_notes);
++                } else {
++                    config_set!(line_numbers, !self.config.line_numbers);
++                }
+                 // This forces a redraw of all buffers
+                 let entities: Vec<_> = self.tab_model.iter().collect();
+                 for entity in entities {
+@@ -3035,6 +3050,12 @@ impl Application for App {
+             None => false,
+         };
+ 
++        let line_numbers = if self.open_note() {
++            self.config.line_numbers_in_notes
++        } else {
++            self.config.line_numbers
++        };
++
+         vec![menu_bar(
+             &self.core,
+             &self.config,
+@@ -3042,6 +3063,7 @@ impl Application for App {
+             &self.key_binds,
+             &self.projects,
+             has_selection,
++            line_numbers,
+         )]
+     }
+ 
+@@ -3091,7 +3113,7 @@ impl Application for App {
+                 if self.config.highlight_current_line {
+                     text_box = text_box.highlight_current_line();
+                 }
+-                if self.config.line_numbers {
++                if self.config.shows_line_numbers(tab.path_opt.as_deref()) {
+                     text_box = text_box.line_numbers();
+                 }
+                 let has_selection = tab.editor.lock().unwrap().selection() != Selection::None;
+diff --git a/src/menu.rs b/src/menu.rs
+index 79388bc..c91d5a1 100644
+--- a/src/menu.rs
++++ b/src/menu.rs
+@@ -169,6 +169,7 @@ pub fn menu_bar<'a>(
+     key_binds: &HashMap<KeyBind, Action>,
+     projects: &[(String, PathBuf)],
+     has_selection: bool,
++    line_numbers: bool,
+ ) -> Element<'a, Message> {
+     //TODO: port to libcosmic
+     let menu_tab_width = |tab_width: u16| {
+@@ -323,7 +324,7 @@ pub fn menu_bar<'a>(
+                         MenuItem::CheckBox(
+                             fl!("show-line-numbers"),
+                             None,
+-                            config.line_numbers,
++                            line_numbers,
+                             Action::ToggleLineNumbers,
+                         ),
+                         MenuItem::CheckBox(
