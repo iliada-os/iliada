@@ -24,7 +24,7 @@
   in the dock with a grey gear.
 - Photos shows the pictures in folders inside Pictures too, screenshots among
   them, and no longer starts at "0%".
-- Document Viewer names the file it shows in its title, and has its zoom
+- Document Reader names the file it shows in its title, and has its zoom
   choices in Greek.
 - ⇧⌘⌫ in Files empties the Trash, after asking.
 - Welcome: Page Up, Page Down and the arrows move a page that is longer than
@@ -33,6 +33,8 @@
   "Super key".
 - agora says plainly what every app is for: "Make spreadsheets", not
   "Spreadsheet program of the LibreOffice productivity suite".
+- With Applications open, a click on an app in the dock opens that app. It
+  only closed Applications. And agora is under A there, not after "Welcome".
 
 ## 0.2.20 (2026-12-26)
 

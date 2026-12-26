@@ -1,8 +1,34 @@
 diff --git a/src/app.rs b/src/app.rs
-index c579d35..5a40a2a 100644
+index c579d35..67ad17e 100644
 --- a/src/app.rs
 +++ b/src/app.rs
-@@ -590,7 +590,7 @@ impl CosmicAppLibrary {
+@@ -391,7 +391,7 @@ impl CosmicAppLibrary {
+         } else if matches!(self.surface_state, SurfaceState::Hidden)
+             && self
+                 .last_hide
+-                .is_none_or(|i| i.elapsed() >= Duration::from_millis(100))
++                .is_none_or(|i| !same_click(i.elapsed()))
+         {
+             self.surface_state = SurfaceState::WaitingToBeShown;
+             self.edit_name = None;
+@@ -412,11 +412,14 @@ impl CosmicAppLibrary {
+                     },
+                     move |_: &mut CosmicAppLibrary| SctkLayerSurfaceSettings {
+                         id: SurfaceId::RESERVED,
+-                        keyboard_interactivity: KeyboardInteractivity::Exclusive,
++                        // Beside the bar and the dock, not over them: a click
++                        // on an app in the dock opens it, and the window it
++                        // opens takes the keyboard, which closes this.
++                        keyboard_interactivity: KeyboardInteractivity::OnDemand,
+                         anchor: Anchor::all(),
+                         namespace: "app-library".into(),
+                         size: Some((None, None)),
+-                        exclusive_zone: -1,
++                        exclusive_zone: 0,
+                         ..Default::default()
+                     },
+                     None,
+@@ -590,11 +593,14 @@ impl CosmicAppLibrary {
          .filter(|d| d.exec.is_some())
          .map(Arc::new)
          .collect();
@@ -11,7 +37,14 @@ index c579d35..5a40a2a 100644
  
          self.entry_path_input =
              self.config
-@@ -642,7 +642,7 @@ impl CosmicAppLibrary {
+                 .filtered(self.cur_group, &self.search_value, &self.all_entries);
++        // It comes back in an order of its own (capitals first).
++        self.entry_path_input
++            .sort_by_cached_key(|app| place_of(&app.name));
+ 
+         // collect duplicates
+         self.duplicates.clear();
+@@ -642,7 +648,7 @@ impl CosmicAppLibrary {
              iced::Task::perform(
                  async move {
                      let mut apps = config.filtered(cur_group, &input, &all_entries);
@@ -20,10 +53,17 @@ index c579d35..5a40a2a 100644
                      (input, apps)
                  },
                  |(input, apps)| Message::FilterApps(input, apps),
-@@ -1929,3 +1929,44 @@ impl cosmic::Application for CosmicAppLibrary {
+@@ -1929,3 +1935,58 @@ impl cosmic::Application for CosmicAppLibrary {
          (self_, Task::batch([dummy_task, task]))
      }
  }
++
++/// Whether this closed so lately that the click on its icon in the dock is
++/// what closed it: pressing the button takes the keyboard away, and letting
++/// go asks for it again. It stays closed then.
++fn same_click(closed_ago: Duration) -> bool {
++    closed_ago < Duration::from_millis(500)
++}
 +
 +/// Where a name goes in the alphabet: capitals and Greek accents do not
 +/// count, so "agora" comes first and not after "Welcome".
@@ -47,7 +87,14 @@ index c579d35..5a40a2a 100644
 +
 +#[cfg(test)]
 +mod iliada_tests {
-+    use super::place_of;
++    use super::{place_of, same_click};
++    use std::time::Duration;
++
++    #[test]
++    fn the_click_that_closed_it_does_not_open_it_again() {
++        assert!(same_click(Duration::from_millis(250)));
++        assert!(!same_click(Duration::from_millis(900)));
++    }
 +
 +    #[test]
 +    fn apps_are_in_the_order_of_the_alphabet() {

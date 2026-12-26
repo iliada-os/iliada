@@ -333,6 +333,12 @@ in
               --replace-fail "pin = Καρφίτσωμα στην περιοχή εφαρμογών" "pin = Διατήρηση στο Dock" \
               --replace-fail "run = Εκτέλεση" "run = Άνοιγμα" \
               --replace-fail "run-on = Εκτέλεση με" "run-on = Άνοιγμα με"
+            substituteInPlace cosmic-applet-power/i18n/en/cosmic_applet_power.ftl \
+              --replace-fail "lock-screen-shortcut = Super + Escape" "lock-screen-shortcut = Win/⌘ + Esc" \
+              --replace-fail "log-out-shortcut = Super + Shift + Escape" "log-out-shortcut = Win/⌘ + Shift + Esc"
+            substituteInPlace cosmic-applet-power/i18n/el/cosmic_applet_power.ftl \
+              --replace-fail "log-out-shortcut = Super + Shift + Escape" "log-out-shortcut = Win/⌘ + Shift + Esc" \
+              --replace-fail "lock-screen-shortcut = Super + Escape" "lock-screen-shortcut = Win/⌘ + Esc"
           '';
         }));
         # Applications in the order of the alphabet: "agora" first, not last.
