@@ -137,9 +137,9 @@
   full screen and the trackpad gestures. Settings, Desktop, Style turns
   them off. Yours stay as they are when you update.
 - The workspace overview no longer crashes when you open it again quickly.
-- On a virtual machine without a graphics chip, the workspace overview could
-  crash the desktop and close every window. Iliada leaves out the frosted
-  glass there, which also makes it faster.
+- On a virtual machine without a graphics chip, the workspace overview
+  crashes the desktop less often, and is faster: Iliada leaves out the
+  frosted glass there. It can still happen, rarely.
 - The styles say how they differ: Classic is one taskbar for everything,
   Mac-like is a bar at the top and a dock at the bottom.
 - Settings: Esc closes a question, and what you type while one is open no
@@ -161,8 +161,9 @@
 - Apps no longer crash now and then behind the scenes as they close.
 - Text Editor: with text selected, the left and right arrows go to its start
   or end, as everywhere else.
-- Printing is on from the start, and printers on the network show up by
-  themselves. Settings, Services turns it off.
+- On a new computer printing is on from the start, and printers on the
+  network show up by themselves. Settings, Services turns it off, or on for
+  a computer that has Iliada already.
 - Settings, Services shows the services for developers only when asked, or
   when one is in use.
 - Search understands words typed with the other keyboard layout on:

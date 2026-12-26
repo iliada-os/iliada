@@ -85,6 +85,9 @@ they belong; keep each one short enough to act on.
 
 ## To check
 
+- "Sound Settings..." in the volume menu opens Settings, but the menu stays
+  open on top of it. Close it, and do the same for the other menus of the
+  bar that open Settings.
 - Without a graphics chip (virtual machines) the desktop can crash as the
   workspaces overview opens, and every window closes with it. Seen twice,
   among many overviews that were fine. Mesa's software drawing uses its

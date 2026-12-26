@@ -331,6 +331,19 @@ mod tests {
         assert!(service(&doc, "printing"));
     }
 
+    /// The installer copies this file: a line in it that says otherwise would
+    /// turn printing off on every new computer.
+    #[test]
+    fn a_new_computer_prints_and_has_no_other_service() {
+        for file in ["templates/default", "examples"] {
+            let path = format!("{}/../../{file}/settings.toml", env!("CARGO_MANIFEST_DIR"));
+            let doc: DocumentMut = std::fs::read_to_string(path).unwrap().parse().unwrap();
+            for (name, _) in SERVICES {
+                assert_eq!(service(&doc, name), *name == "printing", "{name} in {file}");
+            }
+        }
+    }
+
     #[test]
     fn units_map_to_services() {
         for (s, _) in SERVICES {

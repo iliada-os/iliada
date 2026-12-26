@@ -18,4 +18,4 @@ packages = ["vim", "git", "curl", "wget", "htop", "rsync", "unzip", "zip"]
 
 [services]
 ssh = false        # SSH server: log in to this computer from others
-printing = false   # printing (CUPS)
+# Printing is on unless a line here says printing = false.
