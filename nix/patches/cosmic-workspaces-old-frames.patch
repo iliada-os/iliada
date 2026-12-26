@@ -290,3 +290,85 @@ index b9692e0..4ef81eb 100644
 +        assert_eq!(log, ["old frame gone", "next frame"]);
 +    }
 +}
+diff --git a/src/main.rs b/src/main.rs
+index 4ba8e05..5c661a8 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -243,6 +243,19 @@ impl Toplevels {
+     }
+ }
+ 
++/// Iliada: whether the overview is really there. It could count as open with
++/// nothing on the screen, and the next click on Workspaces then closed what
++/// was not there: nothing happened.
++fn is_open(visible: bool, surfaces: usize) -> bool {
++    visible && surfaces > 0
++}
++
++/// Whether it still counts as open once one of its surfaces is gone: only
++/// while there is no screen to show it on (it comes back with the screen).
++fn stays_open(visible: bool, surfaces: usize, screens: usize) -> bool {
++    visible && (surfaces > 0 || screens == 0)
++}
++
+ impl App {
+     fn create_surface(&mut self, output: wl_output::WlOutput) -> Task<cosmic::Action<Msg>> {
+         let id = SurfaceId::unique();
+@@ -286,7 +299,7 @@ impl App {
+     }
+ 
+     fn toggle(&mut self) -> Task<cosmic::Action<Msg>> {
+-        if self.visible {
++        if is_open(self.visible, self.layer_surfaces.len()) {
+             self.hide()
+         } else {
+             self.show()
+@@ -294,7 +307,7 @@ impl App {
+     }
+ 
+     fn show(&mut self) -> Task<cosmic::Action<Msg>> {
+-        if !self.visible {
++        if !is_open(self.visible, self.layer_surfaces.len()) {
+             self.visible = true;
+             let outputs = self.outputs.clone();
+             let cmd = Task::batch(
+@@ -618,6 +631,11 @@ impl Application for App {
+                     }
+                     self.sub_ctr += 1;
+                     self.rects.retain(|k, _| k.id != id);
++                    if self.visible
++                        && !stays_open(true, self.layer_surfaces.len(), self.outputs.len())
++                    {
++                        return self.hide();
++                    }
+                 }
+                 _ => {}
+             },
+@@ -1217,3 +1235,27 @@ pub fn main() -> iced::Result {
+         Args::parse(),
+     )
+ }
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn a_click_opens_what_is_not_on_the_screen() {
++        assert!(is_open(true, 1));
++        assert!(!is_open(false, 0));
++        // Counted as open, but nothing is there: the click opens it.
++        assert!(!is_open(true, 0));
++        // Closing, its surface about to go: the click opens it again.
++        assert!(!is_open(false, 1));
++    }
++
++    #[test]
++    fn it_is_closed_once_its_last_surface_is_gone() {
++        assert!(!stays_open(true, 0, 1));
++        assert!(stays_open(true, 1, 2));
++        // The screen went (a cable), and will be back.
++        assert!(stays_open(true, 0, 0));
++        assert!(!stays_open(false, 0, 1));
++    }
++}

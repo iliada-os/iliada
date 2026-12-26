@@ -297,6 +297,8 @@ in
         # Opening the workspace overview again just after closing it crashed
         # it: a picture still on its way from the first time was used in the
         # second, or the next was asked for before the last was gone.
+        # It also counted as open with nothing on the screen, and the next
+        # click did nothing.
         cosmic-workspaces-epoch = prev.cosmic-workspaces-epoch.overrideAttrs (old: {
           patches = (old.patches or [ ]) ++ [ ../patches/cosmic-workspaces-old-frames.patch ];
         });
@@ -328,6 +330,9 @@ in
             ../patches/cosmic-applets-power-mac-keys.patch
             # "Sound Settings…" and the like close the menu they are in.
             ../patches/cosmic-applets-menus-close.patch
+            # A click on an open app in the dock closes the workspace overview
+            # and goes to the window.
+            ../patches/cosmic-app-list-goes-to-window.patch
           ];
           # The dock's menu in a Mac's words: Open, not Run, and Keep in
           # Dock, not Pin to app tray.
