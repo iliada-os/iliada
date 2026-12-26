@@ -232,7 +232,8 @@ in
         })));
         cosmic-viewer = patchLibcosmic (plainName "s/COSMIC Viewer/Photos/; s/την Προβολή εικόνων COSMIC/τις Φωτογραφίες/; s/Προβολή εικόνων COSMIC/Φωτογραφίες/;" (prev.cosmic-viewer.overrideAttrs (old: {
           # Photos without a picture says what it is for, and Command Z
-          # brings back a picture that was moved to the Trash.
+          # brings back a picture that was moved to the Trash. It shows the
+          # folders in Pictures too, where screenshots go.
           patches = (old.patches or [ ]) ++ [ ../patches/cosmic-viewer-empty-and-undo.patch ];
         })));
         cosmic-monitor = patchLibcosmic (plainName "s/COSMIC Monitor/System Monitor/; s/Εποπτεία COSMIC/Εποπτεία συστήματος/;" prev.cosmic-monitor);
@@ -516,7 +517,11 @@ in
             ];
           };
         }).overrideAttrs (old: {
-          patches = (old.patches or [ ]) ++ [ ../patches/cosmic-reader-search-and-full-screen.patch ];
+          patches = (old.patches or [ ]) ++ [
+            ../patches/cosmic-reader-search-and-full-screen.patch
+            # The window says which file it shows.
+            ../patches/cosmic-reader-file-name.patch
+          ];
         }));
         # The login screen shows a picture of its own until someone has signed
         # in once (it shows each person's wallpaper after that): Iliada's

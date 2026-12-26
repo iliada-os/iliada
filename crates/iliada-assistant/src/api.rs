@@ -504,8 +504,8 @@ fn to_messages(model: &str, system: &str, tools: &Value, messages: &[Value]) -> 
 
 /// The Claude 5 models, which tie their thinking to the conversation.
 fn binds_thinking(model: &str) -> bool {
-    let mut parts = model.split('-');
-    parts.next() == Some("claude") && parts.nth(1) == Some("5")
+    let parts: Vec<&str> = model.split('-').collect();
+    matches!(parts[..], ["claude", family, "5", ..] if family.chars().all(char::is_alphabetic))
 }
 
 fn to_chat(system: &str, tools: &Value, messages: &[Value]) -> Value {

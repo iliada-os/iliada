@@ -951,7 +951,7 @@ mod tests {
         let reqs = seen.lock().unwrap();
         assert_eq!(reqs.len(), 2);
         assert_eq!(reqs[0]["model"], "claude-opus-5-5");
-        assert!(reqs[0].get("thinking").is_none(), "Opus 5.5 thinks without being told");
+        assert_eq!(reqs[0]["thinking"]["type"], "adaptive", "Opus 5.5 always thinks: anything else is refused");
         let msgs = reqs[1]["messages"].as_array().unwrap();
         assert_eq!(msgs[1]["content"], first["content"], "assistant turn sent back verbatim");
         let result = &msgs[2]["content"][0];
