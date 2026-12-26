@@ -416,6 +416,8 @@ in
             # Without a graphics chip, opening the workspace overview could
             # take the whole desktop down, and every open window with it.
             ../patches/cosmic-comp-software-drawing-crash.patch
+            # An app opened from Workspaces fits above the dock.
+            ../patches/cosmic-comp-new-window-fits.patch
           ];
           env = (old.env or { }) // { CARGO_PROFILE_RELEASE_LTO = "thin"; };
           # On a PC with a graphics chip, GTK 4 apps (Calculator, Text Editor,

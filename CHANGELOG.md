@@ -69,6 +69,8 @@
   to come back, up to a minute.
 - Click an open app in the dock while Workspaces is open, and you are at its
   window. Nothing happened.
+- An app opened from Workspaces fits on the screen. Its window could stay too
+  tall, with its lower part under the dock.
 
 ## 0.2.20 (2026-12-26)
 
