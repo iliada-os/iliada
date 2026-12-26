@@ -299,6 +299,8 @@ struct App {
     panel: bool,
     settings: Option<Result<AssistantSettings, String>>,
     assistant: Option<Arc<Mutex<Assistant>>>,
+    /// Whether he can hold a conversation (there is an API key).
+    converses: bool,
     conversation: Conversation,
     /// The keys' times when he connected (`keys_changed`).
     keys: [Option<std::time::SystemTime>; 2],
@@ -440,6 +442,7 @@ impl App {
         let Some(settings) = self.settings_ok().filter(|s| s.enabled).cloned() else { return };
         match Assistant::new(&settings) {
             Ok(mut a) => {
+                self.converses = a.converses();
                 a.set_conversation(&self.conversation.id);
                 // A Terminal conversation goes on in its folder.
                 if let Some(dir) = self.conversation.source.cwd().map(std::path::Path::new).filter(|d| d.is_dir()) {
@@ -685,7 +688,9 @@ impl App {
         let no_key = |s: &AssistantSettings| iliada_assistant::api::load_key(Provider::of(&s.model)).is_none();
         let text = match (&self.notice, off) {
             (_, true) => iliada_settings::fl!("homer-off"),
-            _ if self.settings_ok().is_some_and(no_key) => iliada_settings::fl!("homer-needs-key"),
+            _ if self.assistant.is_some() || self.settings_ok().is_some_and(no_key) => {
+                iliada_settings::fl!("homer-needs-key")
+            }
             (Some(n), false) => n.clone(),
             (None, false) => iliada_settings::fl!("homer-not-ready"),
         };
@@ -731,6 +736,9 @@ impl App {
                 );
             }
             col = col.push(widget::text::body(iliada_settings::fl!("homer-intro")));
+            if !self.converses {
+                col = col.push(self.not_ready());
+            }
             let chips: Vec<Element<_>> = suggestions()
                 .into_iter()
                 .map(|s| {
@@ -994,6 +1002,7 @@ impl cosmic::Application for App {
             panel: flags.panel,
             settings: None,
             assistant: None,
+            converses: false,
             keys: [None; 2],
             spent_before: conversation.spent,
             conversation,
