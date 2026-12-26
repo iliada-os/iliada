@@ -259,6 +259,9 @@ enum Message {
     Answer(bool),
     /// The answer, what this session has cost, and the conversation so far.
     Reply(Result<String, String>, f64, Vec<Value>),
+    /// A plain request asked while he was busy: its line and answer, or
+    /// `None` when the model should take it.
+    Errand(String, Option<(String, Result<String, String>)>),
     OpenSettings,
     /// Settings opens with this activation token, so it comes to the front
     /// even when it is already open behind this window.
@@ -294,6 +297,24 @@ enum Message {
     HandOver(Caller, Option<String>),
 }
 
+/// Something asked while Homer was busy.
+struct Waiting {
+    text: String,
+    /// A plain request, being done right now.
+    at_once: bool,
+}
+
+/// Where lines about something done meanwhile go: at the end, but above the
+/// answer being written and above "Install Firefox…", whose "✓" looks for it
+/// in the last line.
+fn meanwhile_at(lines: &[Line], answer: Option<usize>) -> usize {
+    match (answer, lines.last()) {
+        (Some(i), _) => i.min(lines.len()),
+        (None, Some(l)) if l.kind == LineKind::Note && l.text.ends_with('…') => lines.len() - 1,
+        _ => lines.len(),
+    }
+}
+
 struct App {
     core: Core,
     panel: bool,
@@ -301,6 +322,10 @@ struct App {
     assistant: Option<Arc<Mutex<Assistant>>>,
     /// Whether he can hold a conversation (there is an API key).
     converses: bool,
+    /// Does plain requests while he is busy with something else.
+    errands: Option<iliada_assistant::Errands>,
+    /// Asked while he was busy.
+    waiting: Vec<Waiting>,
     conversation: Conversation,
     /// The keys' times when he connected (`keys_changed`).
     keys: [Option<std::time::SystemTime>; 2],
@@ -438,6 +463,7 @@ impl App {
     /// A fresh assistant for the current conversation (continuing it).
     fn connect(&mut self) {
         self.assistant = None;
+        self.errands = None;
         self.keys = keys_changed();
         let Some(settings) = self.settings_ok().cloned() else { return };
         match Assistant::new(&settings) {
@@ -451,6 +477,7 @@ impl App {
                 if !self.conversation.messages.is_empty() {
                     a.restore(self.conversation.messages.clone(), &self.conversation.model);
                 }
+                self.errands = Some(a.errands());
                 self.assistant = Some(Arc::new(Mutex::new(a)));
             }
             Err(e) => self.notice = Some(format!("{e:#}")),
@@ -465,6 +492,7 @@ impl App {
         self.spent_before = c.spent;
         self.conversation = c;
         self.approval = None;
+        self.waiting.clear();
         self.writing = None;
         self.written = None;
         self.page = Page::Chat;
@@ -621,6 +649,43 @@ impl App {
         Task::batch([cosmic::task::stream(stream), self.to_end()])
     }
 
+    /// Asked while he is busy: a plain request is done right away, the rest
+    /// waits for its turn.
+    fn ask_meanwhile(&mut self, text: String) -> Task<Message> {
+        let errands = self.errands.clone().filter(|_| iliada_assistant::quick::parse(&text).is_some());
+        self.waiting.push(Waiting { text: text.clone(), at_once: errands.is_some() });
+        let run = match errands {
+            Some(errands) => cosmic::task::future(async move {
+                let done = errands.run(&text).await.map(|d| (d.note(), d.result.map_err(|e| said(&e))));
+                Message::Errand(text, done)
+            }),
+            None => Task::none(),
+        };
+        Task::batch([run, self.to_end()])
+    }
+
+    /// The first message still waiting for him, if any.
+    fn next_waiting(&mut self) -> Task<Message> {
+        match self.waiting.iter().position(|w| !w.at_once) {
+            Some(i) => {
+                let next = self.waiting.remove(i);
+                self.ask(next.text)
+            }
+            None => Task::none(),
+        }
+    }
+
+    /// Lines about something done while he was busy with something else.
+    fn add_meanwhile<const N: usize>(&mut self, new: [Line; N]) {
+        let lines = &mut self.conversation.lines;
+        let answer = self.writing.or(self.written.filter(|i| i + 1 == lines.len()));
+        let at = meanwhile_at(lines, answer);
+        lines.splice(at..at, new);
+        for i in [&mut self.writing, &mut self.written].into_iter().flatten().filter(|i| **i >= at) {
+            *i += N;
+        }
+    }
+
     /// Keep the newest message in view.
     fn to_end(&self) -> Task<Message> {
         snap_to(self.scroll.clone(), RelativeOffset::END.into())
@@ -662,7 +727,7 @@ impl App {
     fn status_line(&self) -> String {
         match self.settings_ok() {
             // Off or not set up: the message above says so.
-            Some(_) if self.assistant.is_none() => String::new(),
+            Some(_) if !self.converses => String::new(),
             Some(s) => {
                 let mode = match s.effective_mode() {
                     AssistantMode::Ask => iliada_settings::fl!("homer-asks-first"),
@@ -786,6 +851,18 @@ impl App {
                     .align_y(Alignment::Center),
             );
         }
+        // Asked while he was busy: under "Working on it…" until it is their turn.
+        for w in &self.waiting {
+            col = col.push(
+                widget::row::with_capacity(2).push(widget::space::horizontal()).push(
+                    widget::container(widget::text::body(w.text.as_str()))
+                        .padding([spacing.space_xs, spacing.space_s])
+                        .class(cosmic::theme::Container::custom(yours)),
+                ),
+            );
+        }
+        // Room for the scroll bar beside the messages.
+        let col = widget::container(col).padding([0, spacing.space_s, 0, 0]);
         widget::scrollable(col).id(self.scroll.clone()).height(Length::Fill).into()
     }
 
@@ -846,7 +923,7 @@ impl App {
                 .push(self.ask_field(16))
                 .push(
                     widget::button::icon(widget::icon::from_name("mail-send-symbolic"))
-                        .on_press_maybe((!self.busy && !self.input.trim().is_empty()).then_some(Message::Send)),
+                        .on_press_maybe((!self.input.trim().is_empty()).then_some(Message::Send)),
                 )
                 .spacing(spacing.space_xs)
                 .align_y(Alignment::Center)
@@ -1006,6 +1083,8 @@ impl cosmic::Application for App {
             settings: None,
             assistant: None,
             converses: false,
+            errands: None,
+            waiting: Vec::new(),
             keys: [None; 2],
             spent_before: conversation.spent,
             conversation,
@@ -1198,10 +1277,31 @@ impl cosmic::Application for App {
             Message::Input(t) => self.input = t,
             Message::Send => {
                 let text = self.input.trim().to_owned();
-                if !text.is_empty() && !self.busy && self.assistant.is_some() {
+                if !text.is_empty() && self.assistant.is_some() {
                     self.input.clear();
-                    return self.ask(text);
+                    return if self.busy { self.ask_meanwhile(text) } else { self.ask(text) };
                 }
+            }
+            Message::Errand(text, done) => {
+                let Some(i) = self.waiting.iter().position(|w| w.at_once && w.text == text) else {
+                    return Task::none();
+                };
+                let Some((note, answer)) = done else {
+                    // The model may know more about it: it waits for its turn.
+                    self.waiting[i].at_once = false;
+                    return if self.busy { Task::none() } else { self.next_waiting() };
+                };
+                self.waiting.remove(i);
+                if self.converses {
+                    self.conversation.pending.push(format!("I also asked \"{text}\": {note}"));
+                }
+                let answer = match answer {
+                    Ok(t) => Line::new(LineKind::Assistant, t),
+                    Err(e) => Line::new(LineKind::Error, e),
+                };
+                self.add_meanwhile([Line::new(LineKind::You, text), Line::new(LineKind::Note, note), answer]);
+                self.save();
+                return self.to_end();
             }
             Message::Suggest(text) => {
                 if !self.busy && self.assistant.is_some() {
@@ -1283,7 +1383,8 @@ impl cosmic::Application for App {
                 self.conversation.spent = self.spent_before + spent;
                 self.conversation.model = self.model();
                 self.save();
-                return Task::batch([self.to_end(), widget::text_input::focus(self.field.clone())]);
+                let next = self.next_waiting();
+                return Task::batch([self.to_end(), widget::text_input::focus(self.field.clone()), next]);
             }
             Message::OpenSettings => {
                 use cosmic::iced::platform_specific::shell::commands::activation;
@@ -1520,7 +1621,10 @@ fn plain(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{ASK, BUSY, Flags, Key, Named, TAKE_OVER, TakeOver, box_took_esc, show_request, take_over};
+    use super::{
+        ASK, BUSY, Flags, Key, Line, LineKind, Named, TAKE_OVER, TakeOver, box_took_esc, meanwhile_at, show_request,
+        take_over,
+    };
     use std::io::{BufRead, Write};
 
     #[test]
@@ -1567,6 +1671,19 @@ mod tests {
             assert_eq!(panel.join().unwrap().trim_end_matches('\n'), TAKE_OVER);
         }
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// What is done meanwhile goes above the answer being written and above
+    /// "Install Firefox…", which its "✓" replaces as the last line.
+    #[test]
+    fn what_he_does_meanwhile_leaves_the_rest_in_place() {
+        let you = Line::new(LineKind::You, "install firefox");
+        let doing = Line::new(LineKind::Note, "Install Firefox…");
+        let answer = Line::new(LineKind::Assistant, "I am");
+        assert_eq!(meanwhile_at(&[you.clone()], None), 1);
+        assert_eq!(meanwhile_at(&[you.clone(), doing.clone()], None), 1);
+        assert_eq!(meanwhile_at(&[you.clone(), Line::new(LineKind::Note, "✓ Install Firefox")], None), 2);
+        assert_eq!(meanwhile_at(&[you, doing, answer], Some(2)), 2);
     }
 
     #[test]

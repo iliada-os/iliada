@@ -76,13 +76,6 @@ pub fn all() -> Vec<Tool> {
             full_access: false,
         },
         Tool {
-            name: "open_app",
-            description: "Open an installed app in its sandbox.",
-            schema: app(),
-            acts: true,
-            full_access: false,
-        },
-        Tool {
             name: "open",
             description: "Open something by the name people see: an app (Iliada's own too: Files, Text Editor, \
                 Terminal), a page of Settings (Bluetooth, Displays), or a folder or file by its exact name \
@@ -494,6 +487,7 @@ pub fn describe(name: &str, input: &Value) -> String {
     match name {
         "install_app" => format!("Install {}", s(input, "app")),
         "remove_app" => format!("Remove {}", s(input, "app")),
+        // Before 0.2.21 apps had their own "open": still in old conversations.
         "open_app" => format!("Open {}", s(input, "app")),
         "open" => format!("Open {}", s(input, "what")),
         "close_app" => format!("Close {}", s(input, "app")),
@@ -636,6 +630,28 @@ fn find_installed(app: &str) -> Result<iliada_bundle::Bundle> {
         .with_context(|| format!("{app:?} is not installed"))
 }
 
+const NO_BROWSER: &str = "no browser is installed yet: agora opened with those there are, to pick one";
+
+/// Without a browser, a link opens agora (`iliada_search::links`).
+fn has_browser() -> bool {
+    let data = std::env::var("XDG_DATA_DIRS").unwrap_or_default();
+    let home = std::env::var("HOME").unwrap_or_default();
+    let dirs = ["/var/lib/iliada-desktop".to_owned(), format!("{home}/.local/share")];
+    browser_in(dirs.iter().map(String::as_str).chain(data.split(':')).map(|d| PathBuf::from(d).join("applications")))
+}
+
+fn browser_in(mut folders: impl Iterator<Item = PathBuf>) -> bool {
+    let opens_links = |p: &std::path::Path| {
+        p.extension().is_some_and(|e| e == "desktop")
+            // Iliada's own, which is what opens agora.
+            && p.file_name().is_some_and(|n| n != "org.iliada.WebLinks.desktop")
+            && std::fs::read_to_string(p).is_ok_and(|t| {
+                t.lines().any(|l| l.starts_with("MimeType=") && l.contains("x-scheme-handler/https"))
+            })
+    };
+    folders.any(|d| std::fs::read_dir(d).into_iter().flatten().flatten().any(|e| opens_links(&e.path())))
+}
+
 /// A browser the person named: "Chrome" matches Google Chrome.
 fn find_browser(name: &str) -> Result<iliada_bundle::Bundle> {
     if let Ok(b) = find_installed(name) {
@@ -772,7 +788,22 @@ async fn search_hits(name: &str) -> Result<Value> {
 /// What "open" looks for, in this order.
 const OPENS: [&str; 4] = ["App", "Setting", "Folder", "File"];
 
+/// Open an installed app. As on a Mac: one that is open comes to the front,
+/// and no second copy starts.
+async fn open_bundle(b: &iliada_bundle::Bundle) -> Result<Value> {
+    if let Some(w) = open_window(b).await {
+        let front = focus_window(w.identifier).await;
+        return Ok(json!({ "opened": b.info.name, "already_open": true, "brought_to_front": front }));
+    }
+    start(&["iliada-run".into(), b.layout.root().display().to_string()])?;
+    Ok(json!({ "opened": b.info.name }))
+}
+
 async fn open_by_name(name: &str) -> Result<Value> {
+    // By id, or by a name Search may not know yet (just installed).
+    if let Ok(b) = find_installed(name.trim()) {
+        return open_bundle(&b).await;
+    }
     let mut hits = search_hits(name).await?;
     if called(&hits, name, &OPENS).is_none() {
         // "bluetooth settings": Search knows the page as Bluetooth.
@@ -941,24 +972,6 @@ pub async fn run_in(store: &Store, name: &str, input: &Value, cwd: Option<&std::
             store.remove(b.info.id.as_str())?;
             json!({ "removed": b.info.name })
         }
-        "open_app" => {
-            let b = find_installed(s(input, "app"))?;
-            // As on a Mac: an app that is open comes to the front, and no
-            // second copy starts.
-            if let Some(w) = open_window(&b).await {
-                let front = focus_window(w.identifier).await;
-                json!({ "opened": b.info.name, "already_open": true, "brought_to_front": front })
-            } else {
-                std::process::Command::new("iliada-run")
-                    .arg(b.layout.root())
-                    .stdin(std::process::Stdio::null())
-                    .stdout(std::process::Stdio::null())
-                    .stderr(std::process::Stdio::null())
-                    .spawn()
-                    .context("starting the app")?;
-                json!({ "opened": b.info.name })
-            }
-        }
         "open" => open_by_name(s(input, "what")).await?,
         "close_app" => close_app(s(input, "app")).await?,
         "web_search" => {
@@ -970,7 +983,10 @@ pub async fn run_in(store: &Store, name: &str, input: &Value, cwd: Option<&std::
                 "" => vec!["xdg-open".into(), url],
                 b => vec!["iliada-run".into(), find_browser(b)?.layout.root().display().to_string(), "--".into(), url],
             })?;
-            json!({ "searched": query })
+            match has_browser() {
+                true => json!({ "searched": query }),
+                false => json!({ "no_browser": NO_BROWSER }),
+            }
         }
         "update_apps" => {
             let r = store.sync().await?;
@@ -1153,6 +1169,9 @@ pub async fn run_in(store: &Store, name: &str, input: &Value, cwd: Option<&std::
                         .await
                         .context("opening the link")?;
                     anyhow::ensure!(st.success(), "the default browser did not open the link");
+                    if !has_browser() {
+                        return Ok(json!({ "no_browser": NO_BROWSER }).to_string());
+                    }
                 }
                 let window = wait_for_browser(browser).await;
                 anyhow::ensure!(window.is_some(), "the link was handed over, but no browser window appeared");
@@ -1413,6 +1432,28 @@ mod tests {
             "Send messages and emails without asking you first"
         );
         assert_eq!(undo("allow_on_its_own", &json!({ "kind": "messages", "allow": true })).unwrap().1["allow"], false);
+    }
+
+    #[test]
+    fn knows_whether_there_is_a_browser() {
+        let dir = std::env::temp_dir().join(format!("iliada-browser-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let has = || browser_in([dir.join("missing"), dir.clone()].into_iter());
+        let web = "[Desktop Entry]\nMimeType=text/html;x-scheme-handler/https;\n";
+        std::fs::write(dir.join("org.iliada.WebLinks.desktop"), web).unwrap();
+        std::fs::write(dir.join("notes.desktop"), "[Desktop Entry]\nMimeType=text/plain;\n").unwrap();
+        assert!(!has(), "Iliada's own link opener is no browser");
+        std::fs::write(dir.join("firefox.desktop"), web).unwrap();
+        assert!(has());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// One action opens everything: with two, "Files" was "not installed".
+    #[test]
+    fn there_is_one_way_to_open_things() {
+        let names: Vec<&str> = all().iter().map(|t| t.name).collect();
+        assert!(names.contains(&"open") && !names.contains(&"open_app"));
+        assert_eq!(describe("open_app", &json!({ "app": "VLC" })), "Open VLC", "still in old conversations");
     }
 
     #[test]

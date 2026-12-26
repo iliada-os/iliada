@@ -173,7 +173,7 @@ pub struct Assistant {
     full_access: bool,
     /// Kinds of important actions it may take without asking (Auto mode).
     on_its_own: Vec<String>,
-    store: Store,
+    store: std::sync::Arc<Store>,
     system: String,
     tools: Value,
     messages: Vec<Value>,
@@ -199,7 +199,7 @@ pub struct Assistant {
 }
 
 const OFF: &str = "Homer is off, so he only does plain requests: \"open Files\", \"search for...\", \"volume 40\". \
-To talk with him, turn him on in Settings → Homer";
+To talk with him, turn him on in Settings → Homer.";
 
 /// What the person said, without the note about an undo the window puts
 /// before it ("(Since your last answer: ...)").
@@ -250,6 +250,52 @@ fn note_from(see: &Value, titles: bool) -> String {
     format!("{} {v}{}", history::NOW_OPEN, history::NOW_CLOSE)
 }
 
+/// Plain requests (`quick.rs`), apart from the conversation.
+#[derive(Clone)]
+pub struct Errands {
+    store: std::sync::Arc<Store>,
+    log: Option<std::path::PathBuf>,
+    model: String,
+    mode: AssistantMode,
+    conversation: Option<String>,
+    converses: bool,
+}
+
+/// A plain request that was done, or that failed.
+pub struct Errand {
+    /// "Open Files"
+    pub doing: String,
+    /// What Homer says about it.
+    pub result: Result<String>,
+}
+
+impl Errand {
+    /// The line in the conversation: "✓ Open Files".
+    pub fn note(&self) -> String {
+        match &self.result {
+            Ok(_) => format!("✓ {}", self.doing),
+            Err(e) => format!("✗ {}: {e:#}", self.doing),
+        }
+    }
+}
+
+impl Errands {
+    /// `None`: not a plain request, or one the model may know more about.
+    pub async fn run(&self, text: &str) -> Option<Errand> {
+        let q = quick::parse(words_of(text))?;
+        let doing = tools::describe(q.tool, &q.input);
+        let result = tools::run_in(&self.store, q.tool, &q.input, None).await;
+        // Names can mean more than Iliada knows ("open the garage plan").
+        if result.is_err() && self.converses && matches!(q.tool, "open" | "close_app" | "install_app") {
+            return None;
+        }
+        let outcome = if result.is_ok() { "done" } else { "failed" };
+        audit(self.log.as_deref(), &self.model, self.mode, self.conversation.as_deref(), q.tool, &q.input, outcome);
+        let result = result.map(|out| quick::answer(text, &q, &serde_json::from_str(&out).unwrap_or(Value::Null)));
+        Some(Errand { doing, result })
+    }
+}
+
 impl Assistant {
     /// From the system's settings and the user's key for the model's provider.
     pub fn new(settings: &AssistantSettings) -> Result<Self> {
@@ -293,7 +339,7 @@ impl Assistant {
             mode,
             full_access,
             on_its_own: Vec::new(),
-            store,
+            store: std::sync::Arc::new(store),
             system,
             tools: tools::definitions(full_access),
             messages: Vec::new(),
@@ -388,29 +434,27 @@ impl Assistant {
     /// Nobody is asked first, in Ask mode too: the person's own words say
     /// exactly this, and none of it is hard to take back.
     async fn at_once(&mut self, text: &str, ui: &dyn Frontend) -> Option<Result<String>> {
-        let q = quick::parse(words_of(text))?;
-        let doing = tools::describe(q.tool, &q.input);
-        let result = tools::run_in(&self.store, q.tool, &q.input, None).await;
-        // Names can mean more than Iliada knows ("open the garage plan").
-        if result.is_err() && self.converses() && matches!(q.tool, "open" | "close_app" | "install_app") {
-            return None;
+        let done = self.errands().run(text).await?;
+        ui.progress(&done.note());
+        if let Ok(answer) = &done.result {
+            // Homer remembers it: "now close it" makes sense next.
+            self.messages.push(json!({ "role": "user", "content": text }));
+            self.messages.push(json!({ "role": "assistant", "content": [{ "type": "text", "text": answer }] }));
         }
-        self.audit(q.tool, &q.input, if result.is_ok() { "done" } else { "failed" });
-        Some(match result {
-            Ok(out) => {
-                ui.progress(&format!("✓ {doing}"));
-                let answer = quick::answer(text, &q, &serde_json::from_str(&out).unwrap_or(Value::Null));
-                // Homer remembers it: "now close it" makes sense next.
-                self.messages.push(json!({ "role": "user", "content": text }));
-                self.messages
-                    .push(json!({ "role": "assistant", "content": [{ "type": "text", "text": answer.clone() }] }));
-                Ok(answer)
-            }
-            Err(e) => {
-                ui.progress(&format!("✗ {doing}: {e:#}"));
-                Err(e)
-            }
-        })
+        Some(done.result)
+    }
+
+    /// Does plain requests on its own, also while he is in the middle of
+    /// something longer.
+    pub fn errands(&self) -> Errands {
+        Errands {
+            store: self.store.clone(),
+            log: self.log.clone(),
+            model: self.api.model.clone(),
+            mode: self.mode,
+            conversation: self.conversation.clone(),
+            converses: self.converses(),
+        }
     }
 
     /// Send what the person said; returns the assistant's answer once it has
@@ -935,6 +979,22 @@ mod tests {
         // Tried by himself (there is no such browser here).
         let e = a.send("(Since your last answer: undone.)\n\nsearch for cats in brave", &ui).await.unwrap_err();
         assert!(!e.to_string().contains("off"), "{e:#}");
+    }
+
+    /// While he is busy with something long, plain requests still go through:
+    /// they need nothing of the conversation.
+    #[tokio::test]
+    async fn plain_requests_need_not_wait_for_him() {
+        let api = api::Api::with_url("sk-test".into(), "claude-opus-5-5".into(), "http://127.0.0.1:9".into());
+        let a = Assistant::with_parts(api, AssistantMode::Ask, false, test_store());
+        let errands = a.errands();
+        let a = tokio::sync::Mutex::new(a);
+        let _busy = a.lock().await;
+        let done = errands.run("search for cats in brave").await.unwrap();
+        assert!(done.note().starts_with("✗ Search the web for cats: "), "{}", done.note());
+        // Not plain, or a name the model may know: they wait for him.
+        assert!(errands.run("write me a poem").await.is_none());
+        assert!(errands.run("open the garage plan").await.is_none());
     }
 
     /// No key: plain requests still work, the rest says what is missing.

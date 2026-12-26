@@ -731,6 +731,10 @@ pub fn answer(asked: &str, q: &Quick, result: &Value) -> String {
     let say = |en: String, gr: String| if el { gr } else { en };
     let text = |v: &Value| v.as_str().unwrap_or_default().to_owned();
     match q.tool {
+        "web_search" | "open_link" if !result["no_browser"].is_null() => say(
+            "There is no browser yet. Pick one in agora, then ask me again.".into(),
+            "Δεν υπάρχει ακόμα πρόγραμμα περιήγησης. Διάλεξε ένα στην agora και ζήτησέ το μου ξανά.".into(),
+        ),
         "web_search" => {
             let x = text(&q.input["query"]);
             say(format!("Searching the web for “{x}”."), format!("Αναζήτηση στο διαδίκτυο για «{x}».",))
@@ -935,6 +939,11 @@ mod tests {
     fn answers_in_the_language_of_the_request() {
         let q = parse("open files").unwrap();
         assert_eq!(answer("open files", &q, &json!({ "opened": "Files" })), "Opening Files.");
+        // Without a browser he does not say he is searching.
+        let search = parse("search for cats").unwrap();
+        let none = json!({ "no_browser": "agora opened" });
+        assert!(answer("search for cats", &search, &none).contains("no browser"));
+        assert!(answer("ψάξε για γάτες", &search, &none).contains("agora"));
         assert_eq!(answer("άνοιξε τα αρχεία", &q, &json!({ "opened": "Αρχεία" })), "Ανοίγω: Αρχεία.");
         let q = parse("mute").unwrap();
         assert_eq!(answer("mute", &q, &json!({ "muted": true, "volume_percent": 40 })), "The sound is off.");
