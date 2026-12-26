@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.20 (2026-12-26)
+
 - The first sign-in is much faster, and later ones a little. On a slow
   computer it could be cut off half way, and the Mac shortcuts, the full
   screen button and the gestures never came. The next sign-in now finishes it.
