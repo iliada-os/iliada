@@ -43,6 +43,10 @@
   Opening Applications closes Workspaces; they lay on top of each other.
 - With Notifications or Search open, a click on the bar or the dock does what
   it says. The bar's buttons did nothing, or needed a second click.
+- Photos says so when a picture is damaged. It said that there are no
+  pictures, or kept showing the one before.
+- "Close Files" and "minimize Settings" work for Iliada's own apps too. Homer
+  said they were not open.
 - "How do you want to open" no longer lists Files itself.
 - Closing Text Editor with a new document: Save works and asks for a name.
   It was grey.

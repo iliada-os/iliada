@@ -237,7 +237,11 @@ in
           # Photos without a picture says what it is for, and Command Z
           # brings back a picture that was moved to the Trash. It shows the
           # folders in Pictures too, where screenshots go.
-          patches = (old.patches or [ ]) ++ [ ../patches/cosmic-viewer-empty-and-undo.patch ];
+          patches = (old.patches or [ ]) ++ [
+            ../patches/cosmic-viewer-empty-and-undo.patch
+            # A damaged picture is named, not "No pictures here yet".
+            ../patches/cosmic-viewer-damaged-picture.patch
+          ];
         })));
         cosmic-monitor = patchLibcosmic (plainName "s/COSMIC Monitor/System Monitor/; s/Εποπτεία COSMIC/Εποπτεία συστήματος/;" prev.cosmic-monitor);
         # File dialogs (Open, Save) come from the desktop portal.

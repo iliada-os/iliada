@@ -834,9 +834,10 @@ async fn open_by_name(name: &str) -> Result<Value> {
 }
 
 /// The ids the windows of the app called `name` go by; `key` is Search's
-/// key for it.
+/// key for it ("app:com.system76.CosmicFiles").
 fn window_ids(name: &str, key: &str) -> Vec<String> {
-    let mut ids = vec![key.trim_end_matches(".desktop").to_owned(), name.to_owned()];
+    let id = key.strip_prefix("app:").unwrap_or(key).trim_end_matches(".desktop");
+    let mut ids = vec![id.to_owned(), name.to_owned()];
     if let Ok(b) = find_installed(name) {
         ids.extend(b.window_names());
     }
@@ -1446,6 +1447,15 @@ mod tests {
         std::fs::write(dir.join("firefox.desktop"), web).unwrap();
         assert!(has());
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// Search's key is not the window's id: "close Files" said that Files is
+    /// not open, and "open Files" opened a second window.
+    #[test]
+    fn an_apps_windows_are_found_by_searchs_key() {
+        let ids = window_ids("Files", "app:com.system76.CosmicFiles");
+        assert!(ids.iter().any(|i| i == "com.system76.CosmicFiles"), "{ids:?}");
+        assert_eq!(window_ids("Nothing", ""), ["Nothing"]);
     }
 
     /// One action opens everything: with two, "Files" was "not installed".
