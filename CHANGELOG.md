@@ -64,6 +64,9 @@
   name, not a gap.
 - Without a graphics chip, as in most virtual machines, opening Workspaces no
   longer takes the whole desktop down now and then, with every open window.
+- Workspaces always opens. Opening and closing it quickly, or a window that
+  changed its size meanwhile, made it crash, and it then took longer each time
+  to come back, up to a minute.
 
 ## 0.2.20 (2026-12-26)
 

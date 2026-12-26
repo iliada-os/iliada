@@ -296,7 +296,7 @@ in
         });
         # Opening the workspace overview again just after closing it crashed
         # it: a picture still on its way from the first time was used in the
-        # second.
+        # second, or the next was asked for before the last was gone.
         cosmic-workspaces-epoch = prev.cosmic-workspaces-epoch.overrideAttrs (old: {
           patches = (old.patches or [ ]) ++ [ ../patches/cosmic-workspaces-old-frames.patch ];
         });

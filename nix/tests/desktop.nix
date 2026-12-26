@@ -253,6 +253,14 @@
         crashed = machine.succeed("journalctl -b --no-pager -o cat -t systemd-coredump | grep -E 'cosmic-(setting|player)|iliada-store' || true")
         assert not crashed.strip(), crashed
 
+    with subtest("Workspaces opened and closed quickly stays, and so does the desktop"):
+        restarts = "journalctl -b --no-pager -o cat | grep -cE 'restarting process cosmic-(workspaces|comp) ' || true"
+        workspaces = "busctl --user call com.system76.CosmicWorkspaces /com/system76/CosmicWorkspaces com.system76.CosmicWorkspaces"
+        before = machine.succeed(restarts)
+        session(f"for i in $(seq 30); do {workspaces} Show; sleep 0.5; {workspaces} Hide; sleep 0.2; done")
+        machine.sleep(3)
+        assert machine.succeed(restarts) == before, "Workspaces or the desktop started again"
+
     # Last: every open window goes with it.
     with subtest("Search finds windows again after the desktop restarted"):
         follows = (
