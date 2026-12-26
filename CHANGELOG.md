@@ -179,6 +179,18 @@
   ⌘[ to go back.
 - A click on an email address opens your mail app, or shows the mail apps in
   agora when there is none. Nothing happened before.
+- Homer does plain requests at once: "search for...", "open Files", "close
+  Firefox", "volume 40", "dark mode", "do not disturb". They work without an
+  API key too, in English and Greek. For the rest he starts answering sooner
+  and knows what is on your screen without asking.
+- `iliada do` does from the Terminal what Homer can do for you, and
+  `iliada see` shows what is open and how the desktop is set.
+- The menus of the bar close when you choose "Sound Settings..." or the like.
+  They stayed open on top of Settings.
+- agora says "Opening..." until the app is there. A second click no longer
+  starts it twice.
+- An app you move to the Trash while it is open is asked to close. It stayed
+  in the dock with a grey gear.
 
 ## 0.2.19 (2026-12-24)
 

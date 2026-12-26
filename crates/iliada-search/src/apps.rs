@@ -2,7 +2,7 @@
 //! `iliada-appd` writes for each `.app` bundle) and bundles in
 //! `/Applications` without one.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use crate::{Action, Hit, Icon, Kind};
@@ -206,6 +206,31 @@ pub fn load(dirs: &[PathBuf], bundles: &[PathBuf]) -> Vec<App> {
     apps
 }
 
+/// The installed bundles: each one's id, and the names its windows go by.
+pub fn bundles(dirs: &[PathBuf]) -> HashMap<String, Vec<String>> {
+    let entries = dirs.iter().filter_map(|d| std::fs::read_dir(d).ok()).flatten().flatten().map(|e| e.path());
+    entries
+        .filter(|p| p.extension().is_some_and(|x| x == "app"))
+        .filter_map(|p| iliada_bundle::Bundle::open(&p).ok())
+        .map(|b| (b.info.id.as_str().to_owned(), b.window_names()))
+        .collect()
+}
+
+/// The names of the windows of apps that were just moved to the Trash: gone
+/// from the app folders (an update only changes them) and in the Trash.
+pub fn trashed(
+    before: &HashMap<String, Vec<String>>,
+    now: &HashMap<String, Vec<String>>,
+    trash: Option<&Path>,
+) -> Vec<String> {
+    let gone: Vec<_> = before.iter().filter(|(id, _)| !now.contains_key(*id)).collect();
+    if gone.is_empty() {
+        return Vec::new();
+    }
+    let there = bundles(&trash.map(Path::to_owned).into_iter().collect::<Vec<_>>());
+    gone.into_iter().filter(|(id, _)| there.contains_key(*id)).flat_map(|(_, names)| names.clone()).collect()
+}
+
 fn bundle_app(path: &Path, name: String) -> App {
     App {
         id: format!("bundle:{}", path.display()),
@@ -249,6 +274,38 @@ mod tests {
         assert!(parse_entry("x", "[Desktop Entry]\nType=Application\nName=X\nExec=x\nNoDisplay=true\n").is_none());
         assert!(parse_entry("x", "[Desktop Entry]\nType=Link\nName=X\nExec=x\n").is_none());
         assert!(parse_entry("x", "[Desktop Entry]\nType=Application\nName=X\nExec=x\nOnlyShowIn=GNOME;\n").is_none());
+    }
+
+    #[test]
+    fn only_apps_in_the_trash_count_as_thrown_away() {
+        use iliada_bundle::{Bundle, BundleLayout, Info, Permissions};
+        let d = tempfile::tempdir().unwrap();
+        let (apps, trash, desk) = (d.path().join("Applications"), d.path().join("Trash"), d.path().join("Desktop"));
+        for name in ["Game", "Paint", "Moved"] {
+            let l = BundleLayout::in_dir(&apps, name);
+            l.create_dirs().unwrap();
+            std::fs::write(l.executables().join("x"), "#!/bin/sh\n").unwrap();
+            let id = name.to_lowercase();
+            let info: Info = toml::from_str(&format!(
+                "id = \"org.example.{id}\"\nname = \"{name}\"\nversion = \"1\"\nexecutable = \"x\"\nruntime = \"iliada-base-1\"\n"
+            ))
+            .unwrap();
+            Bundle::write_manifests(&l, &info, &Permissions::default(), None).unwrap();
+        }
+        let dirs = [apps.clone()];
+        let before = bundles(&dirs);
+        assert_eq!(before.len(), 3);
+        assert!(trashed(&before, &before, Some(&trash)).is_empty());
+        for (name, to) in [("Game", &trash), ("Moved", &desk)] {
+            std::fs::create_dir_all(to).unwrap();
+            std::fs::rename(apps.join(format!("{name}.app")), to.join(format!("{name}.app"))).unwrap();
+        }
+        let names = trashed(&before, &bundles(&dirs), Some(&trash));
+        assert!(names.contains(&"iliada-org.example.game".to_owned()), "{names:?}");
+        assert!(!names.iter().any(|n| n.contains("moved") || n.contains("paint")), "{names:?}");
+        // Put back, or installed again: not thrown away.
+        std::fs::rename(trash.join("Game.app"), apps.join("Game.app")).unwrap();
+        assert!(trashed(&before, &bundles(&dirs), Some(&trash)).is_empty());
     }
 
     #[test]

@@ -151,6 +151,8 @@ enum Message {
     Install(String),
     Done(String, Result<(), String>),
     Open(String),
+    /// Its window is there (or it is not coming).
+    Opened(String, Result<(), String>),
     /// Move an installed app to the Trash, as Files does.
     Trash(String),
     Refresh,
@@ -175,6 +177,8 @@ struct App {
     apps_dir: PathBuf,
     icons: BTreeMap<String, widget::icon::Handle>,
     status: BTreeMap<String, Status>,
+    /// Apps on their way to opening.
+    opening: std::collections::HashSet<String>,
     search: String,
     /// The app whose details are showing.
     details: Option<String>,
@@ -276,6 +280,41 @@ impl App {
             .class(cosmic::theme::Container::Card)
             .width(Length::Fill)
             .into()
+    }
+}
+
+/// How long agora says "Opening…" at most.
+const OPENING: Duration = Duration::from_secs(15);
+
+async fn windows() -> usize {
+    let out = tokio::process::Command::new("lswt").arg("-j").output().await;
+    out.map_or(0, |o| iliada_types::toplevel::parse_lswt(&String::from_utf8_lossy(&o.stdout)).len())
+}
+
+/// Starts an app and waits until its window is there, it ends, or it takes
+/// too long.
+async fn open_app(path: &std::path::Path) -> Result<(), String> {
+    let before = windows().await;
+    let mut child = tokio::process::Command::new("iliada-run").arg(path).spawn().map_err(|e| e.to_string())?;
+    let start = std::time::Instant::now();
+    loop {
+        let ended = child.try_wait().ok().flatten().map(|s| s.success());
+        if let Some(r) = opened(before, windows().await, ended, start.elapsed()) {
+            // Whenever it ends, it is not left behind as a dead process.
+            tokio::spawn(async move { child.wait().await });
+            return r.map_err(|()| fl!("open-closed"));
+        }
+        tokio::time::sleep(Duration::from_millis(250)).await;
+    }
+}
+
+/// Whether an app that was started is open: `None` while it is on its way.
+fn opened(before: usize, now: usize, ended: Option<bool>, after: Duration) -> Option<Result<(), ()>> {
+    match ended {
+        _ if now > before => Some(Ok(())),
+        Some(true) => Some(Ok(())),
+        Some(false) => Some(Err(())),
+        None => (after >= OPENING).then_some(Ok(())),
     }
 }
 
@@ -394,11 +433,20 @@ impl App {
             .into()
     }
 
+    /// Open; while the app is on its way it says so, and a second click
+    /// does not start it twice.
+    fn open_button(&self, id: &str) -> Element<'_, Message> {
+        if self.opening.contains(id) {
+            return widget::button::standard(fl!("opening")).into();
+        }
+        widget::button::standard(fl!("open")).on_press(Message::Open(id.to_owned())).into()
+    }
+
     /// Open, and on the Installed page also Move to Trash.
     fn open_buttons(&self, id: &str) -> Element<'_, Message> {
-        let open = widget::button::standard(fl!("open")).on_press(Message::Open(id.to_owned()));
+        let open = self.open_button(id);
         if self.page() != Page::Installed || !self.search.trim().is_empty() {
-            return open.into();
+            return open;
         }
         widget::row::with_capacity(2)
             .push(widget::button::text(fl!("move-to-trash")).on_press(Message::Trash(id.to_owned())))
@@ -462,7 +510,7 @@ impl App {
                 .spacing(spacing.space_xs)
                 .align_y(Alignment::Center)
                 .into(),
-            (_, Some(id)) => widget::button::standard(fl!("open")).on_press(Message::Open(id)).into(),
+            (_, Some(id)) => self.open_button(&id),
             _ => widget::button::standard(fl!("build")).on_press(Message::Build(d.package.clone())).into(),
         };
         let text = widget::column::with_capacity(3)
@@ -674,6 +722,7 @@ impl cosmic::Application for App {
             catalog: None,
             icons: BTreeMap::new(),
             status: BTreeMap::new(),
+            opening: Default::default(),
             search,
             details: None,
             system: None,
@@ -854,16 +903,19 @@ impl cosmic::Application for App {
                 self.installed = self.store.installed();
             }
             Message::Open(id) => {
-                if let Some(app) = self.installed.get(&id) {
-                    match std::process::Command::new("iliada-run").arg(&app.path).spawn() {
-                        Ok(_) => {
-                            self.status.remove(&id);
-                        }
-                        // Say so on the app's card, instead of nothing happening.
-                        Err(e) => {
-                            self.status.insert(id, Status::OpenFailed(e.to_string()));
-                        }
-                    }
+                if let Some(app) = self.installed.get(&id)
+                    && self.opening.insert(id.clone())
+                {
+                    self.status.remove(&id);
+                    let path = app.path.clone();
+                    return cosmic::task::future(async move { Message::Opened(id, open_app(&path).await) });
+                }
+            }
+            Message::Opened(id, r) => {
+                self.opening.remove(&id);
+                // Say so on the app's card, instead of nothing happening.
+                if let Err(e) = r {
+                    self.status.insert(id, Status::OpenFailed(e));
                 }
             }
             Message::Trash(id) => match self.store.trash(&id) {
@@ -1038,6 +1090,16 @@ impl cosmic::Application for App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn opening_ends_with_a_window_or_a_reason() {
+        let soon = Duration::from_secs(1);
+        assert_eq!(opened(2, 2, None, soon), None, "still on its way");
+        assert_eq!(opened(2, 3, None, soon), Some(Ok(())));
+        assert_eq!(opened(2, 2, Some(true), soon), Some(Ok(())), "it was open already");
+        assert_eq!(opened(2, 2, Some(false), soon), Some(Err(())), "it ended at once");
+        assert_eq!(opened(2, 2, None, OPENING), Some(Ok(())), "not for ever");
+    }
 
     #[test]
     fn typing_anywhere_searches_and_esc_clears() {

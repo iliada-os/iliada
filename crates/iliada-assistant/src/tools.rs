@@ -678,24 +678,6 @@ async fn list_windows() -> Vec<iliada_types::toplevel::Toplevel> {
     iliada_types::toplevel::parse_lswt(&String::from_utf8_lossy(&o.stdout))
 }
 
-/// Names this app's windows go by: its launchers' `StartupWMClass`, their
-/// names, and its id.
-fn window_classes(b: &iliada_bundle::Bundle) -> Vec<String> {
-    let mut out = Vec::new();
-    for p in std::fs::read_dir(b.layout.resources()).into_iter().flatten().flatten().map(|e| e.path()) {
-        if p.extension().is_none_or(|x| x != "desktop") {
-            continue;
-        }
-        if let Some(stem) = p.file_stem() {
-            out.push(stem.to_string_lossy().into_owned());
-        }
-        let text = std::fs::read_to_string(&p).unwrap_or_default();
-        out.extend(text.lines().filter_map(|l| l.strip_prefix("StartupWMClass=")).map(|v| v.trim().to_owned()));
-    }
-    out.push(b.info.id.as_str().to_owned());
-    out
-}
-
 /// One of this app's open windows, if it has any.
 async fn open_window(b: &iliada_bundle::Bundle) -> Option<iliada_types::toplevel::Toplevel> {
     let o = tokio::process::Command::new("lswt")
@@ -705,7 +687,7 @@ async fn open_window(b: &iliada_bundle::Bundle) -> Option<iliada_types::toplevel
         .await
         .ok()
         .filter(|o| o.status.success())?;
-    let classes = window_classes(b);
+    let classes = b.window_names();
     iliada_types::toplevel::parse_lswt(&String::from_utf8_lossy(&o.stdout))
         .into_iter()
         .find(|t| classes.iter().any(|c| c.eq_ignore_ascii_case(&t.app_id)))
@@ -817,7 +799,7 @@ async fn open_by_name(name: &str) -> Result<Value> {
 async fn windows_of(name: &str, key: &str) -> Vec<iliada_types::toplevel::Toplevel> {
     let mut ids = vec![key.trim_end_matches(".desktop").to_owned(), name.to_owned()];
     if let Ok(b) = find_installed(name) {
-        ids.extend(window_classes(&b));
+        ids.extend(b.window_names());
     }
     list_windows()
         .await
@@ -1379,7 +1361,7 @@ mod tests {
         };
         iliada_bundle::Bundle::write_manifests(&l, &info, &Permissions::default(), None).unwrap();
         let b = iliada_bundle::Bundle::open(l.root()).unwrap();
-        let classes = window_classes(&b);
+        let classes = b.window_names();
         for c in ["org.gnome.Calculator", "gnome-calculator", "org.debian.gnome-calculator"] {
             assert!(classes.iter().any(|x| x == c), "{c} in {classes:?}");
         }

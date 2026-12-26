@@ -318,6 +318,8 @@ in
             ../patches/cosmic-applets-power-words.patch
             # With Mac shortcuts on, the power menu names those keys.
             ../patches/cosmic-applets-power-mac-keys.patch
+            # "Sound Settings…" and the like close the menu they are in.
+            ../patches/cosmic-applets-menus-close.patch
           ];
           # The dock's menu in a Mac's words: Open, not Run, and Keep in
           # Dock, not Pin to app tray.

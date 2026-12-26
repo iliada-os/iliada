@@ -90,6 +90,23 @@ impl Bundle {
         Ok(Self { layout, info, permissions, provenance })
     }
 
+    /// Names this app's windows go by: its launchers' `StartupWMClass`, their
+    /// names, its id, and what the system calls it.
+    pub fn window_names(&self) -> Vec<String> {
+        let mut out = vec![self.info.id.as_str().to_owned(), crate::desktop_entry_id(self.info.id.as_str())];
+        for p in std::fs::read_dir(self.layout.resources()).into_iter().flatten().flatten().map(|e| e.path()) {
+            if p.extension().is_none_or(|x| x != "desktop") {
+                continue;
+            }
+            if let Some(stem) = p.file_stem() {
+                out.push(stem.to_string_lossy().into_owned());
+            }
+            let text = std::fs::read_to_string(&p).unwrap_or_default();
+            out.extend(text.lines().filter_map(|l| l.strip_prefix("StartupWMClass=")).map(|v| v.trim().to_owned()));
+        }
+        out
+    }
+
     /// Write manifests into an existing layout (payload files are written by
     /// the producer, e.g. the ingestion pipeline).
     pub fn write_manifests(

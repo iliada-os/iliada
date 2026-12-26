@@ -3223,6 +3223,7 @@ dependencies = [
  "iliada-settings",
  "iliada-store",
  "iliada-system",
+ "iliada-types",
  "libcosmic",
  "reqwest",
  "rust-embed",
