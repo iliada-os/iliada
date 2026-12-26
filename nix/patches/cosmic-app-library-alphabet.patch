@@ -1,8 +1,35 @@
 diff --git a/src/app.rs b/src/app.rs
-index c579d35..67ad17e 100644
+index c579d35..c80198b 100644
 --- a/src/app.rs
 +++ b/src/app.rs
-@@ -391,7 +391,7 @@ impl CosmicAppLibrary {
+@@ -313,6 +313,26 @@ impl Default for CosmicAppLibrary {
+     }
+ }
+ 
++/// The overview of windows and workspaces, if it is open.
++async fn close_workspaces() {
++    let Ok(session) = zbus::Connection::session().await else {
++        return;
++    };
++    let name = "com.system76.CosmicWorkspaces";
++    let hidden = session
++        .call_method(
++            Some(name),
++            "/com/system76/CosmicWorkspaces",
++            Some(name),
++            "Hide",
++            &(),
++        )
++        .await;
++    if let Err(e) = hidden {
++        log::debug!("the overview was not closed: {e}");
++    }
++}
++
+ async fn try_get_gpus() -> Option<Vec<gpu::Descriptor>> {
+     let connection = zbus::Connection::system().await.ok()?;
+     let proxy = switcheroo_control::SwitcherooControlProxy::new(&connection)
+@@ -391,7 +411,7 @@ impl CosmicAppLibrary {
          } else if matches!(self.surface_state, SurfaceState::Hidden)
              && self
                  .last_hide
@@ -11,7 +38,7 @@ index c579d35..67ad17e 100644
          {
              self.surface_state = SurfaceState::WaitingToBeShown;
              self.edit_name = None;
-@@ -412,11 +412,14 @@ impl CosmicAppLibrary {
+@@ -412,16 +432,21 @@ impl CosmicAppLibrary {
                      },
                      move |_: &mut CosmicAppLibrary| SctkLayerSurfaceSettings {
                          id: SurfaceId::RESERVED,
@@ -28,7 +55,14 @@ index c579d35..67ad17e 100644
                          ..Default::default()
                      },
                      None,
-@@ -590,11 +593,14 @@ impl CosmicAppLibrary {
+                 )),
+                 fetch_gpus,
++                // One or the other, not both on top of each other.
++                Task::perform(close_workspaces(), |()| cosmic::Action::None),
+             ]);
+         }
+         Task::none()
+@@ -590,11 +615,14 @@ impl CosmicAppLibrary {
          .filter(|d| d.exec.is_some())
          .map(Arc::new)
          .collect();
@@ -44,7 +78,7 @@ index c579d35..67ad17e 100644
  
          // collect duplicates
          self.duplicates.clear();
-@@ -642,7 +648,7 @@ impl CosmicAppLibrary {
+@@ -642,7 +670,7 @@ impl CosmicAppLibrary {
              iced::Task::perform(
                  async move {
                      let mut apps = config.filtered(cur_group, &input, &all_entries);
@@ -53,7 +87,7 @@ index c579d35..67ad17e 100644
                      (input, apps)
                  },
                  |(input, apps)| Message::FilterApps(input, apps),
-@@ -1929,3 +1935,58 @@ impl cosmic::Application for CosmicAppLibrary {
+@@ -1929,3 +1957,58 @@ impl cosmic::Application for CosmicAppLibrary {
          (self_, Task::batch([dummy_task, task]))
      }
  }

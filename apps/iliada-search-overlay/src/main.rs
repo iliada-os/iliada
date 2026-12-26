@@ -176,6 +176,8 @@ enum Message {
     Extras,
     Back,
     Hide,
+    /// Something else has the keyboard now.
+    LostKeyboard(window::Id),
     HomerOn(bool),
     /// After a restore, paste into the previous window (the overlay is gone).
     Paste,
@@ -334,12 +336,14 @@ impl App {
         let surface = get_layer_surface(SctkLayerSurfaceSettings {
             id,
             layer: Layer::Overlay,
-            keyboard_interactivity: KeyboardInteractivity::Exclusive,
+            // Shared: a click on the bar or dock counts there, and whatever
+            // it opens takes the keyboard, which closes this.
+            keyboard_interactivity: KeyboardInteractivity::OnDemand,
             anchor: Anchor::TOP | Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT,
             output: IcedOutput::Active,
             namespace: "iliada-search".into(),
             size: Some((None, None)),
-            exclusive_zone: -1,
+            exclusive_zone: 0,
             ..Default::default()
         });
         let mut tasks = vec![surface, widget::text_input::focus(self.field.clone())];
@@ -1070,6 +1074,9 @@ impl cosmic::Application for App {
                     _ => None,
                 }
             }
+            cosmic::iced::Event::PlatformSpecific(cosmic::iced::event::PlatformSpecific::Wayland(
+                cosmic::iced::event::wayland::Event::Layer(cosmic::iced::event::wayland::LayerEvent::Unfocused, _, id),
+            )) => Some(Message::LostKeyboard(id)),
             // The field can only take the cursor once the panel exists and
             // has the keyboard; asked any earlier, typing went nowhere.
             cosmic::iced::Event::PlatformSpecific(cosmic::iced::event::PlatformSpecific::Wayland(
@@ -1232,6 +1239,8 @@ impl cosmic::Application for App {
                 }
             }
             Message::Hide => return self.hide(),
+            Message::LostKeyboard(id) if self.surface == Some(id) => return self.hide(),
+            Message::LostKeyboard(_) => {}
             Message::HomerOn(on) => {
                 if on != self.homer {
                     self.homer = on;

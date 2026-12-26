@@ -40,6 +40,11 @@
   "Spreadsheet program of the LibreOffice productivity suite".
 - With Applications open, a click on an app in the dock opens that app. It
   only closed Applications. And agora is under A there, not after "Welcome".
+  Opening Applications closes Workspaces; they lay on top of each other.
+- With Notifications or Search open, a click on the bar or the dock does what
+  it says. The bar's buttons did nothing, or needed a second click.
+- A notification from an app that is no longer there has a bell beside its
+  name, not a gap.
 
 ## 0.2.20 (2026-12-26)
 
