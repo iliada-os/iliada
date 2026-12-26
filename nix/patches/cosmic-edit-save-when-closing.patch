@@ -1,0 +1,143 @@
+Closing with a new document unsaved: "Save all" was grey and the way to save
+was a small "Save as..." beside the name. One document now has one Save, and
+"Save all" asks for each missing name in turn.
+
+diff --git a/src/main.rs b/src/main.rs
+index 6d25018..81f3dba 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -473,6 +473,8 @@ pub struct App {
+     text_box_id: widget::Id,
+     auto_scroll: Option<(f32, u32)>,
+     dialog_opt: Option<Dialog<Message>>,
++    // Iliada: saving everything, one name after another.
++    saving_all: bool,
+     dialog_page_opt: Option<DialogPage>,
+     find_opt: Option<FindField>,
+     find_replace_id: widget::Id,
+@@ -1501,6 +1503,7 @@ impl Application for App {
+             text_box_id: widget::Id::unique(),
+             auto_scroll: None,
+             dialog_opt: None,
++            saving_all: false,
+             dialog_page_opt: None,
+             find_opt: None,
+             find_replace_id: widget::Id::unique(),
+@@ -1689,14 +1692,17 @@ impl Application for App {
+                 Some(dialog.into())
+             }
+             DialogPage::PromptSaveQuit(entities) => {
+-                let mut can_save_all = true;
++                // One document needs one Save, not a list of one.
++                let alone = entities.len() == 1;
+                 let mut column = widget::column::with_capacity(entities.len()).spacing(space_xxs);
+                 for entity in entities.iter() {
+                     if let Some(Tab::Editor(tab)) = self.tab_model.data::<Tab>(*entity) {
+                         let mut row = widget::row::with_capacity(3).align_y(Alignment::Center);
+                         row = row.push(widget::text(tab.title()));
+                         row = row.push(widget::space::horizontal());
+-                        if let Some(_path) = &tab.path_opt {
++                        if alone {
++                            // The button below saves it.
++                        } else if let Some(_path) = &tab.path_opt {
+                             row = row.push(
+                                 widget::button::standard(fl!("save"))
+                                     .on_press(Message::Save(Some(*entity))),
+@@ -1707,17 +1713,14 @@ impl Application for App {
+                                 widget::button::standard(fl!("save-as"))
+                                     .on_press(Message::SaveAsDialog(Some(*entity))),
+                             );
+-                            can_save_all = false;
+                         }
+ 
+                         column = column.push(row);
+                     }
+                 }
+ 
+-                let mut save_button = widget::button::suggested(fl!("save-all"));
+-                if can_save_all {
+-                    save_button = save_button.on_press(Message::SaveAll);
+-                }
++                let save = if alone { fl!("save") } else { fl!("save-all") };
++                let save_button = widget::button::suggested(save).on_press(Message::SaveAll);
+                 let discard_button =
+                     widget::button::destructive(fl!("discard")).on_press(Message::QuitForce);
+                 let cancel_button =
+@@ -2634,13 +2637,29 @@ impl Application for App {
+                                     self.add_to_recents(&canonical);
+                                 }
+                             }
+-                            None => {
+-                                log::warn!("{} has no path when doing save all", tab.title());
+-                            }
++                            // Asked for below.
++                            None => {}
+                         }
+                     }
+                 }
+-                return self.update_dialogs();
++                let unnamed = first_to_name(self.tab_model.iter().filter_map(|entity| {
++                    match self.tab_model.data::<Tab>(entity) {
++                        Some(Tab::Editor(tab)) => {
++                            Some((entity, tab.path_opt.is_some(), tab.changed()))
++                        }
++                        _ => None,
++                    }
++                }));
++                self.saving_all = unnamed.is_some();
++                // Closes the app when nothing is left to save.
++                let dialogs = self.update_dialogs();
++                return match unnamed {
++                    Some(entity) => Task::batch([
++                        dialogs,
++                        self.update(Message::SaveAsDialog(Some(entity))),
++                    ]),
++                    None => dialogs,
++                };
+             }
+             Message::SaveAsDialog(entity_opt) => {
+                 if self.dialog_opt.is_none() {
+@@ -2672,6 +2691,7 @@ impl Application for App {
+             }
+             Message::SaveAsResult(entity, result) => {
+                 self.dialog_opt = None;
++                let saving_all = std::mem::take(&mut self.saving_all);
+                 match result {
+                     DialogResult::Cancel => {}
+                     DialogResult::Open(mut paths) => {
+@@ -2692,6 +2712,10 @@ impl Application for App {
+                             if let Some(title) = title_opt {
+                                 self.tab_model.text_set(entity, title);
+                             }
++                            if saving_all {
++                                // On to the next one without a name.
++                                return self.update(Message::SaveAll);
++                            }
+                             return self.update_dialogs();
+                         }
+                     }
+@@ -3537,10 +3561,24 @@ fn esc_closes(dialog: bool, drawer: bool, find: bool) -> Option<Closes> {
+     }
+ }
+ 
++/// The first unsaved document that has no name yet: "Save all" asks for one.
++fn first_to_name<T>(tabs: impl Iterator<Item = (T, bool, bool)>) -> Option<T> {
++    tabs.into_iter()
++        .find(|(_, named, changed)| *changed && !named)
++        .map(|(tab, ..)| tab)
++}
++
+ #[cfg(test)]
+ mod iliada_tests {
+     use super::*;
+ 
++    #[test]
++    fn save_all_asks_for_the_names_that_are_missing() {
++        let tabs = [("letter", true, true), ("empty", false, false), ("note", false, true)];
++        assert_eq!(first_to_name(tabs.into_iter()), Some("note"));
++        assert_eq!(first_to_name(tabs[..2].iter().copied()), None);
++    }
++
+     #[test]
+     fn esc_cancels_the_question_about_saving_first() {
+         assert_eq!(esc_closes(true, false, false), Some(Closes::Dialog));

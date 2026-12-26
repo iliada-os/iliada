@@ -217,6 +217,8 @@ in
             # Line numbers are for code; notes start without them.
             ../patches/cosmic-edit-notes-without-line-numbers.patch
             ../patches/cosmic-edit-esc-leaves-full-screen.patch
+            # Save works for a document without a name yet.
+            ../patches/cosmic-edit-save-when-closing.patch
           ];
           postPatch = (old.postPatch or "") + ''
             substituteInPlace src/main.rs --replace-fail \
