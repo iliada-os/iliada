@@ -3,8 +3,8 @@
 ## Unreleased
 
 - Homer does plain requests at once: "search for...", "open Files", "close
-  Firefox", "volume 40", "dark mode", "do not disturb". They work without an
-  API key too, in English and Greek. For the rest he starts answering sooner
+  Firefox", "volume 40", "dark mode", "do not disturb". They work before
+  Homer is set up too, without an API key, in English and Greek. For the rest he starts answering sooner
   and knows what is on your screen without asking.
 - The same way he turns Wi-Fi and Bluetooth on and off, changes the
   brightness, pauses and skips music, minimizes a window or makes it fill the

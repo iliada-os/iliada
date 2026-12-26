@@ -258,11 +258,8 @@ impl App {
         self.preview_loading = self.preview_open;
         match self.mode {
             Mode::Homer => {
-                self.hits = if self.homer {
-                    vec![iliada_search::engine::homer_hit(self.query.trim())]
-                } else {
-                    vec![homer_off()]
-                };
+                // Off, he still does plain requests.
+                self.hits = vec![iliada_search::engine::homer_hit(self.query.trim())];
             }
             Mode::Clipboard => match self.call(&Request::ClipboardConfig) {
                 Some(iliada_search::Response::ClipboardConfig { enabled: false, .. }) => {
@@ -854,16 +851,6 @@ fn extension_ready(title: &str, keyword: &str, placeholder: Option<&str>) -> Hit
         _ => fl!("extension-type", title = title),
     };
     extension_row(title, text).subtitle(fl!("extension-sees-only", title = title, keyword = keyword))
-}
-
-fn homer_off() -> Hit {
-    Hit::new(
-        Kind::Homer,
-        fl!("homer-off-title"),
-        Action::Run(vec!["cosmic-settings".into(), "iliada".into(), "homer".into()]),
-    )
-    .subtitle(fl!("homer-off-subtitle"))
-    .icon_name("org.iliada.Assistant")
 }
 
 fn clipboard_off() -> Hit {

@@ -381,6 +381,23 @@ fn close(text: &str) -> Option<Quick> {
     quick("close_app", json!({ "app": what }))
 }
 
+/// "install Firefox". Removing one is asked for in fewer words.
+fn install(text: &str) -> Option<Quick> {
+    let (tool, what) = if let Some(w) = first(text, &["uninstall", "απεγκατάστησε"]) {
+        ("remove_app", w)
+    } else {
+        ("install_app", first(text, &["install", "εγκατάστησε"])?)
+    };
+    let what = first(what, &["the", "το", "τη", "την", "τον"]).unwrap_or(what);
+    let what = before(what, "app").or_else(|| after(what, "εφαρμογή")).unwrap_or(what).trim();
+    const VAGUE: [&str; 9] = ["a", "an", "some", "something", "any", "all", "updates", "μια", "ένα"];
+    let start = what.split_whitespace().next().unwrap_or("");
+    if points_elsewhere(what) || is(start, &VAGUE) || is(what, &VAGUE) || what.split_whitespace().count() > 4 {
+        return None;
+    }
+    quick(tool, json!({ "app": what }))
+}
+
 /// "40", "40%", "40 percent".
 fn percent(text: &str) -> Option<u64> {
     let t = text.trim();
@@ -453,9 +470,25 @@ fn appearance(text: &str) -> Option<Quick> {
     )
     .unwrap_or(text);
     let rest = after(rest, "the").unwrap_or(rest);
-    const DARK: [&str; 7] =
-        ["dark mode", "dark", "dark theme", "dark appearance", "σκούρο", "σκούρο θέμα", "σκοτεινό θέμα"];
-    const LIGHT: [&str; 6] = ["light mode", "light", "light theme", "light appearance", "ανοιχτό θέμα", "φωτεινό θέμα"];
+    const DARK: [&str; 8] = [
+        "dark mode",
+        "dark",
+        "dark theme",
+        "dark appearance",
+        "σκούρο",
+        "σκούρο θέμα",
+        "σκοτεινό θέμα",
+        "σκοτεινή λειτουργία",
+    ];
+    const LIGHT: [&str; 7] = [
+        "light mode",
+        "light",
+        "light theme",
+        "light appearance",
+        "ανοιχτό θέμα",
+        "φωτεινό θέμα",
+        "φωτεινή λειτουργία",
+    ];
     if is(rest, &DARK) || is(text, &["turn off light mode", "disable light mode"]) {
         return quick("set_appearance", json!({ "dark": true }));
     }
@@ -684,6 +717,7 @@ pub fn parse(text: &str) -> Option<Quick> {
         .or_else(|| web_search(t))
         .or_else(|| open(t))
         .or_else(|| close(t))
+        .or_else(|| install(t))
 }
 
 fn greek(text: &str) -> bool {
@@ -713,6 +747,14 @@ pub fn answer(asked: &str, q: &Quick, result: &Value) -> String {
         "close_app" => {
             let x = text(&result["closed"]);
             say(format!("Closing {x}."), format!("Κλείνω: {x}."))
+        }
+        "install_app" => {
+            let x = text(&result["installed"]);
+            say(format!("{x} is installed."), format!("Εγκαταστάθηκε: {x}."))
+        }
+        "remove_app" => {
+            let x = text(&result["removed"]);
+            say(format!("{x} is removed."), format!("Αφαιρέθηκε: {x}."))
         }
         "set_volume" => match (result["muted"].as_bool(), result["volume_percent"].as_u64()) {
             (Some(true), _) => say("The sound is off.".into(), "Ο ήχος είναι κλειστός.".into()),
@@ -833,6 +875,12 @@ mod tests {
             ("minimise the Files window", "change_window", json!({ "do": "minimize", "app": "Files" })),
             ("full screen", "change_window", json!({ "do": "full_screen" })),
             ("exit full screen", "change_window", json!({ "do": "restore" })),
+            ("install Firefox", "install_app", json!({ "app": "Firefox" })),
+            ("uninstall Sudoku", "remove_app", json!({ "app": "Sudoku" })),
+            // What Homer's window suggests in Greek.
+            ("Άλλαξε σε σκοτεινή λειτουργία", "set_appearance", json!({ "dark": true })),
+            ("Εγκατάστησε το Firefox", "install_app", json!({ "app": "Firefox" })),
+            ("Βάλε την ένταση στο 40%", "set_volume", json!({ "percent": 40, "muted": false })),
         ] {
             assert_eq!(does(said), Some((tool, input)), "{said}");
         }
@@ -863,6 +911,8 @@ mod tests {
             "restart the router",
             "lock the front door",
             "minimize everything",
+            "install a video editor",
+            "install updates",
             "how do I open Files?",
             "what is dark mode?",
             "open the document I was working on yesterday evening",

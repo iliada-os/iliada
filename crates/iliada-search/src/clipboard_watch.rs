@@ -24,7 +24,7 @@ use crate::clipboard::{Incoming, Store, choose_mime, is_secret};
 /// search service follows the windows and knows; `lswt` cannot say, as the
 /// list it reads has no such thing on COSMIC.
 pub fn focused_app() -> Option<String> {
-    match crate::Client::connect().ok()?.call(&crate::Request::Windows).ok()? {
+    match crate::proto::Client::connect().ok()?.call(&crate::Request::Windows).ok()? {
         crate::Response::Windows { front, .. } => front,
         _ => None,
     }

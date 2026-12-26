@@ -194,6 +194,20 @@ pub struct Assistant {
     session: String,
     /// Tells the model what is on the screen with each message.
     watches: bool,
+    /// Turned off in Settings: plain requests only.
+    off: bool,
+}
+
+const OFF: &str = "Homer is off, so he only does plain requests: \"open Files\", \"search for...\", \"volume 40\". \
+To talk with him, turn him on in Settings → Homer";
+
+/// What the person said, without the note about an undo the window puts
+/// before it ("(Since your last answer: ...)").
+fn words_of(text: &str) -> &str {
+    match text.strip_prefix("(Since your last answer: ").and_then(|t| t.split_once(".)\n\n")) {
+        Some((_, words)) => words,
+        None => text,
+    }
 }
 
 /// How many screenshots a conversation holds before the older ones go.
@@ -239,16 +253,18 @@ fn note_from(see: &Value, titles: bool) -> String {
 impl Assistant {
     /// From the system's settings and the user's key for the model's provider.
     pub fn new(settings: &AssistantSettings) -> Result<Self> {
-        anyhow::ensure!(settings.enabled, "the assistant is off (Settings → Homer)");
         let provider = api::Provider::of(&settings.model);
-        // Without a key he still does plain requests (`quick.rs`).
-        let key = api::load_key(provider).unwrap_or_default();
+        // Off, or without a key, he still does plain requests (`quick.rs`):
+        // they stay on this computer. Off, the key is not even read, so
+        // nothing can be sent.
+        let key = if settings.enabled { api::load_key(provider).unwrap_or_default() } else { String::new() };
         let mut a = Self::with_parts(
             api::Api::new(key, settings.model.clone()),
             settings.effective_mode(),
             settings.full_access,
             Store::new(StoreConfig::from_env()?)?,
         );
+        a.off = !settings.enabled;
         a.on_its_own = settings.on_its_own.clone();
         a.watches = true;
         if let Some(home) = std::env::var_os("HOME") {
@@ -289,6 +305,7 @@ impl Assistant {
             intents: if controls { intents::load() } else { Vec::new() },
             session: format!("s{}-{started}", std::process::id()),
             watches: false,
+            off: false,
         }
     }
 
@@ -371,11 +388,11 @@ impl Assistant {
     /// Nobody is asked first, in Ask mode too: the person's own words say
     /// exactly this, and none of it is hard to take back.
     async fn at_once(&mut self, text: &str, ui: &dyn Frontend) -> Option<Result<String>> {
-        let q = quick::parse(text)?;
+        let q = quick::parse(words_of(text))?;
         let doing = tools::describe(q.tool, &q.input);
         let result = tools::run_in(&self.store, q.tool, &q.input, None).await;
         // Names can mean more than Iliada knows ("open the garage plan").
-        if result.is_err() && matches!(q.tool, "open" | "close_app") {
+        if result.is_err() && self.converses() && matches!(q.tool, "open" | "close_app" | "install_app") {
             return None;
         }
         self.audit(q.tool, &q.input, if result.is_ok() { "done" } else { "failed" });
@@ -402,6 +419,7 @@ impl Assistant {
         if let Some(answer) = self.at_once(text, ui).await {
             return answer;
         }
+        anyhow::ensure!(!self.off, OFF);
         let now = if self.watches { screen_note().await } else { None };
         self.messages.push(match now {
             Some(now) => json!({ "role": "user", "content": [
@@ -901,6 +919,22 @@ mod tests {
         let turn = json!([{ "role": "user", "content": [
             { "type": "text", "text": "hi" }, { "type": "text", "text": open } ] }]);
         assert_eq!(history::portable(turn.as_array().unwrap()), [json!({ "role": "user", "content": "hi" })]);
+    }
+
+    /// Off: plain requests still work, and nothing is ever sent.
+    #[tokio::test]
+    async fn turned_off_he_only_does_plain_requests() {
+        let (url, seen) = fake_api(vec![]).await;
+        let claude = api::Api::with_url("sk-test".into(), "claude-opus-5-5".into(), url);
+        let mut a = Assistant::with_parts(claude, AssistantMode::Ask, false, test_store());
+        a.off = true;
+        let ui = Decline(Mutex::new(Vec::new()));
+        let e = a.send("write me a poem", &ui).await.unwrap_err();
+        assert!(e.to_string().contains("off"), "{e:#}");
+        assert!(a.messages().is_empty() && seen.lock().unwrap().is_empty());
+        // Tried by himself (there is no such browser here).
+        let e = a.send("(Since your last answer: undone.)\n\nsearch for cats in brave", &ui).await.unwrap_err();
+        assert!(!e.to_string().contains("off"), "{e:#}");
     }
 
     /// No key: plain requests still work, the rest says what is missing.

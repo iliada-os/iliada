@@ -552,10 +552,10 @@ mod tests {
     #[test]
     fn cosmic_states() {
         let raw: Vec<u8> = [0u32, 2].iter().flat_map(|v| v.to_ne_bytes()).collect();
-        assert_eq!(states(&raw), (false, true));
+        assert_eq!(states(&raw), (false, true, false));
         let raw: Vec<u8> = [1u32].iter().flat_map(|v| v.to_ne_bytes()).collect();
-        assert_eq!(states(&raw), (true, false));
-        assert_eq!(states(&[]), (false, false));
+        assert_eq!(states(&raw), (true, false, false));
+        assert_eq!(states(&[]), (false, false, false));
     }
 
     #[test]

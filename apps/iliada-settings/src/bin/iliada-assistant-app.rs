@@ -439,7 +439,7 @@ impl App {
     fn connect(&mut self) {
         self.assistant = None;
         self.keys = keys_changed();
-        let Some(settings) = self.settings_ok().filter(|s| s.enabled).cloned() else { return };
+        let Some(settings) = self.settings_ok().cloned() else { return };
         match Assistant::new(&settings) {
             Ok(mut a) => {
                 self.converses = a.converses();
@@ -695,7 +695,7 @@ impl App {
             (None, false) => iliada_settings::fl!("homer-not-ready"),
         };
         widget::row::with_capacity(2)
-            .push(widget::text::body(text))
+            .push(widget::text::body(text).width(Length::Fill))
             .push(widget::button::suggested(iliada_settings::fl!("homer-set-up")).on_press(Message::OpenSettings))
             .spacing(spacing.space_s)
             .align_y(Alignment::Center)
@@ -735,12 +735,15 @@ impl App {
                         .width(Length::Fill),
                 );
             }
-            col = col.push(widget::text::body(iliada_settings::fl!("homer-intro")));
-            if !self.converses {
-                col = col.push(self.not_ready());
-            }
+            col = col.push(if self.converses {
+                widget::text::body(iliada_settings::fl!("homer-intro")).into()
+            } else {
+                self.not_ready()
+            });
             let chips: Vec<Element<_>> = suggestions()
                 .into_iter()
+                // Only what he can do as he is.
+                .filter(|s| self.converses || iliada_assistant::quick::parse(s).is_some())
                 .map(|s| {
                     let label = s.clone();
                     widget::button::standard(label).on_press(Message::Suggest(s)).into()
@@ -1425,7 +1428,7 @@ impl cosmic::Application for App {
                     // Not ready yet: asked once it is.
                     self.pending = Some(q);
                 } else {
-                    // Busy, or Homer is off: the question waits in the field.
+                    // Busy, or no Homer: the question waits in the field.
                     self.input = q;
                     if self.page != Page::Chat {
                         self.page = Page::Chat;
