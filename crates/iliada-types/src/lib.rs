@@ -8,6 +8,7 @@
 
 mod app_id;
 mod capability;
+pub mod cosmic;
 pub mod toplevel;
 
 pub use app_id::{AppId, AppIdError};

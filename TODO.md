@@ -85,17 +85,13 @@ they belong; keep each one short enough to act on.
 
 ## To check
 
-- "Sound Settings..." in the volume menu opens Settings, but the menu stays
-  open on top of it. Close it, and do the same for the other menus of the
-  bar that open Settings.
-- Without a graphics chip (virtual machines) the desktop can crash as the
-  workspaces overview opens, and every window closes with it. Seen twice,
-  among many overviews that were fine. Mesa's software drawing uses its
-  scene after losing it (`lp_setup_whole_tile`, Mesa 26.2.6), while
-  cosmic-comp draws the small picture of a workspace. Just before, five
-  picture buffers fail to open ("Erroneous EGL call"). Leaving out the
-  frosted glass made it rarer but was not the cause. Find out why the
-  buffers fail; also try `LP_NUM_THREADS=0` and a newer Mesa.
+- A file outside the folders an app may use opens in a second copy of the
+  app when one is open already (LibreOffice, Firefox). Hand it over through
+  the document portal (`/run/user/<id>/doc/by-app/<app>`), so the open copy
+  gets it.
+- `iliada see` does not say that a permission question is open, so Homer
+  cannot tell that an app waits for an answer. The question also stays when
+  the app that asked is gone.
 - Searching Settings for the wallpaper shows its preview black until the
   page itself has been opened.
 - With the Notifications panel open, the edge of a banner shows behind it.
@@ -287,14 +283,6 @@ they belong; keep each one short enough to act on.
   on the left, not the red, yellow and green ones. GTK takes them from a
   style sheet that the sandbox could lend, as it does the desktop's
   settings.
-
-- Settings, Appearance: in light mode no accent color has the tick, though
-  the Mac-like blue is in use.
-
-- Text Editor: quitting with one new note offers a grey "Save all" next to
-  "Save as". Ask as ⌘W does, with one "Save".
-
-- "How do you want to open": Files is in its own list. Leave it out.
 
 - Classic: on a screen up to 1600 wide some icons of the taskbar go behind
   "•••". Smaller icons, or the apps on the left.

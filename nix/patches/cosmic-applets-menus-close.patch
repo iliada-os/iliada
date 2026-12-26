@@ -1,0 +1,150 @@
+diff --git a/cosmic-applet-a11y/src/app.rs b/cosmic-applet-a11y/src/app.rs
+index 7414349..fcb91c5 100644
+--- a/cosmic-applet-a11y/src/app.rs
++++ b/cosmic-applet-a11y/src/app.rs
+@@ -244,6 +244,10 @@ impl cosmic::Application for CosmicA11yApplet {
+                         cmd.env("DESKTOP_STARTUP_ID", &token);
+                     }
+                     tokio::spawn(cosmic::process::spawn(cmd));
++                    // Settings is in front now: the menu does not stay on top of it.
++                    if self.popup.is_some() {
++                        return cosmic::Application::update(self, Message::TogglePopup);
++                    }
+                 }
+             },
+             Message::DBusUpdate(update) => match update {
+diff --git a/cosmic-applet-audio/src/lib.rs b/cosmic-applet-audio/src/lib.rs
+index 46593a8..73c2015 100644
+--- a/cosmic-applet-audio/src/lib.rs
++++ b/cosmic-applet-audio/src/lib.rs
+@@ -595,6 +595,10 @@ impl cosmic::Application for Audio {
+                         cmd.env("DESKTOP_STARTUP_ID", &token);
+                     }
+                     tokio::spawn(cosmic::process::spawn(cmd));
++                    // Settings is in front now: the menu does not stay on top of it.
++                    if self.popup.is_some() {
++                        return cosmic::Application::update(self, Message::TogglePopup);
++                    }
+                 }
+             },
+             Message::Surface(a) => {
+diff --git a/cosmic-applet-battery/src/app.rs b/cosmic-applet-battery/src/app.rs
+index f70c6df..68d322d 100644
+--- a/cosmic-applet-battery/src/app.rs
++++ b/cosmic-applet-battery/src/app.rs
+@@ -481,6 +481,10 @@ impl cosmic::Application for CosmicBatteryApplet {
+                         cmd.env("DESKTOP_STARTUP_ID", &token);
+                     }
+                     tokio::spawn(cosmic::process::spawn(cmd));
++                    // Settings is in front now: the menu does not stay on top of it.
++                    if self.popup.is_some() {
++                        return cosmic::Application::update(self, Message::TogglePopup);
++                    }
+                 }
+             },
+             Message::GpuInit(tx) => {
+diff --git a/cosmic-applet-bluetooth/src/app.rs b/cosmic-applet-bluetooth/src/app.rs
+index 7bb799e..387aac8 100644
+--- a/cosmic-applet-bluetooth/src/app.rs
++++ b/cosmic-applet-bluetooth/src/app.rs
+@@ -289,6 +289,10 @@ impl cosmic::Application for CosmicBluetoothApplet {
+                         cmd.env("DESKTOP_STARTUP_ID", &token);
+                     }
+                     tokio::spawn(cosmic::process::spawn(cmd));
++                    // Settings is in front now: the menu does not stay on top of it.
++                    if self.popup.is_some() {
++                        return cosmic::Application::update(self, Message::TogglePopup);
++                    }
+                 }
+             },
+             Message::ToggleBluetooth(enabled) => {
+diff --git a/cosmic-applet-input-sources/src/lib.rs b/cosmic-applet-input-sources/src/lib.rs
+index 820f08b..af9ae0e 100644
+--- a/cosmic-applet-input-sources/src/lib.rs
++++ b/cosmic-applet-input-sources/src/lib.rs
+@@ -180,6 +180,10 @@ impl cosmic::Application for Window {
+                 let mut cmd = std::process::Command::new("cosmic-settings");
+                 cmd.arg("keyboard");
+                 tokio::spawn(cosmic::process::spawn(cmd));
++                // Settings is in front now: the menu does not stay on top of it.
++                if self.popup.is_some() {
++                    return cosmic::Application::update(self, Message::TogglePopup);
++                }
+             }
+             Message::SetActiveLayout(pos) => {
+                 if let Some(keyboard_layout) = &self.keyboard_layout {
+diff --git a/cosmic-applet-network/src/app.rs b/cosmic-applet-network/src/app.rs
+index b9baa10..406c0b7 100644
+--- a/cosmic-applet-network/src/app.rs
++++ b/cosmic-applet-network/src/app.rs
+@@ -1237,6 +1237,10 @@ impl cosmic::Application for CosmicNetworkApplet {
+                         cmd.env("DESKTOP_STARTUP_ID", &token);
+                     }
+                     tokio::spawn(cosmic::process::spawn(cmd));
++                    // Settings is in front now: the menu does not stay on top of it.
++                    if self.popup.is_some() {
++                        return cosmic::Application::update(self, Message::TogglePopup);
++                    }
+                 }
+             },
+             Message::SelectDevice(device) => {
+diff --git a/cosmic-applet-notifications/src/lib.rs b/cosmic-applet-notifications/src/lib.rs
+index 4041d48..fa37972 100644
+--- a/cosmic-applet-notifications/src/lib.rs
++++ b/cosmic-applet-notifications/src/lib.rs
+@@ -324,6 +324,10 @@ impl cosmic::Application for Notifications {
+                         cmd.env("DESKTOP_STARTUP_ID", &token);
+                     }
+                     tokio::spawn(cosmic::process::spawn(cmd));
++                    // Settings is in front now: the menu does not stay on top of it.
++                    if self.popup.is_some() {
++                        return cosmic::Application::update(self, Message::TogglePopup);
++                    }
+                 }
+             },
+             Message::ActivateNotification(id) => {
+diff --git a/cosmic-applet-power/src/lib.rs b/cosmic-applet-power/src/lib.rs
+index 4da9b1e..7caf735 100644
+--- a/cosmic-applet-power/src/lib.rs
++++ b/cosmic-applet-power/src/lib.rs
+@@ -199,6 +199,10 @@ impl cosmic::Application for Power {
+                         cmd.env("DESKTOP_STARTUP_ID", &token);
+                     }
+                     tokio::spawn(cosmic::process::spawn(cmd));
++                    // Settings is in front now: the menu does not stay on top of it.
++                    if self.popup.is_some() {
++                        return cosmic::Application::update(self, Message::TogglePopup);
++                    }
+                 }
+             },
+             Message::Surface(a) => {
+diff --git a/cosmic-applet-tiling/src/window.rs b/cosmic-applet-tiling/src/window.rs
+index e653427..e3b1f48 100644
+--- a/cosmic-applet-tiling/src/window.rs
++++ b/cosmic-applet-tiling/src/window.rs
+@@ -232,6 +232,10 @@ impl cosmic::Application for Window {
+                 let mut cmd = std::process::Command::new("cosmic-settings");
+                 cmd.arg("window-management");
+                 tokio::spawn(cosmic::process::spawn(cmd));
++                // Settings is in front now: the menu does not stay on top of it.
++                if self.popup.is_some() {
++                    return cosmic::Application::update(self, Message::TogglePopup);
++                }
+             }
+             Message::Surface(a) => {
+                 return cosmic::task::message(cosmic::Action::Surface(a));
+diff --git a/cosmic-applet-time/src/window.rs b/cosmic-applet-time/src/window.rs
+index a96b447..9478c11 100644
+--- a/cosmic-applet-time/src/window.rs
++++ b/cosmic-applet-time/src/window.rs
+@@ -632,6 +632,10 @@ impl cosmic::Application for Window {
+                             cmd.env("DESKTOP_STARTUP_ID", &token);
+                         }
+                         tokio::spawn(cosmic::process::spawn(cmd));
++                        // Settings is in front now: the menu does not stay on top of it.
++                        if self.popup.is_some() {
++                            return cosmic::Application::update(self, Message::TogglePopup);
++                        }
+                     }
+                 }
+                 Task::none()

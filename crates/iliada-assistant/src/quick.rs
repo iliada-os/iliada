@@ -1,0 +1,953 @@
+//! Plain requests, done at once: "search for rust iced", "open Files",
+//! "volume 40", "dark mode". They say exactly what to do, so there is
+//! nothing to ask the model, and nothing to wait for.
+//!
+//! [`parse`] only takes a sentence it understands whole. Anything else, and
+//! anything with a second step ("search for flights and email them to me"),
+//! goes to the model as before.
+
+use serde_json::{Value, json};
+
+/// A tool to run now (`tools.rs`) and its input.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Quick {
+    pub tool: &'static str,
+    pub input: Value,
+}
+
+fn quick(tool: &'static str, input: Value) -> Option<Quick> {
+    Some(Quick { tool, input })
+}
+
+/// Lower case and without Greek accents, letter for letter: a position in
+/// it is the same position in the original (in characters).
+fn plain(text: &str) -> Vec<char> {
+    text.chars()
+        .map(|c| match c.to_lowercase().next().unwrap_or(c) {
+            'ά' => 'α',
+            'έ' => 'ε',
+            'ή' => 'η',
+            'ί' | 'ϊ' | 'ΐ' => 'ι',
+            'ό' => 'ο',
+            'ύ' | 'ϋ' | 'ΰ' => 'υ',
+            'ώ' => 'ω',
+            'ς' => 'σ',
+            '’' => '\'',
+            c => c,
+        })
+        .collect()
+}
+
+/// `text` without `start`, when it begins with it as whole words.
+fn after<'a>(text: &'a str, start: &str) -> Option<&'a str> {
+    let (have, want) = (plain(text), plain(start));
+    if !have.starts_with(&want) || have.get(want.len()).is_some_and(|c| c.is_alphanumeric()) {
+        return None;
+    }
+    let at = text.char_indices().nth(want.len()).map_or(text.len(), |(i, _)| i);
+    Some(text[at..].trim_start_matches([' ', ':', ',']))
+}
+
+fn before<'a>(text: &'a str, end: &str) -> Option<&'a str> {
+    let (have, want) = (plain(text), plain(end));
+    let keep = have.len().checked_sub(want.len())?;
+    if !have.ends_with(&want) || (keep > 0 && have[keep - 1].is_alphanumeric()) {
+        return None;
+    }
+    let at = text.char_indices().nth(keep).map_or(text.len(), |(i, _)| i);
+    Some(text[..at].trim_end())
+}
+
+fn first<'a>(text: &'a str, starts: &[&str]) -> Option<&'a str> {
+    starts.iter().find_map(|s| after(text, s))
+}
+
+fn is(text: &str, any: &[&str]) -> bool {
+    let t = plain(text);
+    any.iter().any(|a| plain(a) == t)
+}
+
+const POLITE_START: [&str; 14] = [
+    "hey homer",
+    "ok homer",
+    "homer",
+    "please",
+    "can you",
+    "could you",
+    "would you",
+    "i want you to",
+    "γεια σου όμηρε",
+    "όμηρε",
+    "παρακαλώ",
+    "σε παρακαλώ",
+    "μπορείς να",
+    "θέλω να",
+];
+const POLITE_END: [&str; 6] = ["please", "for me", "thanks", "thank you", "παρακαλώ", "ευχαριστώ"];
+
+fn without_politeness(text: &str) -> &str {
+    let mut t = text.trim().trim_end_matches(['.', '!', ' ']);
+    loop {
+        let shorter = first(t, &POLITE_START)
+            .or_else(|| POLITE_END.iter().find_map(|e| before(t, e)))
+            .map(|s| s.trim_end_matches(','));
+        match shorter {
+            Some(s) if s.len() < t.len() => t = s,
+            _ => return t,
+        }
+    }
+}
+
+/// A second thing to do: a plain request does one.
+fn has_another_step(text: &str) -> bool {
+    const JOINS: [&str; 6] = [" and ", " then ", ", ", " και ", " μετά ", " ύστερα "];
+    const DO: [&str; 50] = [
+        "then",
+        "tell",
+        "show",
+        "open",
+        "close",
+        "send",
+        "email",
+        "write",
+        "book",
+        "buy",
+        "order",
+        "find",
+        "read",
+        "compare",
+        "summarize",
+        "summarise",
+        "download",
+        "install",
+        "save",
+        "give",
+        "make",
+        "create",
+        "copy",
+        "click",
+        "play",
+        "set",
+        "turn",
+        "search",
+        "pick",
+        "choose",
+        "get",
+        "put",
+        "add",
+        "remove",
+        "check",
+        "πες",
+        "δειξε",
+        "ανοιξε",
+        "κλεισε",
+        "στειλε",
+        "γραψε",
+        "βρες",
+        "διαβασε",
+        "κατεβασε",
+        "αγορασε",
+        "φτιαξε",
+        "βαλε",
+        "δωσε",
+        "μετα",
+        "αντιγραψε",
+    ];
+    let t: String = plain(text).into_iter().collect();
+    JOINS.iter().any(|j| {
+        let j: String = plain(j).into_iter().collect();
+        t.match_indices(&j).any(|(i, _)| {
+            let next = t[i + j.len()..].split(|c: char| !c.is_alphanumeric()).next().unwrap_or("");
+            DO.contains(&next)
+        })
+    })
+}
+
+/// "this", "it": something only the conversation or the screen can tell.
+fn points_elsewhere(what: &str) -> bool {
+    let words: Vec<String> =
+        plain(what).split(|c| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(|w| w.iter().collect()).collect();
+    words.is_empty()
+        || (words.len() <= 2
+            && ["this", "it", "that", "these", "those", "them", "αυτο", "αυτα", "αυτη", "αυτον", "εκεινο"]
+                .contains(&words[0].as_str()))
+}
+
+const BROWSERS: [&str; 5] = ["google chrome", "chrome", "firefox", "chromium", "brave"];
+
+/// "cats in Firefox" is `("cats", Some("firefox"))`.
+fn with_browser(text: &str) -> (&str, Option<&'static str>) {
+    for b in BROWSERS {
+        for with in ["in", "on", "with", "using", "στο", "στον", "με"] {
+            if let Some(rest) = before(text, &format!("{with} {b}")) {
+                return (rest, Some(b));
+            }
+        }
+    }
+    (text, None)
+}
+
+/// "example.com", "www.example.com/page" or a whole address.
+fn address(text: &str) -> Option<String> {
+    if text.chars().any(char::is_whitespace) {
+        return None;
+    }
+    if text.starts_with("https://") || text.starts_with("http://") {
+        return Some(text.to_owned());
+    }
+    let host = text.split(['/', '?', '#']).next()?;
+    let labels: Vec<&str> = host.split('.').collect();
+    let ending = labels.last()?;
+    // "report.pdf" is a file.
+    const FILES: [&str; 24] = [
+        "pdf", "txt", "doc", "docx", "odt", "xls", "xlsx", "ods", "ppt", "pptx", "jpg", "jpeg", "png", "gif", "mp3",
+        "mp4", "mkv", "zip", "gz", "csv", "md", "py", "rs", "html",
+    ];
+    let good = labels.len() >= 2
+        && labels.iter().all(|l| !l.is_empty() && l.chars().all(|c| c.is_alphanumeric() || c == '-'))
+        && ending.len() >= 2
+        && ending.chars().all(|c| c.is_ascii_alphabetic())
+        && !FILES.contains(&ending.to_ascii_lowercase().as_str());
+    good.then(|| format!("https://{text}"))
+}
+
+/// Sites people call by name.
+fn site(name: &str) -> Option<&'static str> {
+    const SITES: [(&str, &str); 22] = [
+        ("youtube", "https://www.youtube.com"),
+        ("google", "https://www.google.com"),
+        ("gmail", "https://mail.google.com"),
+        ("google maps", "https://maps.google.com"),
+        ("google docs", "https://docs.google.com"),
+        ("google drive", "https://drive.google.com"),
+        ("google calendar", "https://calendar.google.com"),
+        ("google translate", "https://translate.google.com"),
+        ("facebook", "https://www.facebook.com"),
+        ("instagram", "https://www.instagram.com"),
+        ("twitter", "https://x.com"),
+        ("reddit", "https://www.reddit.com"),
+        ("wikipedia", "https://www.wikipedia.org"),
+        ("netflix", "https://www.netflix.com"),
+        ("whatsapp", "https://web.whatsapp.com"),
+        ("whatsapp web", "https://web.whatsapp.com"),
+        ("linkedin", "https://www.linkedin.com"),
+        ("amazon", "https://www.amazon.com"),
+        ("github", "https://github.com"),
+        ("outlook", "https://outlook.live.com"),
+        ("tiktok", "https://www.tiktok.com"),
+        ("chatgpt", "https://chatgpt.com"),
+    ];
+    SITES.iter().find(|(n, _)| is(name, &[n])).map(|(_, url)| *url)
+}
+
+/// A web address that searches for `query`, as Search's own web row does.
+pub fn search_address(query: &str) -> String {
+    let mut url = String::from("https://duckduckgo.com/?q=");
+    for b in query.trim().bytes() {
+        match b {
+            b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => url.push(b as char),
+            b' ' => url.push('+'),
+            _ => url.push_str(&format!("%{b:02X}")),
+        }
+    }
+    url
+}
+
+fn web_search(text: &str) -> Option<Quick> {
+    let rest = first(
+        text,
+        &[
+            "search the web for",
+            "search the internet for",
+            "search online for",
+            "search google for",
+            "search on google for",
+            "do a web search for",
+            "google for",
+            "google",
+            "search for",
+            "search up",
+            "search this",
+            "search",
+            "look up",
+            "ψάξε στο ίντερνετ για",
+            "ψάξε στο διαδίκτυο για",
+            "ψάξε στο google για",
+            "ψάξε για",
+            "ψάξε μου",
+            "ψάξε",
+            "αναζήτησε στο διαδίκτυο",
+            "αναζήτησε",
+            "αναζήτηση για",
+            "αναζήτηση",
+            "γκούγκλαρε",
+        ],
+    )?;
+    // Places that are not the web.
+    const ELSEWHERE: [&str; 26] = [
+        "my",
+        "in",
+        "on",
+        "inside",
+        "through",
+        "within",
+        "file",
+        "files",
+        "folder",
+        "folders",
+        "document",
+        "documents",
+        "app",
+        "apps",
+        "agora",
+        "settings",
+        "email",
+        "emails",
+        "στα",
+        "στο",
+        "στον",
+        "στην",
+        "στισ",
+        "αρχειο",
+        "αρχεια",
+        "μου",
+    ];
+    const ELSEWHERE_ENDS: [&str; 16] = [
+        "in agora",
+        "on my computer",
+        "in my files",
+        "in files",
+        "in my documents",
+        "in my email",
+        "in settings",
+        "on this page",
+        "in this page",
+        "in downloads",
+        "on youtube",
+        "on amazon",
+        "on wikipedia",
+        "στο agora",
+        "στα αρχεία μου",
+        "στον υπολογιστή μου",
+    ];
+    let (query, browser) = with_browser(rest);
+    let query = query.trim().trim_matches(['"', '“', '”', '«', '»']).trim();
+    let start: String = plain(query.split_whitespace().next().unwrap_or("")).into_iter().collect();
+    if points_elsewhere(query)
+        || ELSEWHERE.contains(&start.as_str())
+        || ELSEWHERE_ENDS.iter().any(|e| before(query, e).is_some())
+    {
+        return None;
+    }
+    let mut input = json!({ "query": query });
+    if let Some(b) = browser {
+        input["browser"] = json!(b);
+    }
+    quick("web_search", input)
+}
+
+fn open(text: &str) -> Option<Quick> {
+    let rest = first(
+        text,
+        &["open up", "open", "launch", "start", "go to", "take me to", "άνοιξε μου", "άνοιξε", "πήγαινε στο", "ξεκίνα"],
+    )?;
+    let (what, browser) = with_browser(rest);
+    let what = first(what, &["the", "my", "το", "τη", "την", "τον", "τα", "τις"]).unwrap_or(what);
+    let what = before(what, "app").or_else(|| after(what, "εφαρμογή")).unwrap_or(what).trim();
+    if points_elsewhere(what) || what.split_whitespace().count() > 5 {
+        return None;
+    }
+    if let Some(url) = address(what).or_else(|| site(what).map(str::to_owned)) {
+        let mut input = json!({ "url": url });
+        if let Some(b) = browser {
+            input["browser"] = json!(b);
+        }
+        return quick("open_link", input);
+    }
+    if browser.is_some() {
+        return None;
+    }
+    quick("open", json!({ "what": what }))
+}
+
+fn close(text: &str) -> Option<Quick> {
+    let what = first(text, &["close", "quit", "exit", "κλείσε", "τερμάτισε"])?;
+    let what = first(what, &["the", "my", "το", "τη", "την", "τον", "τα", "τις"]).unwrap_or(what);
+    let what = before(what, "app").or_else(|| before(what, "window")).unwrap_or(what).trim();
+    let everything = ["everything", "all", "all windows", "all apps", "όλα", "tab", "all tabs"];
+    if points_elsewhere(what) || is(what, &everything) || what.split_whitespace().count() > 4 {
+        return None;
+    }
+    quick("close_app", json!({ "app": what }))
+}
+
+/// "install Firefox". Removing one is asked for in fewer words.
+fn install(text: &str) -> Option<Quick> {
+    let (tool, what) = if let Some(w) = first(text, &["uninstall", "απεγκατάστησε"]) {
+        ("remove_app", w)
+    } else {
+        ("install_app", first(text, &["install", "εγκατάστησε"])?)
+    };
+    let what = first(what, &["the", "το", "τη", "την", "τον"]).unwrap_or(what);
+    let what = before(what, "app").or_else(|| after(what, "εφαρμογή")).unwrap_or(what).trim();
+    const VAGUE: [&str; 9] = ["a", "an", "some", "something", "any", "all", "updates", "μια", "ένα"];
+    let start = what.split_whitespace().next().unwrap_or("");
+    if points_elsewhere(what) || is(start, &VAGUE) || is(what, &VAGUE) || what.split_whitespace().count() > 4 {
+        return None;
+    }
+    quick(tool, json!({ "app": what }))
+}
+
+/// "40", "40%", "40 percent".
+fn percent(text: &str) -> Option<u64> {
+    let t = text.trim();
+    let t = before(t, "percent").or_else(|| before(t, "τοις εκατό")).unwrap_or(t).trim_end_matches('%').trim();
+    t.parse().ok().filter(|p| *p <= 100)
+}
+
+fn volume(text: &str) -> Option<Quick> {
+    if is(text, &["mute", "mute the sound", "mute the volume", "mute sound", "σίγαση", "κλείσε τον ήχο"])
+    {
+        return quick("set_volume", json!({ "muted": true }));
+    }
+    if is(text, &["unmute", "unmute the sound", "unmute the volume", "unmute sound", "άνοιξε τον ήχο"]) {
+        return quick("set_volume", json!({ "muted": false }));
+    }
+    const LOUDER: [&str; 9] = [
+        "louder",
+        "volume up",
+        "turn it up",
+        "turn up the volume",
+        "turn the volume up",
+        "raise the volume",
+        "increase the volume",
+        "πιο δυνατά",
+        "δυνάμωσε τον ήχο",
+    ];
+    const QUIETER: [&str; 9] = [
+        "quieter",
+        "volume down",
+        "turn it down",
+        "turn down the volume",
+        "turn the volume down",
+        "lower the volume",
+        "decrease the volume",
+        "πιο σιγά",
+        "χαμήλωσε τον ήχο",
+    ];
+    if is(text, &LOUDER) {
+        return quick("set_volume", json!({ "change": 10 }));
+    }
+    if is(text, &QUIETER) {
+        return quick("set_volume", json!({ "change": -10 }));
+    }
+    let rest = first(
+        text,
+        &[
+            "set the volume to",
+            "set volume to",
+            "set the sound to",
+            "turn the volume to",
+            "change the volume to",
+            "put the volume at",
+            "volume to",
+            "volume",
+            "βάλε την ένταση στο",
+            "βάλε τον ήχο στο",
+            "ένταση στο",
+            "ένταση",
+            "ήχος στο",
+        ],
+    )?;
+    // Asking for a level means wanting to hear it.
+    quick("set_volume", json!({ "percent": percent(rest)?, "muted": false }))
+}
+
+fn appearance(text: &str) -> Option<Quick> {
+    let rest = first(
+        text,
+        &["switch to", "turn on", "enable", "use", "change to", "go", "set", "βάλε", "άλλαξε σε", "ενεργοποίησε"],
+    )
+    .unwrap_or(text);
+    let rest = after(rest, "the").unwrap_or(rest);
+    const DARK: [&str; 8] = [
+        "dark mode",
+        "dark",
+        "dark theme",
+        "dark appearance",
+        "σκούρο",
+        "σκούρο θέμα",
+        "σκοτεινό θέμα",
+        "σκοτεινή λειτουργία",
+    ];
+    const LIGHT: [&str; 7] = [
+        "light mode",
+        "light",
+        "light theme",
+        "light appearance",
+        "ανοιχτό θέμα",
+        "φωτεινό θέμα",
+        "φωτεινή λειτουργία",
+    ];
+    if is(rest, &DARK) || is(text, &["turn off light mode", "disable light mode"]) {
+        return quick("set_appearance", json!({ "dark": true }));
+    }
+    if is(rest, &LIGHT) || is(text, &["turn off dark mode", "disable dark mode"]) {
+        return quick("set_appearance", json!({ "dark": false }));
+    }
+    None
+}
+
+fn do_not_disturb(text: &str) -> Option<Quick> {
+    const NAMES: [&str; 5] = ["do not disturb", "don't disturb", "dnd", "do not disturb mode", "μην ενοχλείτε"];
+    let named = |t: &str| is(after(t, "το").unwrap_or(t), &NAMES);
+    if named(text) {
+        return quick("set_do_not_disturb", json!({ "on": true }));
+    }
+    let on = first(text, &["turn on", "enable", "switch on", "ενεργοποίησε", "άνοιξε"]).is_some_and(named)
+        || before(text, "on").is_some_and(|t| named(after(t, "turn").unwrap_or(t)));
+    let off = first(text, &["turn off", "disable", "switch off", "απενεργοποίησε", "κλείσε"]).is_some_and(named)
+        || before(text, "off").is_some_and(|t| named(after(t, "turn").unwrap_or(t)));
+    match (on, off) {
+        (true, _) => quick("set_do_not_disturb", json!({ "on": true })),
+        (_, true) => quick("set_do_not_disturb", json!({ "on": false })),
+        _ => None,
+    }
+}
+
+/// "turn on Wi-Fi", "bluetooth off".
+fn switches(text: &str) -> Option<Quick> {
+    const ON: [&str; 6] = ["turn on", "switch on", "enable", "ενεργοποίησε", "άνοιξε", "άναψε"];
+    const OFF: [&str; 6] = ["turn off", "switch off", "disable", "απενεργοποίησε", "κλείσε", "σβήσε"];
+    let of = |t: &str| {
+        let t = first(t, &["the", "my", "το"]).unwrap_or(t);
+        if is(t, &["wifi", "wi-fi", "wi fi", "wireless"]) {
+            Some("set_wifi")
+        } else if is(t, &["bluetooth"]) {
+            Some("set_bluetooth")
+        } else {
+            None
+        }
+    };
+    let last = |end: &str| before(text, end).map(|t| first(t, &["turn", "switch"]).unwrap_or(t));
+    let (tool, on) = if let Some(t) = first(text, &ON).and_then(of).or_else(|| last("on").and_then(of)) {
+        (t, true)
+    } else {
+        (first(text, &OFF).and_then(of).or_else(|| last("off").and_then(of))?, false)
+    };
+    quick(tool, json!({ "on": on }))
+}
+
+fn brightness(text: &str) -> Option<Quick> {
+    const UP: [&str; 9] = [
+        "brighter",
+        "brightness up",
+        "turn up the brightness",
+        "turn the brightness up",
+        "increase the brightness",
+        "raise the brightness",
+        "make the screen brighter",
+        "πιο φωτεινά",
+        "δυνάμωσε τη φωτεινότητα",
+    ];
+    const DOWN: [&str; 10] = [
+        "dimmer",
+        "brightness down",
+        "turn down the brightness",
+        "turn the brightness down",
+        "decrease the brightness",
+        "lower the brightness",
+        "make the screen darker",
+        "dim the screen",
+        "λιγότερο φωτεινά",
+        "χαμήλωσε τη φωτεινότητα",
+    ];
+    if is(text, &UP) {
+        return quick("set_brightness", json!({ "change": 10 }));
+    }
+    if is(text, &DOWN) {
+        return quick("set_brightness", json!({ "change": -10 }));
+    }
+    let rest = first(
+        text,
+        &[
+            "set the brightness to",
+            "set brightness to",
+            "turn the brightness to",
+            "change the brightness to",
+            "brightness to",
+            "brightness",
+            "βάλε τη φωτεινότητα στο",
+            "φωτεινότητα στο",
+            "φωτεινότητα",
+        ],
+    )?;
+    quick("set_brightness", json!({ "percent": percent(rest)?.max(1) }))
+}
+
+fn media(text: &str) -> Option<Quick> {
+    let bare = first(text, &["the", "this", "τη", "το"]).unwrap_or(text);
+    let what = [
+        ("pause", &["pause", "pause the music", "pause the video", "pause music", "stop the music", "παύση"][..]),
+        ("play", &["play", "resume", "resume the music", "play the music", "play music", "αναπαραγωγή", "συνέχισε"]),
+        ("next", &["next song", "next track", "skip", "skip this song", "skip the song", "επόμενο τραγούδι"]),
+        ("previous", &["previous song", "previous track", "last song", "προηγούμενο τραγούδι"]),
+    ]
+    .into_iter()
+    .find_map(|(what, said)| (is(text, said) || is(bare, said)).then_some(what))?;
+    quick("media", json!({ "do": what }))
+}
+
+fn session(text: &str) -> Option<Quick> {
+    const LOCK: [&str; 7] = [
+        "lock",
+        "lock the screen",
+        "lock screen",
+        "lock the computer",
+        "lock my computer",
+        "κλείδωσε",
+        "κλείδωσε την οθόνη",
+    ];
+    const SLEEP: [&str; 7] = [
+        "sleep",
+        "go to sleep",
+        "put the computer to sleep",
+        "put this computer to sleep",
+        "suspend",
+        "αναστολή",
+        "κοιμήσου",
+    ];
+    const RESTART: [&str; 8] = [
+        "restart",
+        "reboot",
+        "restart the computer",
+        "restart my computer",
+        "reboot the computer",
+        "restart this computer",
+        "επανεκκίνηση",
+        "κάνε επανεκκίνηση",
+    ];
+    const OFF: [&str; 9] = [
+        "shut down",
+        "shutdown",
+        "power off",
+        "shut down the computer",
+        "turn off the computer",
+        "turn off my computer",
+        "turn the computer off",
+        "τερματισμός",
+        "κλείσε τον υπολογιστή",
+    ];
+    const OUT: [&str; 5] = ["log out", "sign out", "log me out", "αποσύνδεση", "αποσύνδεσέ με"];
+    let what = [("lock", &LOCK[..]), ("sleep", &SLEEP), ("restart", &RESTART), ("shut_down", &OFF), ("log_out", &OUT)]
+        .into_iter()
+        .find_map(|(what, said)| is(text, said).then_some(what))?;
+    quick("session", json!({ "do": what }))
+}
+
+fn screenshot(text: &str) -> Option<Quick> {
+    const SAID: [&str; 9] = [
+        "screenshot",
+        "take a screenshot",
+        "take screenshot",
+        "make a screenshot",
+        "screenshot this",
+        "take a picture of the screen",
+        "στιγμιότυπο",
+        "στιγμιότυπο οθόνης",
+        "βγάλε στιγμιότυπο οθόνης",
+    ];
+    // They choose what is in it, so Homer's own window need not be.
+    if is(text, &SAID) { quick("take_screenshot", json!({ "choose": true })) } else { None }
+}
+
+/// "minimize Files", "full screen", "maximize this window".
+fn window(text: &str) -> Option<Quick> {
+    if is(text, &["exit full screen", "leave full screen", "exit fullscreen", "έξοδος από πλήρη οθόνη"])
+    {
+        return quick("change_window", json!({ "do": "restore" }));
+    }
+    if is(text, &["full screen", "fullscreen", "go full screen", "make it full screen", "πλήρης οθόνη"]) {
+        return quick("change_window", json!({ "do": "full_screen" }));
+    }
+    let (what, rest) = [
+        ("minimize", &["minimize", "minimise", "ελαχιστοποίησε"][..]),
+        ("maximize", &["maximize", "maximise", "μεγιστοποίησε"]),
+        ("restore", &["unmaximize", "unmaximise"]),
+    ]
+    .into_iter()
+    .find_map(|(what, said)| Some((what, first(text, said)?)))?;
+    let rest = rest.trim();
+    if rest.is_empty() || is(rest, &["it", "this", "this window", "the window", "window", "αυτό", "το παράθυρο"])
+    {
+        return quick("change_window", json!({ "do": what }));
+    }
+    let app = first(rest, &["the", "my", "το", "τη", "την", "τον", "τα", "τις"]).unwrap_or(rest);
+    let app = before(app, "app").or_else(|| before(app, "window")).unwrap_or(app).trim();
+    if is(app, &["everything", "all", "all windows", "όλα"]) || app.split_whitespace().count() > 4 {
+        return None;
+    }
+    quick("change_window", json!({ "do": what, "app": app }))
+}
+
+/// What to do at once for `text`, if it is a plain request.
+pub fn parse(text: &str) -> Option<Quick> {
+    if text.trim().lines().count() != 1 || text.chars().count() > 200 {
+        return None;
+    }
+    let t = without_politeness(text);
+    // A question wants an answer, unless it was "can you open Files?".
+    let t = match t.strip_suffix('?') {
+        Some(asked) if t.len() < text.trim().len() => asked.trim_end(),
+        Some(_) => return None,
+        None => t,
+    };
+    if t.is_empty() || has_another_step(t) {
+        return None;
+    }
+    volume(t)
+        .or_else(|| do_not_disturb(t))
+        .or_else(|| appearance(t))
+        .or_else(|| switches(t))
+        .or_else(|| brightness(t))
+        .or_else(|| media(t))
+        .or_else(|| session(t))
+        .or_else(|| screenshot(t))
+        .or_else(|| window(t))
+        .or_else(|| web_search(t))
+        .or_else(|| open(t))
+        .or_else(|| close(t))
+        .or_else(|| install(t))
+}
+
+fn greek(text: &str) -> bool {
+    text.chars().any(|c| matches!(c, 'α'..='ω' | 'Α'..='Ω' | 'ά'..='ώ'))
+}
+
+/// What Homer says once it is done, in the language he was asked in.
+/// `result` is the tool's answer.
+pub fn answer(asked: &str, q: &Quick, result: &Value) -> String {
+    let el = greek(asked);
+    let say = |en: String, gr: String| if el { gr } else { en };
+    let text = |v: &Value| v.as_str().unwrap_or_default().to_owned();
+    match q.tool {
+        "web_search" | "open_link" if !result["no_browser"].is_null() => say(
+            "There is no browser yet. Pick one in agora, then ask me again.".into(),
+            "Δεν υπάρχει ακόμα πρόγραμμα περιήγησης. Διάλεξε ένα στην agora και ζήτησέ το μου ξανά.".into(),
+        ),
+        "web_search" => {
+            let x = text(&q.input["query"]);
+            say(format!("Searching the web for “{x}”."), format!("Αναζήτηση στο διαδίκτυο για «{x}».",))
+        }
+        "open_link" => {
+            let x = text(&q.input["url"]);
+            let x = x.trim_start_matches("https://").trim_start_matches("http://").trim_start_matches("www.");
+            say(format!("Opening {x}."), format!("Ανοίγω το {x}."))
+        }
+        "open" => {
+            let x = text(&result["opened"]);
+            say(format!("Opening {x}."), format!("Ανοίγω: {x}."))
+        }
+        "close_app" => {
+            let x = text(&result["closed"]);
+            say(format!("Closing {x}."), format!("Κλείνω: {x}."))
+        }
+        "install_app" => {
+            let x = text(&result["installed"]);
+            say(format!("{x} is installed."), format!("Εγκαταστάθηκε: {x}."))
+        }
+        "remove_app" => {
+            let x = text(&result["removed"]);
+            say(format!("{x} is removed."), format!("Αφαιρέθηκε: {x}."))
+        }
+        "set_volume" => match (result["muted"].as_bool(), result["volume_percent"].as_u64()) {
+            (Some(true), _) => say("The sound is off.".into(), "Ο ήχος είναι κλειστός.".into()),
+            (_, Some(p)) => say(format!("The volume is at {p}%."), format!("Η ένταση είναι στο {p}%.")),
+            _ => say("Done.".into(), "Έγινε.".into()),
+        },
+        "set_appearance" if q.input["dark"] == true => say("Dark it is.".into(), "Σκούρη εμφάνιση.".into()),
+        "set_appearance" => say("Light it is.".into(), "Ανοιχτόχρωμη εμφάνιση.".into()),
+        "set_do_not_disturb" if q.input["on"] == true => {
+            say("Do Not Disturb is on.".into(), "Το «Μην ενοχλείτε» είναι ενεργό.".into())
+        }
+        "set_do_not_disturb" => say("Do Not Disturb is off.".into(), "Το «Μην ενοχλείτε» είναι ανενεργό.".into()),
+        "set_wifi" | "set_bluetooth" => {
+            let x = if q.tool == "set_wifi" { "Wi-Fi" } else { "Bluetooth" };
+            if q.input["on"] == true {
+                say(format!("{x} is on."), format!("Το {x} είναι ενεργό."))
+            } else {
+                say(format!("{x} is off."), format!("Το {x} είναι ανενεργό."))
+            }
+        }
+        "set_brightness" => {
+            let p = &result["brightness_percent"];
+            say(format!("The brightness is at {p}%."), format!("Η φωτεινότητα είναι στο {p}%."))
+        }
+        "session" => match q.input["do"].as_str() {
+            Some("lock") => say("Locking the screen.".into(), "Κλειδώνω την οθόνη.".into()),
+            Some("sleep") => say("Good night.".into(), "Καληνύχτα.".into()),
+            _ => say("Please confirm on the screen.".into(), "Επιβεβαιώστε το στην οθόνη.".into()),
+        },
+        "take_screenshot" => say("Choose what to capture.".into(), "Επιλέξτε τι θα περιέχει το στιγμιότυπο.".into()),
+        _ => say("Done.".into(), "Έγινε.".into()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn does(text: &str) -> Option<(&'static str, Value)> {
+        parse(text).map(|q| (q.tool, q.input))
+    }
+
+    #[test]
+    fn searches_the_web_at_once() {
+        for (said, query) in [
+            ("Search for rust iced", "rust iced"),
+            ("search this: best pizza in Athens", "best pizza in Athens"),
+            ("Hey Homer, please search the web for cats and dogs.", "cats and dogs"),
+            ("google how tall is Olympus", "how tall is Olympus"),
+            ("Can you look up the weather in Patra?", "the weather in Patra"),
+            ("Ψάξε για συνταγές μουσακά", "συνταγές μουσακά"),
+            ("αναζήτησε «Ιλιάδα»", "Ιλιάδα"),
+        ] {
+            assert_eq!(does(said), Some(("web_search", json!({ "query": query }))), "{said}");
+        }
+        assert_eq!(
+            does("search for trains in Firefox"),
+            Some(("web_search", json!({ "query": "trains", "browser": "firefox" })))
+        );
+    }
+
+    #[test]
+    fn opens_sites_apps_and_settings_at_once() {
+        assert_eq!(does("open youtube.com"), Some(("open_link", json!({ "url": "https://youtube.com" }))));
+        assert_eq!(does("go to YouTube"), Some(("open_link", json!({ "url": "https://www.youtube.com" }))));
+        assert_eq!(
+            does("open https://example.com/a?b=c in chrome"),
+            Some(("open_link", json!({ "url": "https://example.com/a?b=c", "browser": "chrome" })))
+        );
+        assert_eq!(does("Open Files"), Some(("open", json!({ "what": "Files" }))));
+        assert_eq!(does("open the Calculator app"), Some(("open", json!({ "what": "Calculator" }))));
+        assert_eq!(does("άνοιξε τα Αρχεία"), Some(("open", json!({ "what": "Αρχεία" }))));
+        // A file is not a site.
+        assert_eq!(does("open report.pdf"), Some(("open", json!({ "what": "report.pdf" }))));
+        assert_eq!(does("close Sudoku"), Some(("close_app", json!({ "app": "Sudoku" }))));
+        assert_eq!(does("κλείσε το Sudoku"), Some(("close_app", json!({ "app": "Sudoku" }))));
+    }
+
+    #[test]
+    fn changes_the_desktop_at_once() {
+        for (said, tool, input) in [
+            ("volume 40", "set_volume", json!({ "percent": 40, "muted": false })),
+            ("Set the volume to 40%", "set_volume", json!({ "percent": 40, "muted": false })),
+            ("βάλε την ένταση στο 30", "set_volume", json!({ "percent": 30, "muted": false })),
+            ("mute", "set_volume", json!({ "muted": true })),
+            ("κλείσε τον ήχο", "set_volume", json!({ "muted": true })),
+            ("turn it up please", "set_volume", json!({ "change": 10 })),
+            ("dark mode", "set_appearance", json!({ "dark": true })),
+            ("switch to light mode", "set_appearance", json!({ "dark": false })),
+            ("turn off dark mode", "set_appearance", json!({ "dark": false })),
+            ("βάλε σκούρο θέμα", "set_appearance", json!({ "dark": true })),
+            ("turn on do not disturb", "set_do_not_disturb", json!({ "on": true })),
+            ("turn do not disturb off", "set_do_not_disturb", json!({ "on": false })),
+            ("απενεργοποίησε το μην ενοχλείτε", "set_do_not_disturb", json!({ "on": false })),
+        ] {
+            assert_eq!(does(said), Some((tool, input)), "{said}");
+        }
+    }
+
+    #[test]
+    fn switches_windows_and_music_at_once() {
+        for (said, tool, input) in [
+            ("turn off wifi", "set_wifi", json!({ "on": false })),
+            ("Turn the Wi-Fi on", "set_wifi", json!({ "on": true })),
+            ("wifi off", "set_wifi", json!({ "on": false })),
+            ("κλείσε το bluetooth", "set_bluetooth", json!({ "on": false })),
+            ("enable Bluetooth please", "set_bluetooth", json!({ "on": true })),
+            ("brightness 70%", "set_brightness", json!({ "percent": 70 })),
+            ("set the brightness to 0", "set_brightness", json!({ "percent": 1 })),
+            ("make the screen brighter", "set_brightness", json!({ "change": 10 })),
+            ("pause", "media", json!({ "do": "pause" })),
+            ("next song", "media", json!({ "do": "next" })),
+            ("lock the screen", "session", json!({ "do": "lock" })),
+            ("restart", "session", json!({ "do": "restart" })),
+            ("κλείσε τον υπολογιστή", "session", json!({ "do": "shut_down" })),
+            ("take a screenshot", "take_screenshot", json!({ "choose": true })),
+            ("minimize this window", "change_window", json!({ "do": "minimize" })),
+            ("minimise the Files window", "change_window", json!({ "do": "minimize", "app": "Files" })),
+            ("full screen", "change_window", json!({ "do": "full_screen" })),
+            ("exit full screen", "change_window", json!({ "do": "restore" })),
+            ("install Firefox", "install_app", json!({ "app": "Firefox" })),
+            ("uninstall Sudoku", "remove_app", json!({ "app": "Sudoku" })),
+            // What Homer's window suggests in Greek.
+            ("Άλλαξε σε σκοτεινή λειτουργία", "set_appearance", json!({ "dark": true })),
+            ("Άλλαξε σε φωτεινή λειτουργία", "set_appearance", json!({ "dark": false })),
+            ("Switch to light mode", "set_appearance", json!({ "dark": false })),
+            ("Εγκατάστησε το Firefox", "install_app", json!({ "app": "Firefox" })),
+            ("Βάλε την ένταση στο 40%", "set_volume", json!({ "percent": 40, "muted": false })),
+        ] {
+            assert_eq!(does(said), Some((tool, input)), "{said}");
+        }
+    }
+
+    #[test]
+    fn anything_else_goes_to_the_model() {
+        for said in [
+            "",
+            "hello",
+            "search this",
+            "search it",
+            "open it",
+            "close this window",
+            "close everything",
+            "search my files for the contract",
+            "search in agora for a game",
+            "search for a video editor in agora",
+            "ψάξε στα αρχεία μου",
+            "search for flights to Rome and book the cheapest",
+            "search for flights, then email them to Maria",
+            "open Files and delete the old photos",
+            "άνοιξε το Firefox και γράψε ένα email",
+            "volume 400",
+            "brightness 400",
+            "play something by Bach",
+            "turn off the lights",
+            "restart the router",
+            "lock the front door",
+            "minimize everything",
+            "install a video editor",
+            "install updates",
+            "how do I open Files?",
+            "what is dark mode?",
+            "open the document I was working on yesterday evening",
+            "researching cats",
+            "opening hours of the museum",
+            "search for cats\nand write a poem",
+        ] {
+            assert_eq!(does(said), None, "{said}");
+        }
+    }
+
+    #[test]
+    fn a_search_becomes_one_safe_address() {
+        assert_eq!(search_address("rust iced"), "https://duckduckgo.com/?q=rust+iced");
+        assert_eq!(search_address("a&b=c #1"), "https://duckduckgo.com/?q=a%26b%3Dc+%231");
+        assert_eq!(search_address("ώρα"), "https://duckduckgo.com/?q=%CF%8E%CF%81%CE%B1");
+    }
+
+    #[test]
+    fn answers_in_the_language_of_the_request() {
+        let q = parse("open files").unwrap();
+        assert_eq!(answer("open files", &q, &json!({ "opened": "Files" })), "Opening Files.");
+        // Without a browser he does not say he is searching.
+        let search = parse("search for cats").unwrap();
+        let none = json!({ "no_browser": "agora opened" });
+        assert!(answer("search for cats", &search, &none).contains("no browser"));
+        assert!(answer("ψάξε για γάτες", &search, &none).contains("agora"));
+        assert_eq!(answer("άνοιξε τα αρχεία", &q, &json!({ "opened": "Αρχεία" })), "Ανοίγω: Αρχεία.");
+        let q = parse("mute").unwrap();
+        assert_eq!(answer("mute", &q, &json!({ "muted": true, "volume_percent": 40 })), "The sound is off.");
+    }
+}

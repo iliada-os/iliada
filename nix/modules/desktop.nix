@@ -205,6 +205,7 @@ in
             ../patches/cosmic-files-unpack-here.patch
             # ⌘Z takes back the last thing: deleted, renamed, moved, made.
             ../patches/cosmic-files-undo.patch
+            ../patches/cosmic-files-not-in-its-own-list.patch
           ];
         })));
         # A new document is offered a name to save it under, and Esc cancels
@@ -217,6 +218,8 @@ in
             # Line numbers are for code; notes start without them.
             ../patches/cosmic-edit-notes-without-line-numbers.patch
             ../patches/cosmic-edit-esc-leaves-full-screen.patch
+            # Save works for a document without a name yet.
+            ../patches/cosmic-edit-save-when-closing.patch
           ];
           postPatch = (old.postPatch or "") + ''
             substituteInPlace src/main.rs --replace-fail \
@@ -232,8 +235,13 @@ in
         })));
         cosmic-viewer = patchLibcosmic (plainName "s/COSMIC Viewer/Photos/; s/την Προβολή εικόνων COSMIC/τις Φωτογραφίες/; s/Προβολή εικόνων COSMIC/Φωτογραφίες/;" (prev.cosmic-viewer.overrideAttrs (old: {
           # Photos without a picture says what it is for, and Command Z
-          # brings back a picture that was moved to the Trash.
-          patches = (old.patches or [ ]) ++ [ ../patches/cosmic-viewer-empty-and-undo.patch ];
+          # brings back a picture that was moved to the Trash. It shows the
+          # folders in Pictures too, where screenshots go.
+          patches = (old.patches or [ ]) ++ [
+            ../patches/cosmic-viewer-empty-and-undo.patch
+            # A damaged picture is named, not "No pictures here yet".
+            ../patches/cosmic-viewer-damaged-picture.patch
+          ];
         })));
         cosmic-monitor = patchLibcosmic (plainName "s/COSMIC Monitor/System Monitor/; s/Εποπτεία COSMIC/Εποπτεία συστήματος/;" prev.cosmic-monitor);
         # File dialogs (Open, Save) come from the desktop portal.
@@ -288,7 +296,9 @@ in
         });
         # Opening the workspace overview again just after closing it crashed
         # it: a picture still on its way from the first time was used in the
-        # second.
+        # second, or the next was asked for before the last was gone.
+        # It also counted as open with nothing on the screen, and the next
+        # click did nothing.
         cosmic-workspaces-epoch = prev.cosmic-workspaces-epoch.overrideAttrs (old: {
           patches = (old.patches or [ ]) ++ [ ../patches/cosmic-workspaces-old-frames.patch ];
         });
@@ -318,6 +328,11 @@ in
             ../patches/cosmic-applets-power-words.patch
             # With Mac shortcuts on, the power menu names those keys.
             ../patches/cosmic-applets-power-mac-keys.patch
+            # "Sound Settings…" and the like close the menu they are in.
+            ../patches/cosmic-applets-menus-close.patch
+            # A click on an open app in the dock closes the workspace overview
+            # and goes to the window.
+            ../patches/cosmic-app-list-goes-to-window.patch
           ];
           # The dock's menu in a Mac's words: Open, not Run, and Keep in
           # Dock, not Pin to app tray.
@@ -330,11 +345,17 @@ in
               --replace-fail "pin = Καρφίτσωμα στην περιοχή εφαρμογών" "pin = Διατήρηση στο Dock" \
               --replace-fail "run = Εκτέλεση" "run = Άνοιγμα" \
               --replace-fail "run-on = Εκτέλεση με" "run-on = Άνοιγμα με"
+            substituteInPlace cosmic-applet-power/i18n/en/cosmic_applet_power.ftl \
+              --replace-fail "lock-screen-shortcut = Super + Escape" "lock-screen-shortcut = Win/⌘ + Esc" \
+              --replace-fail "log-out-shortcut = Super + Shift + Escape" "log-out-shortcut = Win/⌘ + Shift + Esc"
+            substituteInPlace cosmic-applet-power/i18n/el/cosmic_applet_power.ftl \
+              --replace-fail "log-out-shortcut = Super + Shift + Escape" "log-out-shortcut = Win/⌘ + Shift + Esc" \
+              --replace-fail "lock-screen-shortcut = Super + Escape" "lock-screen-shortcut = Win/⌘ + Esc"
           '';
         }));
         # Applications in the order of the alphabet: "agora" first, not last.
-        cosmic-applibrary = patchHover (prev.cosmic-applibrary.overrideAttrs (old: {
-          patches = (old.patches or [ ]) ++ [ ../patches/cosmic-applibrary-alphabet.patch ];
+        cosmic-app-library = patchHover (prev.cosmic-app-library.overrideAttrs (old: {
+          patches = (old.patches or [ ]) ++ [ ../patches/cosmic-app-library-alphabet.patch ];
         }));
         cosmic-notifications = prev.cosmic-notifications.overrideAttrs (old: {
           patches = (old.patches or [ ]) ++ [
@@ -392,6 +413,11 @@ in
             # a window that has no tabs, and Command Backspace clears up to
             # the start of the line.
             ../patches/cosmic-comp-every-app.patch
+            # Without a graphics chip, opening the workspace overview could
+            # take the whole desktop down, and every open window with it.
+            ../patches/cosmic-comp-software-drawing-crash.patch
+            # An app opened from Workspaces fits above the dock.
+            ../patches/cosmic-comp-new-window-fits.patch
           ];
           env = (old.env or { }) // { CARGO_PROFILE_RELEASE_LTO = "thin"; };
           # On a PC with a graphics chip, GTK 4 apps (Calculator, Text Editor,
@@ -451,6 +477,8 @@ in
             ../patches/cosmic-settings-search-pages.patch
             # Esc cancels a question, typing stays in it; adding a person.
             ../patches/cosmic-settings-questions-and-users.patch
+            # Appearance ticks the accent color in use, also a style's own.
+            ../patches/cosmic-settings-accent-in-use.patch
           ];
           postPatch = (old.postPatch or "") + ''
             cp -r ${iliadaSource} iliada
@@ -464,6 +492,10 @@ in
             sed -i 's/^    \.launcher = Άνοιγμα γραμμής εκκίνησης$/    .launcher = Άνοιγμα αναζήτησης/' i18n/el/cosmic_settings.ftl
             # The Greek sidebar kept the English name.
             sed -i 's/^bluetooth = Bluetooth$/bluetooth = Μπλουτούθ/' i18n/el/cosmic_settings.ftl
+            # The key by the name that is on it.
+            sed -i 's/^super-key = Super key action$/super-key = Windows or ⌘ key/; s/^xdg-entry-window-management-comment = .*/xdg-entry-window-management-comment = What the Windows or ⌘ key opens, window buttons and tiling/' i18n/en/cosmic_settings.ftl
+            sed -i 's/^super-key = .*/super-key = Πλήκτρο Windows ή ⌘/' i18n/el/cosmic_settings.ftl
+            grep -q '^super-key = Windows' i18n/en/cosmic_settings.ftl
             sh ${../plain-words.sh}
           '';
           cargoDeps = final.rustPlatform.importCargoLock {
@@ -514,7 +546,11 @@ in
             ];
           };
         }).overrideAttrs (old: {
-          patches = (old.patches or [ ]) ++ [ ../patches/cosmic-reader-search-and-full-screen.patch ];
+          patches = (old.patches or [ ]) ++ [
+            ../patches/cosmic-reader-search-and-full-screen.patch
+            # The window says which file it shows.
+            ../patches/cosmic-reader-file-name.patch
+          ];
         }));
         # The login screen shows a picture of its own until someone has signed
         # in once (it shows each person's wallpaper after that): Iliada's
@@ -552,7 +588,7 @@ in
         "cosmic-reader"
         "cosmic-applets"
         "cosmic-notifications"
-        "cosmic-applibrary"
+        "cosmic-app-library"
         "cosmic-greeter"
         "xdg-desktop-portal-cosmic"
       ] (name: quick prev.${name}));

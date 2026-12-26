@@ -32,7 +32,7 @@ pub fn all() -> Vec<Tool> {
     let none = || obj(json!({}), &[]);
     let app =
         || obj(json!({ "app": { "type": "string", "description": "App name or id, e.g. \"Firefox\"" } }), &["app"]);
-    vec![
+    let mut all = vec![
         Tool {
             name: "get_status",
             description: "This computer now: Iliada version and update state, command-line tools, services (on/off), GitHub backup state, whether the user is an administrator, and the desktop (dark or light appearance, volume).",
@@ -76,9 +76,32 @@ pub fn all() -> Vec<Tool> {
             full_access: false,
         },
         Tool {
-            name: "open_app",
-            description: "Open an installed app in its sandbox.",
+            name: "open",
+            description: "Open something by the name people see: an app (Iliada's own too: Files, Text Editor, \
+                Terminal), a page of Settings (Bluetooth, Displays), or a folder or file by its exact name \
+                (Downloads, report.pdf). An app that is open comes to the front.",
+            schema: obj(json!({ "what": { "type": "string" } }), &["what"]),
+            acts: true,
+            full_access: false,
+        },
+        Tool {
+            name: "close_app",
+            description: "Close every window of an open app. An app with unsaved work asks the person first.",
             schema: app(),
+            acts: true,
+            full_access: false,
+        },
+        Tool {
+            name: "web_search",
+            description: "Search the web in the person's browser and show them the results. You do not see the \
+                results; to read pages yourself, use your own browser window instead.",
+            schema: obj(
+                json!({
+                    "query": { "type": "string" },
+                    "browser": { "type": "string", "description": "Browser the person named, e.g. Chrome or Firefox" }
+                }),
+                &["query"],
+            ),
             acts: true,
             full_access: false,
         },
@@ -189,9 +212,12 @@ pub fn all() -> Vec<Tool> {
         },
         Tool {
             name: "set_volume",
-            description: "Set the sound volume (percent, 0 to 100) and/or mute or unmute it.",
+            description: "Set the sound volume (percent, 0 to 100), or change it by some points (10, -10), and/or \
+                mute or unmute it.",
             schema: obj(
-                json!({ "percent": { "type": "integer", "minimum": 0, "maximum": 100 }, "muted": { "type": "boolean" } }),
+                json!({ "percent": { "type": "integer", "minimum": 0, "maximum": 100 },
+                        "change": { "type": "integer", "minimum": -100, "maximum": 100 },
+                        "muted": { "type": "boolean" } }),
                 &[],
             ),
             acts: true,
@@ -303,7 +329,9 @@ pub fn all() -> Vec<Tool> {
             acts: true,
             full_access: false,
         },
-    ]
+    ];
+    all.extend(crate::desktop::tools());
+    all
 }
 
 /// The API's `tools` array (with or without the full-access tools).
@@ -408,6 +436,7 @@ pub fn target(name: &str, input: &Value) -> Option<String> {
         "set_permission" => format!("permission:{}:{}", s(input, "app").to_lowercase(), s(input, "capability")),
         "set_appearance" => "appearance".into(),
         "set_do_not_disturb" => "do_not_disturb".into(),
+        "set_wifi" | "set_bluetooth" => name.trim_start_matches("set_").into(),
         _ => return None,
     })
 }
@@ -432,6 +461,8 @@ pub fn undo(name: &str, input: &Value) -> Option<(&'static str, Value)> {
         }
         "allow_on_its_own" => ("allow_on_its_own", flip("allow")),
         "set_appearance" => ("set_appearance", flip("dark")),
+        "set_wifi" => ("set_wifi", flip("on")),
+        "set_bluetooth" => ("set_bluetooth", flip("on")),
         "set_do_not_disturb" => ("set_do_not_disturb", json!({ "on": input["on"].as_bool() != Some(true) })),
         _ => return None,
     })
@@ -450,10 +481,17 @@ pub fn progress(name: &str, input: &Value) -> String {
 
 /// How an action reads in an approval prompt.
 pub fn describe(name: &str, input: &Value) -> String {
+    if let Some(text) = crate::desktop::describe(name, input) {
+        return text;
+    }
     match name {
         "install_app" => format!("Install {}", s(input, "app")),
         "remove_app" => format!("Remove {}", s(input, "app")),
+        // Before 0.2.21 apps had their own "open": still in old conversations.
         "open_app" => format!("Open {}", s(input, "app")),
+        "open" => format!("Open {}", s(input, "what")),
+        "close_app" => format!("Close {}", s(input, "app")),
+        "web_search" => format!("Search the web for {}", s(input, "query")),
         "update_apps" => "Update all apps".into(),
         "add_tools" => format!("Install the command-line tools {}", list(input, "packages").join(", ")),
         "remove_tools" => format!("Uninstall the command-line tools {}", list(input, "packages").join(", ")),
@@ -465,6 +503,13 @@ pub fn describe(name: &str, input: &Value) -> String {
         "update_iliada" => "Update Iliada".into(),
         "set_appearance" => {
             format!("Switch to {} appearance", if input["dark"].as_bool() == Some(true) { "dark" } else { "light" })
+        }
+        "set_volume" if input["change"].as_i64().is_some_and(|c| c != 0) => {
+            if input["change"].as_i64() > Some(0) {
+                "Turn the volume up".into()
+            } else {
+                "Turn the volume down".into()
+            }
         }
         "set_volume" => match (input["percent"].as_u64(), input["muted"].as_bool()) {
             (Some(p), Some(true)) => format!("Set the volume to {p}% and mute it"),
@@ -585,6 +630,28 @@ fn find_installed(app: &str) -> Result<iliada_bundle::Bundle> {
         .with_context(|| format!("{app:?} is not installed"))
 }
 
+const NO_BROWSER: &str = "no browser is installed yet: agora opened with those there are, to pick one";
+
+/// Without a browser, a link opens agora (`iliada_search::links`).
+fn has_browser() -> bool {
+    let data = std::env::var("XDG_DATA_DIRS").unwrap_or_default();
+    let home = std::env::var("HOME").unwrap_or_default();
+    let dirs = ["/var/lib/iliada-desktop".to_owned(), format!("{home}/.local/share")];
+    browser_in(dirs.iter().map(String::as_str).chain(data.split(':')).map(|d| PathBuf::from(d).join("applications")))
+}
+
+fn browser_in(mut folders: impl Iterator<Item = PathBuf>) -> bool {
+    let opens_links = |p: &std::path::Path| {
+        p.extension().is_some_and(|e| e == "desktop")
+            // Iliada's own, which is what opens agora.
+            && p.file_name().is_some_and(|n| n != "org.iliada.WebLinks.desktop")
+            && std::fs::read_to_string(p).is_ok_and(|t| {
+                t.lines().any(|l| l.starts_with("MimeType=") && l.contains("x-scheme-handler/https"))
+            })
+    };
+    folders.any(|d| std::fs::read_dir(d).into_iter().flatten().flatten().any(|e| opens_links(&e.path())))
+}
+
 /// A browser the person named: "Chrome" matches Google Chrome.
 fn find_browser(name: &str) -> Result<iliada_bundle::Bundle> {
     if let Ok(b) = find_installed(name) {
@@ -627,46 +694,22 @@ async fn wait_for_browser(wanted: &str) -> Option<iliada_types::toplevel::Toplev
 }
 
 async fn list_windows() -> Vec<iliada_types::toplevel::Toplevel> {
-    let Ok(o) = tokio::process::Command::new("lswt").arg("-j").stdin(std::process::Stdio::null()).output().await else {
-        return Vec::new();
-    };
-    if !o.status.success() {
-        return Vec::new();
-    }
-    iliada_types::toplevel::parse_lswt(&String::from_utf8_lossy(&o.stdout))
-}
-
-/// Names this app's windows go by: its launchers' `StartupWMClass`, their
-/// names, and its id.
-fn window_classes(b: &iliada_bundle::Bundle) -> Vec<String> {
-    let mut out = Vec::new();
-    for p in std::fs::read_dir(b.layout.resources()).into_iter().flatten().flatten().map(|e| e.path()) {
-        if p.extension().is_none_or(|x| x != "desktop") {
-            continue;
-        }
-        if let Some(stem) = p.file_stem() {
-            out.push(stem.to_string_lossy().into_owned());
-        }
-        let text = std::fs::read_to_string(&p).unwrap_or_default();
-        out.extend(text.lines().filter_map(|l| l.strip_prefix("StartupWMClass=")).map(|v| v.trim().to_owned()));
-    }
-    out.push(b.info.id.as_str().to_owned());
-    out
+    let text = |w: &Value, k: &str| s(w, k).to_owned();
+    crate::desktop::windows()
+        .await
+        .iter()
+        .map(|w| iliada_types::toplevel::Toplevel {
+            title: text(w, "title"),
+            app_id: text(w, "app"),
+            identifier: text(w, "identifier"),
+        })
+        .collect()
 }
 
 /// One of this app's open windows, if it has any.
 async fn open_window(b: &iliada_bundle::Bundle) -> Option<iliada_types::toplevel::Toplevel> {
-    let o = tokio::process::Command::new("lswt")
-        .arg("-j")
-        .stdin(std::process::Stdio::null())
-        .output()
-        .await
-        .ok()
-        .filter(|o| o.status.success())?;
-    let classes = window_classes(b);
-    iliada_types::toplevel::parse_lswt(&String::from_utf8_lossy(&o.stdout))
-        .into_iter()
-        .find(|t| classes.iter().any(|c| c.eq_ignore_ascii_case(&t.app_id)))
+    let classes = b.window_names();
+    list_windows().await.into_iter().find(|t| classes.iter().any(|c| c.eq_ignore_ascii_case(&t.app_id)))
 }
 
 /// Bring a window to the front through the search service, which may (Homer
@@ -687,6 +730,160 @@ async fn focus_window(identifier: String) -> bool {
     tokio::task::spawn_blocking(ask).await.ok().flatten().unwrap_or(false)
 }
 
+/// Ask the search service (it knows every app, Settings page and window).
+pub(crate) async fn ask_search(request: Value) -> Result<Value> {
+    use std::io::{BufRead, BufReader, Write};
+    let socket = std::env::var_os("XDG_RUNTIME_DIR").map(|d| PathBuf::from(d).join("iliada-searchd.sock"));
+    let socket = socket.context("no session")?;
+    tokio::task::spawn_blocking(move || {
+        let mut stream = std::os::unix::net::UnixStream::connect(socket).context("Search is not running")?;
+        stream.set_read_timeout(Some(std::time::Duration::from_secs(3)))?;
+        writeln!(stream, "{request}")?;
+        let mut line = String::new();
+        BufReader::new(stream).read_line(&mut line)?;
+        let v: Value = serde_json::from_str(&line)?;
+        if v["reply"] == "error" {
+            bail!("{}", s(&v, "message"));
+        }
+        Ok(v)
+    })
+    .await?
+}
+
+/// Start a program and leave it running. Waited for in the background, so
+/// it leaves nothing behind when it ends.
+pub(crate) fn start(argv: &[String]) -> Result<()> {
+    let (program, args) = argv.split_first().context("nothing to start")?;
+    let mut child = tokio::process::Command::new(program)
+        .args(args)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .with_context(|| format!("starting {program}"))?;
+    tokio::spawn(async move { child.wait().await });
+    Ok(())
+}
+
+/// The app or Settings page among Search's results that is called exactly
+/// `name` ("bluetooth settings" is the page Bluetooth), apps first.
+fn called<'a>(hits: &'a Value, name: &str, kinds: &[&str]) -> Option<&'a Value> {
+    let wanted = name.trim().to_lowercase();
+    let page = ["settings", "ρυθμίσεις"].iter().find_map(|w| {
+        wanted.strip_suffix(w).or_else(|| wanted.strip_prefix(w)).map(str::trim).filter(|p| !p.is_empty())
+    });
+    let hits = hits.as_array()?;
+    let find =
+        |kind: &str, title: &str| hits.iter().find(|h| s(h, "kind") == kind && s(h, "title").to_lowercase() == title);
+    kinds
+        .iter()
+        .find_map(|k| find(k, &wanted).or_else(|| (*k == "Setting").then(|| page.and_then(|p| find(k, p))).flatten()))
+}
+
+async fn search_hits(name: &str) -> Result<Value> {
+    let r = ask_search(json!({ "op": "search", "query": name, "homer": false, "limit": 30 })).await?;
+    Ok(r["hits"].clone())
+}
+
+/// What "open" looks for, in this order.
+const OPENS: [&str; 4] = ["App", "Setting", "Folder", "File"];
+
+/// Open an installed app. As on a Mac: one that is open comes to the front,
+/// and no second copy starts.
+async fn open_bundle(b: &iliada_bundle::Bundle) -> Result<Value> {
+    if let Some(w) = open_window(b).await {
+        let front = focus_window(w.identifier).await;
+        return Ok(json!({ "opened": b.info.name, "already_open": true, "brought_to_front": front }));
+    }
+    start(&["iliada-run".into(), b.layout.root().display().to_string()])?;
+    Ok(json!({ "opened": b.info.name }))
+}
+
+async fn open_by_name(name: &str) -> Result<Value> {
+    // By id, or by a name Search may not know yet (just installed).
+    if let Ok(b) = find_installed(name.trim()) {
+        return open_bundle(&b).await;
+    }
+    let mut hits = search_hits(name).await?;
+    if called(&hits, name, &OPENS).is_none() {
+        // "bluetooth settings": Search knows the page as Bluetooth.
+        let page = name.to_lowercase().replace("settings", "").replace("ρυθμίσεις", "");
+        if !page.trim().is_empty() {
+            hits = search_hits(page.trim()).await?;
+        }
+    }
+    let hit = called(&hits, name, &OPENS)
+        .with_context(|| format!("there is no app, Settings page, folder or file called {name:?}"))?;
+    let title = s(hit, "title").to_owned();
+    // As on a Mac: an app that is open comes to the front.
+    if s(hit, "kind") == "App"
+        && let Some(w) = windows_of(&window_ids(&title, s(hit, "key"))).await.into_iter().next()
+        && focus_window(w.identifier).await
+    {
+        return Ok(json!({ "opened": title, "already_open": true, "brought_to_front": true }));
+    }
+    if let Some(argv) = hit["action"]["Run"].as_array() {
+        start(&argv.iter().filter_map(|a| a.as_str().map(str::to_owned)).collect::<Vec<_>>())?;
+    } else if let Some(path) = hit["action"]["Open"].as_str() {
+        let program = if path.ends_with(".app") { "iliada-run" } else { "xdg-open" };
+        start(&[program.into(), path.to_owned()])?;
+    } else {
+        bail!("{title} cannot be opened");
+    }
+    Ok(json!({ "opened": title }))
+}
+
+/// The ids the windows of the app called `name` go by; `key` is Search's
+/// key for it ("app:com.system76.CosmicFiles").
+fn window_ids(name: &str, key: &str) -> Vec<String> {
+    let id = key.strip_prefix("app:").unwrap_or(key).trim_end_matches(".desktop");
+    let mut ids = vec![id.to_owned(), name.to_owned()];
+    if let Ok(b) = find_installed(name) {
+        ids.extend(b.window_names());
+    }
+    ids.retain(|i| !i.is_empty());
+    ids
+}
+
+/// The app people call `name`: its title, and the ids of its windows.
+pub(crate) async fn names_of(name: &str) -> (String, Vec<String>) {
+    let hits = search_hits(name).await.unwrap_or_default();
+    let (title, key) = match called(&hits, name, &["App"]) {
+        Some(h) => (s(h, "title").to_owned(), s(h, "key").to_owned()),
+        None => (name.to_owned(), String::new()),
+    };
+    let ids = window_ids(&title, &key);
+    (title, ids)
+}
+
+/// The open windows with one of these ids.
+async fn windows_of(ids: &[String]) -> Vec<iliada_types::toplevel::Toplevel> {
+    list_windows()
+        .await
+        .into_iter()
+        .filter(|t| !iliada_types::toplevel::is_protected(&t.app_id))
+        .filter(|t| ids.iter().any(|i| i.eq_ignore_ascii_case(&t.app_id)))
+        .collect()
+}
+
+async fn close_app(name: &str) -> Result<Value> {
+    let (title, ids) = names_of(name).await;
+    let windows = windows_of(&ids).await;
+    anyhow::ensure!(!windows.is_empty(), "{title} is not open");
+    for w in &windows {
+        ask_search(json!({ "op": "close_window", "identifier": w.identifier })).await?;
+    }
+    Ok(json!({ "closed": title, "windows": windows.len() }))
+}
+
+/// What is on the screen and how the desktop is set, for `iliada see`.
+pub async fn see() -> Value {
+    let mut v = desktop_state().await;
+    crate::desktop::see(&mut v).await;
+    v["do_not_disturb"] = json!(dnd_text(iliada_notify::dnd::current()));
+    v
+}
+
 async fn system(request: Request) -> Result<Value> {
     client::call(&request, &mut |_| {}).await
 }
@@ -698,6 +895,9 @@ pub async fn run(store: &Store, name: &str, input: &Value) -> Result<String> {
 
 /// [`run`], with commands started in `cwd` (Homer mode in the Terminal).
 pub async fn run_in(store: &Store, name: &str, input: &Value, cwd: Option<&std::path::Path>) -> Result<String> {
+    if let Some(done) = crate::desktop::run(name, input).await {
+        return Ok(done?.to_string());
+    }
     let out: Value = match name {
         "get_status" => {
             let mut v = serde_json::to_value(client::status().await?)?;
@@ -773,22 +973,20 @@ pub async fn run_in(store: &Store, name: &str, input: &Value, cwd: Option<&std::
             store.remove(b.info.id.as_str())?;
             json!({ "removed": b.info.name })
         }
-        "open_app" => {
-            let b = find_installed(s(input, "app"))?;
-            // As on a Mac: an app that is open comes to the front, and no
-            // second copy starts.
-            if let Some(w) = open_window(&b).await {
-                let front = focus_window(w.identifier).await;
-                json!({ "opened": b.info.name, "already_open": true, "brought_to_front": front })
-            } else {
-                std::process::Command::new("iliada-run")
-                    .arg(b.layout.root())
-                    .stdin(std::process::Stdio::null())
-                    .stdout(std::process::Stdio::null())
-                    .stderr(std::process::Stdio::null())
-                    .spawn()
-                    .context("starting the app")?;
-                json!({ "opened": b.info.name })
+        "open" => open_by_name(s(input, "what")).await?,
+        "close_app" => close_app(s(input, "app")).await?,
+        "web_search" => {
+            let query = s(input, "query").trim();
+            anyhow::ensure!(!query.is_empty(), "nothing to search for");
+            let url = crate::quick::search_address(query);
+            // Handed over and done: the browser takes it from here.
+            start(&match s(input, "browser").trim() {
+                "" => vec!["xdg-open".into(), url],
+                b => vec!["iliada-run".into(), find_browser(b)?.layout.root().display().to_string(), "--".into(), url],
+            })?;
+            match has_browser() {
+                true => json!({ "searched": query }),
+                false => json!({ "no_browser": NO_BROWSER }),
             }
         }
         "update_apps" => {
@@ -911,14 +1109,16 @@ pub async fn run_in(store: &Store, name: &str, input: &Value, cwd: Option<&std::
         }
         "set_appearance" => {
             let dark = input["dark"].as_bool().context("\"dark\" must be true or false")?;
-            let dir = config_home()?.join("cosmic/com.system76.CosmicTheme.Mode/v1");
-            std::fs::create_dir_all(&dir)?;
             // COSMIC watches its settings and switches at once.
-            std::fs::write(dir.join("is_dark"), if dark { "true" } else { "false" })?;
+            iliada_types::cosmic::set_dark(&config_home()?.join("cosmic"), dark)?;
             json!({ "appearance": if dark { "dark" } else { "light" } })
         }
         "set_volume" => {
-            let (percent, muted) = (input["percent"].as_u64(), input["muted"].as_bool());
+            let (mut percent, muted) = (input["percent"].as_u64(), input["muted"].as_bool());
+            if let Some(by) = input["change"].as_i64() {
+                let now = desktop_state().await["volume_percent"].as_i64().context("this computer has no sound")?;
+                percent = Some((now + by).clamp(0, 100) as u64);
+            }
             anyhow::ensure!(percent.is_some() || muted.is_some(), "give a percent, or muted true/false");
             if let Some(p) = percent {
                 wpctl(&["set-volume", "@DEFAULT_AUDIO_SINK@", &format!("{}%", p.min(100))]).await?;
@@ -926,9 +1126,8 @@ pub async fn run_in(store: &Store, name: &str, input: &Value, cwd: Option<&std::
             if let Some(m) = muted {
                 wpctl(&["set-mute", "@DEFAULT_AUDIO_SINK@", if m { "1" } else { "0" }]).await?;
             }
-            let now =
-                tokio::process::Command::new("wpctl").args(["get-volume", "@DEFAULT_AUDIO_SINK@"]).output().await?;
-            json!({ "volume": String::from_utf8_lossy(&now.stdout).trim() })
+            let now = desktop_state().await;
+            json!({ "volume_percent": now["volume_percent"], "muted": now["muted"] })
         }
         "open_link" => {
             let url = s(input, "url").trim();
@@ -971,6 +1170,9 @@ pub async fn run_in(store: &Store, name: &str, input: &Value, cwd: Option<&std::
                         .await
                         .context("opening the link")?;
                     anyhow::ensure!(st.success(), "the default browser did not open the link");
+                    if !has_browser() {
+                        return Ok(json!({ "no_browser": NO_BROWSER }).to_string());
+                    }
                 }
                 let window = wait_for_browser(browser).await;
                 anyhow::ensure!(window.is_some(), "the link was handed over, but no browser window appeared");
@@ -1092,8 +1294,9 @@ fn config_home() -> Result<PathBuf> {
 }
 
 async fn wpctl(args: &[&str]) -> Result<()> {
-    let st = tokio::process::Command::new("wpctl").args(args).status().await.context("changing the volume")?;
-    anyhow::ensure!(st.success(), "the sound system refused the change");
+    // Its own words ("Translate ID error") would only puzzle people.
+    let out = tokio::process::Command::new("wpctl").args(args).output().await.context("changing the volume")?;
+    anyhow::ensure!(out.status.success(), "this computer has no sound");
     Ok(())
 }
 
@@ -1194,7 +1397,7 @@ mod tests {
         };
         iliada_bundle::Bundle::write_manifests(&l, &info, &Permissions::default(), None).unwrap();
         let b = iliada_bundle::Bundle::open(l.root()).unwrap();
-        let classes = window_classes(&b);
+        let classes = b.window_names();
         for c in ["org.gnome.Calculator", "gnome-calculator", "org.debian.gnome-calculator"] {
             assert!(classes.iter().any(|x| x == c), "{c} in {classes:?}");
         }
@@ -1230,6 +1433,37 @@ mod tests {
             "Send messages and emails without asking you first"
         );
         assert_eq!(undo("allow_on_its_own", &json!({ "kind": "messages", "allow": true })).unwrap().1["allow"], false);
+    }
+
+    #[test]
+    fn knows_whether_there_is_a_browser() {
+        let dir = std::env::temp_dir().join(format!("iliada-browser-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let has = || browser_in([dir.join("missing"), dir.clone()].into_iter());
+        let web = "[Desktop Entry]\nMimeType=text/html;x-scheme-handler/https;\n";
+        std::fs::write(dir.join("org.iliada.WebLinks.desktop"), web).unwrap();
+        std::fs::write(dir.join("notes.desktop"), "[Desktop Entry]\nMimeType=text/plain;\n").unwrap();
+        assert!(!has(), "Iliada's own link opener is no browser");
+        std::fs::write(dir.join("firefox.desktop"), web).unwrap();
+        assert!(has());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// Search's key is not the window's id: "close Files" said that Files is
+    /// not open, and "open Files" opened a second window.
+    #[test]
+    fn an_apps_windows_are_found_by_searchs_key() {
+        let ids = window_ids("Files", "app:com.system76.CosmicFiles");
+        assert!(ids.iter().any(|i| i == "com.system76.CosmicFiles"), "{ids:?}");
+        assert_eq!(window_ids("Nothing", ""), ["Nothing"]);
+    }
+
+    /// One action opens everything: with two, "Files" was "not installed".
+    #[test]
+    fn there_is_one_way_to_open_things() {
+        let names: Vec<&str> = all().iter().map(|t| t.name).collect();
+        assert!(names.contains(&"open") && !names.contains(&"open_app"));
+        assert_eq!(describe("open_app", &json!({ "app": "VLC" })), "Open VLC", "still in old conversations");
     }
 
     #[test]
@@ -1309,6 +1543,23 @@ mod tests {
         assert_eq!(describe("run_command", &du), "Run the command: du -sh ~/Downloads");
         assert_eq!(progress("run_command", &json!({ "command": "ls ~" })), "Run the command: ls ~");
         assert_eq!(progress("set_appearance", &json!({ "dark": true })), "Switch to dark appearance");
+    }
+
+    #[test]
+    fn a_name_opens_exactly_that_app_or_page() {
+        let hits = json!([
+            { "kind": "File", "title": "Files" },
+            { "kind": "App", "title": "Files", "key": "com.system76.CosmicFiles" },
+            { "kind": "Setting", "title": "Bluetooth" },
+            { "kind": "App", "title": "Text Editor" }
+        ]);
+        let both = ["App", "Setting"];
+        assert_eq!(called(&hits, "files", &both).unwrap()["key"], "com.system76.CosmicFiles");
+        assert_eq!(called(&hits, "Bluetooth settings", &both).unwrap()["title"], "Bluetooth");
+        assert_eq!(called(&hits, "ρυθμίσεις bluetooth", &both).unwrap()["title"], "Bluetooth");
+        // Close to a name is not that name: the model sorts it out.
+        assert!(called(&hits, "text", &both).is_none());
+        assert!(called(&hits, "bluetooth", &["App"]).is_none());
     }
 
     #[test]

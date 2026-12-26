@@ -1,8 +1,65 @@
+diff --git a/src/backend/wayland/mod.rs b/src/backend/wayland/mod.rs
+index 937622d..d68aedb 100644
+--- a/src/backend/wayland/mod.rs
++++ b/src/backend/wayland/mod.rs
+@@ -34,7 +34,7 @@ mod dmabuf;
+ mod gbm_devices;
+ use gbm_devices::GbmDevices;
+ mod screencopy;
+-use screencopy::{ScreencopySession, SessionData};
++use screencopy::{NextFrame, ScreencopySession, SessionData};
+ mod toplevel;
+ mod vulkan;
+ mod workspace;
+@@ -74,6 +74,8 @@ pub struct AppData {
+     dmabuf_feedback: Option<DmabufFeedback>,
+     gbm_devices: GbmDevices,
+     thread_pool: ThreadPool,
++    // Iliada: see `NextFrame`.
++    next_frames: calloop::channel::Sender<NextFrame>,
+     vulkan: Option<vulkan::Vulkan>,
+ }
+ 
+@@ -298,6 +300,7 @@ fn start(conn: Connection) -> mpsc::Receiver<Event> {
+             );
+         }
+ 
++        let (next_frames, next_frame_channel) = calloop::channel::channel();
+         let registry_state = RegistryState::new(&globals);
+         let mut app_data = AppData {
+             qh: qh.clone(),
+@@ -315,6 +318,7 @@ fn start(conn: Connection) -> mpsc::Receiver<Event> {
+             dmabuf_feedback: None,
+             gbm_devices: GbmDevices::default(),
+             thread_pool,
++            next_frames,
+             vulkan: vulkan.ok(),
+         };
+ 
+@@ -322,9 +326,17 @@ fn start(conn: Connection) -> mpsc::Receiver<Event> {
+         app_data.send_event(Event::CmdSender(cmd_sender));
+ 
+         let mut event_loop = calloop::EventLoop::try_new().unwrap();
+-        WaylandSource::new(conn, event_queue)
++        WaylandSource::new(conn.clone(), event_queue)
+             .insert(event_loop.handle())
+             .unwrap();
++        event_loop
++            .handle()
++            .insert_source(next_frame_channel, move |event, _, app_data| {
++                if let calloop::channel::Event::Msg(next) = event {
++                    app_data.next_frame(&conn, &next)
++                }
++            })
++            .unwrap();
+         event_loop
+             .handle()
+             .insert_source(cmd_channel, |event, _, app_data| {
 diff --git a/src/backend/wayland/screencopy.rs b/src/backend/wayland/screencopy.rs
-index b9692e0..c03814a 100644
+index b9692e0..4ef81eb 100644
 --- a/src/backend/wayland/screencopy.rs
 +++ b/src/backend/wayland/screencopy.rs
-@@ -16,7 +16,14 @@ use super::{AppData, Buffer, Capture, CaptureImage, Event};
+@@ -16,7 +16,26 @@ use super::{AppData, Buffer, Capture, CaptureImage, Event};
  // Number of buffers to swap between
  const BUFFER_COUNT: usize = 2;
  
@@ -12,12 +69,24 @@ index b9692e0..c03814a 100644
 +// for a second frame at once, which is a protocol error: Workspaces crashed.
 +static NEXT_SESSION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 +
++/// Iliada: asks for a capture's next frame, from the event loop.
++///
++/// A session may have one frame at a time, and the finished one goes away only
++/// after `ready` or `failed` has returned. The next one was asked for from
++/// another thread, sometimes before that, or inside `failed` (a window changed
++/// its size), always before that. That is a protocol error: Workspaces was
++/// gone, and came back later each time, after up to a minute.
++pub struct NextFrame {
++    capture: Weak<Capture>,
++    session: u64,
++}
++
  pub struct ScreencopySession {
 +    id: u64,
      formats: Option<Formats>,
      // swapchain buffers
      buffers: Option<[Buffer; BUFFER_COUNT]>,
-@@ -43,6 +50,7 @@ impl ScreencopySession {
+@@ -43,6 +62,7 @@ impl ScreencopySession {
              .unwrap();
  
          Self {
@@ -25,7 +94,7 @@ index b9692e0..c03814a 100644
              formats: None,
              buffers: None,
              session,
-@@ -70,6 +78,7 @@ impl ScreencopySession {
+@@ -70,6 +90,7 @@ impl ScreencopySession {
              FrameData {
                  frame_data: Default::default(),
                  capture: Arc::downgrade(capture),
@@ -33,7 +102,7 @@ index b9692e0..c03814a 100644
              },
          );
          conn.flush().unwrap();
-@@ -92,6 +101,8 @@ impl ScreencopySessionDataExt for SessionData {
+@@ -92,6 +113,8 @@ impl ScreencopySessionDataExt for SessionData {
  struct FrameData {
      frame_data: ScreencopyFrameData,
      capture: Weak<Capture>,
@@ -42,7 +111,36 @@ index b9692e0..c03814a 100644
  }
  
  impl ScreencopyFrameDataExt for FrameData {
-@@ -136,12 +147,13 @@ impl ScreencopyHandler for AppData {
+@@ -100,6 +123,21 @@ impl ScreencopyFrameDataExt for FrameData {
+     }
+ }
+ 
++impl AppData {
++    /// The event loop runs this between events, when no handler is running.
++    pub fn next_frame(&mut self, conn: &Connection, next: &NextFrame) {
++        let Some(capture) = next.capture.upgrade() else {
++            return;
++        };
++        let mut session = capture.session.lock().unwrap();
++        // Closed since, or closed and opened again.
++        let Some(session) = session.as_mut().filter(|s| s.id == next.session) else {
++            return;
++        };
++        session.attach_buffer_and_commit(&capture, conn, &self.qh);
++    }
++}
++
+ impl ScreencopyHandler for AppData {
+     fn screencopy_state(&mut self) -> &mut ScreencopyState {
+         &mut self.screencopy_state
+@@ -131,17 +169,18 @@ impl ScreencopyHandler for AppData {
+ 
+     fn ready(
+         &mut self,
+-        conn: &Connection,
+-        qh: &QueueHandle<Self>,
++        _conn: &Connection,
++        _qh: &QueueHandle<Self>,
          capture_frame: &CaptureFrame,
          frame: Frame,
      ) {
@@ -59,16 +157,40 @@ index b9692e0..c03814a 100644
              return;
          };
  
-@@ -164,7 +176,7 @@ impl ScreencopyHandler for AppData {
+@@ -154,20 +193,18 @@ impl ScreencopyHandler for AppData {
+         session.buffers.as_mut().unwrap().rotate_left(1);
+ 
+         // Capture again on damage
+-        let capture_clone = capture.clone();
+-        let conn = conn.clone();
++        let next = NextFrame {
++            capture: Arc::downgrade(&capture),
++            session: session_id,
++        };
++        let next_frames = self.next_frames.clone();
+         let release = session.release.take();
+-        let qh = qh.clone();
+         self.thread_pool.spawn_ok(async move {
+             if let Some(release) = release {
+                 // Wait for buffer to be released by server
                  release.await;
              }
-             let mut session = capture_clone.session.lock().unwrap();
+-            let mut session = capture_clone.session.lock().unwrap();
 -            let Some(session) = session.as_mut() else {
-+            let Some(session) = session.as_mut().filter(|s| s.id == session_id) else {
-                 return;
-             };
-             session.attach_buffer_and_commit(&capture_clone, &conn, &qh);
-@@ -220,10 +232,14 @@ impl ScreencopyHandler for AppData {
+-                return;
+-            };
+-            session.attach_buffer_and_commit(&capture_clone, &conn, &qh);
++            let _ = next_frames.send(next);
+         });
+ 
+         // Clear `buffer_damage` for front buffer; accumulate for other buffers.
+@@ -215,15 +252,25 @@ impl ScreencopyHandler for AppData {
+ 
+     fn failed(
+         &mut self,
+-        conn: &Connection,
++        _conn: &Connection,
+         _qh: &QueueHandle<Self>,
          capture_frame: &CaptureFrame,
          reason: WEnum<FailureReason>,
      ) {
@@ -79,9 +201,174 @@ index b9692e0..c03814a 100644
 +        let Some(capture) = frame_data.capture.upgrade() else {
              return;
          };
-+        if capture.session.lock().unwrap().as_ref().is_none_or(|s| s.id != session_id) {
++        if capture
++            .session
++            .lock()
++            .unwrap()
++            .as_ref()
++            .is_none_or(|s| s.id != session_id)
++        {
 +            return;
 +        }
          if reason == WEnum::Value(FailureReason::BufferConstraints) {
              // Re-allocate buffers, then trigger another capture
              log::info!("buffer constraint failure; re-allocating");
+@@ -234,7 +281,10 @@ impl ScreencopyHandler for AppData {
+             if let Some(formats) = &session.formats {
+                 session.buffers = Some(array::from_fn(|_| self.create_buffer(formats)));
+             }
+-            session.attach_buffer_and_commit(&capture, conn, &self.qh);
++            let _ = self.next_frames.send(NextFrame {
++                capture: Arc::downgrade(&capture),
++                session: session_id,
++            });
+         } else {
+             // TODO
+             if reason == WEnum::Value(FailureReason::Stopped) {
+@@ -255,3 +305,64 @@ impl ScreencopyHandler for AppData {
+ }
+ 
+ cctk::delegate_screencopy!(AppData);
++
++#[cfg(test)]
++mod tests {
++    /// A frame asked for while a handler runs, or from another thread, can
++    /// come before the finished one is gone.
++    #[test]
++    fn the_next_frame_is_asked_for_by_the_event_loop() {
++        let source = include_str!("screencopy.rs");
++        let source = &source[..source.find("mod tests").unwrap()];
++        let body = |name: &str| {
++            let start = source.find(name).unwrap();
++            let end = source[start..].find("\n    }\n").unwrap();
++            &source[start..start + end]
++        };
++        for handler in ["fn ready(", "fn failed("] {
++            assert!(
++                !body(handler).contains("attach_buffer_and_commit"),
++                "{handler}"
++            );
++            assert!(body(handler).contains("next_frames"), "{handler}");
++        }
++        assert!(body("fn next_frame(").contains("attach_buffer_and_commit"));
++    }
++
++    /// What `next_frame` counts on: a message sent while an event is handled
++    /// is read after that event is done with, also from another thread.
++    #[test]
++    fn a_message_waits_until_the_event_is_done_with() {
++        let mut event_loop = calloop::EventLoop::<Vec<&str>>::try_new().unwrap();
++        let (next, next_frames) = calloop::channel::channel();
++        let (ready, frames) = calloop::channel::channel();
++        event_loop
++            .handle()
++            .insert_source(next_frames, |event, _, log| {
++                if let calloop::channel::Event::Msg(()) = event {
++                    log.push("next frame");
++                }
++            })
++            .unwrap();
++        event_loop
++            .handle()
++            .insert_source(frames, move |event, _, log| {
++                if let calloop::channel::Event::Msg(()) = event {
++                    let next = next.clone();
++                    std::thread::spawn(move || next.send(()).unwrap())
++                        .join()
++                        .unwrap();
++                    log.push("old frame gone");
++                }
++            })
++            .unwrap();
++        ready.send(()).unwrap();
++        let mut log = Vec::new();
++        for _ in 0..3 {
++            event_loop
++                .dispatch(Some(std::time::Duration::from_millis(50)), &mut log)
++                .unwrap();
++        }
++        assert_eq!(log, ["old frame gone", "next frame"]);
++    }
++}
+diff --git a/src/main.rs b/src/main.rs
+index 4ba8e05..5c661a8 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -243,6 +243,19 @@ impl Toplevels {
+     }
+ }
+ 
++/// Iliada: whether the overview is really there. It could count as open with
++/// nothing on the screen, and the next click on Workspaces then closed what
++/// was not there: nothing happened.
++fn is_open(visible: bool, surfaces: usize) -> bool {
++    visible && surfaces > 0
++}
++
++/// Whether it still counts as open once one of its surfaces is gone: only
++/// while there is no screen to show it on (it comes back with the screen).
++fn stays_open(visible: bool, surfaces: usize, screens: usize) -> bool {
++    visible && (surfaces > 0 || screens == 0)
++}
++
+ impl App {
+     fn create_surface(&mut self, output: wl_output::WlOutput) -> Task<cosmic::Action<Msg>> {
+         let id = SurfaceId::unique();
+@@ -286,7 +299,7 @@ impl App {
+     }
+ 
+     fn toggle(&mut self) -> Task<cosmic::Action<Msg>> {
+-        if self.visible {
++        if is_open(self.visible, self.layer_surfaces.len()) {
+             self.hide()
+         } else {
+             self.show()
+@@ -294,7 +307,7 @@ impl App {
+     }
+ 
+     fn show(&mut self) -> Task<cosmic::Action<Msg>> {
+-        if !self.visible {
++        if !is_open(self.visible, self.layer_surfaces.len()) {
+             self.visible = true;
+             let outputs = self.outputs.clone();
+             let cmd = Task::batch(
+@@ -618,6 +631,11 @@ impl Application for App {
+                     }
+                     self.sub_ctr += 1;
+                     self.rects.retain(|k, _| k.id != id);
++                    if self.visible
++                        && !stays_open(true, self.layer_surfaces.len(), self.outputs.len())
++                    {
++                        return self.hide();
++                    }
+                 }
+                 _ => {}
+             },
+@@ -1217,3 +1235,27 @@ pub fn main() -> iced::Result {
+         Args::parse(),
+     )
+ }
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn a_click_opens_what_is_not_on_the_screen() {
++        assert!(is_open(true, 1));
++        assert!(!is_open(false, 0));
++        // Counted as open, but nothing is there: the click opens it.
++        assert!(!is_open(true, 0));
++        // Closing, its surface about to go: the click opens it again.
++        assert!(!is_open(false, 1));
++    }
++
++    #[test]
++    fn it_is_closed_once_its_last_surface_is_gone() {
++        assert!(!stays_open(true, 0, 1));
++        assert!(stays_open(true, 1, 2));
++        // The screen went (a cable), and will be back.
++        assert!(stays_open(true, 0, 0));
++        assert!(!stays_open(false, 0, 1));
++    }
++}

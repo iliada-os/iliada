@@ -1,0 +1,119 @@
+A damaged picture said "No pictures here yet", or left the picture before it
+on the screen under the new name. It is now named, with what may be wrong.
+
+diff --git a/cosmic-viewer/src/app.rs b/cosmic-viewer/src/app.rs
+index 3ba5fff..89794db 100644
+--- a/cosmic-viewer/src/app.rs
++++ b/cosmic-viewer/src/app.rs
+@@ -147,6 +147,8 @@ pub struct CosmicViewer {
+     toasts: Toasts<ViewerMessage>,
+     /// Pictures moved to the Trash, the last one last, for Ctrl+Z.
+     trashed: Vec<Arc<[PathBuf]>>,
++    /// The picture that turned out to be damaged, or no picture at all.
++    unreadable: Option<PathBuf>,
+     about: About,
+ }
+ 
+@@ -1512,6 +1514,7 @@ impl Application for CosmicViewer {
+             was_narrow: false,
+             toasts: Toasts::new(ViewerMessage::CloseToast),
+             trashed: Vec::new(),
++            unreadable: None,
+             about: About::default()
+                 .name(fl!("app-name"))
+                 .icon(icon::from_name(Self::APP_ID))
+@@ -1698,6 +1701,22 @@ impl Application for CosmicViewer {
+         let has_image = self.viewport.image().is_some();
+         let content: Element<'_, Self::Message> = if has_image {
+             self.viewport.element().map(ViewerMessage::Canvas)
++        } else if let Some(name) = damaged(
++            self.nav.current().map(PathBuf::as_path),
++            self.unreadable.as_deref(),
++        ) {
++            Column::new()
++                .push(Space::new().height(Length::Fill))
++                .push(text::title4(fl!("unreadable", name = name)).center())
++                .push(text::body(fl!("unreadable-hint")).center())
++                .push(Space::new().height(Length::Fill))
++                .align_x(Horizontal::Center)
++                .width(Length::Fill)
++                .height(Length::Fill)
++                .into()
++        } else if self.nav.current().is_some() {
++            // On its way.
++            Space::new().width(Length::Fill).height(Length::Fill).into()
+         } else {
+             Column::new()
+                 .push(Space::new().height(Length::Fill))
+@@ -2842,6 +2861,7 @@ impl Application for CosmicViewer {
+                 ImageMessage::ImageReady(path) => {
+                     if let Some(idx) = self.nav.index() {
+                         if self.nav.current() == Some(&path) {
++                            self.unreadable = None;
+                             // Clear any tool that is active when reselecting a new image.
+                             if self.viewport.active_tool().is_some() {
+                                 self.viewport.cancel_tool();
+@@ -2865,6 +2885,14 @@ impl Application for CosmicViewer {
+                 ImageMessage::LoadError(path) => {
+                     self.cache.clear_pending(&path);
+                     self.cache.clear_pending_thumbnail(&path);
++                    if self.nav.current() == Some(&path) && self.cache.get_full(&path).is_none() {
++                        // Not the picture before it under this one's name.
++                        if self.viewport.active_tool().is_some() {
++                            self.viewport.cancel_tool();
++                        }
++                        self.viewport.set_image(None, None);
++                        self.unreadable = Some(path);
++                    }
+                 }
+             },
+             ViewerMessage::Context(page) => {
+@@ -4550,6 +4578,12 @@ fn tool_toggle_class(selected: bool) -> theme::Button {
+     }
+ }
+ 
++/// Iliada: the name of the picture on screen when it cannot be read.
++fn damaged(current: Option<&Path>, unreadable: Option<&Path>) -> Option<String> {
++    let path = current.filter(|path| Some(*path) == unreadable)?;
++    Some(path.file_name()?.to_string_lossy().into_owned())
++}
++
+ /// Iliada: puts pictures back from the Trash.
+ fn take_out_of_trash(paths: Arc<[PathBuf]>) -> Task<Action<ViewerMessage>> {
+     future(async move {
+@@ -4586,6 +4620,15 @@ fn newest_of(items: &[trash::TrashItem], paths: &[PathBuf]) -> Vec<trash::TrashI
+ mod iliada_tests {
+     use super::*;
+ 
++    #[test]
++    fn a_damaged_picture_is_named_until_another_is_chosen() {
++        let (bad, good) = (Path::new("/p/bad.png"), Path::new("/p/good.png"));
++        assert_eq!(damaged(Some(bad), Some(bad)).as_deref(), Some("bad.png"));
++        assert_eq!(damaged(Some(good), Some(bad)), None);
++        assert_eq!(damaged(Some(bad), None), None);
++        assert_eq!(damaged(None, None), None);
++    }
++
+     #[test]
+     fn a_picture_back_from_the_trash_is_shown() {
+         let items = [trash::TrashItem {
+diff --git a/i18n/el/cosmic_viewer.ftl b/i18n/el/cosmic_viewer.ftl
+index 478dc09..326b390 100644
+--- a/i18n/el/cosmic_viewer.ftl
++++ b/i18n/el/cosmic_viewer.ftl
+@@ -97,3 +97,5 @@ shapes-block = Μπλοκ
+ no-pictures = Δεν υπάρχουν ακόμα εικόνες
+ no-pictures-hint = Εδώ φαίνονται όσες βάζετε στον φάκελο «Εικόνες».
+ toast-trashed = Το { $name } είναι στα Απορρίμματα
++unreadable = Το «{ $name }» δεν μπορεί να εμφανιστεί
++unreadable-hint = Ίσως έχει πάθει ζημιά ή δεν είναι εικόνα.
+diff --git a/i18n/en/cosmic_viewer.ftl b/i18n/en/cosmic_viewer.ftl
+index c690e36..9ebdb5b 100644
+--- a/i18n/en/cosmic_viewer.ftl
++++ b/i18n/en/cosmic_viewer.ftl
+@@ -127,3 +127,5 @@ type-here = Type here...
+ no-pictures = No pictures here yet
+ no-pictures-hint = Pictures in your Pictures folder show up here.
+ toast-trashed = { $name } is in the Trash
++unreadable = “{ $name }” cannot be shown
++unreadable-hint = It may be damaged, or not a picture.

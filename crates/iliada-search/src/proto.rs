@@ -72,6 +72,18 @@ pub enum Request {
     FocusWindow {
         identifier: String,
     },
+    /// Ask an open window to close, as its close button does (an app with
+    /// unsaved work asks the person).
+    CloseWindow {
+        identifier: String,
+    },
+    /// The open windows as they are now, and the app in front.
+    Windows,
+    /// Minimize, maximize or restore a window, or make it fill the screen.
+    ChangeWindow {
+        identifier: String,
+        change: crate::windows::Change,
+    },
     /// Settings → Privacy → Search: show open windows or not.
     ShowWindows {
         enabled: bool,
@@ -96,6 +108,11 @@ pub enum Response {
         micros: u64,
     },
     Done,
+    /// The one used last comes first.
+    Windows {
+        front: Option<String>,
+        windows: Vec<crate::windows::Open>,
+    },
     Stats {
         files: usize,
         removed: usize,

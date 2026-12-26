@@ -1,0 +1,58 @@
+diff --git a/src/shell/layout/floating/mod.rs b/src/shell/layout/floating/mod.rs
+index da54445..5d720ee 100644
+--- a/src/shell/layout/floating/mod.rs
++++ b/src/shell/layout/floating/mod.rs
+@@ -291,6 +291,16 @@ impl TiledCorners {
+     }
+ }
+ 
++/// Iliada: the size a window keeps when the bars or the overview come or go.
++/// `asked` is the size it was told to take and has not drawn yet. The size it
++/// had drawn was used even then: an app that opened just as the overview
++/// closed was told to fit, and then to be too tall again, under the dock.
++fn size_to_keep(drawn: Size<i32, Local>, asked: Option<Size<i32, Local>>) -> Size<i32, Local> {
++    asked
++        .filter(|size| size.w > 0 && size.h > 0)
++        .unwrap_or(drawn)
++}
++
+ impl FloatingLayout {
+     pub fn new(
+         theme: cosmic::Theme,
+@@ -1394,7 +1404,16 @@ impl FloatingLayout {
+             .into_iter()
+         {
+             mapped.set_bounds(geometry.size.as_logical());
+-            let prev = self.space.element_geometry(&mapped).map(RectExt::as_local);
++            let asked = if mapped.latest_size_committed() {
++                None
++            } else {
++                mapped.last_server_size().map(SizeExt::as_local)
++            };
++            let prev = self
++                .space
++                .element_geometry(&mapped)
++                .map(RectExt::as_local)
++                .map(|drawn| Rectangle::new(drawn.loc, size_to_keep(drawn.size, asked)));
+ 
+             let window_geometry = if mapped.is_maximized(true) {
+                 geometry
+@@ -1757,3 +1776,18 @@ impl FloatingLayout {
+         (g.0 as i32, g.1 as i32)
+     }
+ }
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn a_window_told_to_fit_is_not_made_tall_again() {
++        let drawn = Size::from((960, 720));
++        let asked = Size::from((960, 573));
++        assert_eq!(size_to_keep(drawn, Some(asked)), asked);
++        // It has drawn what it was asked, or chooses its size itself.
++        assert_eq!(size_to_keep(drawn, None), drawn);
++        assert_eq!(size_to_keep(drawn, Some(Size::from((0, 0)))), drawn);
++    }
++}

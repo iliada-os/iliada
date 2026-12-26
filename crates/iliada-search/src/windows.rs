@@ -44,6 +44,29 @@ pub struct Window {
     pub focused: u64,
 }
 
+/// One open window as it is now, for Homer, `iliada see` and the clipboard
+/// ([`crate::Request::Windows`]).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Open {
+    pub app: String,
+    pub title: String,
+    pub identifier: String,
+    pub in_front: bool,
+    pub minimized: bool,
+    pub full_screen: bool,
+}
+
+/// What can be done to a window ([`crate::Request::ChangeWindow`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Change {
+    Minimize,
+    Maximize,
+    FullScreen,
+    /// Back to an ordinary window.
+    Restore,
+}
+
 /// Search's own windows (the overlay is a layer surface, so it should never
 /// be in the list; this is in case it ever is).
 const OWN_APP_IDS: [&str; 2] = ["org.iliada.Search", "iliada-search-overlay"];
@@ -109,6 +132,10 @@ struct Live {
     manager: Option<ZcosmicToplevelManagerV1>,
     /// By identifier: the COSMIC handle, and whether it is minimized.
     handles: HashMap<String, (ZcosmicToplevelHandleV1, bool)>,
+    /// The open windows, the one used last first.
+    open: Vec<Open>,
+    /// The app in front, also when its windows are not listed.
+    front: Option<String>,
 }
 
 impl Focus {
@@ -126,6 +153,50 @@ impl Focus {
         live.conn.flush().context("asking the display to switch windows")?;
         Ok(())
     }
+
+    /// The app in front, and the open windows, the one used last first.
+    pub fn now(&self) -> Result<(Option<String>, Vec<Open>)> {
+        let guard = self.live.lock().unwrap_or_else(|e| e.into_inner());
+        let live = guard.as_ref().context("Search is not following open windows")?;
+        Ok((live.front.clone(), live.open.clone()))
+    }
+
+    /// Minimize, maximize or restore the window with this identifier, or
+    /// make it fill the screen.
+    pub fn change(&self, identifier: &str, change: Change) -> Result<()> {
+        let guard = self.live.lock().unwrap_or_else(|e| e.into_inner());
+        let live = guard.as_ref().context("Search is not following open windows")?;
+        let manager = live.manager.as_ref().context("this desktop does not let Search change windows")?;
+        let (handle, minimized) = live.handles.get(identifier).context("that window is no longer open")?;
+        if *minimized && change != Change::Minimize {
+            manager.unset_minimized(handle);
+            manager.activate(handle, &live.seat);
+        }
+        match change {
+            Change::Minimize => manager.set_minimized(handle),
+            Change::Maximize => manager.set_maximized(handle),
+            Change::FullScreen => manager.set_fullscreen(handle, None),
+            // Out of full screen first: a maximized window is still that
+            // when it comes back.
+            Change::Restore if live.open.iter().any(|w| w.identifier == identifier && w.full_screen) => {
+                manager.unset_fullscreen(handle);
+            }
+            Change::Restore => manager.unset_maximized(handle),
+        }
+        live.conn.flush().context("asking the display to change a window")?;
+        Ok(())
+    }
+
+    /// Ask the window with this identifier to close.
+    pub fn close(&self, identifier: &str) -> Result<()> {
+        let guard = self.live.lock().unwrap_or_else(|e| e.into_inner());
+        let live = guard.as_ref().context("Search is not following open windows")?;
+        let manager = live.manager.as_ref().context("this desktop does not let Search close windows")?;
+        let (handle, _) = live.handles.get(identifier).context("that window is no longer open")?;
+        manager.close(handle);
+        live.conn.flush().context("asking the display to close a window")?;
+        Ok(())
+    }
 }
 
 /// A window as the compositor reports it.
@@ -138,6 +209,7 @@ struct Top {
     identifier: String,
     minimized: bool,
     activated: bool,
+    full_screen: bool,
     focused: u64,
     /// Its first `done` arrived (its title and app id are known).
     ready: bool,
@@ -174,11 +246,46 @@ impl State {
             .filter(|t| listable(&t.app_id, &t.title))
             .filter_map(|t| Some((t.identifier.clone(), (t.cosmic.clone()?, t.minimized))))
             .collect();
+        let (front, open) = in_order(
+            self.tops
+                .iter()
+                .filter(|t| t.ready)
+                .map(|t| {
+                    let open = Open {
+                        app: t.app_id.clone(),
+                        title: t.title.clone(),
+                        identifier: t.identifier.clone(),
+                        in_front: t.activated && !t.minimized,
+                        minimized: t.minimized,
+                        full_screen: t.full_screen,
+                    };
+                    (t.focused, open)
+                })
+                .collect(),
+        );
         *self.engine.windows.write().unwrap_or_else(|e| e.into_inner()) = windows;
         if let Some(live) = self.focus.live.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
             live.handles = handles;
+            live.open = open;
+            live.front = front;
         }
     }
+}
+
+/// The app in front, and the windows that may be listed, the one used last
+/// first. Each workspace keeps its own active window, so of several only
+/// the one used last is in front. A protected window (a password prompt)
+/// is not listed, but nothing else is in front of it.
+fn in_order(mut tops: Vec<(u64, Open)>) -> (Option<String>, Vec<Open>) {
+    tops.sort_by_key(|(focused, _)| std::cmp::Reverse(*focused));
+    let mut front = None;
+    for (_, w) in &mut tops {
+        w.in_front &= front.is_none();
+        if w.in_front {
+            front = Some(w.app.clone());
+        }
+    }
+    (front, tops.into_iter().map(|(_, w)| w).filter(|w| listable(&w.app, &w.title)).collect())
 }
 
 /// Follow the open windows for as long as the service runs, on its own
@@ -221,7 +328,7 @@ fn watch(engine: Arc<Engine>, focus: Arc<Focus>) -> Result<()> {
     }
     let seat: wl_seat::WlSeat = globals.bind(&qh, 1..=9, ()).context("the display has no seat")?;
     *focus.live.lock().unwrap_or_else(|e| e.into_inner()) =
-        Some(Live { conn: conn.clone(), seat, manager, handles: HashMap::new() });
+        Some(Live { conn: conn.clone(), seat, manager, handles: HashMap::new(), open: Vec::new(), front: None });
     let mut state = State { engine, focus, info, tops: Vec::new(), clock: 0, changed: false };
     tracing::info!("following open windows");
     loop {
@@ -233,18 +340,21 @@ fn watch(engine: Arc<Engine>, focus: Arc<Focus>) -> Result<()> {
 }
 
 /// COSMIC's state array: 32-bit values in the machine's byte order.
-fn states(raw: &[u8]) -> (bool, bool) {
+/// Minimized, activated and full screen.
+fn states(raw: &[u8]) -> (bool, bool, bool) {
     let mut minimized = false;
     let mut activated = false;
+    let mut full_screen = false;
     for chunk in raw.as_chunks::<4>().0 {
         let v = u32::from_ne_bytes(*chunk);
         match zcosmic_toplevel_handle_v1::State::try_from(v) {
             Ok(zcosmic_toplevel_handle_v1::State::Minimized) => minimized = true,
             Ok(zcosmic_toplevel_handle_v1::State::Activated) => activated = true,
+            Ok(zcosmic_toplevel_handle_v1::State::Fullscreen) => full_screen = true,
             _ => {}
         }
     }
-    (minimized, activated)
+    (minimized, activated, full_screen)
 }
 
 impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for State {
@@ -295,6 +405,7 @@ impl Dispatch<ExtForeignToplevelListV1, ()> for State {
                     identifier: String::new(),
                     minimized: false,
                     activated: false,
+                    full_screen: false,
                     focused: 0,
                     ready: false,
                 });
@@ -376,13 +487,14 @@ impl Dispatch<ZcosmicToplevelHandleV1, ()> for State {
     ) {
         let zcosmic_toplevel_handle_v1::Event::State { state: raw } = event else { return };
         let Some(top) = state.tops.iter_mut().find(|t| t.cosmic.as_ref() == Some(handle)) else { return };
-        let (minimized, activated) = states(&raw);
+        let (minimized, activated, full_screen) = states(&raw);
         if activated && !top.activated {
             state.clock += 1;
             top.focused = state.clock;
         }
         top.minimized = minimized;
         top.activated = activated;
+        top.full_screen = full_screen;
         state.changed = true;
     }
 }
@@ -400,6 +512,22 @@ mod tests {
         assert!(!listable("xdg-desktop-portal-cosmic", "Share your screen"));
         assert!(!listable("org.iliada.Search", "Search"));
         assert!(!listable("", " "));
+    }
+
+    #[test]
+    fn one_window_is_in_front_and_prompts_are_not_listed() {
+        let w = |app: &str, in_front| Open { app: app.into(), title: "t".into(), in_front, ..Default::default() };
+        // Files is active on another workspace; Firefox was used after it.
+        let (front, open) = in_order(vec![(3, w("files", true)), (7, w("firefox", true)), (0, w("edit", false))]);
+        assert_eq!(front.as_deref(), Some("firefox"));
+        assert_eq!(
+            open.iter().map(|o| (o.app.as_str(), o.in_front)).collect::<Vec<_>>(),
+            [("firefox", true), ("files", false), ("edit", false)]
+        );
+        // Behind a password prompt nothing is in front, and it isn't shown.
+        let (front, open) = in_order(vec![(9, w("org.iliada.Prompt", true)), (7, w("firefox", true))]);
+        assert_eq!(front.as_deref(), Some("org.iliada.Prompt"));
+        assert_eq!(open, [w("firefox", false)]);
     }
 
     #[test]
@@ -424,10 +552,10 @@ mod tests {
     #[test]
     fn cosmic_states() {
         let raw: Vec<u8> = [0u32, 2].iter().flat_map(|v| v.to_ne_bytes()).collect();
-        assert_eq!(states(&raw), (false, true));
+        assert_eq!(states(&raw), (false, true, false));
         let raw: Vec<u8> = [1u32].iter().flat_map(|v| v.to_ne_bytes()).collect();
-        assert_eq!(states(&raw), (true, false));
-        assert_eq!(states(&[]), (false, false));
+        assert_eq!(states(&raw), (true, false, false));
+        assert_eq!(states(&[]), (false, false, false));
     }
 
     #[test]

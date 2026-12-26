@@ -412,6 +412,10 @@ fn list_in(dir: &std::path::Path) -> Vec<Summary> {
     out
 }
 
+/// Around the note of what is on the screen that goes with a message.
+pub const NOW_OPEN: &str = "<now>";
+pub const NOW_CLOSE: &str = "</now>";
+
 /// The conversation as plain text turns, for a model from another provider
 /// (thinking blocks and tool calls are provider-specific).
 pub fn portable(messages: &[Value]) -> Vec<Value> {
@@ -424,6 +428,7 @@ pub fn portable(messages: &[Value]) -> Vec<Value> {
                 .iter()
                 .filter(|b| b["type"] == "text")
                 .filter_map(|b| b["text"].as_str())
+                .filter(|t| !t.starts_with(NOW_OPEN))
                 .collect::<Vec<_>>()
                 .join("\n"),
             _ => String::new(),

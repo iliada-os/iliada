@@ -132,7 +132,11 @@ impl Store {
 
     /// Download and verify the catalog: the apps this computer can run.
     pub async fn catalog(&self) -> Result<Catalog> {
-        Ok(self.full_catalog().await?.for_arch(std::env::consts::ARCH))
+        let mut catalog = self.full_catalog().await?.for_arch(std::env::consts::ARCH);
+        for app in &mut catalog.apps {
+            app.summary = iliada_catalog::words::summary(&app.id, std::mem::take(&mut app.summary));
+        }
+        Ok(catalog)
     }
 
     /// Every app, for every processor. `catalog-2.json` (one archive per

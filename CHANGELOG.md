@@ -2,6 +2,78 @@
 
 ## Unreleased
 
+- Homer does plain requests at once: "search for...", "open Files", "close
+  Firefox", "volume 40", "dark mode", "do not disturb". They work before
+  Homer is set up too, without an API key, in English and Greek. For the
+  rest he starts answering sooner and knows what is on your screen without
+  asking.
+- Ask Homer for something else while he is busy, installing an app for
+  example: a plain request is done right away and the rest waits its turn.
+- The same way he turns Wi-Fi and Bluetooth on and off, changes the
+  brightness, pauses and skips music, minimizes a window or makes it fill the
+  screen, takes a screenshot, locks the screen, and puts the computer to sleep
+  or restarts it. He opens folders and files by name too: "open Downloads".
+- VLC shows up in Applications and Search once installed. Its package brings
+  no launcher, so it was installed and nowhere to be found.
+- An app you keep out of the clipboard history is really kept out. Its copies
+  were still kept, and sent to a linked phone.
+- Dark or light, chosen in Search or by Homer, stays when the sun sets, and
+  no app sees half a change.
+- `iliada do` does from the Terminal what Homer can do for you, and
+  `iliada see` shows what is open and how the desktop is set.
+- The menus of the bar close when you choose "Sound Settings..." or the like.
+  They stayed open on top of Settings.
+- agora says "Opening..." until the app is there. A second click no longer
+  starts it twice.
+- An app you move to the Trash while it is open is asked to close. It stayed
+  in the dock with a grey gear.
+- Photos shows the pictures in folders inside Pictures too, screenshots among
+  them, and no longer starts at "0%".
+- Document Reader names the file it shows in its title, and has its zoom
+  choices in Greek.
+- ⇧⌘⌫ in Files empties the Trash, after asking.
+- Welcome: Page Up, Page Down and the arrows move a page that is longer than
+  the window.
+- Settings calls the key with the Windows sign or ⌘ by that name. It said
+  "Super key".
+- agora says plainly what every app is for: "Make spreadsheets", not
+  "Spreadsheet program of the LibreOffice productivity suite".
+- With Applications open, a click on an app in the dock opens that app. It
+  only closed Applications. And agora is under A there, not after "Welcome".
+  Opening Applications closes Workspaces; they lay on top of each other.
+- With Notifications or Search open, a click on the bar or the dock does what
+  it says. The bar's buttons did nothing, or needed a second click.
+- A link opens in the browser window you have open. With Firefox open, a link
+  or a search said "Firefox is already running, but is not responding".
+  Documents open in the app that is open too, and an app that needs your
+  permission asks once, not once for each file.
+- Opening a file whose name has spaces or Greek letters from a link to it
+  works in every app.
+- An app you remove leaves the dock too, and is no longer the default browser
+  or the app that opens a kind of file.
+- Homer suggests light mode when it is dark, and Firefox only when you do not
+  have it.
+- Photos says so when a picture is damaged. It said that there are no
+  pictures, or kept showing the one before.
+- "Close Files" and "minimize Settings" work for Iliada's own apps too. Homer
+  said they were not open.
+- "How do you want to open" no longer lists Files itself.
+- Closing Text Editor with a new document: Save works and asks for a name.
+  It was grey.
+- A notification from an app that is no longer there has a bell beside its
+  name, not a gap.
+- Without a graphics chip, as in most virtual machines, opening Workspaces no
+  longer takes the whole desktop down now and then, with every open window.
+- Workspaces always opens. Opening and closing it quickly, or a window that
+  changed its size meanwhile, made it crash, and it then took longer each time
+  to come back, up to a minute.
+- Click an open app in the dock while Workspaces is open, and you are at its
+  window. Nothing happened.
+- An app opened from Workspaces fits on the screen. Its window could stay too
+  tall, with its lower part under the dock.
+- Settings, Appearance: the accent color in use always has the tick. The
+  Mac-like style's blue was not even among the colors.
+
 ## 0.2.20 (2026-12-26)
 
 - The first sign-in is much faster, and later ones a little. On a slow

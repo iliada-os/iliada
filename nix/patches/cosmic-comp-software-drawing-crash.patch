@@ -1,0 +1,157 @@
+diff --git a/src/backend/kms/device.rs b/src/backend/kms/device.rs
+index c58450b..1bebeb8 100644
+--- a/src/backend/kms/device.rs
++++ b/src/backend/kms/device.rs
+@@ -27,7 +27,6 @@ use smithay::{
+             output::{DrmOutputManager, LockedDrmOutputManager},
+         },
+         egl::{EGLContext, EGLDevice, EGLDisplay, context::ContextPriority},
+-        renderer::glow::GlowRenderer,
+         session::{Session, libseat::LibSeatSession},
+     },
+     desktop::utils::OutputPresentationFeedback,
+@@ -59,7 +58,7 @@ use std::{
+     time::Duration,
+ };
+ 
+-use super::{drm_helpers, surface::Surface};
++use super::{drm_helpers, renderer::new_renderer, surface::Surface};
+ 
+ #[derive(Debug)]
+ pub struct EGLInternals {
+@@ -1106,7 +1105,7 @@ impl InnerDevice {
+             if self.egl.is_none() {
+                 let egl = init_egl(&self.gbm).context("Failed to create EGL context")?;
+                 let mut renderer = unsafe {
+-                    GlowRenderer::new(
++                    new_renderer(
+                         EGLContext::new_shared_with_priority(
+                             &egl.display,
+                             &egl.context,
+diff --git a/src/backend/kms/mod.rs b/src/backend/kms/mod.rs
+index 4dcffc7..746178f 100644
+--- a/src/backend/kms/mod.rs
++++ b/src/backend/kms/mod.rs
+@@ -62,8 +62,10 @@ use std::{
+ mod device;
+ mod drm_helpers;
+ pub mod render;
++mod renderer;
+ mod surface;
+ use device::*;
++use renderer::new_renderer;
+ pub(crate) use surface::Surface;
+ pub use surface::Timings;
+ 
+@@ -302,7 +304,7 @@ fn software_renderer() -> anyhow::Result<GlowRenderer> {
+         .ok_or_else(|| anyhow::anyhow!("no EGL device found with `EGL_MESA_device_software`"))?;
+     let display = unsafe { EGLDisplay::new(device)? };
+     let context = EGLContext::new(&display)?;
+-    unsafe { Ok(GlowRenderer::new(context)?) }
++    unsafe { Ok(new_renderer(context)?) }
+ }
+ 
+ fn init_udev(
+diff --git a/src/backend/kms/renderer.rs b/src/backend/kms/renderer.rs
+new file mode 100644
+index 0000000..e5af5b0
+--- /dev/null
++++ b/src/backend/kms/renderer.rs
+@@ -0,0 +1,75 @@
++// SPDX-License-Identifier: GPL-3.0-only
++
++//! Iliada: making a renderer that is safe next to the others.
++
++use smithay::backend::{
++    egl::{EGLContext, EGLDevice},
++    renderer::{
++        gles::{Capability, GlesError},
++        glow::GlowRenderer,
++    },
++};
++
++/// Makes the renderer of one thread.
++///
++/// Without a graphics chip (most virtual machines) Mesa draws in software.
++/// Asked there for the file of a fence, it finishes the drawing of every
++/// renderer, also the one another thread is in the middle of using, with no
++/// lock (`lp_fence_get_fd`, Mesa 26.2). A screen drawn while the workspace
++/// overview draws its small pictures then took the whole desktop down, and
++/// every open window with it. So no such files there: each renderer waits
++/// for its own drawing, which Mesa does at that point in any case.
++///
++/// # Safety
++///
++/// As for [`GlowRenderer::new`]: the context must not be active in another
++/// thread.
++pub unsafe fn new_renderer(context: EGLContext) -> Result<GlowRenderer, GlesError> {
++    let software = EGLDevice::device_for_display(context.display())
++        .map(|device| device.is_software())
++        .unwrap_or(false);
++    unsafe {
++        let supported = GlowRenderer::supported_capabilities(&context)?;
++        GlowRenderer::with_capabilities(context, safe_capabilities(supported, software))
++    }
++}
++
++fn safe_capabilities(mut supported: Vec<Capability>, software: bool) -> Vec<Capability> {
++    if software {
++        supported.retain(|capability| *capability != Capability::ExportFence);
++    }
++    supported
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn no_fence_files_when_drawing_in_software() {
++        let all = vec![
++            Capability::Instancing,
++            Capability::Fencing,
++            Capability::ExportFence,
++        ];
++        assert_eq!(
++            safe_capabilities(all.clone(), true),
++            [Capability::Instancing, Capability::Fencing]
++        );
++        assert_eq!(safe_capabilities(all.clone(), false), all);
++    }
++
++    /// Each thread that draws has its own renderer, and one with fence files
++    /// is enough to bring the others down.
++    #[test]
++    fn every_renderer_is_made_here() {
++        for (file, source) in [
++            ("mod.rs", include_str!("mod.rs")),
++            ("device.rs", include_str!("device.rs")),
++            ("surface/mod.rs", include_str!("surface/mod.rs")),
++        ] {
++            assert!(!source.contains("GlowRenderer::new("), "{file}");
++            assert!(source.contains("new_renderer("), "{file}");
++        }
++    }
++}
+diff --git a/src/backend/kms/surface/mod.rs b/src/backend/kms/surface/mod.rs
+index cbc8938..d821948 100644
+--- a/src/backend/kms/surface/mod.rs
++++ b/src/backend/kms/surface/mod.rs
+@@ -103,7 +103,7 @@ use std::{
+ mod timings;
+ pub use self::timings::Timings;
+ 
+-use super::{drm_helpers, render::gles::GbmGlowBackend};
++use super::{drm_helpers, render::gles::GbmGlowBackend, renderer::new_renderer};
+ 
+ #[cfg(feature = "debug")]
+ use smithay_egui::EguiState;
+@@ -729,7 +729,7 @@ impl SurfaceThreadState {
+         egl: EGLContext,
+     ) -> Result<()> {
+         let mut renderer =
+-            unsafe { GlowRenderer::new(egl) }.context("Failed to create renderer")?;
++            unsafe { new_renderer(egl) }.context("Failed to create renderer")?;
+         init_shaders(renderer.borrow_mut()).context("Failed to initialize shaders")?;
+ 
+         self.api.as_mut().add_node(node, gbm, renderer);
