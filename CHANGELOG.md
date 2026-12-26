@@ -2,6 +2,30 @@
 
 ## Unreleased
 
+- Homer does plain requests at once: "search for...", "open Files", "close
+  Firefox", "volume 40", "dark mode", "do not disturb". They work without an
+  API key too, in English and Greek. For the rest he starts answering sooner
+  and knows what is on your screen without asking.
+- `iliada do` does from the Terminal what Homer can do for you, and
+  `iliada see` shows what is open and how the desktop is set.
+- The menus of the bar close when you choose "Sound Settings..." or the like.
+  They stayed open on top of Settings.
+- agora says "Opening..." until the app is there. A second click no longer
+  starts it twice.
+- An app you move to the Trash while it is open is asked to close. It stayed
+  in the dock with a grey gear.
+- Photos shows the pictures in folders inside Pictures too, screenshots among
+  them, and no longer starts at "0%".
+- Document Viewer names the file it shows in its title, and has its zoom
+  choices in Greek.
+- ⇧⌘⌫ in Files empties the Trash, after asking.
+- Welcome: Page Up, Page Down and the arrows move a page that is longer than
+  the window.
+- Settings calls the key with the Windows sign or ⌘ by that name. It said
+  "Super key".
+- agora says plainly what every app is for: "Make spreadsheets", not
+  "Spreadsheet program of the LibreOffice productivity suite".
+
 ## 0.2.20 (2026-12-26)
 
 - The first sign-in is much faster, and later ones a little. On a slow
@@ -181,29 +205,6 @@
   ⌘[ to go back.
 - A click on an email address opens your mail app, or shows the mail apps in
   agora when there is none. Nothing happened before.
-- Homer does plain requests at once: "search for...", "open Files", "close
-  Firefox", "volume 40", "dark mode", "do not disturb". They work without an
-  API key too, in English and Greek. For the rest he starts answering sooner
-  and knows what is on your screen without asking.
-- `iliada do` does from the Terminal what Homer can do for you, and
-  `iliada see` shows what is open and how the desktop is set.
-- The menus of the bar close when you choose "Sound Settings..." or the like.
-  They stayed open on top of Settings.
-- agora says "Opening..." until the app is there. A second click no longer
-  starts it twice.
-- An app you move to the Trash while it is open is asked to close. It stayed
-  in the dock with a grey gear.
-- Photos shows the pictures in folders inside Pictures too, screenshots among
-  them, and no longer starts at "0%".
-- Document Viewer names the file it shows in its title, and has its zoom
-  choices in Greek.
-- ⇧⌘⌫ in Files empties the Trash, after asking.
-- Welcome: Page Up, Page Down and the arrows move a page that is longer than
-  the window.
-- Settings calls the key with the Windows sign or ⌘ by that name. It said
-  "Super key".
-- agora says plainly what every app is for: "Make spreadsheets", not
-  "Spreadsheet program of the LibreOffice productivity suite".
 
 ## 0.2.19 (2026-12-24)
 
