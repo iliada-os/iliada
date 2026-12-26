@@ -28,6 +28,19 @@ const EVERYDAY: &[(&str, &str)] = &[
     ("com.bitwarden.bitwarden", "password manager login κωδικοι"),
 ];
 
+/// What an app is for, where its maker's own line does not say it plainly.
+const PLAIN: &[(&str, &str)] = &[
+    ("org.debian.libreoffice-calc", "Make spreadsheets"),
+    ("org.debian.libreoffice-impress", "Make presentations"),
+    ("org.debian.libreoffice-math", "Write formulas and equations"),
+    ("org.debian.inkscape", "Draw logos and illustrations"),
+];
+
+/// The line under an app's name in agora and in Search.
+pub fn summary(id: &str, own: String) -> String {
+    PLAIN.iter().find(|(app, _)| *app == id).map_or(own, |(_, plain)| (*plain).into())
+}
+
 /// Small letters, no Greek accents.
 fn plain(text: &str) -> String {
     let bare = |c| match c {
@@ -61,6 +74,13 @@ mod tests {
 
     fn found(typed: &str) -> Vec<&str> {
         EVERYDAY.iter().map(|(id, _)| *id).filter(|id| called(id, typed)).collect()
+    }
+
+    #[test]
+    fn every_app_says_plainly_what_it_is_for() {
+        let own = "Spreadsheet program of the LibreOffice productivity suite";
+        assert_eq!(summary("org.debian.libreoffice-calc", own.into()), "Make spreadsheets");
+        assert_eq!(summary("org.debian.gimp", "Edit photos".into()), "Edit photos");
     }
 
     #[test]

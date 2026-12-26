@@ -200,6 +200,8 @@
   the window.
 - Settings calls the key with the Windows sign or ⌘ by that name. It said
   "Super key".
+- agora says plainly what every app is for: "Make spreadsheets", not
+  "Spreadsheet program of the LibreOffice productivity suite".
 
 ## 0.2.19 (2026-12-24)
 
