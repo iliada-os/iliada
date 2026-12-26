@@ -62,6 +62,8 @@
   It was grey.
 - A notification from an app that is no longer there has a bell beside its
   name, not a gap.
+- Without a graphics chip, as in most virtual machines, opening Workspaces no
+  longer takes the whole desktop down now and then, with every open window.
 
 ## 0.2.20 (2026-12-26)
 

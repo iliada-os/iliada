@@ -408,6 +408,9 @@ in
             # a window that has no tabs, and Command Backspace clears up to
             # the start of the line.
             ../patches/cosmic-comp-every-app.patch
+            # Without a graphics chip, opening the workspace overview could
+            # take the whole desktop down, and every open window with it.
+            ../patches/cosmic-comp-software-drawing-crash.patch
           ];
           env = (old.env or { }) // { CARGO_PROFILE_RELEASE_LTO = "thin"; };
           # On a PC with a graphics chip, GTK 4 apps (Calculator, Text Editor,

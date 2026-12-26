@@ -85,14 +85,6 @@ they belong; keep each one short enough to act on.
 
 ## To check
 
-- Without a graphics chip (virtual machines) the desktop can crash as the
-  workspaces overview opens, and every window closes with it. Seen twice,
-  among many overviews that were fine. Mesa's software drawing uses its
-  scene after losing it (`lp_setup_whole_tile`, Mesa 26.2.6), while
-  cosmic-comp draws the small picture of a workspace. Just before, five
-  picture buffers fail to open ("Erroneous EGL call"). Leaving out the
-  frosted glass made it rarer but was not the cause. Find out why the
-  buffers fail; also try `LP_NUM_THREADS=0` and a newer Mesa.
 - Searching Settings for the wallpaper shows its preview black until the
   page itself has been opened.
 - With the Notifications panel open, the edge of a banner shows behind it.
