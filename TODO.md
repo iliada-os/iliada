@@ -85,6 +85,13 @@ they belong; keep each one short enough to act on.
 
 ## To check
 
+- A file outside the folders an app may use opens in a second copy of the
+  app when one is open already (LibreOffice, Firefox). Hand it over through
+  the document portal (`/run/user/<id>/doc/by-app/<app>`), so the open copy
+  gets it.
+- `iliada see` does not say that a permission question is open, so Homer
+  cannot tell that an app waits for an answer. The question also stays when
+  the app that asked is gone.
 - Searching Settings for the wallpaper shows its preview black until the
   page itself has been opened.
 - With the Notifications panel open, the edge of a banner shows behind it.
@@ -276,9 +283,6 @@ they belong; keep each one short enough to act on.
   on the left, not the red, yellow and green ones. GTK takes them from a
   style sheet that the sandbox could lend, as it does the desktop's
   settings.
-
-- Settings, Appearance: in light mode no accent color has the tick, though
-  the Mac-like blue is in use.
 
 - Classic: on a screen up to 1600 wide some icons of the taskbar go behind
   "•••". Smaller icons, or the apps on the left.

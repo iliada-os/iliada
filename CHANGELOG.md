@@ -71,6 +71,8 @@
   window. Nothing happened.
 - An app opened from Workspaces fits on the screen. Its window could stay too
   tall, with its lower part under the dock.
+- Settings, Appearance: the accent color in use always has the tick. The
+  Mac-like style's blue was not even among the colors.
 
 ## 0.2.20 (2026-12-26)
 

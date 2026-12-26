@@ -477,6 +477,8 @@ in
             ../patches/cosmic-settings-search-pages.patch
             # Esc cancels a question, typing stays in it; adding a person.
             ../patches/cosmic-settings-questions-and-users.patch
+            # Appearance ticks the accent color in use, also a style's own.
+            ../patches/cosmic-settings-accent-in-use.patch
           ];
           postPatch = (old.postPatch or "") + ''
             cp -r ${iliadaSource} iliada
