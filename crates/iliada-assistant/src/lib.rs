@@ -251,7 +251,7 @@ fn note_from(see: &Value, titles: bool) -> String {
 }
 
 /// Plain requests (`quick.rs`), apart from the conversation.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct Errands {
     store: std::sync::Arc<Store>,
     log: Option<std::path::PathBuf>,
@@ -262,6 +262,7 @@ pub struct Errands {
 }
 
 /// A plain request that was done, or that failed.
+#[derive(Debug)]
 pub struct Errand {
     /// "Open Files"
     pub doing: String,

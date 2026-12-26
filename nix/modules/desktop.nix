@@ -342,8 +342,8 @@ in
           '';
         }));
         # Applications in the order of the alphabet: "agora" first, not last.
-        cosmic-applibrary = patchHover (prev.cosmic-applibrary.overrideAttrs (old: {
-          patches = (old.patches or [ ]) ++ [ ../patches/cosmic-applibrary-alphabet.patch ];
+        cosmic-app-library = patchHover (prev.cosmic-app-library.overrideAttrs (old: {
+          patches = (old.patches or [ ]) ++ [ ../patches/cosmic-app-library-alphabet.patch ];
         }));
         cosmic-notifications = prev.cosmic-notifications.overrideAttrs (old: {
           patches = (old.patches or [ ]) ++ [
@@ -569,7 +569,7 @@ in
         "cosmic-reader"
         "cosmic-applets"
         "cosmic-notifications"
-        "cosmic-applibrary"
+        "cosmic-app-library"
         "cosmic-greeter"
         "xdg-desktop-portal-cosmic"
       ] (name: quick prev.${name}));

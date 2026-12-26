@@ -4,12 +4,17 @@
 
 - Homer does plain requests at once: "search for...", "open Files", "close
   Firefox", "volume 40", "dark mode", "do not disturb". They work before
-  Homer is set up too, without an API key, in English and Greek. For the rest he starts answering sooner
-  and knows what is on your screen without asking.
+  Homer is set up too, without an API key, in English and Greek. For the
+  rest he starts answering sooner and knows what is on your screen without
+  asking.
+- Ask Homer for something else while he is busy, installing an app for
+  example: a plain request is done right away and the rest waits its turn.
 - The same way he turns Wi-Fi and Bluetooth on and off, changes the
   brightness, pauses and skips music, minimizes a window or makes it fill the
   screen, takes a screenshot, locks the screen, and puts the computer to sleep
   or restarts it. He opens folders and files by name too: "open Downloads".
+- VLC shows up in Applications and Search once installed. Its package brings
+  no launcher, so it was installed and nowhere to be found.
 - An app you keep out of the clipboard history is really kept out. Its copies
   were still kept, and sent to a linked phone.
 - Dark or light, chosen in Search or by Homer, stays when the sun sets, and

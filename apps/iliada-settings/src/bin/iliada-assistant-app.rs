@@ -1680,7 +1680,7 @@ mod tests {
         let you = Line::new(LineKind::You, "install firefox");
         let doing = Line::new(LineKind::Note, "Install Firefox…");
         let answer = Line::new(LineKind::Assistant, "I am");
-        assert_eq!(meanwhile_at(&[you.clone()], None), 1);
+        assert_eq!(meanwhile_at(std::slice::from_ref(&you), None), 1);
         assert_eq!(meanwhile_at(&[you.clone(), doing.clone()], None), 1);
         assert_eq!(meanwhile_at(&[you.clone(), Line::new(LineKind::Note, "✓ Install Firefox")], None), 2);
         assert_eq!(meanwhile_at(&[you, doing, answer], Some(2)), 2);
