@@ -501,7 +501,7 @@ fn main() -> Result<()> {
     }
     // Apps: reload when an app folder changes (an app installed or removed).
     {
-        let engine = engine.clone();
+        let (engine, focus) = (engine.clone(), focus.clone());
         std::thread::spawn(move || {
             let mut seen = apps_changed();
             let mut bundles = apps::bundles(&bundle_dirs());
@@ -511,9 +511,9 @@ fn main() -> Result<()> {
                 if now != seen {
                     seen = now;
                     let trash = iliada_bundle::trash::home_trash().map(|t| t.join("files"));
-                    let trashed = apps::trashed(&bundles, &apps::bundles(&bundle_dirs()), trash.as_deref());
-                    bundles = apps::bundles(&bundle_dirs());
-                    close_windows_of(&engine, &focus, &trashed);
+                    let there = apps::bundles(&bundle_dirs());
+                    close_windows_of(&engine, &focus, &apps::trashed(&bundles, &there, trash.as_deref()));
+                    bundles = there;
                     *engine.apps.write().unwrap_or_else(|e| e.into_inner()) = load_apps();
                     *engine.installed.write().unwrap_or_else(|e| e.into_inner()) = agora::installed(&bundle_dirs());
                     tracing::info!("apps reloaded");

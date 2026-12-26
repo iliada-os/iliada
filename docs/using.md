@@ -187,6 +187,14 @@ OpenRouter for many other models, some very cheap). Settings then shows the
 key as saved and checks it with the provider, free, including how much
 credit is left. In **Ask me first** mode, you approve every action.
 
+Plain requests are done at once, and need no key: "search for cheap flights"
+opens your browser with the results, and "open Files", "close Firefox",
+"volume 40", "louder", "dark mode" and "do not disturb" do what they say.
+
+For scripts and shortcuts there is the same without words: `iliada do` lists
+the actions, `iliada do set_volume percent=40` does one, and `iliada see`
+shows what is open and how the desktop is set, as JSON.
+
 From the terminal: `iliada ask "turn on ssh"`, or set the key with
 `iliada assistant key` (it reads the key from the keyboard, or from a file:
 `iliada assistant key < key.txt`).
