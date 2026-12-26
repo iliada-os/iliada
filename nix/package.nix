@@ -16,6 +16,7 @@ rustPlatform.buildRustPackage {
       ../examples/search-extension-color
       # iliada-system's tests check the configuration it writes from these.
       ../templates
+      ../examples/settings.toml
       # Actions Iliada's own apps declare for Homer (intents.rs).
       ../nix/intents
     ];
