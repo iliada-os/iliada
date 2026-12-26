@@ -21,7 +21,7 @@ index 8014f82..c078c9f 100644
 +zoom-height = Fit height
 +zoom-width = Fit width
 diff --git a/src/mupdf/mod.rs b/src/mupdf/mod.rs
-index 80848c9..131d0e8 100644
+index 80848c9..2ab1707 100644
 --- a/src/mupdf/mod.rs
 +++ b/src/mupdf/mod.rs
 @@ -10,7 +10,7 @@ use cosmic::iced::{Alignment, Color, ContentFit, Length, Rectangle, Subscription
@@ -61,7 +61,7 @@ index 80848c9..131d0e8 100644
              Zoom::Percent(percent) => write!(f, "{}%", percent),
          }
      }
-@@ -311,6 +316,18 @@ impl App {
+@@ -311,6 +316,15 @@ impl App {
          self.zoom = Zoom::Percent((percent + change).clamp(25, 500));
      }
  
@@ -71,16 +71,13 @@ index 80848c9..131d0e8 100644
 +        let title = self.flags.url_opt.as_ref().and_then(file_title);
 +        let title = title.unwrap_or_default();
 +        self.core.window.header_title.clone_from(&title);
-+        match self.core.main_window_id() {
-+            Some(id) => self.set_window_title(title, id),
-+            None => Task::none(),
-+        }
++        self.set_window_title(title)
 +    }
 +
      fn update_page(&mut self) -> Task<Message> {
          let entity = self.nav_model.active();
          let Some(page) = self.nav_model.data::<Page>(entity) else {
-@@ -443,7 +460,7 @@ impl Application for App {
+@@ -443,7 +457,7 @@ impl Application for App {
              zoom_names,
              zoom_scroll: 0.0,
          };
@@ -89,7 +86,7 @@ index 80848c9..131d0e8 100644
          (app, task)
      }
  
-@@ -562,6 +579,7 @@ impl Application for App {
+@@ -562,6 +576,7 @@ impl Application for App {
                  self.search_close();
                  self.nav_model.clear();
                  self.flags.url_opt = Some(url);
@@ -97,7 +94,7 @@ index 80848c9..131d0e8 100644
              }
              Message::FileOpen => {
                  #[cfg(feature = "xdg-portal")]
-@@ -910,3 +928,13 @@ impl Application for App {
+@@ -910,3 +925,13 @@ impl Application for App {
          Subscription::batch(subscriptions)
      }
  }
