@@ -41,6 +41,7 @@
   };
 
   testScript = ''
+    import json
     import shlex
 
     def session(command):
@@ -201,6 +202,43 @@
         session("iliada-setup --first-run")
         left = machine.succeed(f"{PROCS} | grep -E '^(/[^ ]*/)?iliada-setup' || true")
         assert not left.strip(), f"still running: {left}"
+
+    with subtest("the window in front is known, and an app kept out of the clipboard history is"):
+        def until(true, timeout):
+            for _ in range(timeout):
+                if true():
+                    return
+                machine.sleep(1)
+            raise Exception(f"not in {timeout} seconds; now: {see()}")
+
+        def see():
+            return json.loads(session("iliada see"))
+
+        def ask_search(request):
+            return json.loads(session(f"echo {shlex.quote(json.dumps(request))} | ${pkgs.netcat}/bin/nc -N -U $XDG_RUNTIME_DIR/iliada-searchd.sock"))
+
+        def kept(text):
+            return text in json.dumps(ask_search({"op": "clipboard", "query": "", "limit": 20}))
+
+        session("setsid cosmic-edit >/dev/null 2>&1 &")
+        front = "com.system76.CosmicEdit"
+        until(lambda: see()["in_front"] == front, 120)
+        session("echo -n a-plain-copy | wl-copy")
+        until(lambda: kept("a-plain-copy"), 30)
+        ask_search({"op": "clipboard_exclude", "app": front, "exclude": True})
+        session("echo -n a-hidden-copy | wl-copy")
+        machine.sleep(3)
+        assert not kept("a-hidden-copy"), "a copy from an app that is kept out was kept"
+        ask_search({"op": "clipboard_exclude", "app": front, "exclude": False})
+        session("iliada do change_window do=minimize app='Text Editor'")
+        until(lambda: any(w["app"] == front and w.get("minimized") for w in see()["windows"]), 30)
+        stop("^(/[^ ]*/)?cosmic-edit")
+
+    with subtest("dark or light, chosen by Homer, stays when the sun sets"):
+        mode = "~/.config/cosmic/com.system76.CosmicTheme.Mode/v1"
+        session(f"echo -n true > {mode}/auto_switch")
+        session("iliada do set_appearance dark=no")
+        assert session(f"cat {mode}/auto_switch {mode}/is_dark") == "falsefalse"
 
     with subtest("no app crashes as it closes"):
         # It happened now and then, so more than once each.

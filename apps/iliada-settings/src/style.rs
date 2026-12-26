@@ -242,27 +242,8 @@ fn wallpaper_entry(path: &Path) -> String {
     )
 }
 
-/// Write `value` to `<root>/<id>/v<version>/<key>` the way cosmic-config
-/// does (with the atomicwrites crate): written in a `.atomicwrite…`
-/// subfolder, then moved into place. Programs watching the settings (the
-/// panel, the wallpaper) see that move as the new value; they skip
-/// `.atomicwrite` files, and ignore a rename within the same folder.
-///
-/// A key that already holds `value` is left alone: every write makes the
-/// bar, the dock and each open app read their settings again.
 fn write_key(root: &Path, id: &str, version: u64, key: &str, value: &str) -> Result<()> {
-    let dir = root.join(id).join(format!("v{version}"));
-    if std::fs::read_to_string(dir.join(key)).is_ok_and(|now| now == value) {
-        return Ok(());
-    }
-    let tmp_dir = dir.join(format!(".atomicwrite-iliada-{}", std::process::id()));
-    std::fs::create_dir_all(&tmp_dir)?;
-    let tmp = tmp_dir.join(key);
-    std::fs::write(&tmp, value)?;
-    let moved = std::fs::rename(&tmp, dir.join(key));
-    let _ = std::fs::remove_dir(&tmp_dir);
-    moved?;
-    Ok(())
+    Ok(iliada_types::cosmic::write_key(root, id, version, key, value)?)
 }
 
 /// Write `style`'s themes under `<root>/cosmic`. The theme on the screen
@@ -379,8 +360,7 @@ pub fn write_defaults(dir: &Path, wallpapers: &Path) -> Result<()> {
 
 /// Light or dark, chosen by the person: it stays so at sunrise and sunset.
 pub fn set_dark(root: &Path, dark: bool) -> Result<()> {
-    write_key(root, THEME_MODE_ID, ThemeMode::VERSION, "auto_switch", "false")?;
-    write_key(root, THEME_MODE_ID, ThemeMode::VERSION, "is_dark", &dark.to_string())
+    Ok(iliada_types::cosmic::set_dark(root, dark)?)
 }
 
 /// COSMIC's compositor defaults, as cosmic-config writes them. Workspaces

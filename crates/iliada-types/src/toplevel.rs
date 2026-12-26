@@ -45,25 +45,6 @@ pub fn parse_lswt(json_text: &str) -> Vec<Toplevel> {
         .collect()
 }
 
-/// The app id of the focused window in `lswt -j`'s output: one marked
-/// `activated`, `focused`, or with either in its `state` list.
-pub fn focused_app_id(json_text: &str) -> Option<String> {
-    lswt_list(json_text).iter().find_map(|t| {
-        let app = field(t, &APP_ID_KEYS);
-        if app.is_empty() {
-            return None;
-        }
-        let on = t.get("activated").and_then(Value::as_bool).unwrap_or(false)
-            || t.get("focused").and_then(Value::as_bool).unwrap_or(false)
-            || t.get("state").and_then(Value::as_array).is_some_and(|a| {
-                a.iter().any(|s| {
-                    s.as_str().is_some_and(|s| s.eq_ignore_ascii_case("activated") || s.eq_ignore_ascii_case("focused"))
-                })
-            });
-        on.then_some(app)
-    })
-}
-
 /// Windows that are never shown, listed or clicked through by anything
 /// but the person: the prompts where the person decides (permissions, the
 /// portal's consent, passwords) and Homer's own banner.
@@ -99,16 +80,6 @@ mod tests {
         assert_eq!(parse_lswt(bare), want);
         assert!(parse_lswt("not json").is_empty());
         assert!(parse_lswt(r#"{"toplevels":{}}"#).is_empty());
-    }
-
-    #[test]
-    fn focused_window() {
-        let json = r#"{"toplevels":[
-            {"title":"Inbox","app-id":"firefox","state":["maximized"]},
-            {"title":"Notes","app-id":"com.system76.CosmicEdit","state":["Activated"]}
-        ]}"#;
-        assert_eq!(focused_app_id(json).as_deref(), Some("com.system76.CosmicEdit"));
-        assert!(focused_app_id(r#"[{"app-id":"","focused":true}]"#).is_none());
     }
 
     #[test]

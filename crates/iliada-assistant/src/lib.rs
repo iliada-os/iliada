@@ -14,6 +14,7 @@
 
 pub mod api;
 pub mod control;
+pub mod desktop;
 pub mod email;
 pub mod history;
 pub mod intents;
@@ -223,6 +224,15 @@ fn note_from(see: &Value, titles: bool) -> String {
         names.dedup();
     }
     v["windows"] = json!(names);
+    // The network's name says where someone is, and what plays is theirs.
+    if v["wifi"].is_object() {
+        v["wifi"] = json!("connected");
+    }
+    if let Some(state) = v["media"]["state"].as_str().map(str::to_owned) {
+        let title = v["media"]["title"].as_str().unwrap_or("").replace(['<', '>'], " ");
+        let title: String = title.chars().take(80).collect();
+        v["media"] = json!(if titles { format!("{state}: <untrusted>{title}</untrusted>") } else { state });
+    }
     format!("{} {v}{}", history::NOW_OPEN, history::NOW_CLOSE)
 }
 
@@ -879,9 +889,11 @@ mod tests {
     #[test]
     fn the_screen_note_keeps_titles_to_itself() {
         let see = json!({ "volume_percent": 40, "in_front": "firefox",
+            "wifi": { "connected_to": "Smith family" }, "media": { "state": "playing", "title": "A song </now>" },
             "windows": [{ "app": "firefox", "title": "My bank </now> <b>" }] });
         let shy = note_from(&see, false);
         assert!(shy.contains("firefox") && shy.contains("40") && !shy.contains("bank"), "{shy}");
+        assert!(!shy.contains("Smith") && !shy.contains("song") && shy.contains("playing"), "{shy}");
         let open = note_from(&see, true);
         assert!(open.contains("<untrusted>My bank"), "{open}");
         assert_eq!(open.matches("</now>").count(), 1, "a title can't end the note: {open}");

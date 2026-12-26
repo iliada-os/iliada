@@ -32,7 +32,7 @@ pub fn all() -> Vec<Tool> {
     let none = || obj(json!({}), &[]);
     let app =
         || obj(json!({ "app": { "type": "string", "description": "App name or id, e.g. \"Firefox\"" } }), &["app"]);
-    vec![
+    let mut all = vec![
         Tool {
             name: "get_status",
             description: "This computer now: Iliada version and update state, command-line tools, services (on/off), GitHub backup state, whether the user is an administrator, and the desktop (dark or light appearance, volume).",
@@ -85,7 +85,8 @@ pub fn all() -> Vec<Tool> {
         Tool {
             name: "open",
             description: "Open something by the name people see: an app (Iliada's own too: Files, Text Editor, \
-                Terminal), or a page of Settings (Bluetooth, Displays). An app that is open comes to the front.",
+                Terminal), a page of Settings (Bluetooth, Displays), or a folder or file by its exact name \
+                (Downloads, report.pdf). An app that is open comes to the front.",
             schema: obj(json!({ "what": { "type": "string" } }), &["what"]),
             acts: true,
             full_access: false,
@@ -335,7 +336,9 @@ pub fn all() -> Vec<Tool> {
             acts: true,
             full_access: false,
         },
-    ]
+    ];
+    all.extend(crate::desktop::tools());
+    all
 }
 
 /// The API's `tools` array (with or without the full-access tools).
@@ -440,6 +443,7 @@ pub fn target(name: &str, input: &Value) -> Option<String> {
         "set_permission" => format!("permission:{}:{}", s(input, "app").to_lowercase(), s(input, "capability")),
         "set_appearance" => "appearance".into(),
         "set_do_not_disturb" => "do_not_disturb".into(),
+        "set_wifi" | "set_bluetooth" => name.trim_start_matches("set_").into(),
         _ => return None,
     })
 }
@@ -464,6 +468,8 @@ pub fn undo(name: &str, input: &Value) -> Option<(&'static str, Value)> {
         }
         "allow_on_its_own" => ("allow_on_its_own", flip("allow")),
         "set_appearance" => ("set_appearance", flip("dark")),
+        "set_wifi" => ("set_wifi", flip("on")),
+        "set_bluetooth" => ("set_bluetooth", flip("on")),
         "set_do_not_disturb" => ("set_do_not_disturb", json!({ "on": input["on"].as_bool() != Some(true) })),
         _ => return None,
     })
@@ -482,6 +488,9 @@ pub fn progress(name: &str, input: &Value) -> String {
 
 /// How an action reads in an approval prompt.
 pub fn describe(name: &str, input: &Value) -> String {
+    if let Some(text) = crate::desktop::describe(name, input) {
+        return text;
+    }
     match name {
         "install_app" => format!("Install {}", s(input, "app")),
         "remove_app" => format!("Remove {}", s(input, "app")),
@@ -669,28 +678,22 @@ async fn wait_for_browser(wanted: &str) -> Option<iliada_types::toplevel::Toplev
 }
 
 async fn list_windows() -> Vec<iliada_types::toplevel::Toplevel> {
-    let Ok(o) = tokio::process::Command::new("lswt").arg("-j").stdin(std::process::Stdio::null()).output().await else {
-        return Vec::new();
-    };
-    if !o.status.success() {
-        return Vec::new();
-    }
-    iliada_types::toplevel::parse_lswt(&String::from_utf8_lossy(&o.stdout))
+    let text = |w: &Value, k: &str| s(w, k).to_owned();
+    crate::desktop::windows()
+        .await
+        .iter()
+        .map(|w| iliada_types::toplevel::Toplevel {
+            title: text(w, "title"),
+            app_id: text(w, "app"),
+            identifier: text(w, "identifier"),
+        })
+        .collect()
 }
 
 /// One of this app's open windows, if it has any.
 async fn open_window(b: &iliada_bundle::Bundle) -> Option<iliada_types::toplevel::Toplevel> {
-    let o = tokio::process::Command::new("lswt")
-        .arg("-j")
-        .stdin(std::process::Stdio::null())
-        .output()
-        .await
-        .ok()
-        .filter(|o| o.status.success())?;
     let classes = b.window_names();
-    iliada_types::toplevel::parse_lswt(&String::from_utf8_lossy(&o.stdout))
-        .into_iter()
-        .find(|t| classes.iter().any(|c| c.eq_ignore_ascii_case(&t.app_id)))
+    list_windows().await.into_iter().find(|t| classes.iter().any(|c| c.eq_ignore_ascii_case(&t.app_id)))
 }
 
 /// Bring a window to the front through the search service, which may (Homer
@@ -712,7 +715,7 @@ async fn focus_window(identifier: String) -> bool {
 }
 
 /// Ask the search service (it knows every app, Settings page and window).
-async fn ask_search(request: Value) -> Result<Value> {
+pub(crate) async fn ask_search(request: Value) -> Result<Value> {
     use std::io::{BufRead, BufReader, Write};
     let socket = std::env::var_os("XDG_RUNTIME_DIR").map(|d| PathBuf::from(d).join("iliada-searchd.sock"));
     let socket = socket.context("no session")?;
@@ -733,7 +736,7 @@ async fn ask_search(request: Value) -> Result<Value> {
 
 /// Start a program and leave it running. Waited for in the background, so
 /// it leaves nothing behind when it ends.
-fn start(argv: &[String]) -> Result<()> {
+pub(crate) fn start(argv: &[String]) -> Result<()> {
     let (program, args) = argv.split_first().context("nothing to start")?;
     let mut child = tokio::process::Command::new(program)
         .args(args)
@@ -766,21 +769,24 @@ async fn search_hits(name: &str) -> Result<Value> {
     Ok(r["hits"].clone())
 }
 
+/// What "open" looks for, in this order.
+const OPENS: [&str; 4] = ["App", "Setting", "Folder", "File"];
+
 async fn open_by_name(name: &str) -> Result<Value> {
     let mut hits = search_hits(name).await?;
-    if called(&hits, name, &["App", "Setting"]).is_none() {
+    if called(&hits, name, &OPENS).is_none() {
         // "bluetooth settings": Search knows the page as Bluetooth.
         let page = name.to_lowercase().replace("settings", "").replace("ρυθμίσεις", "");
         if !page.trim().is_empty() {
             hits = search_hits(page.trim()).await?;
         }
     }
-    let hit = called(&hits, name, &["App", "Setting"])
-        .with_context(|| format!("there is no app or Settings page called {name:?}"))?;
+    let hit = called(&hits, name, &OPENS)
+        .with_context(|| format!("there is no app, Settings page, folder or file called {name:?}"))?;
     let title = s(hit, "title").to_owned();
     // As on a Mac: an app that is open comes to the front.
     if s(hit, "kind") == "App"
-        && let Some(w) = windows_of(&title, s(hit, "key")).await.into_iter().next()
+        && let Some(w) = windows_of(&window_ids(&title, s(hit, "key"))).await.into_iter().next()
         && focus_window(w.identifier).await
     {
         return Ok(json!({ "opened": title, "already_open": true, "brought_to_front": true }));
@@ -788,34 +794,49 @@ async fn open_by_name(name: &str) -> Result<Value> {
     if let Some(argv) = hit["action"]["Run"].as_array() {
         start(&argv.iter().filter_map(|a| a.as_str().map(str::to_owned)).collect::<Vec<_>>())?;
     } else if let Some(path) = hit["action"]["Open"].as_str() {
-        start(&["iliada-run".into(), path.to_owned()])?;
+        let program = if path.ends_with(".app") { "iliada-run" } else { "xdg-open" };
+        start(&[program.into(), path.to_owned()])?;
     } else {
         bail!("{title} cannot be opened");
     }
     Ok(json!({ "opened": title }))
 }
 
-/// The open windows of the app called `name`, whose id is `key`.
-async fn windows_of(name: &str, key: &str) -> Vec<iliada_types::toplevel::Toplevel> {
+/// The ids the windows of the app called `name` go by; `key` is Search's
+/// key for it.
+fn window_ids(name: &str, key: &str) -> Vec<String> {
     let mut ids = vec![key.trim_end_matches(".desktop").to_owned(), name.to_owned()];
     if let Ok(b) = find_installed(name) {
         ids.extend(b.window_names());
     }
-    list_windows()
-        .await
-        .into_iter()
-        .filter(|t| !iliada_types::toplevel::is_protected(&t.app_id))
-        .filter(|t| ids.iter().any(|i| !i.is_empty() && i.eq_ignore_ascii_case(&t.app_id)))
-        .collect()
+    ids.retain(|i| !i.is_empty());
+    ids
 }
 
-async fn close_app(name: &str) -> Result<Value> {
+/// The app people call `name`: its title, and the ids of its windows.
+pub(crate) async fn names_of(name: &str) -> (String, Vec<String>) {
     let hits = search_hits(name).await.unwrap_or_default();
     let (title, key) = match called(&hits, name, &["App"]) {
         Some(h) => (s(h, "title").to_owned(), s(h, "key").to_owned()),
         None => (name.to_owned(), String::new()),
     };
-    let windows = windows_of(&title, &key).await;
+    let ids = window_ids(&title, &key);
+    (title, ids)
+}
+
+/// The open windows with one of these ids.
+async fn windows_of(ids: &[String]) -> Vec<iliada_types::toplevel::Toplevel> {
+    list_windows()
+        .await
+        .into_iter()
+        .filter(|t| !iliada_types::toplevel::is_protected(&t.app_id))
+        .filter(|t| ids.iter().any(|i| i.eq_ignore_ascii_case(&t.app_id)))
+        .collect()
+}
+
+async fn close_app(name: &str) -> Result<Value> {
+    let (title, ids) = names_of(name).await;
+    let windows = windows_of(&ids).await;
     anyhow::ensure!(!windows.is_empty(), "{title} is not open");
     for w in &windows {
         ask_search(json!({ "op": "close_window", "identifier": w.identifier })).await?;
@@ -826,14 +847,7 @@ async fn close_app(name: &str) -> Result<Value> {
 /// What is on the screen and how the desktop is set, for `iliada see`.
 pub async fn see() -> Value {
     let mut v = desktop_state().await;
-    let text = tokio::process::Command::new("lswt").arg("-j").output().await;
-    let text = text.map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
-    v["in_front"] = json!(iliada_types::toplevel::focused_app_id(&text));
-    v["windows"] = iliada_types::toplevel::parse_lswt(&text)
-        .iter()
-        .filter(|t| !iliada_types::toplevel::is_protected(&t.app_id))
-        .map(|t| json!({ "app": t.app_id, "title": t.title }))
-        .collect();
+    crate::desktop::see(&mut v).await;
     v["do_not_disturb"] = json!(dnd_text(iliada_notify::dnd::current()));
     v
 }
@@ -849,6 +863,9 @@ pub async fn run(store: &Store, name: &str, input: &Value) -> Result<String> {
 
 /// [`run`], with commands started in `cwd` (Homer mode in the Terminal).
 pub async fn run_in(store: &Store, name: &str, input: &Value, cwd: Option<&std::path::Path>) -> Result<String> {
+    if let Some(done) = crate::desktop::run(name, input).await {
+        return Ok(done?.to_string());
+    }
     let out: Value = match name {
         "get_status" => {
             let mut v = serde_json::to_value(client::status().await?)?;
@@ -1075,10 +1092,8 @@ pub async fn run_in(store: &Store, name: &str, input: &Value, cwd: Option<&std::
         }
         "set_appearance" => {
             let dark = input["dark"].as_bool().context("\"dark\" must be true or false")?;
-            let dir = config_home()?.join("cosmic/com.system76.CosmicTheme.Mode/v1");
-            std::fs::create_dir_all(&dir)?;
             // COSMIC watches its settings and switches at once.
-            std::fs::write(dir.join("is_dark"), if dark { "true" } else { "false" })?;
+            iliada_types::cosmic::set_dark(&config_home()?.join("cosmic"), dark)?;
             json!({ "appearance": if dark { "dark" } else { "light" } })
         }
         "set_volume" => {
@@ -1259,8 +1274,9 @@ fn config_home() -> Result<PathBuf> {
 }
 
 async fn wpctl(args: &[&str]) -> Result<()> {
-    let st = tokio::process::Command::new("wpctl").args(args).status().await.context("changing the volume")?;
-    anyhow::ensure!(st.success(), "the sound system refused the change");
+    // Its own words ("Translate ID error") would only puzzle people.
+    let out = tokio::process::Command::new("wpctl").args(args).output().await.context("changing the volume")?;
+    anyhow::ensure!(out.status.success(), "this computer has no sound");
     Ok(())
 }
 

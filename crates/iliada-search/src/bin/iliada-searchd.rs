@@ -242,6 +242,14 @@ fn serve(
                 Ok(()) => Response::Done,
                 Err(e) => Response::Error { message: format!("{e:#}") },
             },
+            Ok(Request::ChangeWindow { identifier, change }) => match focus.change(&identifier, change) {
+                Ok(()) => Response::Done,
+                Err(e) => Response::Error { message: format!("{e:#}") },
+            },
+            Ok(Request::Windows) => match focus.now() {
+                Ok((front, windows)) => Response::Windows { front, windows },
+                Err(e) => Response::Error { message: format!("{e:#}") },
+            },
             Ok(Request::ShowWindows { enabled }) => {
                 engine.show_windows.store(enabled, Ordering::Relaxed);
                 match windows::Config::default_path() {

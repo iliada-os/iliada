@@ -6,6 +6,14 @@
   Firefox", "volume 40", "dark mode", "do not disturb". They work without an
   API key too, in English and Greek. For the rest he starts answering sooner
   and knows what is on your screen without asking.
+- The same way he turns Wi-Fi and Bluetooth on and off, changes the
+  brightness, pauses and skips music, minimizes a window or makes it fill the
+  screen, takes a screenshot, locks the screen, and puts the computer to sleep
+  or restarts it. He opens folders and files by name too: "open Downloads".
+- An app you keep out of the clipboard history is really kept out. Its copies
+  were still kept, and sent to a linked phone.
+- Dark or light, chosen in Search or by Homer, stays when the sun sets, and
+  no app sees half a change.
 - `iliada do` does from the Terminal what Homer can do for you, and
   `iliada see` shows what is open and how the desktop is set.
 - The menus of the bar close when you choose "Sound Settings..." or the like.

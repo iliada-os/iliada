@@ -482,6 +482,181 @@ fn do_not_disturb(text: &str) -> Option<Quick> {
     }
 }
 
+/// "turn on Wi-Fi", "bluetooth off".
+fn switches(text: &str) -> Option<Quick> {
+    const ON: [&str; 6] = ["turn on", "switch on", "enable", "ενεργοποίησε", "άνοιξε", "άναψε"];
+    const OFF: [&str; 6] = ["turn off", "switch off", "disable", "απενεργοποίησε", "κλείσε", "σβήσε"];
+    let of = |t: &str| {
+        let t = first(t, &["the", "my", "το"]).unwrap_or(t);
+        if is(t, &["wifi", "wi-fi", "wi fi", "wireless"]) {
+            Some("set_wifi")
+        } else if is(t, &["bluetooth"]) {
+            Some("set_bluetooth")
+        } else {
+            None
+        }
+    };
+    let last = |end: &str| before(text, end).map(|t| first(t, &["turn", "switch"]).unwrap_or(t));
+    let (tool, on) = if let Some(t) = first(text, &ON).and_then(of).or_else(|| last("on").and_then(of)) {
+        (t, true)
+    } else {
+        (first(text, &OFF).and_then(of).or_else(|| last("off").and_then(of))?, false)
+    };
+    quick(tool, json!({ "on": on }))
+}
+
+fn brightness(text: &str) -> Option<Quick> {
+    const UP: [&str; 9] = [
+        "brighter",
+        "brightness up",
+        "turn up the brightness",
+        "turn the brightness up",
+        "increase the brightness",
+        "raise the brightness",
+        "make the screen brighter",
+        "πιο φωτεινά",
+        "δυνάμωσε τη φωτεινότητα",
+    ];
+    const DOWN: [&str; 10] = [
+        "dimmer",
+        "brightness down",
+        "turn down the brightness",
+        "turn the brightness down",
+        "decrease the brightness",
+        "lower the brightness",
+        "make the screen darker",
+        "dim the screen",
+        "λιγότερο φωτεινά",
+        "χαμήλωσε τη φωτεινότητα",
+    ];
+    if is(text, &UP) {
+        return quick("set_brightness", json!({ "change": 10 }));
+    }
+    if is(text, &DOWN) {
+        return quick("set_brightness", json!({ "change": -10 }));
+    }
+    let rest = first(
+        text,
+        &[
+            "set the brightness to",
+            "set brightness to",
+            "turn the brightness to",
+            "change the brightness to",
+            "brightness to",
+            "brightness",
+            "βάλε τη φωτεινότητα στο",
+            "φωτεινότητα στο",
+            "φωτεινότητα",
+        ],
+    )?;
+    quick("set_brightness", json!({ "percent": percent(rest)?.max(1) }))
+}
+
+fn media(text: &str) -> Option<Quick> {
+    let bare = first(text, &["the", "this", "τη", "το"]).unwrap_or(text);
+    let what = [
+        ("pause", &["pause", "pause the music", "pause the video", "pause music", "stop the music", "παύση"][..]),
+        ("play", &["play", "resume", "resume the music", "play the music", "play music", "αναπαραγωγή", "συνέχισε"]),
+        ("next", &["next song", "next track", "skip", "skip this song", "skip the song", "επόμενο τραγούδι"]),
+        ("previous", &["previous song", "previous track", "last song", "προηγούμενο τραγούδι"]),
+    ]
+    .into_iter()
+    .find_map(|(what, said)| (is(text, said) || is(bare, said)).then_some(what))?;
+    quick("media", json!({ "do": what }))
+}
+
+fn session(text: &str) -> Option<Quick> {
+    const LOCK: [&str; 7] = [
+        "lock",
+        "lock the screen",
+        "lock screen",
+        "lock the computer",
+        "lock my computer",
+        "κλείδωσε",
+        "κλείδωσε την οθόνη",
+    ];
+    const SLEEP: [&str; 7] = [
+        "sleep",
+        "go to sleep",
+        "put the computer to sleep",
+        "put this computer to sleep",
+        "suspend",
+        "αναστολή",
+        "κοιμήσου",
+    ];
+    const RESTART: [&str; 8] = [
+        "restart",
+        "reboot",
+        "restart the computer",
+        "restart my computer",
+        "reboot the computer",
+        "restart this computer",
+        "επανεκκίνηση",
+        "κάνε επανεκκίνηση",
+    ];
+    const OFF: [&str; 9] = [
+        "shut down",
+        "shutdown",
+        "power off",
+        "shut down the computer",
+        "turn off the computer",
+        "turn off my computer",
+        "turn the computer off",
+        "τερματισμός",
+        "κλείσε τον υπολογιστή",
+    ];
+    const OUT: [&str; 5] = ["log out", "sign out", "log me out", "αποσύνδεση", "αποσύνδεσέ με"];
+    let what = [("lock", &LOCK[..]), ("sleep", &SLEEP), ("restart", &RESTART), ("shut_down", &OFF), ("log_out", &OUT)]
+        .into_iter()
+        .find_map(|(what, said)| is(text, said).then_some(what))?;
+    quick("session", json!({ "do": what }))
+}
+
+fn screenshot(text: &str) -> Option<Quick> {
+    const SAID: [&str; 9] = [
+        "screenshot",
+        "take a screenshot",
+        "take screenshot",
+        "make a screenshot",
+        "screenshot this",
+        "take a picture of the screen",
+        "στιγμιότυπο",
+        "στιγμιότυπο οθόνης",
+        "βγάλε στιγμιότυπο οθόνης",
+    ];
+    // They choose what is in it, so Homer's own window need not be.
+    if is(text, &SAID) { quick("take_screenshot", json!({ "choose": true })) } else { None }
+}
+
+/// "minimize Files", "full screen", "maximize this window".
+fn window(text: &str) -> Option<Quick> {
+    if is(text, &["exit full screen", "leave full screen", "exit fullscreen", "έξοδος από πλήρη οθόνη"])
+    {
+        return quick("change_window", json!({ "do": "restore" }));
+    }
+    if is(text, &["full screen", "fullscreen", "go full screen", "make it full screen", "πλήρης οθόνη"]) {
+        return quick("change_window", json!({ "do": "full_screen" }));
+    }
+    let (what, rest) = [
+        ("minimize", &["minimize", "minimise", "ελαχιστοποίησε"][..]),
+        ("maximize", &["maximize", "maximise", "μεγιστοποίησε"]),
+        ("restore", &["unmaximize", "unmaximise"]),
+    ]
+    .into_iter()
+    .find_map(|(what, said)| Some((what, first(text, said)?)))?;
+    let rest = rest.trim();
+    if rest.is_empty() || is(rest, &["it", "this", "this window", "the window", "window", "αυτό", "το παράθυρο"])
+    {
+        return quick("change_window", json!({ "do": what }));
+    }
+    let app = first(rest, &["the", "my", "το", "τη", "την", "τον", "τα", "τις"]).unwrap_or(rest);
+    let app = before(app, "app").or_else(|| before(app, "window")).unwrap_or(app).trim();
+    if is(app, &["everything", "all", "all windows", "όλα"]) || app.split_whitespace().count() > 4 {
+        return None;
+    }
+    quick("change_window", json!({ "do": what, "app": app }))
+}
+
 /// What to do at once for `text`, if it is a plain request.
 pub fn parse(text: &str) -> Option<Quick> {
     if text.trim().lines().count() != 1 || text.chars().count() > 200 {
@@ -500,6 +675,12 @@ pub fn parse(text: &str) -> Option<Quick> {
     volume(t)
         .or_else(|| do_not_disturb(t))
         .or_else(|| appearance(t))
+        .or_else(|| switches(t))
+        .or_else(|| brightness(t))
+        .or_else(|| media(t))
+        .or_else(|| session(t))
+        .or_else(|| screenshot(t))
+        .or_else(|| window(t))
         .or_else(|| web_search(t))
         .or_else(|| open(t))
         .or_else(|| close(t))
@@ -544,6 +725,24 @@ pub fn answer(asked: &str, q: &Quick, result: &Value) -> String {
             say("Do Not Disturb is on.".into(), "Το «Μην ενοχλείτε» είναι ενεργό.".into())
         }
         "set_do_not_disturb" => say("Do Not Disturb is off.".into(), "Το «Μην ενοχλείτε» είναι ανενεργό.".into()),
+        "set_wifi" | "set_bluetooth" => {
+            let x = if q.tool == "set_wifi" { "Wi-Fi" } else { "Bluetooth" };
+            if q.input["on"] == true {
+                say(format!("{x} is on."), format!("Το {x} είναι ενεργό."))
+            } else {
+                say(format!("{x} is off."), format!("Το {x} είναι ανενεργό."))
+            }
+        }
+        "set_brightness" => {
+            let p = &result["brightness_percent"];
+            say(format!("The brightness is at {p}%."), format!("Η φωτεινότητα είναι στο {p}%."))
+        }
+        "session" => match q.input["do"].as_str() {
+            Some("lock") => say("Locking the screen.".into(), "Κλειδώνω την οθόνη.".into()),
+            Some("sleep") => say("Good night.".into(), "Καληνύχτα.".into()),
+            _ => say("Please confirm on the screen.".into(), "Επιβεβαιώστε το στην οθόνη.".into()),
+        },
+        "take_screenshot" => say("Choose what to capture.".into(), "Επιλέξτε τι θα περιέχει το στιγμιότυπο.".into()),
         _ => say("Done.".into(), "Έγινε.".into()),
     }
 }
@@ -614,6 +813,32 @@ mod tests {
     }
 
     #[test]
+    fn switches_windows_and_music_at_once() {
+        for (said, tool, input) in [
+            ("turn off wifi", "set_wifi", json!({ "on": false })),
+            ("Turn the Wi-Fi on", "set_wifi", json!({ "on": true })),
+            ("wifi off", "set_wifi", json!({ "on": false })),
+            ("κλείσε το bluetooth", "set_bluetooth", json!({ "on": false })),
+            ("enable Bluetooth please", "set_bluetooth", json!({ "on": true })),
+            ("brightness 70%", "set_brightness", json!({ "percent": 70 })),
+            ("set the brightness to 0", "set_brightness", json!({ "percent": 1 })),
+            ("make the screen brighter", "set_brightness", json!({ "change": 10 })),
+            ("pause", "media", json!({ "do": "pause" })),
+            ("next song", "media", json!({ "do": "next" })),
+            ("lock the screen", "session", json!({ "do": "lock" })),
+            ("restart", "session", json!({ "do": "restart" })),
+            ("κλείσε τον υπολογιστή", "session", json!({ "do": "shut_down" })),
+            ("take a screenshot", "take_screenshot", json!({ "choose": true })),
+            ("minimize this window", "change_window", json!({ "do": "minimize" })),
+            ("minimise the Files window", "change_window", json!({ "do": "minimize", "app": "Files" })),
+            ("full screen", "change_window", json!({ "do": "full_screen" })),
+            ("exit full screen", "change_window", json!({ "do": "restore" })),
+        ] {
+            assert_eq!(does(said), Some((tool, input)), "{said}");
+        }
+    }
+
+    #[test]
     fn anything_else_goes_to_the_model() {
         for said in [
             "",
@@ -632,6 +857,12 @@ mod tests {
             "open Files and delete the old photos",
             "άνοιξε το Firefox και γράψε ένα email",
             "volume 400",
+            "brightness 400",
+            "play something by Bach",
+            "turn off the lights",
+            "restart the router",
+            "lock the front door",
+            "minimize everything",
             "how do I open Files?",
             "what is dark mode?",
             "open the document I was working on yesterday evening",
