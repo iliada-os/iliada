@@ -126,6 +126,17 @@ impl Focus {
         live.conn.flush().context("asking the display to switch windows")?;
         Ok(())
     }
+
+    /// Ask the window with this identifier to close.
+    pub fn close(&self, identifier: &str) -> Result<()> {
+        let guard = self.live.lock().unwrap_or_else(|e| e.into_inner());
+        let live = guard.as_ref().context("Search is not following open windows")?;
+        let manager = live.manager.as_ref().context("this desktop does not let Search close windows")?;
+        let (handle, _) = live.handles.get(identifier).context("that window is no longer open")?;
+        manager.close(handle);
+        live.conn.flush().context("asking the display to close a window")?;
+        Ok(())
+    }
 }
 
 /// A window as the compositor reports it.

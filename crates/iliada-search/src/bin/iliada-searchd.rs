@@ -227,6 +227,10 @@ fn serve(
                     Response::Error { message: format!("{e:#}") }
                 }
             },
+            Ok(Request::CloseWindow { identifier }) => match focus.close(&identifier) {
+                Ok(()) => Response::Done,
+                Err(e) => Response::Error { message: format!("{e:#}") },
+            },
             Ok(Request::ShowWindows { enabled }) => {
                 engine.show_windows.store(enabled, Ordering::Relaxed);
                 match windows::Config::default_path() {

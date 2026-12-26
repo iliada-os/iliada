@@ -17,6 +17,7 @@ pub mod control;
 pub mod email;
 pub mod history;
 pub mod intents;
+pub mod quick;
 pub mod space;
 pub mod tools;
 
@@ -310,9 +311,43 @@ impl Assistant {
         }
     }
 
+    /// A plain request ("open Files", "volume 40"), done without the model.
+    /// `None`: it is not one, or there is no such app: the model takes it.
+    ///
+    /// Nobody is asked first, in Ask mode too: the person's own words say
+    /// exactly this, and none of it is hard to take back.
+    async fn at_once(&mut self, text: &str, ui: &dyn Frontend) -> Option<Result<String>> {
+        let q = quick::parse(text)?;
+        let doing = tools::describe(q.tool, &q.input);
+        let result = tools::run_in(&self.store, q.tool, &q.input, None).await;
+        // Names can mean more than Iliada knows ("open the garage plan").
+        if result.is_err() && matches!(q.tool, "open" | "close_app") {
+            return None;
+        }
+        self.audit(q.tool, &q.input, if result.is_ok() { "done" } else { "failed" });
+        Some(match result {
+            Ok(out) => {
+                ui.progress(&format!("✓ {doing}"));
+                let answer = quick::answer(text, &q, &serde_json::from_str(&out).unwrap_or(Value::Null));
+                // Homer remembers it: "now close it" makes sense next.
+                self.messages.push(json!({ "role": "user", "content": text }));
+                self.messages
+                    .push(json!({ "role": "assistant", "content": [{ "type": "text", "text": answer.clone() }] }));
+                Ok(answer)
+            }
+            Err(e) => {
+                ui.progress(&format!("✗ {doing}: {e:#}"));
+                Err(e)
+            }
+        })
+    }
+
     /// Send what the person said; returns the assistant's answer once it has
     /// finished acting.
     pub async fn send(&mut self, text: &str, ui: &dyn Frontend) -> Result<String> {
+        if let Some(answer) = self.at_once(text, ui).await {
+            return answer;
+        }
         self.messages.push(json!({ "role": "user", "content": text }));
         control::begin().await;
         for _ in 0..MAX_STEPS {
@@ -790,6 +825,24 @@ mod tests {
             false
         }
         fn progress(&self, _: &str) {}
+    }
+
+    /// A plain request never reaches the model: not to do it, and not when
+    /// it fails (no such browser here) either.
+    #[tokio::test]
+    async fn plain_requests_are_done_without_the_model() {
+        let answer = json!({ "stop_reason": "end_turn", "content": [{ "type": "text", "text": "Hello!" }] });
+        let (url, seen) = fake_api(vec![answer]).await;
+        let claude = api::Api::with_url("sk-test".into(), "claude-opus-5-5".into(), url);
+        let mut a = Assistant::with_parts(claude, AssistantMode::Ask, false, test_store());
+        let ui = Decline(Mutex::new(Vec::new()));
+        let e = a.send("search for cats in brave", &ui).await.unwrap_err();
+        assert!(e.to_string().contains("not installed"), "{e:#}");
+        assert!(seen.lock().unwrap().is_empty(), "the model was not asked");
+        assert!(ui.0.lock().unwrap().is_empty(), "nor the person");
+        // Anything else is the model's, also a name nothing here goes by.
+        assert_eq!(a.send("open the garage plan", &ui).await.unwrap(), "Hello!");
+        assert_eq!(seen.lock().unwrap().len(), 1);
     }
 
     #[tokio::test]

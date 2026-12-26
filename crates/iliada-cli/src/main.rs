@@ -18,6 +18,7 @@
 //! administrator; no sudo. Everything here is also in the Settings app.
 
 mod account;
+mod act;
 mod dnd;
 mod homer;
 mod permissions;
@@ -133,6 +134,15 @@ enum Cmd {
         new: bool,
         text: Vec<String>,
     },
+    /// Do one thing now, as Homer would ("iliada do open what=Files"); no name: everything there is.
+    Do {
+        /// The action, e.g. open, web_search, set_volume.
+        action: Option<String>,
+        /// Its details, as name=value.
+        details: Vec<String>,
+    },
+    /// What is on the screen now: open windows, volume, appearance (JSON).
+    See,
     /// Homer's settings (the assistant).
     Assistant {
         #[command(subcommand)]
@@ -508,6 +518,11 @@ async fn main() -> Result<()> {
         Cmd::Backup { cmd } => backup(cmd, v).await?,
         Cmd::Ask { here: true, new, text } => homer::run(text.join(" "), new).await?,
         Cmd::Ask { text, .. } => ask(text.join(" ")).await?,
+        Cmd::Do { action: None, .. } => act::list(),
+        Cmd::Do { action: Some(action), details } => {
+            println!("{}", act::run(&store().await?, &action, &details).await?)
+        }
+        Cmd::See => println!("{:#}", iliada_assistant::tools::see().await),
         Cmd::Assistant { cmd } => assistant(cmd, v).await?,
         Cmd::Permissions(args) => permissions::run(args).await?,
         Cmd::Dnd(args) => dnd::run(args)?,

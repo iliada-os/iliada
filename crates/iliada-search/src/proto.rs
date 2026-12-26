@@ -72,6 +72,11 @@ pub enum Request {
     FocusWindow {
         identifier: String,
     },
+    /// Ask an open window to close, as its close button does (an app with
+    /// unsaved work asks the person).
+    CloseWindow {
+        identifier: String,
+    },
     /// Settings → Privacy → Search: show open windows or not.
     ShowWindows {
         enabled: bool,
