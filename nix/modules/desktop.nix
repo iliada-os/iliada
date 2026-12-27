@@ -169,7 +169,8 @@ in
         # A button lights up when the pointer is on it and goes out when it
         # leaves, also when a menu above it closed. The bar's icons stayed lit.
         patchHover = patchLibcosmicWith ../patches/libcosmic-button-hover.patch;
-        # Apps now and then crashed as they closed.
+        # Apps now and then crashed as they closed, and filled the log when the
+        # desktop was gone.
         patchQuietExit = pkg: pkg.overrideAttrs (old: {
           postPatch = (old.postPatch or "") + ''
             iw=
@@ -299,10 +300,10 @@ in
         # second, or the next was asked for before the last was gone.
         # It also counted as open with nothing on the screen, and the next
         # click did nothing.
-        cosmic-workspaces-epoch = prev.cosmic-workspaces-epoch.overrideAttrs (old: {
+        cosmic-workspaces-epoch = patchQuietExit (prev.cosmic-workspaces-epoch.overrideAttrs (old: {
           patches = (old.patches or [ ]) ++ [ ../patches/cosmic-workspaces-old-frames.patch ];
-        });
-        cosmic-applets = patchHover (prev.cosmic-applets.overrideAttrs (old: {
+        }));
+        cosmic-applets = patchQuietExit (patchHover (prev.cosmic-applets.overrideAttrs (old: {
           patches = (old.patches or [ ]) ++ [
             ../patches/cosmic-app-list-new-apps.patch
             # The dock's menus: another icon's opens at the first click, they
@@ -352,11 +353,11 @@ in
               --replace-fail "log-out-shortcut = Super + Shift + Escape" "log-out-shortcut = Win/⌘ + Shift + Esc" \
               --replace-fail "lock-screen-shortcut = Super + Escape" "lock-screen-shortcut = Win/⌘ + Esc"
           '';
-        }));
+        })));
         # Applications in the order of the alphabet: "agora" first, not last.
-        cosmic-app-library = patchHover (prev.cosmic-app-library.overrideAttrs (old: {
+        cosmic-app-library = patchQuietExit (patchHover (prev.cosmic-app-library.overrideAttrs (old: {
           patches = (old.patches or [ ]) ++ [ ../patches/cosmic-app-library-alphabet.patch ];
-        }));
+        })));
         cosmic-notifications = prev.cosmic-notifications.overrideAttrs (old: {
           patches = (old.patches or [ ]) ++ [
             ../patches/cosmic-notifications-iliada.patch

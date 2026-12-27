@@ -271,5 +271,8 @@
         assert before >= 1, "Search was not following the open windows"
         stop("^(/[^ ]*/)?cosmic-comp")
         machine.wait_until_succeeds(f"test $({follows}) -gt {before}", timeout=120)
+        # Every app wrote to the log without a pause until it had ended.
+        flood = int(machine.succeed("journalctl -b --no-pager -o cat | grep -cE 'flush the wayland display|SCTK dispatch error' || true"))
+        assert flood < 2000, f"{flood} lines in the log about the desktop being gone"
   '';
 }

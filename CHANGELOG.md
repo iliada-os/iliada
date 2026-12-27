@@ -73,6 +73,8 @@
   tall, with its lower part under the dock.
 - Settings, Appearance: the accent color in use always has the tick. The
   Mac-like style's blue was not even among the colors.
+- If the desktop ever has to start again, it is back sooner: apps no longer
+  fill the system log meanwhile.
 
 ## 0.2.20 (2026-12-26)
 
