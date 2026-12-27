@@ -22,6 +22,7 @@ const READABLE: u64 = 20 * 1024 * 1024;
 /// Finding stops here: some home folders are huge, and disks slow.
 const PATIENCE: Duration = Duration::from_secs(8);
 
+#[derive(Debug)]
 pub struct Files {
     home: PathBuf,
     trash: PathBuf,
@@ -127,7 +128,7 @@ impl Files {
                 }
             }
         }
-        found.sort_by(|a, b| b.0.cmp(&a.0));
+        found.sort_by_key(|f| std::cmp::Reverse(f.0));
         let total = found.len();
         let mut out: Vec<String> = found.iter().take(NAMES).map(|(_, p, dir)| self.line(p, *dir)).collect();
         if total > NAMES {

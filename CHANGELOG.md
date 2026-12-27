@@ -24,7 +24,8 @@
   out of his reach, nothing is written over, and he asks before he moves
   something to the Trash.
 - `iliada do` does from the Terminal what Homer can do for you, by name or in
-  plain words (`iliada do light mode`), and `iliada see` shows what is open and
+  plain words (`iliada do light mode`, `iliada do files_find words=invoice`),
+  and `iliada see` shows what is open and
   how the desktop is set.
 - The menus of the bar close when you choose "Sound Settings..." or the like.
   They stayed open on top of Settings.

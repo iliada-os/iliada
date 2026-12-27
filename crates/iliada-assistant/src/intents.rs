@@ -401,6 +401,11 @@ fn answered(i: &Intent, text: &str) -> String {
 
 /// Runs an intent; the result is text for the model.
 pub async fn run(i: &Intent, input: &Value) -> Result<String> {
+    Ok(answered(i, &output(i, input).await?))
+}
+
+/// Runs an intent; what the app answered (nothing, if it is not waited for).
+pub async fn output(i: &Intent, input: &Value) -> Result<String> {
     let policy = iliada_bundle::control::ControlPolicy::load_user();
     let system = iliada_bundle::control::SystemControl::load();
     if policy.decide(&system, &i.app_id) == iliada_bundle::control::Control::Deny {
@@ -444,11 +449,11 @@ pub async fn run(i: &Intent, input: &Value) -> Result<String> {
         if !out.status.success() {
             bail!("{} failed: {}", i.def.title, String::from_utf8_lossy(&out.stderr).trim());
         }
-        Ok(answered(i, &text))
+        Ok(text.trim().to_owned())
     } else {
         cmd.stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
         cmd.spawn().with_context(|| format!("starting {program}"))?;
-        Ok(json!({ "done": i.def.title }).to_string())
+        Ok(String::new())
     }
 }
 
