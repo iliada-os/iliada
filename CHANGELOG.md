@@ -79,6 +79,9 @@
 - Settings: searching for the wallpaper shows it, not a black picture.
 - Workspaces, the volume pop-up, notifications and other parts of the desktop
   no longer crash now and then after their window closes.
+- An app that Homer or `iliada remove` removes goes to the Trash, as from
+  agora: it closes, its data goes with it, and you can put it back. It was
+  deleted on the spot and stayed open.
 
 ## 0.2.20 (2026-12-26)
 

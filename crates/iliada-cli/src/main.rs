@@ -957,8 +957,7 @@ async fn remove(names_typed: Vec<String>, v: bool) -> Result<()> {
         eprintln!("{} {}.", i.name, if changed(&r) { "is removed" } else { "wasn't installed" });
     }
     for app in apps {
-        s.remove(&app.id)?;
-        eprintln!("Removed {}.", app.name);
+        eprintln!("Moved {} to the Trash.", s.trash(&app.id)?);
     }
     Ok(())
 }

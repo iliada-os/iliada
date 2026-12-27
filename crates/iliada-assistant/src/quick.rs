@@ -758,7 +758,7 @@ pub fn answer(asked: &str, q: &Quick, result: &Value) -> String {
         }
         "remove_app" => {
             let x = text(&result["removed"]);
-            say(format!("{x} is removed."), format!("Αφαιρέθηκε: {x}."))
+            say(format!("{x} is in the Trash."), format!("Στα Απορρίμματα: {x}."))
         }
         "set_volume" => match (result["muted"].as_bool(), result["volume_percent"].as_u64()) {
             (Some(true), _) => say("The sound is off.".into(), "Ο ήχος είναι κλειστός.".into()),

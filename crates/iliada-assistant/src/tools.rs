@@ -70,7 +70,7 @@ pub fn all() -> Vec<Tool> {
         },
         Tool {
             name: "remove_app",
-            description: "Remove an installed app (its own data in the app's private folder is kept).",
+            description: "Remove an installed app: it closes and goes to the Trash with its own data, where it can be put back.",
             schema: app(),
             acts: true,
             full_access: false,
@@ -970,8 +970,7 @@ pub async fn run_in(store: &Store, name: &str, input: &Value, cwd: Option<&std::
         }
         "remove_app" => {
             let b = find_installed(s(input, "app"))?;
-            store.remove(b.info.id.as_str())?;
-            json!({ "removed": b.info.name })
+            json!({ "removed": store.trash(b.info.id.as_str())?, "to": "the Trash" })
         }
         "open" => open_by_name(s(input, "what")).await?,
         "close_app" => close_app(s(input, "app")).await?,
