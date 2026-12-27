@@ -260,6 +260,10 @@
         session(f"for i in $(seq 30); do {workspaces} Show; sleep 0.5; {workspaces} Hide; sleep 0.2; done")
         machine.sleep(3)
         assert machine.succeed(restarts) == before, "Workspaces or the desktop started again"
+        # With the last window closed, the connection for the clipboard went too,
+        # while it was in use: memory was damaged, and a crash came later.
+        threads = session("cat /proc/$(busctl --user status com.system76.CosmicWorkspaces | grep ^PID= | cut -d= -f2)/task/*/comm")
+        assert "smithay-clip" in threads, f"the clipboard's connection ended with the window: {threads}"
 
     # Last: every open window goes with it.
     with subtest("Search finds windows again after the desktop restarted"):

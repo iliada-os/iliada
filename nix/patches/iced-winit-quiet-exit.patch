@@ -1,3 +1,140 @@
+diff --git a/src/clipboard.rs b/src/clipboard.rs
+index 2c9e4a3..8a8cf97 100644
+--- a/src/clipboard.rs
++++ b/src/clipboard.rs
+@@ -33,9 +33,69 @@ pub(crate) struct StartDnd {
+     pub(crate) actions: DndAction,
+ }
+ 
++/// Iliada: things that are used again and never let go of.
++struct Shelf<T>(std::cell::RefCell<Vec<std::mem::ManuallyDrop<T>>>);
++
++impl<T> Shelf<T> {
++    const fn new() -> Self {
++        Self(std::cell::RefCell::new(Vec::new()))
++    }
++
++    fn put(&self, thing: T) {
++        self.0.borrow_mut().push(std::mem::ManuallyDrop::new(thing));
++    }
++
++    fn take(&self) -> Option<T> {
++        self.0
++            .borrow_mut()
++            .pop()
++            .map(std::mem::ManuallyDrop::into_inner)
++    }
++}
++
++thread_local! {
++    static CLIPBOARDS: Shelf<window_clipboard::Clipboard> =
++        const { Shelf::new() };
++}
++
++/// Iliada: the clipboard has a connection of its own to the desktop, with
++/// screens the desktop names in what it tells the windows. Closing it with
++/// the last window took those away while the other thread was reading them,
++/// and the app crashed now and then, or its memory was damaged. The next
++/// window uses it again, and it ends with the app.
++struct Kept(Option<window_clipboard::Clipboard>);
++
++impl std::ops::Deref for Kept {
++    type Target = window_clipboard::Clipboard;
++
++    fn deref(&self) -> &Self::Target {
++        self.0.as_ref().expect("here until it is dropped")
++    }
++}
++
++impl std::ops::DerefMut for Kept {
++    fn deref_mut(&mut self) -> &mut Self::Target {
++        self.0.as_mut().expect("here until it is dropped")
++    }
++}
++
++impl Drop for Kept {
++    fn drop(&mut self) {
++        if let Some(clipboard) = self.0.take() {
++            // As the app ends the shelf is gone: then not let go of either.
++            let mut clipboard = Some(std::mem::ManuallyDrop::new(clipboard));
++            _ = CLIPBOARDS.try_with(|shelf| {
++                if let Some(clipboard) = clipboard.take() {
++                    shelf.put(std::mem::ManuallyDrop::into_inner(clipboard));
++                }
++            });
++        }
++    }
++}
++
+ enum State {
+     Connected {
+-        clipboard: window_clipboard::Clipboard,
++        clipboard: Kept,
+         sender: ControlSender,
+         // Held until drop to satisfy the safety invariants of
+         // `window_clipboard::Clipboard`.
+@@ -81,16 +141,19 @@ impl Clipboard {
+         sender: ControlSender,
+     ) -> Clipboard {
+         #[allow(unsafe_code)]
+-        let state =
+-            unsafe { window_clipboard::Clipboard::connect(window.as_ref()) }
+-                .ok()
+-                .map(|c| State::Connected {
+-                    clipboard: c,
+-                    sender: sender.clone(),
+-                    window,
+-                    queued_events: Vec::new(),
+-                })
+-                .unwrap_or(State::Unavailable);
++        let state = CLIPBOARDS
++            .with(Shelf::take)
++            .or_else(|| {
++                unsafe { window_clipboard::Clipboard::connect(window.as_ref()) }
++                    .ok()
++            })
++            .map(|c| State::Connected {
++                clipboard: Kept(Some(c)),
++                sender: sender.clone(),
++                window,
++                queued_events: Vec::new(),
++            })
++            .unwrap_or(State::Unavailable);
+ 
+         #[cfg(wayland_platform)]
+         if let State::Connected { clipboard, .. } = &state {
+@@ -484,3 +547,31 @@ impl crate::core::Clipboard for Clipboard {
+         *logical_size = Some(LogicalSize::new(width, height));
+     }
+ }
++
++#[cfg(test)]
++mod iliada_tests {
++    use super::Shelf;
++    use std::cell::Cell;
++    use std::rc::Rc;
++
++    struct Connection(Rc<Cell<u32>>);
++
++    impl Drop for Connection {
++        fn drop(&mut self) {
++            self.0.set(self.0.get() + 1);
++        }
++    }
++
++    #[test]
++    fn what_is_put_away_is_used_again_and_never_closed() {
++        let closed = Rc::new(Cell::new(0));
++        let shelf = Shelf::new();
++        assert!(shelf.take().is_none());
++        shelf.put(Connection(closed.clone()));
++        let again: Connection = shelf.take().expect("the same one");
++        assert!(shelf.take().is_none());
++        shelf.put(again);
++        drop(shelf);
++        assert_eq!(closed.get(), 0);
++    }
++}
 diff --git a/src/platform_specific/wayland/event_loop/mod.rs b/src/platform_specific/wayland/event_loop/mod.rs
 index 01bd751..7ad4889 100644
 --- a/src/platform_specific/wayland/event_loop/mod.rs

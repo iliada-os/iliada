@@ -169,8 +169,8 @@ in
         # A button lights up when the pointer is on it and goes out when it
         # leaves, also when a menu above it closed. The bar's icons stayed lit.
         patchHover = patchLibcosmicWith ../patches/libcosmic-button-hover.patch;
-        # Apps now and then crashed as they closed, and filled the log when the
-        # desktop was gone.
+        # Apps now and then crashed as they closed, or as their last window did,
+        # and filled the log when the desktop was gone.
         patchQuietExit = pkg: pkg.overrideAttrs (old: {
           postPatch = (old.postPatch or "") + ''
             iw=
@@ -358,14 +358,14 @@ in
         cosmic-app-library = patchQuietExit (patchHover (prev.cosmic-app-library.overrideAttrs (old: {
           patches = (old.patches or [ ]) ++ [ ../patches/cosmic-app-library-alphabet.patch ];
         })));
-        cosmic-notifications = prev.cosmic-notifications.overrideAttrs (old: {
+        cosmic-notifications = patchQuietExit (prev.cosmic-notifications.overrideAttrs (old: {
           patches = (old.patches or [ ]) ++ [
             ../patches/cosmic-notifications-iliada.patch
             ../patches/cosmic-notifications-panel-wait.patch
             # Messages stay 5 seconds, not 3, and urgent ones until closed.
             ../patches/cosmic-notifications-reading-time.patch
           ];
-        });
+        }));
         # A sandboxed app's window that does not name itself (Google Chrome's
         # first dialog) gets its app's desktop entry id from the sandbox, so
         # the dock shows the app's icon instead of a blank gear.
@@ -509,7 +509,7 @@ in
           buildInputs = (old.buildInputs or [ ]) ++ [ final.zstd ];
         }));
         # The password box, in plain words ("Authentication Required").
-        cosmic-osd = prev.cosmic-osd.overrideAttrs (old: {
+        cosmic-osd = patchQuietExit (prev.cosmic-osd.overrideAttrs (old: {
           postPatch = (old.postPatch or "") + ''
             words() { # <language> <message> <words>
               grep -q "^$2 = " "i18n/$1/cosmic_osd.ftl"
@@ -522,7 +522,7 @@ in
             words el authenticate "OK"
             words el invalid-password "Ο κωδικός δεν είναι σωστός. Δοκιμάστε ξανά."
           '';
-        });
+        }));
         # Every COSMIC app is built with this hook, which points at COSMIC
         # Settings' theme files. Give it the stock COSMIC Settings (same
         # theme files) so the other apps stay byte-identical to nixpkgs and
@@ -559,7 +559,7 @@ in
         # in once (it shows each person's wallpaper after that): Iliada's
         # default wallpaper instead of COSMIC's nebula, so a new install
         # starts in Iliada's look.
-        cosmic-greeter = prev.cosmic-greeter.overrideAttrs (old: {
+        cosmic-greeter = patchQuietExit (prev.cosmic-greeter.overrideAttrs (old: {
           # With two or more people, the others are named under the password
           # box to pick from, not only behind the people button.
           patches = (old.patches or [ ]) ++ [
@@ -575,7 +575,7 @@ in
             for f in res/background.*; do cp iliada-login.png "$f"; done
             rm iliada-login.png
           '';
-        });
+        }));
       })
     ] ++ lib.optional cfg.quickBuild (_final: prev:
       lib.genAttrs [

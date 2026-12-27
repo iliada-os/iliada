@@ -77,6 +77,8 @@
 - If the desktop ever has to start again, it is back sooner: apps no longer
   fill the system log meanwhile.
 - Settings: searching for the wallpaper shows it, not a black picture.
+- Workspaces, the volume pop-up, notifications and other parts of the desktop
+  no longer crash now and then after their window closes.
 
 ## 0.2.20 (2026-12-26)
 
