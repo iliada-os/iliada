@@ -83,6 +83,20 @@ they belong; keep each one short enough to act on.
 15. **Backup without a GitHub account.** To a backup server of our own, kept
     in its own repository. Waits for that server.
 
+16. **Homer does everything through the apps' own controls.** He already
+    reads and presses things by name in most apps, and drives a Chrome
+    window of his own. What is missing, in this order:
+    - Every Iliada app says what it can do and what it shows ("find a
+      file", "new note"), in one common form that other apps can offer too
+      (MCP). Homer calls that first, then the accessibility tree, and
+      looks at the screen only when nothing else is there. This also
+      covers COSMIC's own apps, which he cannot read today.
+    - The browser the person already uses, signed in, Firefox too: with an
+      extension of Iliada's that they add once.
+    - Contacts and a calendar on this computer that Homer can search.
+    Reading and opening is done at once. Sending, paying, deleting and
+    sharing ask first, as a web page or an email may try to give orders.
+
 ## To check
 
 - A file outside the folders an app may use opens in a second copy of the
