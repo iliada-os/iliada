@@ -22,6 +22,7 @@
 
 pub mod a11y;
 pub mod chrome;
+pub mod files;
 pub mod input;
 pub mod note;
 pub mod risk;

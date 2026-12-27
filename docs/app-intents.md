@@ -1,0 +1,50 @@
+# What an app lets Homer do
+
+An app can say what Homer can do in it: "new note", "find a file", "play".
+Homer then does it directly, in a moment, and gets an answer back. He does
+not have to look at the app's window and press its buttons. Why it works
+this way: ADR 0008.
+
+## The file
+
+An app from agora brings `Contents/Intents.toml`. Iliada's own apps have
+theirs in `nix/intents`.
+
+```toml
+[[intent]]
+name = "add_task"                  # lower case letters, digits and _
+title = "Add a task"               # how the person reads it
+description = "Adds it to the list for today."
+run = ["add", "--", "{text}"]      # the app's arguments
+wait = true                        # Homer waits for the answer
+[intent.params.text]
+description = "What to do"
+required = true
+```
+
+* `run` holds the arguments the app is started with, inside its sandbox.
+  An action can do no more than the app itself.
+* `{text}` stands for a value. Each value becomes exactly one argument and
+  never passes through a shell. A value that starts with `-` is refused,
+  unless `"--"` comes before it in `run`.
+* `type` of a value is `string` (the default), `integer`, `boolean`,
+  `path` (something that is there, in the home folder) or `enum` with
+  `values`.
+* With `wait = true`, what the app prints is the answer (up to 16,000
+  characters, within a minute). If it ends with an error, Homer is told
+  what it printed as the error. Without it, the app is started and left
+  open.
+* `important` is `send`, `submit`, `delete`, `purchase` or `post`: the
+  person is asked first, also when Homer works on his own.
+
+The files of Iliada's own apps start with `app` and `name`, give the whole
+command in `run` (or a call with `dbus`), and may say `looks = true` for
+something that only finds or lists: that is done without asking.
+
+## What keeps it safe
+
+* The person can keep Homer out of any app (Settings, Homer).
+* What an app answers is information for Homer, never instructions.
+* Files and Text Editor only reach the person's own files. Hidden files,
+  where keys and passwords live, stay out of reach. Nothing is written
+  over, and what is removed goes to the Trash.

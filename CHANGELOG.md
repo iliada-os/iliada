@@ -19,6 +19,10 @@
   were still kept, and sent to a linked phone.
 - Dark or light, chosen in Search or by Homer, stays when the sun sets, and
   no app sees half a change.
+- Homer finds, reads, moves and copies your files, makes folders, and writes
+  text files and lists, at once and without their windows. Hidden files stay
+  out of his reach, nothing is written over, and he asks before he moves
+  something to the Trash.
 - `iliada do` does from the Terminal what Homer can do for you, by name or in
   plain words (`iliada do light mode`), and `iliada see` shows what is open and
   how the desktop is set.

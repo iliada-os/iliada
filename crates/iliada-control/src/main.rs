@@ -11,6 +11,7 @@
 //! iliada-control deny <app>
 //! iliada-control forget <app>     ask again next time
 //! iliada-control note <title> <text>   a new note in Text Editor (an intent)
+//! iliada-control files <what> ...      find, list, read, move... files (intents; see files.rs)
 //! ```
 
 use anyhow::{Context, Result};
@@ -34,7 +35,11 @@ fn locks(answer: Option<&serde_json::Value>) -> bool {
 
 #[tokio::main(flavor = "multi_thread", worker_threads = 2)]
 async fn main() -> Result<()> {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    // After "--" (intents.rs) a value may start with "-", as a list does.
+    if let Some(i) = args.iter().position(|a| a == "--") {
+        args.remove(i);
+    }
     let cmd = args.first().map(String::as_str).unwrap_or("serve");
     let path = ControlPolicy::default_path().context("HOME is not set")?;
     match cmd {
@@ -93,6 +98,11 @@ async fn main() -> Result<()> {
                 .stderr(std::process::Stdio::null())
                 .spawn();
         }
+        "files" => {
+            let home = std::env::var_os("HOME").map(std::path::PathBuf::from).context("HOME is not set")?;
+            let trash = iliada_bundle::trash::home_trash().context("HOME is not set")?;
+            println!("{}", iliada_control::files::Files::new(&home, &trash)?.run(&args[1..])?);
+        }
         "allow" | "deny" | "forget" => {
             let app = args.get(1).context("which app? (its id, host:<program>, or screen)")?;
             let mut p = ControlPolicy::load(&path);
@@ -108,7 +118,7 @@ async fn main() -> Result<()> {
         }
         _ => {
             eprintln!(
-                "usage: iliada-control [serve | stop | stop-or-lock | status | on | off | allow <app> | deny <app> | forget <app> | note <title> <text>]"
+                "usage: iliada-control [serve | stop | stop-or-lock | status | on | off | allow <app> | deny <app> | forget <app> | note <title> <text> | files <what> ...]"
             );
             std::process::exit(2);
         }

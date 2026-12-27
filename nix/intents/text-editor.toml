@@ -15,10 +15,48 @@ required = true
 name = "new_note"
 title = "Write a note"
 description = "Saves the text as a new note in ~/Documents/Notes (never over another one) and opens it in Text Editor."
-run = ["iliada-control", "note", "{title}", "{text}"]
+run = ["iliada-control", "note", "--", "{title}", "{text}"]
 [intent.params.title]
 description = "A short title; it becomes the file name"
 required = true
 [intent.params.text]
 description = "What the note says"
+required = true
+
+[[intent]]
+name = "read"
+title = "Read a text file"
+description = "What a text file says (notes, lists, CSV, code). Long ones come in pages. Not for PDF or office documents."
+run = ["iliada-control", "files", "read", "--", "{file}", "{page}"]
+wait = true
+[intent.params.file]
+type = "path"
+description = "The file, like ~/Documents/list.txt"
+required = true
+[intent.params.page]
+type = "integer"
+description = "Which page, from 1"
+
+[[intent]]
+name = "write"
+title = "Save a text file"
+description = "Saves the text as a file, without opening it. If there is one already, that version goes to the Trash."
+run = ["iliada-control", "files", "write", "--", "{file}", "{text}"]
+wait = true
+[intent.params.file]
+description = "The file with its folder, like ~/Documents/list.txt"
+required = true
+[intent.params.text]
+required = true
+
+[[intent]]
+name = "append"
+title = "Add to a text file"
+description = "Adds lines at the end of a text file, like one more thing on a list."
+run = ["iliada-control", "files", "append", "--", "{file}", "{text}"]
+wait = true
+[intent.params.file]
+type = "path"
+required = true
+[intent.params.text]
 required = true
