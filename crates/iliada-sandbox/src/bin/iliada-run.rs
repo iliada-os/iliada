@@ -434,7 +434,9 @@ async fn main() -> Result<()> {
     {
         let bridge = me.with_file_name("iliada-browser-bridge");
         let id = bundle.info.id.as_str();
-        match iliada_sandbox::browser::prepare(&run, &spec.data_dir, id, &bundle.info.name, &bridge) {
+        let crx = me.with_file_name("../share/iliada/homer.crx").canonicalize().ok();
+        let add = crx.as_deref().filter(|_| iliada_sandbox::a11y::allowed(&format!("browser:{id}")));
+        match iliada_sandbox::browser::prepare(&run, &spec.data_dir, id, &bundle.info.name, &bridge, add) {
             Ok(line) => spec.grants.homer_line = line,
             Err(e) => eprintln!("iliada-run: Homer cannot reach {id}: {e}"),
         }

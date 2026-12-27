@@ -73,6 +73,13 @@ pub fn wanted(app_id: &str) -> bool {
     policy.enabled && policy.decide(&SystemControl::load(), app_id) != Control::Deny
 }
 
+/// Whether the person has said that Homer may use it.
+pub fn allowed(key: &str) -> bool {
+    use iliada_bundle::control::{Control, ControlPolicy, SystemControl};
+    let policy = ControlPolicy::load_user();
+    policy.enabled && policy.decide(&SystemControl::load(), key) == Control::Allow
+}
+
 /// The accessibility bus's address on this desktop.
 fn bus_address() -> Option<String> {
     if let Ok(a) = std::env::var("AT_SPI_BUS_ADDRESS")

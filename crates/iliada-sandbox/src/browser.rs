@@ -74,7 +74,18 @@ fn manifest_folders(kind: Kind, data: &Path) -> Vec<&'static str> {
 
 /// Makes the folder for this browser and tells the browser about the
 /// helper. Gives back the folder, to be bound at [`GUEST_LINE`].
-pub fn prepare(runtime: &Path, data: &Path, app_id: &str, name: &str, bridge: &Path) -> io::Result<Option<PathBuf>> {
+///
+/// `add`: the signed extension, when the person said that Homer may use this
+/// browser. Chrome installs it by itself, so it is never there unasked, and
+/// goes when they change their mind.
+pub fn prepare(
+    runtime: &Path,
+    data: &Path,
+    app_id: &str,
+    name: &str,
+    bridge: &Path,
+    add: Option<&Path>,
+) -> io::Result<Option<PathBuf>> {
     let Some(kind) = kind(app_id) else { return Ok(None) };
     let browsers = runtime.join("iliada/browsers");
     std::fs::create_dir_all(&browsers)?;
@@ -92,20 +103,85 @@ pub fn prepare(runtime: &Path, data: &Path, app_id: &str, name: &str, bridge: &P
     for folder in manifest_folders(kind, data) {
         Folder::make(data, folder)?.write(&format!("{HOST}.json"), manifest(kind).as_bytes())?;
     }
+    let extensions = Folder::make(&line_path(&browsers, app_id), "extensions")?;
+    extensions.clear()?;
+    if let Some(crx) = add.filter(|_| kind != Kind::Firefox) {
+        let said = serde_json::json!({ "external_crx": crx, "external_version": version() }).to_string();
+        extensions.write(&format!("{CHROME_ID}.json"), said.as_bytes())?;
+    }
     Ok(Some(dir))
+}
+
+fn line_path(browsers: &Path, app_id: &str) -> PathBuf {
+    browsers.join(app_id)
+}
+
+/// The version of the extension that comes with this release.
+fn version() -> String {
+    let m = include_str!("../../iliada-control/extension/manifest.json");
+    let m: serde_json::Value = serde_json::from_str(m).unwrap_or_default();
+    m["version"].as_str().unwrap_or_default().to_owned()
+}
+
+/// Where a browser looks for extensions that came with the computer.
+pub fn extensions_folder(app_id: &str) -> Option<&'static str> {
+    match kind(app_id)? {
+        Kind::Chrome => Some("opt/google/chrome/extensions"),
+        Kind::Chromium => Some("usr/share/chromium/extensions"),
+        Kind::Firefox => None,
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    #[test]
+    fn the_extension_is_added_only_after_a_yes() {
+        let t = tempfile::tempdir().unwrap();
+        for d in ["run", "data"] {
+            std::fs::create_dir_all(t.path().join(d)).unwrap();
+        }
+        let go = |app: &str, add: Option<&Path>| {
+            let dir = prepare(&t.path().join("run"), &t.path().join("data"), app, "B", Path::new("/b"), add);
+            std::fs::read_to_string(dir.unwrap().unwrap().join("extensions").join(format!("{CHROME_ID}.json"))).ok()
+        };
+        let crx = Some(Path::new("/nix/store/x/homer.crx"));
+        assert_eq!(go("org.debian.google-chrome", None), None);
+        let said = go("org.debian.google-chrome", crx).unwrap();
+        assert!(said.contains("/nix/store/x/homer.crx") && said.contains(&version()), "{said}");
+        assert_eq!(go("org.debian.google-chrome", None), None, "gone after a no");
+        assert_eq!(go("org.mozilla.firefox", crx), None);
+    }
+
+    /// The signed file is made by scripts/pack-extension.mjs.
+    #[test]
+    fn the_signed_extension_is_the_one_in_the_sources() {
+        let crx: &[u8] = include_bytes!("../../iliada-control/extension/homer.crx");
+        let sources: [&[u8]; 4] = [
+            include_bytes!("../../iliada-control/extension/manifest.json"),
+            include_bytes!("../../iliada-control/extension/background.js"),
+            include_bytes!("../../iliada-control/extension/homer.js"),
+            include_bytes!("../../iliada-control/src/page.js"),
+        ];
+        for s in sources {
+            assert!(crx.windows(s.len()).any(|w| w == s), "run scripts/pack-extension.mjs");
+        }
+    }
+
     fn made(app: &str, before: &[&str]) -> (tempfile::TempDir, Option<PathBuf>) {
         let t = tempfile::tempdir().unwrap();
         for d in ["run", "data"].iter().chain(before) {
             std::fs::create_dir_all(t.path().join(d)).unwrap();
         }
-        let r =
-            prepare(&t.path().join("run"), &t.path().join("data"), app, "Browser", Path::new("/nix/store/x/bridge"));
+        let r = prepare(
+            &t.path().join("run"),
+            &t.path().join("data"),
+            app,
+            "Browser",
+            Path::new("/nix/store/x/bridge"),
+            None,
+        );
         (t, r.unwrap())
     }
 
@@ -141,8 +217,15 @@ mod tests {
             std::fs::create_dir_all(t.path().join(d)).unwrap();
         }
         std::os::unix::fs::symlink(t.path().join("elsewhere"), t.path().join("data/.config/google-chrome")).unwrap();
-        prepare(&t.path().join("run"), &t.path().join("data"), "org.debian.google-chrome", "Chrome", Path::new("/b"))
-            .unwrap();
+        prepare(
+            &t.path().join("run"),
+            &t.path().join("data"),
+            "org.debian.google-chrome",
+            "Chrome",
+            Path::new("/b"),
+            None,
+        )
+        .unwrap();
         assert_eq!(std::fs::read_dir(t.path().join("elsewhere")).unwrap().count(), 0);
     }
 

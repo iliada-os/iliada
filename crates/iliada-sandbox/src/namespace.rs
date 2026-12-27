@@ -148,6 +148,10 @@ fn bwrap_prefix(spec: &SandboxSpec, host: &HostIsolationConfig, desktop: &HostDe
     // The upstream FHS tree, one top-level entry at a time so the runtime
     // base can supply /lib and /lib64 (the ELF loader) alongside it.
     let (mut has_lib, mut has_bin) = (false, false);
+    let extensions = spec.grants.homer_line.as_ref().and_then(|line| {
+        let inside = PathBuf::from(crate::browser::extensions_folder(spec.app_id.as_str())?);
+        Some((inside, line.join("extensions")))
+    });
     for name in top_level_entries(&root) {
         match name.as_str() {
             "lib" | "lib64" => has_lib = true,
@@ -155,7 +159,15 @@ fn bwrap_prefix(spec: &SandboxSpec, host: &HostIsolationConfig, desktop: &HostDe
             "etc" | "run" | "proc" | "dev" | "tmp" | "home" | "app" | "nix" => continue,
             _ => {}
         }
-        push(&["--ro-bind", &p(&root.join(&name)), &format!("/{name}")]);
+        // The folder of a browser's extensions goes inside one of these, which
+        // cannot be written to: that one is put together from its parts.
+        match &extensions {
+            Some((inside, _)) if inside.starts_with(&name) => bind_around(&root, inside, &mut push),
+            _ => push(&["--ro-bind", &p(&root.join(&name)), &format!("/{name}")]),
+        }
+    }
+    if let Some((inside, from)) = &extensions {
+        push(&["--ro-bind", &p(from), &format!("/{}", inside.display())]);
     }
     // /etc is composed: upstream entries plus host fonts.
     push(&["--dir", "/etc"]);
@@ -305,6 +317,29 @@ fn bwrap_prefix(spec: &SandboxSpec, host: &HostIsolationConfig, desktop: &HostDe
     }
     push(&["--"]);
     a
+}
+
+/// Binds everything on the way to `inside` and beside it, but not `inside`
+/// itself, which is made as an empty place for something else.
+fn bind_around(root: &Path, inside: &Path, push: &mut impl FnMut(&[&str])) {
+    let mut at = PathBuf::new();
+    let mut parts = inside.components().peekable();
+    while let Some(part) = parts.next() {
+        at.push(part);
+        push(&["--dir", &format!("/{}", at.display())]);
+        let Some(next) = parts.peek() else { break };
+        for name in top_level_entries(&root.join(&at)) {
+            if next.as_os_str() != name.as_str() {
+                let one = at.join(&name);
+                let (from, to) = (root.join(&one), format!("/{}", one.display()));
+                // A link points to a place inside the sandbox.
+                match std::fs::read_link(&from) {
+                    Ok(target) => push(&["--symlink", &target.display().to_string(), &to]),
+                    Err(_) => push(&["--ro-bind", &from.display().to_string(), &to]),
+                }
+            }
+        }
+    }
 }
 
 fn identity_dir(base: &Path) -> PathBuf {
@@ -474,6 +509,32 @@ mod tests {
 
     fn after<'a>(args: &'a [String], flag: &str, src: &str) -> Option<&'a str> {
         args.windows(3).find(|w| w[0] == flag && w[1] == src).map(|w| w[2].as_str())
+    }
+
+    #[test]
+    fn a_place_is_made_inside_a_folder_that_cannot_change() {
+        let t = tempfile::tempdir().unwrap();
+        for f in ["opt/google/chrome/locales", "opt/google/other", "opt/more", "opt/google/chrome/extensions/old"] {
+            std::fs::create_dir_all(t.path().join(f)).unwrap();
+        }
+        std::os::unix::fs::symlink("/usr/bin/x", t.path().join("opt/google/chrome/link")).unwrap();
+        let mut got = Vec::new();
+        bind_around(t.path(), Path::new("opt/google/chrome/extensions"), &mut |a: &[&str]| {
+            got.push(format!("{} {}", a[0], a[a.len() - 1]));
+        });
+        assert_eq!(
+            got,
+            [
+                "--dir /opt",
+                "--ro-bind /opt/more",
+                "--dir /opt/google",
+                "--ro-bind /opt/google/other",
+                "--dir /opt/google/chrome",
+                "--symlink /opt/google/chrome/link",
+                "--ro-bind /opt/google/chrome/locales",
+                "--dir /opt/google/chrome/extensions",
+            ]
+        );
     }
 
     #[test]

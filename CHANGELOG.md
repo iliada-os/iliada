@@ -23,6 +23,11 @@
   text files and lists, at once and without their windows. Hidden files stay
   out of his reach, nothing is written over, and he asks before he moves
   something to the Trash.
+- Homer can use the browser you use, where you are signed in: "what did the
+  bank write me?". He asks once, and Chrome gets his extension the next time
+  it opens. He reads pages without taking pictures of them, never sees private
+  windows, never types passwords, and asks before he sends, buys, posts or
+  deletes. Firefox follows.
 - `iliada do` does from the Terminal what Homer can do for you, by name or in
   plain words (`iliada do light mode`, `iliada do files_find words=invoice`),
   and `iliada see` shows what is open and

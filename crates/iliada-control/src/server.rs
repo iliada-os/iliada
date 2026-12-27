@@ -802,7 +802,15 @@ impl Server {
             let wanted = s(input, "browser");
             let b =
                 all.iter().find(|b| b.is_called(wanted)).or_else(|| all.first().filter(|_| wanted == everyday::MINE));
-            (b.cloned().ok_or_else(|| Fail::Refuse(everyday::NOT_THERE.into()))?, 0)
+            let Some(b) = b.cloned() else {
+                let (id, name) = everyday::can_be_added(&installed_apps(), wanted)
+                    .ok_or_else(|| Fail::Refuse(everyday::NOT_THERE.into()))?;
+                let who = AppRef { key: everyday::key(&id), name: format!("{name}, where you are signed in") };
+                // Remembered in any mode: the extension stays.
+                self.gate(st, &Ctx { ask_mode: false, ..ctx.clone() }, tool, input, &who, None)?;
+                return Ok((who, Out::text(everyday::starts_with_it(&name))));
+            };
+            (b, 0)
         } else {
             return Err(Fail::Error(anyhow::anyhow!("say which tab: call browser_tabs first")));
         };
@@ -1009,6 +1017,14 @@ pub fn page_text(v: &Value) -> String {
     text
 }
 
+/// Every app in Applications: its id and its name.
+fn installed_apps() -> Vec<(String, String)> {
+    let apps = std::fs::read_dir("/Applications").into_iter().flatten().flatten();
+    apps.filter_map(|e| iliada_bundle::Bundle::open(e.path()).ok())
+        .map(|b| (b.info.id.as_str().to_owned(), b.info.name))
+        .collect()
+}
+
 /// Google Chrome (or Chromium) in Applications.
 fn find_chrome() -> Option<iliada_bundle::Bundle> {
     let mut found: Vec<iliada_bundle::Bundle> = std::fs::read_dir("/Applications")
@@ -1087,6 +1103,7 @@ mod tests {
             chrome,
             banner: None,
             a11y_map: Some(dir.join("a11y")),
+            browsers: None,
         })
     }
 

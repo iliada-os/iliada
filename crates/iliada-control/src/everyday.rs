@@ -38,6 +38,24 @@ pub const MINE: &str = "mine";
 pub const NOT_THERE: &str = "The person's own browser is not open, or does not have the \"Homer for Iliada\" \
 extension yet. Use Homer's own window (leave out browser), or ask the person to open their browser and add it.";
 
+/// Said when the person has just let Homer use a browser that has not got the
+/// extension yet: it gets it when it starts.
+pub fn starts_with_it(name: &str) -> String {
+    format!(
+        "The person let you use their {name}. It gets Homer's extension the next time it opens: if it is open now, \
+         ask them to close it (their tabs come back) and open it again; if not, open it. Then try again."
+    )
+}
+
+/// The browser in Applications that Iliada can add the extension to (Chrome
+/// takes it from the computer; Firefox only from Mozilla).
+pub fn can_be_added(apps: &[(String, String)], wanted: &str) -> Option<(String, String)> {
+    let of = |n: &str| {
+        apps.iter().find(|(id, _)| short_name(id) == n && (wanted == MINE || wanted.eq_ignore_ascii_case(n))).cloned()
+    };
+    of("chrome").or_else(|| of("chromium"))
+}
+
 /// Whether a request is about the person's own browser: by its tab, or
 /// because it says so.
 pub fn meant(input: &Value) -> bool {
@@ -321,6 +339,19 @@ mod tests {
             "unknown: Click a button on a.b"
         );
         assert_eq!(of(json!({ "label": "Inbox", "says": "Inbox", "button": true })), None);
+    }
+
+    #[test]
+    fn chrome_is_the_one_that_can_get_the_extension() {
+        let apps: Vec<(String, String)> = ["org.mozilla.firefox", "org.debian.chromium", "org.debian.google-chrome"]
+            .map(|i| (i.to_owned(), i.to_owned()))
+            .into();
+        let of = |n: usize, wanted| can_be_added(&apps[..n], wanted).map(|a| a.0);
+        assert_eq!(of(3, MINE).unwrap(), "org.debian.google-chrome");
+        assert_eq!(of(2, MINE).unwrap(), "org.debian.chromium");
+        assert_eq!(of(3, "Chromium").unwrap(), "org.debian.chromium");
+        assert_eq!(of(3, "firefox"), None);
+        assert_eq!(of(1, MINE), None);
     }
 
     #[test]
