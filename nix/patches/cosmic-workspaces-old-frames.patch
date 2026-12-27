@@ -291,10 +291,10 @@ index b9692e0..4ef81eb 100644
 +    }
 +}
 diff --git a/src/main.rs b/src/main.rs
-index 4ba8e05..5c661a8 100644
+index 4ba8e05..4c1d645 100644
 --- a/src/main.rs
 +++ b/src/main.rs
-@@ -243,6 +243,19 @@ impl Toplevels {
+@@ -243,6 +243,25 @@ impl Toplevels {
      }
  }
  
@@ -311,10 +311,16 @@ index 4ba8e05..5c661a8 100644
 +    visible && (surfaces > 0 || screens == 0)
 +}
 +
++/// Whether pictures that are not needed any more can go: not while it still
++/// closes. Its last frame showed empty workspaces and windows.
++fn lets_go_of_pictures(visible: bool, surfaces: usize) -> bool {
++    visible || surfaces == 0
++}
++
  impl App {
      fn create_surface(&mut self, output: wl_output::WlOutput) -> Task<cosmic::Action<Msg>> {
          let id = SurfaceId::unique();
-@@ -286,7 +299,7 @@ impl App {
+@@ -286,7 +305,7 @@ impl App {
      }
  
      fn toggle(&mut self) -> Task<cosmic::Action<Msg>> {
@@ -323,7 +329,7 @@ index 4ba8e05..5c661a8 100644
              self.hide()
          } else {
              self.show()
-@@ -294,7 +307,7 @@ impl App {
+@@ -294,7 +313,7 @@ impl App {
      }
  
      fn show(&mut self) -> Task<cosmic::Action<Msg>> {
@@ -332,10 +338,37 @@ index 4ba8e05..5c661a8 100644
              self.visible = true;
              let outputs = self.outputs.clone();
              let cmd = Task::batch(
-@@ -618,6 +631,11 @@ impl Application for App {
+@@ -385,14 +404,16 @@ impl App {
+ 
+         // Drop `CaptureImage` for workspaces and toplevels not matching new
+         // filter.
+-        for workspace in &mut self.workspaces.0 {
+-            if !capture_filter.workspace_outputs_matches(&workspace.outputs) {
+-                workspace.img = None;
++        if lets_go_of_pictures(self.visible, self.layer_surfaces.len()) {
++            for workspace in &mut self.workspaces.0 {
++                if !capture_filter.workspace_outputs_matches(&workspace.outputs) {
++                    workspace.img = None;
++                }
+             }
+-        }
+-        for toplevel in &mut self.toplevels.0 {
+-            if !capture_filter.toplevel_matches(&toplevel.info) {
+-                toplevel.img = None;
++            for toplevel in &mut self.toplevels.0 {
++                if !capture_filter.toplevel_matches(&toplevel.info) {
++                    toplevel.img = None;
++                }
+             }
+         }
+ 
+@@ -618,6 +639,14 @@ impl Application for App {
                      }
                      self.sub_ctr += 1;
                      self.rects.retain(|k, _| k.id != id);
++                    if !self.visible && self.layer_surfaces.is_empty() {
++                        self.update_capture_filter();
++                    }
 +                    if self.visible
 +                        && !stays_open(true, self.layer_surfaces.len(), self.outputs.len())
 +                    {
@@ -344,7 +377,7 @@ index 4ba8e05..5c661a8 100644
                  }
                  _ => {}
              },
-@@ -1217,3 +1235,27 @@ pub fn main() -> iced::Result {
+@@ -1217,3 +1246,35 @@ pub fn main() -> iced::Result {
          Args::parse(),
      )
  }
@@ -361,6 +394,14 @@ index 4ba8e05..5c661a8 100644
 +        assert!(!is_open(true, 0));
 +        // Closing, its surface about to go: the click opens it again.
 +        assert!(!is_open(false, 1));
++    }
++
++    #[test]
++    fn pictures_stay_until_it_is_gone() {
++        assert!(!lets_go_of_pictures(false, 1));
++        assert!(lets_go_of_pictures(false, 0));
++        // Open: those of another workspace go.
++        assert!(lets_go_of_pictures(true, 1));
 +    }
 +
 +    #[test]

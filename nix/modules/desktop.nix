@@ -170,7 +170,8 @@ in
         # leaves, also when a menu above it closed. The bar's icons stayed lit.
         patchHover = patchLibcosmicWith ../patches/libcosmic-button-hover.patch;
         # Apps now and then crashed as they closed, or as their last window did,
-        # and filled the log when the desktop was gone.
+        # and filled the log when the desktop was gone. Every program with this
+        # toolkit needs it (the system-desktop test looks for one without).
         patchQuietExit = pkg: pkg.overrideAttrs (old: {
           postPatch = (old.postPatch or "") + ''
             iw=
@@ -358,6 +359,8 @@ in
         cosmic-app-library = patchQuietExit (patchHover (prev.cosmic-app-library.overrideAttrs (old: {
           patches = (old.patches or [ ]) ++ [ ../patches/cosmic-app-library-alphabet.patch ];
         })));
+        cosmic-launcher = patchQuietExit prev.cosmic-launcher;
+        cosmic-osk = patchQuietExit prev.cosmic-osk;
         cosmic-notifications = patchQuietExit (prev.cosmic-notifications.overrideAttrs (old: {
           patches = (old.patches or [ ]) ++ [
             ../patches/cosmic-notifications-iliada.patch

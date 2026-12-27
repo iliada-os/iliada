@@ -62,6 +62,17 @@
     EACH = "for p in /proc/[0-9]*; do case \"''${p#/proc/}\" in \"$$\"|\"$PPID\"|\"$BASHPID\") continue;; esac; "
     PROCS = EACH + "tr '\\0' ' ' < $p/cmdline 2>/dev/null; echo; done | grep -v '^grep '"
 
+    def screen(name):
+        """What is on the screen now, one byte for red, green and blue each."""
+        picture = machine.state_dir / f"{name}.ppm"
+        machine.send_monitor_command(f"screendump {picture}")
+        return picture.read_bytes()
+
+    def changed(before, after):
+        """How much of the screen is different, from 0 to 1."""
+        assert len(before) == len(after), "the screen's size changed"
+        return sum(a != b for a, b in zip(before[::30], after[::30])) / len(before[::30])
+
     def running(pattern):
         """How many processes have a command line matching `pattern` (grep -E).
 
@@ -264,6 +275,35 @@
         # while it was in use: memory was damaged, and a crash came later.
         threads = session("cat /proc/$(busctl --user status com.system76.CosmicWorkspaces | grep ^PID= | cut -d= -f2)/task/*/comm")
         assert "smithay-clip" in threads, f"the clipboard's connection ended with the window: {threads}"
+
+    # On a busy computer closing and opening again overlap: it stayed on the
+    # screen, empty, over every window, and no key or click closed it.
+    with subtest("Workspaces closes, also when the computer is busy"):
+        machine.send_key("esc")
+        machine.sleep(2)
+        quick = workspaces.replace("busctl", "busctl --expect-reply=no")
+        before = screen("before")
+        session(f"{workspaces} Show; sleep 3")
+        assert changed(before, screen("open")) > 0.05, "Workspaces did not open"
+        session(
+            "pid=$(busctl --user status com.system76.CosmicWorkspaces | grep ^PID= | cut -d= -f2); "
+            f"{workspaces} Show; sleep 2; for round in 1 2 3; do kill -STOP $pid; "
+            f"for i in 1 2 3; do {quick} Hide; {quick} Show; done; kill -CONT $pid; sleep 2; done; "
+            f"{workspaces} Hide; sleep 3"
+        )
+        left = changed(before, screen("closed"))
+        assert left < 0.03, f"{left:.0%} of the screen is not as it was before"
+
+    # Every program with this toolkit has the patch: without it, one fills the
+    # log by itself when the desktop is gone.
+    with subtest("No program was left out of the patch for a quiet end"):
+        unpatched = machine.succeed(
+            "for f in /run/current-system/sw/bin/* /run/current-system/sw/libexec/* /proc/[0-9]*/exe; do "
+            "r=$(readlink -f $f) || continue; echo $r; echo ''${r%/*}/.''${r##*/}-wrapped; done | sort -u"
+            " | while read -r f; do [ -f \"$f\" ] && echo \"$f\"; done"
+            " | xargs grep -lF 'SCTK dispatch error: ' || true"
+        )
+        assert not unpatched.strip(), unpatched
 
     # Last: every open window goes with it.
     with subtest("Search finds windows again after the desktop restarted"):

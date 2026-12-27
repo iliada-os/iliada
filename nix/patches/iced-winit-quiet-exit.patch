@@ -1,8 +1,16 @@
 diff --git a/src/clipboard.rs b/src/clipboard.rs
-index 2c9e4a3..8a8cf97 100644
+index 2c9e4a3..dacd936 100644
 --- a/src/clipboard.rs
 +++ b/src/clipboard.rs
-@@ -33,9 +33,69 @@ pub(crate) struct StartDnd {
+@@ -10,6 +10,7 @@ use crate::core::clipboard::{DndSource, DynIconSurface};
+ use log::trace;
+ use std::sync::Arc;
+ use winit::dpi::LogicalSize;
++use winit::raw_window_handle::{HandleError, HasWindowHandle, WindowHandle};
+ use winit::window::{Window, WindowId};
+ 
+ use dnd::{DndAction, DndDestinationRectangle, DndSurface, Icon};
+@@ -33,9 +34,91 @@ pub(crate) struct StartDnd {
      pub(crate) actions: DndAction,
  }
  
@@ -66,6 +74,28 @@ index 2c9e4a3..8a8cf97 100644
 +    }
 +}
 +
++/// Iliada: a window something may be dropped on, as the clipboard knows it.
++/// The clipboard outlives windows, and a window it held on to stayed on the
++/// screen, or kept the keyboard, after it was closed.
++pub(crate) struct Lent<W: ?Sized>(std::sync::Weak<W>);
++
++impl<W: ?Sized> Lent<W> {
++    pub(crate) fn new(window: &Arc<W>) -> Self {
++        Self(Arc::downgrade(window))
++    }
++}
++
++impl<W: HasWindowHandle + ?Sized> HasWindowHandle for Lent<W> {
++    fn window_handle(&self) -> Result<WindowHandle<'_>, HandleError> {
++        let window = self.0.upgrade().ok_or(HandleError::Unavailable)?;
++        let raw = window.window_handle()?.as_raw();
++        // SAFETY: windows are closed on the thread that asks here (to say
++        // where the window is, or to find it again), and not in between.
++        #[allow(unsafe_code)]
++        Ok(unsafe { WindowHandle::borrow_raw(raw) })
++    }
++}
++
  enum State {
      Connected {
 -        clipboard: window_clipboard::Clipboard,
@@ -73,7 +103,7 @@ index 2c9e4a3..8a8cf97 100644
          sender: ControlSender,
          // Held until drop to satisfy the safety invariants of
          // `window_clipboard::Clipboard`.
-@@ -81,16 +141,19 @@ impl Clipboard {
+@@ -81,16 +164,19 @@ impl Clipboard {
          sender: ControlSender,
      ) -> Clipboard {
          #[allow(unsafe_code)]
@@ -103,16 +133,39 @@ index 2c9e4a3..8a8cf97 100644
  
          #[cfg(wayland_platform)]
          if let State::Connected { clipboard, .. } = &state {
-@@ -484,3 +547,31 @@ impl crate::core::Clipboard for Clipboard {
+@@ -124,6 +210,17 @@ impl Clipboard {
+         }
+     }
+ 
++    /// Iliada: its window closed: copy, paste and drag go on in the next one.
++    pub(crate) fn pass_on(&mut self, next: Option<Arc<dyn Window>>) {
++        if let (State::Connected { window, .. }, Some(next)) =
++            (&mut self.state, next)
++        {
++            *window = next;
++        } else {
++            *self = Self::unconnected();
++        }
++    }
++
+     pub(crate) fn get_queued(&mut self) -> Vec<StartDnd> {
+         match &mut self.state {
+             State::Connected { queued_events, .. } => {
+@@ -484,3 +581,63 @@ impl crate::core::Clipboard for Clipboard {
          *logical_size = Some(LogicalSize::new(width, height));
      }
  }
 +
 +#[cfg(test)]
 +mod iliada_tests {
-+    use super::Shelf;
++    use super::{Lent, Shelf};
 +    use std::cell::Cell;
 +    use std::rc::Rc;
++    use std::sync::Arc;
++    use winit::raw_window_handle::{
++        HandleError, HasWindowHandle, RawWindowHandle, WaylandWindowHandle,
++        WindowHandle,
++    };
 +
 +    struct Connection(Rc<Cell<u32>>);
 +
@@ -134,9 +187,49 @@ index 2c9e4a3..8a8cf97 100644
 +        drop(shelf);
 +        assert_eq!(closed.get(), 0);
 +    }
++
++    struct Window(u8);
++
++    impl HasWindowHandle for Window {
++        fn window_handle(&self) -> Result<WindowHandle<'_>, HandleError> {
++            let raw = WaylandWindowHandle::new(
++                std::ptr::NonNull::from(&self.0).cast(),
++            );
++            #[allow(unsafe_code)]
++            Ok(unsafe {
++                WindowHandle::borrow_raw(RawWindowHandle::Wayland(raw))
++            })
++        }
++    }
++
++    #[test]
++    fn a_place_to_drop_on_does_not_keep_its_window_open() {
++        let window = Arc::new(Window(1));
++        let place = Lent::new(&window);
++        assert!(place.window_handle().is_ok_and(|place| {
++            window.window_handle().is_ok_and(|window| place == window)
++        }));
++        let gone = Arc::downgrade(&window);
++        drop(window);
++        assert!(gone.upgrade().is_none());
++        assert!(place.window_handle().is_err());
++    }
 +}
+diff --git a/src/lib.rs b/src/lib.rs
+index dd1ca38..2d75880 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -2023,7 +2023,7 @@ where
+     if new_dnd_rectangles_count > 0 || prev_dnd_destination_rectangles_count > 0
+     {
+         clipboard.register_dnd_destination(
+-            DndSurface(Arc::new(Box::new(raw.clone()))),
++            DndSurface(Arc::new(crate::clipboard::Lent::new(&raw))),
+             dnd_rectangles.into_rectangles(),
+         );
+     }
 diff --git a/src/platform_specific/wayland/event_loop/mod.rs b/src/platform_specific/wayland/event_loop/mod.rs
-index 01bd751..7ad4889 100644
+index 01bd751..2df9799 100644
 --- a/src/platform_specific/wayland/event_loop/mod.rs
 +++ b/src/platform_specific/wayland/event_loop/mod.rs
 @@ -88,6 +88,11 @@ impl SctkEventLoop {
@@ -163,10 +256,14 @@ index 01bd751..7ad4889 100644
                                  return Ok(());
                              }
                          }
-@@ -517,6 +527,13 @@ impl SctkEventLoop {
+@@ -516,7 +526,16 @@ impl SctkEventLoop {
+                     if let Err(err) =
                          state.event_loop.dispatch(None, &mut state.state)
                      {
-                         log::error!("SCTK dispatch error: {err}");
+-                        log::error!("SCTK dispatch error: {err}");
++                        log::error!(
++                            "SCTK dispatch error, trying again soon: {err}"
++                        );
 +                        // Iliada: when the desktop is gone, every try fails
 +                        // at once, until the app has ended. Without a pause
 +                        // the apps wrote tens of thousands of lines a second
@@ -177,3 +274,46 @@ index 01bd751..7ad4889 100644
                      }
                      let had_events = !state.state.sctk_events.is_empty();
                      let mut wake_up = had_events;
+diff --git a/src/platform_specific/wayland/sctk_event.rs b/src/platform_specific/wayland/sctk_event.rs
+index b96f176..79fd554 100755
+--- a/src/platform_specific/wayland/sctk_event.rs
++++ b/src/platform_specific/wayland/sctk_event.rs
+@@ -737,7 +737,11 @@ impl SctkEvent {
+                                 .window_id()
+                                 .is_some_and(|id| w.raw.id() == id)
+                             {
+-                                *clipboard = Clipboard::unconnected();
++                                clipboard.pass_on(
++                                    window_manager
++                                        .first()
++                                        .map(|w| w.raw.clone()),
++                                );
+                             }
+                         }
+                         events.push((
+@@ -954,7 +958,11 @@ impl SctkEvent {
+                                         .window_id()
+                                         .is_some_and(|id| w.raw.id() == id)
+                                     {
+-                                        *clipboard = Clipboard::unconnected();
++                                        clipboard.pass_on(
++                                            window_manager
++                                                .first()
++                                                .map(|w| w.raw.clone()),
++                                        );
+                                     }
+                                 }
+                                 _ = user_interfaces.remove(&id.inner());
+@@ -1700,7 +1708,11 @@ impl SctkEvent {
+                                 .window_id()
+                                 .is_some_and(|id| w.raw.id() == id)
+                             {
+-                                *clipboard = Clipboard::unconnected();
++                                clipboard.pass_on(
++                                    window_manager
++                                        .first()
++                                        .map(|w| w.raw.clone()),
++                                );
+                             }
+                         }
+                         events.push((
