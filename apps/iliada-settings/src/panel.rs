@@ -879,6 +879,19 @@ impl Panel {
                             section = section.add(permission_control(&app.id, e, key.label()));
                         }
                     }
+                    if let Some(own) = app.own_browsing() {
+                        let r = self.policy.report(&own);
+                        let e = r.get(Key::ControlledByHomer);
+                        let id = own.id.clone();
+                        section = section.add(
+                            settings::item::builder(fl!("homer-own-browsing"))
+                                .description(fl!("homer-own-browsing-desc", name = app.name.clone()))
+                                .toggler(e.setting == Value::Allow, move |on| {
+                                    let v = if on { Value::Allow } else { Value::Deny };
+                                    Message::Permission(id.clone(), Key::ControlledByHomer, v)
+                                }),
+                        );
+                    }
                     let loose: Vec<String> =
                         Key::ALL.into_iter().filter(|k| !r.get(*k).enforced).map(|k| k.phrase()).collect();
                     if !loose.is_empty() {
@@ -2137,7 +2150,8 @@ impl Panel {
                 }
             }
             Message::Permission(app, key, value) => {
-                if let Some(f) = self.programs.iter().find(|a| a.id == app).cloned() {
+                let own = || self.programs.iter().filter_map(AppFacts::own_browsing).find(|a| a.id == app);
+                if let Some(f) = self.programs.iter().find(|a| a.id == app).cloned().or_else(own) {
                     let programs = self.programs.clone();
                     if let Err(e) = self.policy.edit(&programs, |p| p.set(&f, key, value)) {
                         self.error = Some(fl!("save-failed", error = e.to_string()));

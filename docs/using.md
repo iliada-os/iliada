@@ -208,8 +208,9 @@ needs your accounts ("what did the bank write me?", "sum up this page"), he
 asks to use the browser you use, once. Say yes, and Chrome gets his
 extension the next time it opens. He reads pages at once, and asks before he
 sends, buys, posts or deletes anything. He never sees private windows and
-never types passwords. Firefox is not ready yet. To take it back, set Chrome's
-answer to No in Settings → Homer → Use other apps.
+never types passwords. Firefox is not ready yet. To allow it or take it back
+yourself: Settings → Privacy → Google Chrome → **Homer where you are signed
+in**.
 
 **Homer mode in the Terminal**: press **Ctrl+O** at the prompt (or type
 `homer`) and Homer works in the folder you are in: "why does the build

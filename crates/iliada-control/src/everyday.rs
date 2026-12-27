@@ -15,6 +15,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
+use iliada_bundle::policy::OWN_BROWSING;
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::sync::{mpsc, oneshot};
@@ -24,11 +25,11 @@ const LARGEST: u64 = 8 * 1024 * 1024;
 
 /// The person's answer about their own browser, apart from Homer's window.
 pub fn key(app: &str) -> String {
-    format!("browser:{app}")
+    format!("{OWN_BROWSING}{app}")
 }
 
 pub fn is_key(key: &str) -> bool {
-    key.starts_with("browser:")
+    key.starts_with(OWN_BROWSING)
 }
 
 /// How a tool asks for the person's own browser, whichever it is.
