@@ -82,6 +82,8 @@
 - An app that Homer or `iliada remove` removes goes to the Trash, as from
   agora: it closes, its data goes with it, and you can put it back. It was
   deleted on the spot and stayed open.
+- Homer and `iliada see` know when an app waits for your answer about a
+  permission, and the question goes away when the app that asked is gone.
 
 ## 0.2.20 (2026-12-26)
 

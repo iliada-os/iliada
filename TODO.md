@@ -89,11 +89,6 @@ they belong; keep each one short enough to act on.
   app when one is open already (LibreOffice, Firefox). Hand it over through
   the document portal (`/run/user/<id>/doc/by-app/<app>`), so the open copy
   gets it.
-- `iliada see` does not say that a permission question is open, so Homer
-  cannot tell that an app waits for an answer. The question also stays when
-  the app that asked is gone.
-- Searching Settings for the wallpaper shows its preview black until the
-  page itself has been opened.
 - With the Notifications panel open, the edge of a banner shows behind it.
   Banners should go away when the panel opens.
 - The clock once ignored a click right after three notifications came in.

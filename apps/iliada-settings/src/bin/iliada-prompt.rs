@@ -14,6 +14,7 @@
 //! behind another window, and no app can cover it.
 
 use std::path::PathBuf;
+use std::time::Duration;
 
 use cosmic::app::{Settings, Task};
 use cosmic::iced::platform_specific::runtime::wayland::layer_surface::{IcedOutput, SctkLayerSurfaceSettings};
@@ -135,12 +136,27 @@ fn height(a: &Ask) -> f32 {
     (250.0 + 30.0 * title + 20.0 * purpose).clamp(320.0, 640.0)
 }
 
+/// Returns once `there` says no.
+fn wait_while(mut there: impl FnMut() -> bool, look_every: Duration) {
+    while there() {
+        std::thread::sleep(look_every);
+    }
+}
+
 fn main() {
     let Some(mut ask) = parse() else {
         eprintln!("usage: iliada-prompt --app NAME (--wants TEXT [--purpose TEXT] | --notice TEXT) [--icon PATH]");
         std::process::exit(2);
     };
     ask.purpose = purpose(&ask.purpose);
+    if !ask.wants.is_empty() {
+        // Whoever asked waits for the answer. Gone, nobody needs it.
+        let asker = std::os::unix::process::parent_id();
+        std::thread::spawn(move || {
+            wait_while(|| std::os::unix::process::parent_id() == asker, Duration::from_millis(500));
+            std::process::exit(2);
+        });
+    }
     let settings = Settings::default().no_main_window(true).exit_on_close(false);
     let _ = cosmic::app::run::<App>(settings, ask);
     // Closed without an answer.
@@ -252,6 +268,19 @@ impl App {
 mod tests {
     use super::*;
     use iliada_types::{Capability, ClipboardAccess, FileScope, KnownDir, LocationPrecision};
+
+    #[test]
+    fn a_question_ends_when_nobody_waits_for_the_answer() {
+        let mut looks = 0;
+        wait_while(
+            || {
+                looks += 1;
+                looks < 4
+            },
+            Duration::ZERO,
+        );
+        assert_eq!(looks, 4);
+    }
 
     #[test]
     fn every_capability_has_words_in_each_language() {

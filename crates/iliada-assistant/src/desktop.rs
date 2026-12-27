@@ -245,11 +245,45 @@ pub async fn see(v: &mut Value) {
             v[k] = x;
         }
     };
+    let questions = open_questions();
+    add("waiting_for_the_persons_answer", (!questions.is_empty()).then(|| json!(questions)));
     add("wifi", wifi);
     add("bluetooth", bluetooth.map(|on| json!(if on { "on" } else { "off" })));
     add("brightness_percent", steps.map(|s| json!(percent_of(s))));
     add("media", media);
     add("battery", battery);
+}
+
+/// The permission question a program with these arguments shows
+/// (`iliada-prompt --app GIMP --wants "use your camera" ...`): its app has not
+/// started yet, and waits for the person.
+fn question(args: &[&str]) -> Option<String> {
+    let program = args.first()?.rsplit('/').next()?;
+    if program.trim_matches('.').trim_end_matches("-wrapped") != "iliada-prompt" {
+        return None;
+    }
+    let after = |name: &str| args.iter().position(|a| *a == name).and_then(|i| args.get(i + 1));
+    let text: String = format!("{} wants to {}", after("--app")?, after("--wants")?)
+        .chars()
+        .map(|c| if c.is_control() || matches!(c, '<' | '>') { ' ' } else { c })
+        .take(160)
+        .collect();
+    Some(text)
+}
+
+fn open_questions() -> Vec<String> {
+    // Not a program inside an app's sandbox that only calls itself so.
+    let here = std::fs::read_link("/proc/self/ns/user").ok();
+    let programs = std::fs::read_dir("/proc").into_iter().flatten().flatten();
+    programs
+        .filter(|p| p.file_name().to_string_lossy().bytes().all(|b| b.is_ascii_digit()))
+        .filter_map(|p| {
+            let line = std::fs::read(p.path().join("cmdline")).ok()?;
+            let line = String::from_utf8_lossy(&line);
+            let asks = question(&line.trim_end_matches('\0').split('\0').collect::<Vec<_>>())?;
+            (std::fs::read_link(p.path().join("ns/user")).ok() == here).then_some(asks)
+        })
+        .collect()
 }
 
 /// The windows to change: every window of `app` when minimizing, else the
@@ -374,6 +408,18 @@ async fn session(input: &Value) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_open_permission_question_is_seen() {
+        let asks = ["iliada-prompt", "--app", "Firefox", "--wants", "access your Downloads folder", "--purpose", "x"];
+        assert_eq!(question(&asks).as_deref(), Some("Firefox wants to access your Downloads folder"));
+        let wrapped = ["/nix/store/x/bin/.iliada-prompt-wrapped", "--app", "A<b>", "--wants", "play sound"];
+        assert_eq!(question(&wrapped).as_deref(), Some("A b  wants to play sound"));
+        // Something to read, not a question; and other programs.
+        assert_eq!(question(&["iliada-prompt", "--app", "Firefox", "--notice", "Broken"]), None);
+        assert_eq!(question(&["cat", "--app", "Firefox", "--wants", "play sound"]), None);
+        assert_eq!(question(&[""]), None);
+    }
 
     #[test]
     fn wifi_is_read_from_network_manager() {
