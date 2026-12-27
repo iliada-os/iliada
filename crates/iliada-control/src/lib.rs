@@ -1,7 +1,7 @@
 //! Homer's hands: how the assistant reads and uses other apps.
 //!
 //! One user service (`iliada-control`) is the only way Homer touches another
-//! app. It has four ways in, from the most exact to the most general:
+//! app. It has a few ways in, from the most exact to the most general:
 //!
 //! 1. **Accessibility** (`a11y.rs`): the app's own description of its
 //!    window (AT-SPI): buttons, fields, menus, with ids Homer acts on.
@@ -10,7 +10,9 @@
 //!    nothing.
 //! 3. **Chrome** (`chrome.rs`): Homer's own Chrome window over the DevTools
 //!    protocol on a private pipe: tabs, pages, forms, Google Docs.
-//! 4. **App intents** live in the assistant (they are commands an app
+//! 4. **The person's own browser** (`everyday.rs`), signed in, through the
+//!    "Homer for Iliada" extension, when they added it.
+//! 5. **App intents** live in the assistant (they are commands an app
 //!    declares, not control of its window).
 //!
 //! Every request passes the same gate (`server.rs`): the person's per-app
@@ -22,6 +24,7 @@
 
 pub mod a11y;
 pub mod chrome;
+pub mod everyday;
 pub mod files;
 pub mod input;
 pub mod note;

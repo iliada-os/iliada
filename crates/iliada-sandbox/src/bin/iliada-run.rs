@@ -425,6 +425,20 @@ async fn main() -> Result<()> {
         _ => None,
     };
     spec.grants.a11y = _a11y.as_ref().map(|p| p.socket.clone());
+    // The person's own browser, for the "Homer for Iliada" extension.
+    if spec.display.is_some()
+        && tier == IsolationTier::Namespace
+        && iliada_sandbox::a11y::wanted(&format!("browser:{}", bundle.info.id))
+        && let Some(run) = runtime_dir()
+        && let Ok(me) = std::env::current_exe()
+    {
+        let bridge = me.with_file_name("iliada-browser-bridge");
+        let id = bundle.info.id.as_str();
+        match iliada_sandbox::browser::prepare(&run, &spec.data_dir, id, &bundle.info.name, &bridge) {
+            Ok(line) => spec.grants.homer_line = line,
+            Err(e) => eprintln!("iliada-run: Homer cannot reach {id}: {e}"),
+        }
+    }
     spec.env.extend(bundle.info.env.iter().map(|(k, v)| (k.clone(), v.clone())));
     // Search (and anyone else who started this app) may have asked the
     // compositor to bring the new window forward. The sandbox starts empty,

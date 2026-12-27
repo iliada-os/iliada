@@ -18,6 +18,7 @@
 
 pub mod a11y;
 pub mod appdir;
+pub mod browser;
 pub mod cloud_hypervisor;
 pub mod host;
 pub mod look;
@@ -96,6 +97,8 @@ pub struct Grants {
     /// A filtered proxy to the accessibility bus (`a11y.rs`): screen
     /// readers and Homer can read the app's controls.
     pub a11y: Option<PathBuf>,
+    /// A browser's folder with its line to Homer (`browser.rs`).
+    pub homer_line: Option<PathBuf>,
 }
 
 impl Grants {

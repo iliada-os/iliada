@@ -16,7 +16,8 @@ fn obj(props: Value, required: &[&str]) -> Value {
 
 /// `(name, description, schema, changes something)`.
 pub fn tools() -> Vec<(&'static str, &'static str, Value, bool)> {
-    let tab = || json!({ "type": "string", "description": "Tab id from browser_tabs or browser_open, like \"t1\"" });
+    let tab = || json!({ "type": "string", "description": "Tab id from browser_tabs or browser_open, like \"t1\" (Homer's Chrome) or \"firefox:12\" (the person's own browser)" });
+    let browser = || json!({ "type": "string", "description": "Leave out for Homer's Chrome. \"mine\": the browser the person uses, signed in to their accounts, for what needs those (their mail, their orders, the tabs they have open). Or its name, like \"firefox\"" });
     let element = || json!({ "type": "string", "description": "Element id from browser_read, like \"12\"" });
     vec![
         (
@@ -87,14 +88,14 @@ pub fn tools() -> Vec<(&'static str, &'static str, Value, bool)> {
         ),
         (
             "browser_tabs",
-            "The tabs of Homer's own Chrome window (started when first needed). It has its own profile: the person signs in there once (for Google Docs, Gmail) and Homer can use those sites; their everyday Chrome profile stays private.",
-            obj(json!({}), &[]),
+            "The tabs of Homer's own Chrome window (started when first needed). It has its own profile: the person signs in there once (for Google Docs, Gmail) and Homer can use those sites; with browser \"mine\", the tabs of the browser they use every day instead.",
+            obj(json!({ "browser": browser() }), &[]),
             false,
         ),
         (
             "browser_open",
-            "Open a web address in a new tab of Homer's Chrome.",
-            obj(json!({ "url": { "type": "string" } }), &["url"]),
+            "Open a web address in a new tab of Homer's Chrome (or of the person's own browser).",
+            obj(json!({ "url": { "type": "string" }, "browser": browser() }), &["url"]),
             true,
         ),
         (
@@ -132,12 +133,17 @@ pub fn tools() -> Vec<(&'static str, &'static str, Value, bool)> {
         ),
         (
             "browser_key",
-            "Press a key or combination in a tab: \"Enter\", \"Tab\", \"ctrl+b\", \"ctrl+z\".",
+            "Press a key or combination in a tab: \"Enter\", \"Tab\", \"ctrl+b\", \"ctrl+z\" (in the person's own browser only Enter and Escape).",
             obj(json!({ "tab": tab(), "keys": { "type": "string" } }), &["tab", "keys"]),
             true,
         ),
-        ("browser_screenshot", "See a tab as an image.", obj(json!({ "tab": tab() }), &["tab"]), false),
-        ("browser_close", "Close a tab of Homer's Chrome.", obj(json!({ "tab": tab() }), &["tab"]), true),
+        (
+            "browser_screenshot",
+            "See a tab of Homer's Chrome as an image.",
+            obj(json!({ "tab": tab() }), &["tab"]),
+            false,
+        ),
+        ("browser_close", "Close a tab.", obj(json!({ "tab": tab() }), &["tab"]), true),
     ]
 }
 
@@ -168,6 +174,8 @@ fn s<'a>(v: &'a Value, k: &str) -> &'a str {
 
 /// How a control action reads in Activity and in progress lines.
 pub fn describe(name: &str, input: &Value) -> String {
+    let own = |k: &str| s(input, k).contains(':') || !["", "homer"].contains(&s(input, "browser"));
+    let place = if name.starts_with("browser_") && own("tab") { "your browser" } else { "Homer's Chrome" };
     match name {
         "act_ui" => match s(input, "action") {
             "set_text" => format!("Type into an app: {}", s(input, "text")),
@@ -177,13 +185,13 @@ pub fn describe(name: &str, input: &Value) -> String {
         "type_text" => format!("Type: {}", s(input, "text")),
         "key_combo" => format!("Press {}", s(input, "keys")),
         "scroll" => "Scroll".into(),
-        "browser_open" => format!("Open {} in Homer's Chrome", s(input, "url")),
-        "browser_navigate" => format!("Go to {} in Homer's Chrome", s(input, "url")),
-        "browser_click" => format!("Click on a page in Homer's Chrome (element {})", s(input, "element")),
-        "browser_fill" => format!("Fill in a field in Homer's Chrome: {}", s(input, "text")),
-        "browser_type" => format!("Type in Homer's Chrome: {}", s(input, "text")),
-        "browser_key" => format!("Press {} in Homer's Chrome", s(input, "keys")),
-        "browser_close" => "Close a tab in Homer's Chrome".into(),
+        "browser_open" => format!("Open {} in {place}", s(input, "url")),
+        "browser_navigate" => format!("Go to {} in {place}", s(input, "url")),
+        "browser_click" => format!("Click on a page in {place} (element {})", s(input, "element")),
+        "browser_fill" => format!("Fill in a field in {place}: {}", s(input, "text")),
+        "browser_type" => format!("Type in {place}: {}", s(input, "text")),
+        "browser_key" => format!("Press {} in {place}", s(input, "keys")),
+        "browser_close" => format!("Close a tab in {place}"),
         other => other.to_owned(),
     }
 }
@@ -314,6 +322,18 @@ pub fn prune_images(messages: &mut [Value], most: usize, keep: usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_step_says_in_whose_browser_it_is() {
+        for (tool, input, says) in [
+            ("browser_open", json!({ "url": "a.b" }), "Open a.b in Homer's Chrome"),
+            ("browser_open", json!({ "url": "a.b", "browser": "mine" }), "Open a.b in your browser"),
+            ("browser_close", json!({ "tab": "t1" }), "Close a tab in Homer's Chrome"),
+            ("browser_close", json!({ "tab": "firefox:4" }), "Close a tab in your browser"),
+        ] {
+            assert_eq!(describe(tool, &input), says);
+        }
+    }
 
     #[test]
     fn answers_are_read_and_old_screenshots_dropped() {
