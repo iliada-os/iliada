@@ -480,6 +480,8 @@ in
             ../patches/cosmic-settings-questions-and-users.patch
             # Appearance ticks the accent color in use, also a style's own.
             ../patches/cosmic-settings-accent-in-use.patch
+            # The wallpaper in the search results was black until its page was open.
+            ../patches/cosmic-settings-search-shows-pages.patch
           ];
           postPatch = (old.postPatch or "") + ''
             cp -r ${iliadaSource} iliada

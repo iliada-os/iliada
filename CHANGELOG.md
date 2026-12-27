@@ -75,6 +75,7 @@
   Mac-like style's blue was not even among the colors.
 - If the desktop ever has to start again, it is back sooner: apps no longer
   fill the system log meanwhile.
+- Settings: searching for the wallpaper shows it, not a black picture.
 
 ## 0.2.20 (2026-12-26)
 
