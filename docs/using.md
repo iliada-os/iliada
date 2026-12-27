@@ -194,9 +194,10 @@ So do "turn off Wi-Fi", "brightness 60", "pause", "next song", "minimize
 Files", "full screen", "take a screenshot", "lock the screen", "sleep" and
 "restart" (which asks first), and "open Downloads" opens the folder.
 
-For scripts and shortcuts there is the same without words: `iliada do` lists
-the actions, `iliada do set_volume percent=40` does one, and `iliada see`
-shows what is open and how the desktop is set, as JSON.
+The same works in the Terminal: `iliada do light mode`, `iliada do open Files`.
+For scripts and shortcuts, `iliada do` alone lists every action, and
+`iliada do set_volume percent=40` does one by name. `iliada see` shows what is
+open and how the desktop is set, as JSON.
 
 From the terminal: `iliada ask "turn on ssh"`, or set the key with
 `iliada assistant key` (it reads the key from the keyboard, or from a file:

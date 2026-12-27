@@ -1,7 +1,9 @@
 //! `iliada do`: every action of Homer's from the command line, and
-//! `iliada do` alone lists them. The answer is JSON.
+//! `iliada do` alone lists them. The answer is JSON. Plain words do as well
+//! (`iliada do light mode`), and are answered in words.
 
 use anyhow::{Context, Result, bail};
+use iliada_assistant::quick::{self, Quick};
 use iliada_assistant::tools::{self, Tool};
 use iliada_store::Store;
 use serde_json::{Map, Value};
@@ -48,13 +50,39 @@ fn input(tool: &Tool, details: &[String]) -> Result<Value> {
     Ok(Value::Object(out))
 }
 
-pub async fn run(store: &Store, action: &str, details: &[String]) -> Result<String> {
+/// What was asked for.
+#[derive(Debug, PartialEq)]
+enum Asked {
+    /// By name: `set_volume percent=40`.
+    Named(&'static str, Value),
+    /// In words Homer understands at once: `volume 40`, `open Files`.
+    Words(String, Quick),
+}
+
+fn asked(action: &str, details: &[String]) -> Result<Asked> {
     let all = actions();
-    let tool = all
-        .iter()
-        .find(|t| t.name == action || t.name.replace('_', "-") == action)
-        .with_context(|| format!("there is no action called {action:?}; `iliada do` lists them"))?;
-    tools::run(store, tool.name, &input(tool, details)?).await
+    let named = all.iter().find(|t| t.name == action || t.name.replace('_', "-") == action);
+    // "open what=Files" names the detail, "open Files" is words.
+    if named.is_none() || (!details.is_empty() && details.iter().all(|d| !d.contains('='))) {
+        let words = std::iter::once(action).chain(details.iter().map(String::as_str)).collect::<Vec<_>>().join(" ");
+        if let Some(q) = quick::parse(&words).filter(|q| all.iter().any(|t| t.name == q.tool)) {
+            return Ok(Asked::Words(words, q));
+        }
+    }
+    let tool = named.with_context(|| {
+        format!("there is no action called {action:?}; `iliada do` lists them, and `iliada ask` asks Homer")
+    })?;
+    Ok(Asked::Named(tool.name, input(tool, details)?))
+}
+
+pub async fn run(store: &Store, action: &str, details: &[String]) -> Result<String> {
+    match asked(action, details)? {
+        Asked::Named(tool, input) => tools::run(store, tool, &input).await,
+        Asked::Words(words, q) => {
+            let out = tools::run(store, q.tool, &q.input).await?;
+            Ok(quick::answer(&words, &q, &serde_json::from_str(&out).unwrap_or(Value::Null)))
+        }
+    }
 }
 
 #[cfg(test)]
@@ -83,6 +111,31 @@ mod tests {
         assert!(typed("open", &[]).is_err());
     }
 
+    fn tool_for(line: &str) -> Option<(&'static str, bool)> {
+        let mut words = line.split(' ').map(str::to_owned);
+        let action = words.next().unwrap();
+        match asked(&action, &words.collect::<Vec<_>>()).ok()? {
+            Asked::Named(tool, _) => Some((tool, false)),
+            Asked::Words(_, q) => Some((q.tool, true)),
+        }
+    }
+
+    #[test]
+    fn plain_words_do_as_well_as_names() {
+        assert_eq!(tool_for("light mode"), Some(("set_appearance", true)));
+        assert_eq!(tool_for("volume 30"), Some(("set_volume", true)));
+        assert_eq!(tool_for("close files"), Some(("close_app", true)));
+        assert_eq!(tool_for("search for 1+1=2"), Some(("web_search", true)));
+        // An action's name with the detail named, or in words.
+        assert_eq!(tool_for("open what=Files"), Some(("open", false)));
+        assert_eq!(tool_for("open Files"), Some(("open", true)));
+        assert_eq!(tool_for("set-volume percent=40"), Some(("set_volume", false)));
+        assert_eq!(tool_for("get_status"), Some(("get_status", false)));
+        // Not understood at once: say so, do nothing.
+        assert_eq!(tool_for("open"), None);
+        assert_eq!(tool_for("tidy up my photos"), None);
+    }
+
     /// Homer may run commands: this must not be a way round what he has to
     /// ask the person for.
     #[test]
@@ -90,6 +143,7 @@ mod tests {
         for name in NOT_HERE {
             assert!(tools::all().iter().any(|t| t.name == name), "{name} exists");
             assert!(typed(name, &[]).is_err(), "{name}");
+            assert!(asked(name, &[]).is_err(), "{name}");
         }
     }
 }

@@ -134,11 +134,11 @@ enum Cmd {
         new: bool,
         text: Vec<String>,
     },
-    /// Do one thing now, as Homer would ("iliada do open what=Files"); no name: everything there is.
+    /// Do one thing now, as Homer would ("iliada do open Files", "iliada do set_volume percent=40"); alone: everything there is.
     Do {
-        /// The action, e.g. open, web_search, set_volume.
+        /// The action, e.g. open, web_search, set_volume; or plain words, e.g. light mode.
         action: Option<String>,
-        /// Its details, as name=value.
+        /// Its details, as name=value (or the rest of the words).
         details: Vec<String>,
     },
     /// What is on the screen now: open windows, volume, appearance (JSON).

@@ -19,8 +19,8 @@
   were still kept, and sent to a linked phone.
 - Dark or light, chosen in Search or by Homer, stays when the sun sets, and
   no app sees half a change.
-- `iliada do` does from the Terminal what Homer can do for you, and
-  `iliada see` shows what is open and how the desktop is set.
+- `iliada do` does from the Terminal what Homer can do for you, by name or in
+  plain words (`iliada do light mode`), and `iliada see` shows what is open and how the desktop is set.
 - The menus of the bar close when you choose "Sound Settings..." or the like.
   They stayed open on top of Settings.
 - agora says "Opening..." until the app is there. A second click no longer
