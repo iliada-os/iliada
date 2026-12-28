@@ -388,6 +388,9 @@ async fn change_window(input: &Value) -> Result<Value> {
     let change = input["do"].as_str().unwrap_or_default();
     let name = input["app"].as_str().unwrap_or_default().trim();
     let (title, ids) = if name.is_empty() { (String::new(), Vec::new()) } else { crate::tools::names_of(name).await };
+    if !ids.is_empty() {
+        crate::tools::wait_while_opening(&title, &ids).await;
+    }
     let open = windows().await;
     let picked = chosen(&open, &ids, change == "minimize");
     match picked.first() {

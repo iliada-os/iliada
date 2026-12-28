@@ -131,6 +131,17 @@
         stop("^(/[^ ]*/)?iliada-setup --first-run")
         machine.wait_until_succeeds(f"! {PROCS} | grep -E '^(/[^ ]*/)?iliada-setup --first-run'", timeout=30)
 
+    with subtest("Tab does not go to the window's own buttons, where Enter closes it"):
+        session("setsid iliada-contacts >/tmp/contacts.log 2>&1 &")
+        wait_running("^(/[^ ]*/)?iliada-contacts", 120)
+        machine.sleep(10)
+        machine.send_key("tab")
+        machine.sleep(1)
+        machine.send_key("ret")
+        machine.sleep(5)
+        assert running("^(/[^ ]*/)?iliada-contacts") == 1, "Tab and Enter closed Contacts"
+        stop("^(/[^ ]*/)?iliada-contacts")
+
     with subtest("everyday files have an app that opens them"):
         kinds = "image/jpeg image/png text/plain application/pdf video/mp4 inode/directory"
         kinds += " x-scheme-handler/mailto x-scheme-handler/http x-scheme-handler/https"

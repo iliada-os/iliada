@@ -99,7 +99,8 @@ fn file_icon(path: &Path, dir: bool) -> Icon {
 
 /// Apps that are open once at most: opening one brings its window forward,
 /// so an ordinary search shows the app alone, not its window as well.
-const OPEN_ONCE: &[&str] = &["org.iliada.Assistant", "org.iliada.Agora", "org.iliada.Contacts", "org.iliada.Calendar"];
+const OPEN_ONCE: &[&str] =
+    &["org.iliada.Assistant", "org.iliada.Agora", "org.iliada.Contacts", "org.iliada.Calendar", "org.iliada.Setup"];
 
 /// The app a window belongs to: its desktop entry's id is the window's
 /// app id, or ends with it (`firefox` → `org.mozilla.firefox`), or the
@@ -942,6 +943,12 @@ mod tests {
         let h = e.search("homer", false, 8);
         assert_eq!(h[0].kind, Kind::App);
         assert_eq!(h.iter().filter(|h| h.title == "Homer").count(), 1);
+        // The same for Welcome, whose window says more than its name.
+        let entry = "[Desktop Entry]\nType=Application\nName=Welcome\nExec=iliada-setup\n";
+        e.apps.write().unwrap().push(parse_entry("org.iliada.Setup", entry).unwrap());
+        e.windows.write().unwrap().push(window("Welcome to Iliada", "org.iliada.Setup", "s1", 2));
+        let welcome = e.search("welcome", false, 8);
+        assert!(!welcome.iter().any(|h| h.kind == Kind::Window) && welcome[0].title == "Welcome");
         // His Settings page says that it is one.
         assert!(h.iter().any(|h| h.kind == Kind::Setting && h.title == "Homer Settings"));
         // Asked for the open windows, his is there.
