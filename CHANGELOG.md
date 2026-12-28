@@ -45,6 +45,8 @@
   Search and Homer too, not only from Files.
 - Another song asked for plays in the open Media Player, not over it.
 - On a Greek computer Homer answers an English message in English.
+- Asking for another song while the player is still opening no longer plays
+  two at once: the last one asked for plays.
 - Apps in agora can bring actions for Homer, such as LibreOffice's "Save as
   PDF", which needs no window.
 - Apps can bring their own controls for Homer (MCP). He asks the app what it

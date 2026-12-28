@@ -4,7 +4,7 @@
 //! clock and the style. Like the rest of `quick.rs` they work without a model
 //! and nothing leaves the computer.
 
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Result, bail, ensure};
 use serde_json::{Value, json};
 
 use crate::quick::{Quick, after, before, first, is};
@@ -406,7 +406,10 @@ async fn ask(app: &str, args: &[&str]) -> Result<String> {
     };
     crate::intents::may_use(app, name)?;
     let out = tokio::process::Command::new("iliada-control").args(args).stdin(std::process::Stdio::null()).output();
-    let out = tokio::time::timeout(std::time::Duration::from_secs(10), out).await.context("it took too long")??;
+    // Without the cause: "deadline has elapsed" helps nobody.
+    let out = tokio::time::timeout(std::time::Duration::from_secs(20), out)
+        .await
+        .map_err(|_| anyhow::anyhow!("{name} took too long to answer"))??;
     ensure!(out.status.success(), "{}", crate::intents::said(&String::from_utf8_lossy(&out.stderr)));
     Ok(String::from_utf8_lossy(&out.stdout).trim().to_owned())
 }
