@@ -214,7 +214,8 @@ const PLAYER: &str = "com.system76.CosmicPlayer";
 /// it: a second window would play over the first.
 fn open_player<'a>(players: &'a str, default: &str) -> Option<&'a str> {
     let ours = default.trim().trim_end_matches(".desktop") == PLAYER;
-    players.lines().map(str::trim).find(|p| ours && p.split('.').next() == Some("cosmic-player"))
+    let name = |p: &str| p.trim_start_matches("org.mpris.MediaPlayer2.").starts_with("cosmic-player.");
+    players.lines().map(str::trim).find(|p| ours && name(p))
 }
 
 /// In the open player, or else in the person's app for it.
@@ -304,6 +305,8 @@ mod tests {
         let ours = "com.system76.CosmicPlayer.desktop\n";
         assert_eq!(open_player(players, ours), Some("cosmic-player.pid7902"));
         assert_eq!(open_player(players, "vlc.desktop\n"), None, "another app is chosen for it");
+        let long = "org.mpris.MediaPlayer2.cosmic-player.pid7902";
+        assert_eq!(open_player(long, ours), Some(long), "as playerctl lists it here");
         assert_eq!(open_player("chromium.instance12\n", ours), None);
         assert_eq!(open_player("", ours), None);
     }
