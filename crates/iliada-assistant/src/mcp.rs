@@ -463,6 +463,16 @@ impl Apps {
 
     /// Does it. The answer is text for the model.
     pub async fn run(&self, step: &Step) -> Result<String> {
+        let title = step.says();
+        match self.output(step).await {
+            Ok(said) => Ok(intents::from_app(&step.app.name, &title, &said)),
+            // An app's error is its words too.
+            Err(e) => bail!("{}", intents::from_app(&step.app.name, &format!("{title}: failed"), &format!("{e:#}"))),
+        }
+    }
+
+    /// Does it. The answer as the app gave it.
+    pub async fn output(&self, step: &Step) -> Result<String> {
         let mut open = self.open.lock().await;
         let talk = Self::talk(&mut open, &step.app).await?;
         let said = match &step.action {
@@ -478,12 +488,7 @@ impl Apps {
         {
             talk.close().await;
         }
-        let title = step.says();
-        match said {
-            Ok(said) => Ok(intents::from_app(&step.app.name, &title, &said)),
-            // An app's error is its words too.
-            Err(e) => bail!("{}", intents::from_app(&step.app.name, &format!("{title}: failed"), &format!("{e:#}"))),
-        }
+        said
     }
 
     /// Lets every app go.

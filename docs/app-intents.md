@@ -67,6 +67,8 @@ mcp = ["--mcp"]                    # the app's arguments
   own. Any other tool asks the person each time, with its `title` and all
   the details.
 * `[[intent]]` and `mcp` can be in one file.
+* To try it: `iliada do app-actions app=Notes`, then
+  `iliada do app-action app=Notes action=add details='{"text": "milk"}'`.
 
 ## What keeps it safe
 

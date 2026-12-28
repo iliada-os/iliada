@@ -5,6 +5,7 @@
 use anyhow::{Context, Result, bail};
 use iliada_assistant::intents::{self, Intent};
 use iliada_assistant::lookups;
+use iliada_assistant::mcp;
 use iliada_assistant::quick::{self, Quick};
 use iliada_assistant::tools::{self, Tool};
 use iliada_store::Store;
@@ -40,6 +41,10 @@ pub fn list() {
     };
     for t in actions() {
         show(t.name, &t.schema, t.description);
+    }
+    for tool in mcp::definitions(&mcp::apps()) {
+        let text = |k: &str| tool[k].as_str().unwrap_or_default();
+        show(text("name"), &tool["input_schema"], text("description"));
     }
     let apps = offered(intents::load());
     for (i, tool) in apps.iter().zip(intents::definitions(&apps)) {
@@ -107,7 +112,27 @@ fn asked(action: &str, details: &[String], apps: &[Intent]) -> Result<Asked> {
     Ok(Asked::Named(tool.name, input(tool.name, &tool.schema, details)?))
 }
 
+/// An app's own controls: `app-actions app=Notes`, and
+/// `app-action app=Notes action=add details='{"text": "milk"}'`.
+async fn own_controls(apps: mcp::Apps, tool: &str, details: &[String]) -> Result<String> {
+    let all = mcp::definitions(&apps.all);
+    let schema = all.iter().find(|t| t["name"] == tool).context("no app here has controls of its own")?;
+    let step = apps.step(tool, &input(tool, &schema["input_schema"], details)?).await;
+    let said = match step {
+        Ok(step) if step.asks_always() => Err(anyhow::anyhow!("for this, ask Homer: he asks you first")),
+        // As the app answered, like the other actions.
+        Ok(step) => apps.output(&step).await,
+        Err(e) => Err(e),
+    };
+    apps.close().await;
+    said.map(|s| if s.is_empty() { "Done.".into() } else { s })
+}
+
 pub async fn run(store: &Store, action: &str, details: &[String]) -> Result<String> {
+    let tool = action.replace('-', "_");
+    if mcp::is_one(&tool) {
+        return own_controls(mcp::Apps::new(mcp::apps()), &tool, details).await;
+    }
     let apps = intents::load();
     match asked(action, details, &apps)? {
         // As the app answered: the notes for Homer are not for a person.
@@ -193,6 +218,32 @@ mod tests {
         assert!(offered(apps.clone()).iter().all(|i| i.def.name != "trash"), "not in the list");
         let why = ask("files_trash", &["file=a.txt"]).unwrap_err().to_string();
         assert!(why.contains("ask Homer"), "deleting is asked about: {why}");
+    }
+
+    /// A whole conversation with a program: here a shell script.
+    #[tokio::test]
+    async fn an_apps_own_controls_work_from_the_command_line() {
+        let script = r#"
+            read hello
+            echo '{"jsonrpc":"2.0","id":1,"result":{"supportedVersions":["2026-07-28"]}}'
+            read list
+            echo '{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"wipe"},{"name":"add","annotations":{"destructiveHint":false}}]}}'
+            read call
+            case $call in *'"text":"milk"'*) echo '{"jsonrpc":"2.0","id":3,"result":{"content":[{"type":"text","text":"added milk"}]}}';; esac
+            read end
+        "#;
+        let run = vec!["sh".into(), "-c".into(), script.to_owned()];
+        let notes = mcp::App { id: "org.example.Notes".into(), name: "Notes".into(), run };
+        let ask = async |tool: &str, details: &[&str]| {
+            let details: Vec<_> = details.iter().map(|d| (*d).to_owned()).collect();
+            own_controls(mcp::Apps::new(vec![notes.clone()]), tool, &details).await
+        };
+        assert!(ask("app_actions", &["app=Notes"]).await.unwrap().contains("wipe"));
+        let done = ask("app_action", &["app=Notes", "action=add", r#"details={"text":"milk"}"#]).await;
+        assert_eq!(done.unwrap(), "added milk");
+        let why = ask("app_action", &["app=Notes", "action=wipe"]).await.unwrap_err().to_string();
+        assert!(why.contains("asks you first"), "{why}");
+        assert!(ask("app_action", &["app=Notes"]).await.is_err(), "it needs an action");
     }
 
     /// Homer may run commands: this must not be a way round what he has to
