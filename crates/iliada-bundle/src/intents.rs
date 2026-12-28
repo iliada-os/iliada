@@ -47,6 +47,11 @@ pub struct IntentDef {
     /// started and left running, like opening a window).
     #[serde(default)]
     pub wait: bool,
+    /// The file it makes: `"{folder}/{file.stem}.pdf"`. Homer looks whether
+    /// it is there: an app that may not use a folder saves into its own
+    /// private one, and says that all went well.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub saves: Option<String>,
     /// It only looks (finds or lists something): done without asking, in
     /// Ask mode too.
     #[serde(default)]
@@ -99,6 +104,8 @@ pub fn check(file: &IntentsFile, bundle: bool) -> (Vec<IntentDef>, Vec<String>) 
             .chain(d.dbus.iter().flat_map(|c| c.args.iter()))
             .flat_map(|a| a.split('{').skip(1).filter_map(|p| p.split_once('}').map(|(n, _)| n.to_owned())))
             .collect();
+        let saves: Vec<&str> =
+            d.saves.as_deref().map(|s| parts(s).filter_map(Part::value).collect()).unwrap_or_default();
         let why = if !plain(&d.name) {
             Some("its name must be lower case letters, digits and _".to_owned())
         } else if d.run.is_empty() == d.dbus.is_none() {
@@ -107,6 +114,14 @@ pub fn check(file: &IntentsFile, bundle: bool) -> (Vec<IntentDef>, Vec<String>) 
             Some("an app's own intents run in its sandbox: use run".to_owned())
         } else if d.looks && (bundle || d.important.is_some()) {
             Some("looks is for Iliada's own actions that change nothing: this one is asked about".to_owned())
+        } else if d.saves.is_some() && (!d.wait || saves.is_empty()) {
+            Some("saves is a path made of its parameters, and needs wait = true".to_owned())
+        } else if let Some(p) = saves.iter().find(|p| {
+            let (name, part) = p.split_once('.').map_or((**p, None), |(n, part)| (n, Some(part)));
+            let kind = d.params.get(name).filter(|p| p.required).map(|p| p.kind.as_str());
+            !matches!((kind, part), (Some("path"), None | Some("stem" | "folder")) | (Some("enum"), None))
+        }) {
+            Some(format!("saves: {{{p}}} is not a required path (or its .stem or .folder) or one of set values"))
         } else if let Some(p) = d.params.keys().find(|p| !plain(p)) {
             Some(format!("parameter {p:?} must be lower case letters, digits and _"))
         } else if let Some(p) = placeholders.iter().find(|p| !d.params.contains_key(*p)) {
@@ -128,6 +143,29 @@ pub fn check(file: &IntentsFile, bundle: bool) -> (Vec<IntentDef>, Vec<String>) 
         }
     }
     (ok, bad)
+}
+
+/// A piece of a template like `"{folder}/{file.stem}.pdf"`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Part<'a> {
+    Text(&'a str),
+    Value(&'a str),
+}
+
+impl<'a> Part<'a> {
+    fn value(self) -> Option<&'a str> {
+        match self {
+            Part::Value(v) => Some(v),
+            Part::Text(_) => None,
+        }
+    }
+}
+
+pub fn parts(template: &str) -> impl Iterator<Item = Part<'_>> {
+    template.split_inclusive('}').flat_map(|piece| match piece.strip_suffix('}').and_then(|p| p.split_once('{')) {
+        Some((before, value)) => [Part::Text(before), Part::Value(value)],
+        None => [Part::Text(piece), Part::Text("")],
+    })
 }
 
 impl IntentsFile {
@@ -175,6 +213,21 @@ mod tests {
         assert_eq!(format!("{again:?}"), format!("{file:?}"));
         assert_eq!(check(&again, true).0.len(), 1);
         assert!(again.intents[0].params["file"].required);
+    }
+
+    #[test]
+    fn where_it_saves_is_made_of_its_parameters() {
+        let of = |saves: &str| {
+            let text = PDF.replace("wait = true", &format!("wait = true\nsaves = {saves:?}"));
+            let f: IntentsFile = toml::from_str(&text).unwrap();
+            IntentsFile::for_bundle(f.intents, f.mcp)
+        };
+        assert!(of("{file.folder}/{file.stem}.pdf").is_ok());
+        for bad in ["{file.name}.pdf", "{folder}/a.pdf", "/tmp/a.pdf", ""] {
+            assert!(of(bad).unwrap_err().contains("saves"), "{bad}");
+        }
+        let all: Vec<Part> = parts("{a}/{b.stem}.pdf").filter(|p| *p != Part::Text("")).collect();
+        assert_eq!(all, [Part::Value("a"), Part::Text("/"), Part::Value("b.stem"), Part::Text(".pdf")]);
     }
 
     #[test]

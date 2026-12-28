@@ -45,6 +45,8 @@
   Search and Homer too, not only from Files.
 - Another song asked for plays in the open Media Player, not over it.
 - On a Greek computer Homer answers an English message in English.
+- Homer no longer says that a file was saved when the app was not allowed to
+  use the folder: he says so, and where to allow it.
 - Asking for another song while the player is still opening no longer plays
   two at once: the last one asked for plays.
 - Apps in agora can bring actions for Homer, such as LibreOffice's "Save as
