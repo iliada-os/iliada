@@ -30,6 +30,14 @@ pub fn write_key(root: &Path, id: &str, version: u64, key: &str, value: &str) ->
     moved
 }
 
+/// COSMIC's wallpaper entry for every screen, showing `path`.
+pub fn wallpaper_entry(path: &Path) -> String {
+    format!(
+        "(\n    output: \"all\",\n    source: Path({:?}),\n    filter_by_theme: false,\n    rotation_frequency: 3600,\n    filter_method: Lanczos,\n    scaling_mode: Zoom,\n    sampling_method: Alphanumeric,\n)\n",
+        path.to_string_lossy()
+    )
+}
+
 /// Light or dark, chosen by the person: it stays so at sunrise and sunset.
 /// `root` is the `cosmic` folder in the person's settings.
 pub fn set_dark(root: &Path, dark: bool) -> Result<()> {

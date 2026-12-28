@@ -8,13 +8,14 @@
 //!   iliada-theme --apply <style> [--keep-wallpaper]
 //!                                       give this person a style now:
 //!                                       iliada, cosmic, classic or mac
+//!   iliada-theme --accent <colour>      another accent colour (blue, green,
+//!                                       ...; default: the style's own)
 
 use std::path::Path;
 
 use iliada_settings::style::{self, Style};
 
-const USAGE: &str =
-    "usage: iliada-theme <dir> <wallpapers> | iliada-theme --apply iliada|cosmic|classic|mac [--keep-wallpaper]";
+const USAGE: &str = "usage: iliada-theme <dir> <wallpapers> | iliada-theme --apply iliada|cosmic|classic|mac [--keep-wallpaper] | iliada-theme --accent <colour>";
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -34,6 +35,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 style::mac_behaviour_wanted(&root),
             )
         }
+        ["--accent", colour] => style::apply_accent(colour, &style::user_config_root()),
         [dir, wallpapers] => style::write_defaults(Path::new(dir), Path::new(wallpapers)),
         _ => Err(USAGE.into()),
     }

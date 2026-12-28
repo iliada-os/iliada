@@ -1,0 +1,40 @@
+diff --git a/src/mpris.rs b/src/mpris.rs
+index 8c87244..77336c6 100644
+--- a/src/mpris.rs
++++ b/src/mpris.rs
+@@ -189,8 +189,8 @@ impl PlayerInterface for Player {
+     }
+ 
+     async fn open_uri(&self, uri: String) -> fdo::Result<()> {
+-        log::info!("OpenUri({})", uri);
+-        Ok(())
++        let url = url::Url::parse(&uri).map_err(|err| fdo::Error::InvalidArgs(err.to_string()))?;
++        self.message(Message::FileLoad(url)).await
+     }
+ 
+     async fn playback_status(&self) -> fdo::Result<PlaybackStatus> {
+@@ -459,3 +459,24 @@ pub fn subscription() -> Subscription<Message> {
+     struct MprisSubscription;
+     Subscription::run_with(TypeId::of::<MprisSubscription>(), |_| watcher_stream())
+ }
++
++#[cfg(test)]
++mod iliada_tests {
++    use super::*;
++    use cosmic::iced::futures::StreamExt;
++
++    #[test]
++    fn another_song_is_opened_in_the_same_window() {
++        let (msg_tx, mut msg_rx) = futures::channel::mpsc::channel(4);
++        let player = Player {
++            msg_tx: Mutex::new(msg_tx),
++            meta: Mutex::new(MprisMeta::default()),
++            state: Mutex::new(MprisState::default()),
++        };
++        let song = "file:///home/me/Music/01%20Waterloo.mp3";
++        futures::executor::block_on(player.open_uri(song.into())).unwrap();
++        let said = futures::executor::block_on(msg_rx.next());
++        assert!(matches!(said, Some(Message::FileLoad(url)) if url.as_str() == song));
++        assert!(futures::executor::block_on(player.open_uri("Waterloo".into())).is_err());
++    }
++}

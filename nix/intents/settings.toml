@@ -1,6 +1,7 @@
 # Homer's intents for Settings: open a page (to show the person where
-# something is). Changing settings goes through Homer's own tools, which
-# ask first; Settings' own window is never driven by Homer.
+# something is), and the looks and choices that are easy to change back.
+# What needs care (permissions, updates, services) goes through Homer's own
+# tools, which ask first; Settings' own window is never driven by Homer.
 app = "com.system76.CosmicSettings"
 name = "Settings"
 
@@ -28,3 +29,81 @@ run = ["iliada-settings", "{page}"]
 type = "enum"
 required = true
 values = ["account", "updates", "backup", "tools", "services", "privacy", "homer", "about"]
+
+# These write what Settings writes (crates/iliada-control/src/settings.rs).
+[[intent]]
+name = "set_style"
+title = "Change the style of the desktop"
+description = "mac: a bar on top and a dock. classic: a taskbar, like Windows. cosmic: COSMIC's own look. iliada: Iliada's bronze."
+run = ["iliada-control", "settings", "style", "{style}"]
+wait = true
+[intent.params.style]
+type = "enum"
+required = true
+values = ["mac", "classic", "cosmic", "iliada"]
+
+[[intent]]
+name = "set_accent_colour"
+title = "Change the accent colour"
+description = "The colour of buttons and of what is chosen. default: the style's own."
+run = ["iliada-control", "settings", "accent", "{colour}"]
+wait = true
+[intent.params.colour]
+type = "enum"
+required = true
+values = ["blue", "indigo", "purple", "pink", "red", "orange", "yellow", "green", "grey", "default"]
+
+[[intent]]
+name = "change_dock"
+title = "Change the dock"
+description = "Its size, or whether it hides when a window needs the room. The taskbar, in the classic style."
+run = ["iliada-control", "settings", "dock", "{how}"]
+wait = true
+[intent.params.how]
+type = "enum"
+required = true
+values = ["hide", "show", "small", "medium", "large", "bigger", "smaller"]
+
+[[intent]]
+name = "change_clock"
+title = "Change the clock"
+description = "24 hours or AM and PM, with or without seconds."
+run = ["iliada-control", "settings", "clock", "{how}"]
+wait = true
+[intent.params.how]
+type = "enum"
+required = true
+values = ["24", "12", "seconds", "no-seconds"]
+
+[[intent]]
+name = "list_browsers"
+title = "Look which browsers there are"
+run = ["iliada-control", "settings", "browsers"]
+wait = true
+looks = true
+
+[[intent]]
+name = "set_default_browser"
+title = "Choose the browser that opens links"
+run = ["iliada-control", "settings", "browser", "--", "{name}"]
+wait = true
+[intent.params.name]
+description = "An installed one, like \"Firefox\""
+required = true
+
+[[intent]]
+name = "list_sound_outputs"
+title = "Look where sound can come from"
+run = ["iliada-control", "settings", "sounds"]
+wait = true
+looks = true
+
+[[intent]]
+name = "set_sound_output"
+title = "Choose where sound comes from"
+description = "Speakers, headphones or a screen, from list_sound_outputs."
+run = ["iliada-control", "settings", "sound", "--", "{name}"]
+wait = true
+[intent.params.name]
+description = "Its name, or a part only it has"
+required = true

@@ -1,0 +1,14 @@
+# Homer's intents for the music and videos on this computer
+# (crates/iliada-control/src/library.rs). Format: docs/app-intents.md.
+app = "com.system76.CosmicPlayer"
+name = "Media Player"
+
+[[intent]]
+name = "play"
+title = "Play music or a video"
+description = "Finds a song or a video of the person's own by its name, singer or album, and starts it. For what is not on this computer, use the web."
+run = ["iliada-control", "library", "play", "--", "{what}"]
+wait = true
+[intent.params.what]
+description = "Like \"waterloo abba\", or where the file is"
+required = true

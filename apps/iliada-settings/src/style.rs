@@ -234,28 +234,20 @@ fn layout_files(l: &Layout) -> Vec<(&'static str, u64, &'static str, String)> {
     ]
 }
 
-/// COSMIC's wallpaper entry for every screen, showing `path`.
-fn wallpaper_entry(path: &Path) -> String {
-    format!(
-        "(\n    output: \"all\",\n    source: Path({:?}),\n    filter_by_theme: false,\n    rotation_frequency: 3600,\n    filter_method: Lanczos,\n    scaling_mode: Zoom,\n    sampling_method: Alphanumeric,\n)\n",
-        path.to_string_lossy()
-    )
-}
-
 fn write_key(root: &Path, id: &str, version: u64, key: &str, value: &str) -> Result<()> {
     Ok(iliada_types::cosmic::write_key(root, id, version, key, value)?)
 }
 
-/// Write `style`'s themes under `<root>/cosmic`. The theme on the screen
+/// Write these themes under `<root>/cosmic`. The theme on the screen
 /// comes first, so the change shows at once; the other mode's follows. They
 /// are made in a folder of their own, and only the keys that differ are
 /// moved over: writing all of them (some 200 files) made the bar, the dock
 /// and every app draw themselves again and again.
-fn write_themes(style: Style, root: &Path) -> Result<()> {
+fn write_themes(dark: ThemeBuilder, light: ThemeBuilder, root: &Path) -> Result<()> {
     let cosmic = root.join("cosmic");
     let made = root.join(format!(".iliada-style-{}", std::process::id()));
-    let dark = (style.dark(), DARK_THEME_BUILDER_ID, DARK_THEME_ID);
-    let light = (style.light(), LIGHT_THEME_BUILDER_ID, LIGHT_THEME_ID);
+    let dark = (dark, DARK_THEME_BUILDER_ID, DARK_THEME_ID);
+    let light = (light, LIGHT_THEME_BUILDER_ID, LIGHT_THEME_ID);
     let dark_now = read_key(&cosmic, THEME_MODE_ID, "is_dark").is_none_or(|v| v != "false");
     let written = (|| {
         for (builder, builder_id, theme_id) in if dark_now { [dark, light] } else { [light, dark] } {
@@ -337,12 +329,12 @@ pub fn default_mode() -> ThemeMode {
 /// `wallpapers` is where the wallpapers are at build time.
 pub fn write_defaults(dir: &Path, wallpapers: &Path) -> Result<()> {
     let root = dir.join("cosmic");
-    write_themes(Style::DEFAULT, dir)?;
+    write_themes(Style::DEFAULT.dark(), Style::DEFAULT.light(), dir)?;
     default_mode().write_entry(&Config::with_custom_path(THEME_MODE_ID, ThemeMode::VERSION, dir.to_owned())?)?;
     for (id, version, key, value) in layout_files(&Style::DEFAULT.layout()) {
         write_key(&root, id, version, key, &value)?;
     }
-    let wallpaper = wallpaper_entry(&wallpapers.join(Style::DEFAULT.wallpaper()));
+    let wallpaper = iliada_types::cosmic::wallpaper_entry(&wallpapers.join(Style::DEFAULT.wallpaper()));
     write_key(&root, "com.system76.CosmicBackground", 1, "all", &wallpaper)?;
     // The volume ends at 100: the bar, the keys and Settings, Sound, where a
     // switch allows more.
@@ -505,6 +497,51 @@ fn side_by_side(now: Option<&str>) -> String {
     format!("{}{KEY}{}{}Horizontal{}", &now[..at], &after[..=colon], &value[..start], &value[end..])
 }
 
+pub const ACCENTS: [&str; 9] = ["blue", "indigo", "purple", "pink", "red", "orange", "yellow", "green", "grey"];
+
+/// `b` with one of the accent colours Settings offers. The outline of the
+/// window in use follows it where it had the old one.
+fn with_accent(mut b: ThemeBuilder, colour: &str, own: Option<Srgb>) -> Option<ThemeBuilder> {
+    let p = b.palette.as_ref();
+    let accent = match colour {
+        "blue" => p.accent_blue,
+        "indigo" => p.accent_indigo,
+        "purple" => p.accent_purple,
+        "pink" => p.accent_pink,
+        "red" => p.accent_red,
+        "orange" => p.accent_orange,
+        "yellow" => p.accent_yellow,
+        "green" => p.accent_green,
+        "grey" => p.accent_warm_grey,
+        "default" => return Some(outlined(b, own)),
+        _ => return None,
+    };
+    let accent = Srgb::new(accent.red, accent.green, accent.blue);
+    b = outlined(b, Some(accent));
+    Some(b)
+}
+
+fn outlined(mut b: ThemeBuilder, accent: Option<Srgb>) -> ThemeBuilder {
+    if b.window_hint.is_some() && b.window_hint == b.accent {
+        b.window_hint = accent;
+    }
+    b.accent = accent;
+    b
+}
+
+/// Another accent colour for this person, dark and light; `default`: the
+/// style's own.
+pub fn apply_accent(colour: &str, root: &Path) -> Result<()> {
+    let style = current(root).unwrap_or(Style::DEFAULT);
+    let now = |config: std::result::Result<Config, cosmic::cosmic_config::Error>| -> Result<ThemeBuilder> {
+        Ok(ThemeBuilder::get_entry(&config?).unwrap_or_else(|(_, b)| b))
+    };
+    let unknown = || format!("the accent colours are {} and default", ACCENTS.join(", "));
+    let dark = with_accent(now(ThemeBuilder::dark_config())?, colour, style.dark().accent).ok_or_else(unknown)?;
+    let light = with_accent(now(ThemeBuilder::light_config())?, colour, style.light().accent).ok_or_else(unknown)?;
+    write_themes(dark, light, root.parent().unwrap_or(root))
+}
+
 /// Apply `style` to this person's desktop (under `root`, normally
 /// [`user_config_root`]): theme, glass, layout, and the wallpaper when
 /// `wallpaper` is true. Light or dark stays as the person has it. The
@@ -512,13 +549,21 @@ fn side_by_side(now: Option<&str>) -> String {
 /// another style turns off those it turned on.
 pub fn apply(style: Style, root: &Path, wallpaper: bool, mac_behaviour: bool) -> Result<()> {
     let config_dir = root.parent().unwrap_or(root).to_owned();
-    write_themes(style, &config_dir)?;
+    write_themes(style.dark(), style.light(), &config_dir)?;
+    // The taskbar and the bar on top are one to COSMIC. A hidden taskbar is
+    // not a wish for a hidden bar.
+    let bar = "com.system76.CosmicPanel.Panel";
+    let moves = read_key(root, bar, "anchor").is_some_and(|now| now != style.layout().bar_anchor);
+    if moves && read_key(root, bar, "autohide").is_some() {
+        write_key(root, bar, 1, "autohide", "Never")?;
+        write_key(root, bar, 1, "exclusive_zone", "true")?;
+    }
     for (id, version, key, value) in layout_files(&style.layout()) {
         write_key(root, id, version, key, &value)?;
     }
     set_mac_behaviour(root, style == Style::Mac && mac_behaviour)?;
     if wallpaper {
-        let entry = wallpaper_entry(&Path::new(WALLPAPERS).join(style.wallpaper()));
+        let entry = iliada_types::cosmic::wallpaper_entry(&Path::new(WALLPAPERS).join(style.wallpaper()));
         write_key(root, "com.system76.CosmicBackground", 1, "all", &entry)?;
     }
     write_key(root, "org.iliada.Style", 1, "style", &format!("{:?}", style.id()))
@@ -543,6 +588,35 @@ mod tests {
         assert!((bg.blue - bg.red).abs() < 0.03, "a neutral background, got {bg:?}");
         assert!(!Style::Iliada.light().build().is_dark);
         assert!(default_mode().is_dark && !default_mode().auto_switch);
+    }
+
+    #[test]
+    fn another_accent_colour_keeps_the_rest_of_the_style() {
+        for b in [Style::Iliada.dark(), Style::Mac.light()] {
+            for colour in ACCENTS {
+                let new = with_accent(b.clone(), colour, b.accent).unwrap();
+                assert_ne!(new.accent, b.accent, "{colour}");
+                assert_eq!(new.bg_color, b.bg_color);
+                let followed = b.window_hint == b.accent;
+                assert_eq!(new.window_hint == new.accent, followed, "a grey outline stays grey");
+                assert_eq!(with_accent(new, "default", b.accent).unwrap().accent, b.accent);
+            }
+        }
+        assert!(with_accent(Style::Mac.dark(), "sparkly", None).is_none());
+    }
+
+    #[test]
+    fn a_hidden_taskbar_does_not_hide_the_bar_on_top() {
+        let root = temp("taskbar").join("cosmic");
+        let bar = "com.system76.CosmicPanel.Panel";
+        let hides = || read_key(&root, bar, "autohide");
+        apply(Style::Classic, &root, false, false).unwrap();
+        write_key(&root, bar, 1, "autohide", "OnOverlap").unwrap();
+        apply(Style::Classic, &root, false, false).unwrap();
+        assert_eq!(hides().as_deref(), Some("OnOverlap"), "the same bar");
+        apply(Style::Mac, &root, false, false).unwrap();
+        assert_eq!(hides().as_deref(), Some("Never"));
+        let _ = std::fs::remove_dir_all(root.parent().unwrap());
     }
 
     #[test]
@@ -794,8 +868,14 @@ mod tests {
         let config = temp("own");
         let root = config.join("cosmic");
         assert!(wallpaper_is_from_a_style(&root), "no setting yet: the system default");
-        write_key(&root, "com.system76.CosmicBackground", 1, "all", &wallpaper_entry(Path::new("/home/a/me.jpg")))
-            .unwrap();
+        write_key(
+            &root,
+            "com.system76.CosmicBackground",
+            1,
+            "all",
+            &iliada_types::cosmic::wallpaper_entry(Path::new("/home/a/me.jpg")),
+        )
+        .unwrap();
         assert!(!wallpaper_is_from_a_style(&root));
         std::fs::remove_dir_all(&config).unwrap();
     }

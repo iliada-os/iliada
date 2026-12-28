@@ -1232,6 +1232,7 @@ dependencies = [
  "tokio",
  "toml",
  "tracing",
+ "url",
 ]
 
 [[package]]
@@ -1324,6 +1325,7 @@ dependencies = [
  "command-fds",
  "futures-util",
  "iliada-bundle",
+ "iliada-search",
  "iliada-types",
  "image",
  "reis",

@@ -135,6 +135,8 @@
         kinds = "image/jpeg image/png text/plain application/pdf video/mp4 inode/directory"
         kinds += " x-scheme-handler/mailto x-scheme-handler/http x-scheme-handler/https"
         kinds += " audio/mpeg audio/mp4 audio/flac audio/ogg audio/vnd.wave audio/x-ms-wma"
+        # By the names these kinds have now, not the ones the apps tell.
+        kinds += " video/matroska video/vnd.avi audio/x-m4b text/markdown text/x-log application/yaml"
         for kind in kinds.split():
             app = session(f"XDG_DATA_DIRS=/run/current-system/sw/share xdg-mime query default {kind}").strip()
             assert app.endswith(".desktop"), f"nothing opens {kind}"

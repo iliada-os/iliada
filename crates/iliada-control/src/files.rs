@@ -14,7 +14,7 @@ use anyhow::{Context, Result, bail, ensure};
 use iliada_bundle::trash::move_to_trash;
 
 /// The most names one answer holds.
-const NAMES: usize = 60;
+pub(crate) const NAMES: usize = 60;
 /// The most of a file that is read at a time, in characters.
 const PAGE: usize = 12_000;
 /// Larger files are not read at all.
@@ -72,7 +72,7 @@ impl Files {
     }
 
     /// Something that is there, with links followed before the check.
-    fn there(&self, path: &str) -> Result<PathBuf> {
+    pub(crate) fn there(&self, path: &str) -> Result<PathBuf> {
         let full = self.full(path);
         let real = full.canonicalize().with_context(|| format!("{path} is not there"))?;
         self.allowed(&real)?;
@@ -91,7 +91,7 @@ impl Files {
         Ok(to)
     }
 
-    fn short(&self, path: &Path) -> String {
+    pub(crate) fn short(&self, path: &Path) -> String {
         match path.strip_prefix(&self.home) {
             Ok(rest) if rest.as_os_str().is_empty() => "~".into(),
             Ok(rest) => format!("~/{}", rest.display()),
@@ -99,17 +99,14 @@ impl Files {
         }
     }
 
-    fn find(&self, words: &str) -> Result<String> {
-        let words: Vec<String> = words.split_whitespace().map(fold).collect();
-        ensure!(!words.is_empty(), "say part of the name");
+    /// Every file and folder of the person's own, with its name and whether
+    /// it is a folder. `false`: there are so many that it stopped early.
+    pub(crate) fn walk(&self, mut each: impl FnMut(&Path, &str, bool)) -> bool {
         let started = Instant::now();
-        let mut found: Vec<(std::time::SystemTime, PathBuf, bool)> = Vec::new();
         let mut folders = std::collections::VecDeque::from([self.home.clone()]);
-        let mut all = true;
         while let Some(folder) = folders.pop_front() {
             if started.elapsed() > PATIENCE {
-                all = false;
-                break;
+                return false;
             }
             for e in std::fs::read_dir(&folder).into_iter().flatten().flatten() {
                 let name = e.file_name().to_string_lossy().into_owned();
@@ -118,16 +115,26 @@ impl Files {
                 if name.starts_with('.') || kind.is_symlink() {
                     continue;
                 }
-                let folded = fold(&name);
-                if words.iter().all(|w| folded.contains(w.as_str())) {
-                    let changed = e.metadata().and_then(|m| m.modified()).unwrap_or(std::time::UNIX_EPOCH);
-                    found.push((changed, e.path(), kind.is_dir()));
-                }
+                each(&e.path(), &name, kind.is_dir());
                 if kind.is_dir() && name != "node_modules" {
                     folders.push_back(e.path());
                 }
             }
         }
+        true
+    }
+
+    fn find(&self, words: &str) -> Result<String> {
+        let words: Vec<String> = words.split_whitespace().map(fold).collect();
+        ensure!(!words.is_empty(), "say part of the name");
+        let mut found: Vec<(std::time::SystemTime, PathBuf, bool)> = Vec::new();
+        let all = self.walk(|path, name, dir| {
+            let folded = fold(name);
+            if words.iter().all(|w| folded.contains(w.as_str())) {
+                let changed = path.symlink_metadata().and_then(|m| m.modified()).unwrap_or(std::time::UNIX_EPOCH);
+                found.push((changed, path.to_path_buf(), dir));
+            }
+        });
         found.sort_by_key(|f| std::cmp::Reverse(f.0));
         let total = found.len();
         let mut out: Vec<String> = found.iter().take(NAMES).map(|(_, p, dir)| self.line(p, *dir)).collect();

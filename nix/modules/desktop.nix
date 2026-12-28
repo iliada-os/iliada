@@ -233,7 +233,11 @@ in
         # On a slow disk the first video showed a music note and no picture,
         # and its own full screen came back without a title bar.
         cosmic-player = patchLibcosmic (plainName "" (prev.cosmic-player.overrideAttrs (old: {
-          patches = (old.patches or [ ]) ++ [ ../patches/cosmic-player-slow-start-and-full-screen.patch ];
+          patches = (old.patches or [ ]) ++ [
+            ../patches/cosmic-player-slow-start-and-full-screen.patch
+            # Another song asked for plays in the same window.
+            ../patches/cosmic-player-open-uri.patch
+          ];
         })));
         cosmic-viewer = patchLibcosmic (plainName "s/COSMIC Viewer/Photos/; s/την Προβολή εικόνων COSMIC/τις Φωτογραφίες/; s/Προβολή εικόνων COSMIC/Φωτογραφίες/;" (prev.cosmic-viewer.overrideAttrs (old: {
           # Photos without a picture says what it is for, and Command Z
@@ -820,6 +824,32 @@ in
           sed -i '/^MimeType=/ s#;*$#;audio/mpeg;audio/mp4;audio/x-m4a;audio/aac;audio/ogg;audio/x-vorbis+ogg;audio/x-opus+ogg;audio/flac;audio/x-flac;audio/wav;audio/x-wav;audio/vnd.wave;audio/webm;audio/x-ms-wma;audio/x-aiff;audio/x-matroska;#' "$player"
           grep -q '^MimeType=.*audio/mpeg' "$player"
         fi
+        # xdg-open (Search, Homer) knows a file by one exact name of its
+        # kind. Files also tries the kinds it is a sort of, so a note in
+        # Markdown opened there and nowhere else.
+        editor=$apps/com.system76.CosmicEdit.desktop
+        if [ -f "$editor" ]; then
+          sed -i '/^MimeType=/ s#;*$#;text/markdown;text/x-log;text/x-shellscript;text/x-python;application/toml;application/yaml;#' "$editor"
+        fi
+        if [ -f "$player" ]; then sed -i '/^MimeType=/ s#;*$#;audio/x-m4b;#' "$player"; fi
+        # Kinds get new names (video/x-matroska is video/matroska now), and
+        # the apps still say the old ones.
+        for entry in $apps/*.desktop; do
+          awk '
+            NR == FNR { now[$1] = $2; next }
+            /^MimeType=/ {
+              n = split(substr($0, 10), kinds, ";"); out = ""
+              for (i = 1; i <= n; i++) {
+                if (kinds[i] != "" && !seen[kinds[i]]++) out = out kinds[i] ";"
+                k = now[kinds[i]]
+                if (k != "" && !seen[k]++) out = out k ";"
+              }
+              $0 = "MimeType=" out
+            }
+            { print }
+          ' ${pkgs.shared-mime-info}/share/mime/aliases "$entry" > entry.new
+          cat entry.new > "$entry"
+        done
         for icon in ${../branding/cosmic-icons}/*.svg; do
           id=$(basename "$icon" .svg)
           install -Dm644 "$icon" $out/share/icons/hicolor/scalable/apps/$id.svg

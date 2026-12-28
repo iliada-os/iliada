@@ -86,9 +86,9 @@ they belong; keep each one short enough to act on.
 16. **Homer does everything through the apps' own controls.** He already
     reads and presses things by name in most apps, drives a Chrome window of
     his own, and uses the person's own Chrome through an extension. What is missing, in this order:
-    - Files and Text Editor say what they can do (`docs/app-intents.md`).
-      The other Iliada apps are next: Photos, Settings, music and video.
-      Then apps that bring their own controls (MCP).
+    - Files, Text Editor, Photos, Media Player and Settings say what they
+      can do (`docs/app-intents.md`). Next: apps that bring their own
+      controls (MCP).
     - Firefox: the extension is ready for it, but Firefox only installs what
       Mozilla has signed, which needs an account there.
     - Contacts and Calendar (`apps/iliada-people`): keep both the same as

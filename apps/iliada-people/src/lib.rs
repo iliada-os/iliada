@@ -38,6 +38,13 @@ pub fn people(json: &str) -> Vec<Person> {
     all.as_array().into_iter().flatten().map(one).collect()
 }
 
+/// The first letter of the first and the last word of a name.
+pub fn initials(name: &str) -> String {
+    let mut words = name.split_whitespace().filter_map(|w| w.chars().find(|c| c.is_alphanumeric()));
+    let first = words.next();
+    first.into_iter().chain(words.next_back()).flat_map(char::to_uppercase).collect()
+}
+
 /// How many were brought in, from what `import` says: "12 events from …" → 12.
 pub fn brought(said: &str) -> usize {
     said.split(' ').next().and_then(|n| n.parse().ok()).unwrap_or_default()
@@ -236,5 +243,19 @@ mod tests {
         assert_eq!(brought("12 events from x.ics are in the calendar now."), 12);
         assert_eq!(brought("3 contacts from people.vcf are on this computer now."), 3);
         assert_eq!(brought(""), 0);
+    }
+
+    #[test]
+    fn a_name_has_initials() {
+        for (name, are) in [
+            ("Maria Pappas", "MP"),
+            ("Νίκος Παππάς", "ΝΠ"),
+            ("anna maria (work) lee", "AL"),
+            ("Mum", "M"),
+            ("  ", ""),
+            ("\u{1F600}", ""),
+        ] {
+            assert_eq!(initials(name), are, "{name}");
+        }
     }
 }

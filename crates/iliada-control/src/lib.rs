@@ -30,11 +30,13 @@ pub mod contacts;
 pub mod everyday;
 pub mod files;
 pub mod input;
+pub mod library;
 pub mod note;
 pub mod reminders;
 pub mod risk;
 pub mod screen;
 pub mod server;
+pub mod settings;
 pub mod untrusted;
 
 /// `$XDG_RUNTIME_DIR/iliada-control.sock`.
