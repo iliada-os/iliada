@@ -78,12 +78,12 @@ import-events-title = Add the events in { $file }?
 import-events-desc = Events you already have from this file are brought up to date.
 calendar-files = Calendars (.ics)
 brought = { $count ->
-    [one] One event was added.
-   *[other] { $count } events were added.
+    [one] One event from the file is in the calendar now.
+   *[other] { $count } events from the file are in the calendar now.
 }
 no-events-in-file = There are no events in this file.
 event-gone = This event is not there any more.
 contacts-brought = { $count ->
-    [one] One contact was added.
-   *[other] { $count } contacts were added.
+    [one] One person from the file is in your contacts now.
+   *[other] { $count } people from the file are in your contacts now.
 }
