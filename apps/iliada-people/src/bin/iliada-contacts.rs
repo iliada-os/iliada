@@ -14,7 +14,7 @@ use cosmic::iced::platform_specific::shell::commands::activation;
 use cosmic::iced::{Alignment, Length, Size, Subscription};
 use cosmic::widget::{self, nav_bar, settings};
 use cosmic::{ApplicationExt, Core, Element, executor};
-use iliada_people::{Form, Person, brought, changed, control, fl, kind, lists, people, trouble};
+use iliada_people::{Form, Person, brought, changed, control, fl, initials, kind, lists, people, trouble};
 
 /// The most people the list shows at once: the rest are found by a word.
 const LISTED: usize = 300;
@@ -172,7 +172,7 @@ impl App {
     fn card<'a>(&'a self, p: &'a Person) -> Element<'a, Message> {
         let spacing = cosmic::theme::spacing();
         let title = widget::row::with_capacity(4)
-            .push(widget::icon::from_name("avatar-default-symbolic").size(48).icon())
+            .push(avatar(&p.name))
             .push(widget::text::title2(p.name.as_str()).width(Length::Fill))
             .push(widget::button::standard(fl!("edit")).on_press(Message::Edit))
             .push(widget::button::destructive(fl!("remove")).on_press(Message::AskRemove))
@@ -256,6 +256,23 @@ fn button<'a>(icon: &'static str, tip: String, message: Message) -> Element<'a, 
         widget::tooltip::Position::Bottom,
     )
     .into()
+}
+
+/// The first letters of a name in a circle, as phones show people.
+fn avatar<'a>(name: &str) -> Element<'a, Message> {
+    let letters = widget::text::title4(initials(name)).align_x(Alignment::Center);
+    widget::container(letters)
+        .center(Length::Fixed(48.0))
+        .class(cosmic::theme::Container::custom(|theme| {
+            let button = &theme.cosmic().button;
+            cosmic::iced::widget::container::Style {
+                text_color: Some(button.on.into()),
+                background: Some(cosmic::iced::Color::from(button.base).into()),
+                border: cosmic::iced::Border { radius: 24.0.into(), ..Default::default() },
+                ..Default::default()
+            }
+        }))
+        .into()
 }
 
 impl cosmic::Application for App {
