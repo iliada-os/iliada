@@ -37,6 +37,10 @@ required = true
   characters, within a minute). If it ends with an error, Homer is told
   what it printed as the error. Without it, the app is started and left
   open.
+* `saves` says which file it makes: `"{folder}/{file.stem}.pdf"`. `.stem` is
+  the name of a path without its ending, `.folder` the folder it is in.
+  Homer then looks whether the file is there. An app that may not use a
+  folder saves into its own private one, and does not notice.
 * `important` is `send`, `submit`, `delete`, `purchase` or `post`: the
   person is asked first, also when Homer works on his own.
 

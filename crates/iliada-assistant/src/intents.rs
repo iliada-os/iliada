@@ -17,7 +17,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
-use iliada_bundle::intents::{IntentDef, IntentsFile, Param, check};
+use iliada_bundle::intents::{IntentDef, IntentsFile, Param, Part, check, parts};
 use serde_json::{Value, json};
 
 /// One intent, ready to offer.
@@ -330,6 +330,38 @@ pub(crate) fn may_use(app: &str, name: &str) -> Result<()> {
     Ok(())
 }
 
+/// The file this makes, when it says so (`saves`).
+fn saves(def: &IntentDef, input: &Value, home: Option<&Path>) -> Result<Option<PathBuf>> {
+    let Some(template) = &def.saves else { return Ok(None) };
+    let mut out = std::ffi::OsString::new();
+    for part in parts(template) {
+        let named = match part {
+            Part::Text(t) => {
+                out.push(t);
+                continue;
+            }
+            Part::Value(v) => v,
+        };
+        let (name, piece) = named.split_once('.').map_or((named, ""), |(n, p)| (n, p));
+        let p = def.params.get(name).with_context(|| format!("saves: there is no {name}"))?;
+        let v = value(name, p, &input[name], home)?.with_context(|| format!("{name} is needed"))?;
+        let path = Path::new(&v);
+        out.push(match piece {
+            "stem" => path.file_stem().unwrap_or_default(),
+            "folder" => path.parent().unwrap_or(path).as_os_str(),
+            _ => path.as_os_str(),
+        });
+    }
+    Ok(Some(out.into()))
+}
+
+/// Whether the file was written since then. (Some disks keep the time in
+/// steps of two seconds.)
+fn is_new(file: &Path, since: std::time::SystemTime) -> bool {
+    let since = since - std::time::Duration::from_secs(2);
+    std::fs::metadata(file).and_then(|m| m.modified()).is_ok_and(|t| t >= since)
+}
+
 /// Runs an intent; what the app answered (nothing, if it is not waited for).
 pub async fn output(i: &Intent, input: &Value) -> Result<String> {
     may_use(&i.app_id, &i.app_name)?;
@@ -363,6 +395,8 @@ pub async fn output(i: &Intent, input: &Value) -> Result<String> {
     if let Some(h) = &home {
         cmd.current_dir(h);
     }
+    let saves = saves(&i.def, input, home.as_deref())?;
+    let started = std::time::SystemTime::now();
     if i.def.wait || i.def.dbus.is_some() {
         let out = tokio::time::timeout(std::time::Duration::from_secs(60), cmd.output())
             .await
@@ -371,11 +405,30 @@ pub async fn output(i: &Intent, input: &Value) -> Result<String> {
         if !out.status.success() {
             bail!("{} failed: {}", i.def.title, said(&String::from_utf8_lossy(&out.stderr)));
         }
-        Ok(text.trim().to_owned())
+        let text = text.trim();
+        let Some(file) = saves else { return Ok(text.to_owned()) };
+        let shown = short_path(&file, home.as_deref());
+        if !is_new(&file, started) {
+            bail!(
+                "{} did not save {shown}. It may not be allowed to use that folder: the person can allow it in \
+                 Settings → Privacy.",
+                i.app_name
+            );
+        }
+        Ok(format!("Saved {shown}\n{text}").trim().to_owned())
     } else {
         cmd.stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
         cmd.spawn().with_context(|| format!("starting {program}"))?;
         Ok(String::new())
+    }
+}
+
+/// As people write it: `~/Documents/list.pdf`.
+fn short_path(file: &Path, home: Option<&Path>) -> String {
+    let home = home.map(|h| h.canonicalize().unwrap_or_else(|_| h.to_path_buf()));
+    match home.and_then(|h| file.strip_prefix(h).ok().map(Path::to_path_buf)) {
+        Some(rest) => format!("~/{}", rest.display()),
+        None => file.display().to_string(),
     }
 }
 
@@ -533,5 +586,39 @@ type = "path"
         assert!(arguments(d, &d.run, &json!({ "title": "t", "folder": "~/../../etc" }), h).is_err());
         assert!(arguments(d, &d.run, &json!({ "text": "x" }), h).is_err(), "title is required");
         assert!(arguments(d, &d.run, &json!({ "title": "t", "text": "--help" }), h).is_err(), "no options smuggled in");
+    }
+
+    /// "Done" while nothing was saved: an app that may not use the folder
+    /// writes into its private one.
+    #[tokio::test]
+    async fn a_file_that_is_not_there_was_not_saved() {
+        let t = tempfile::Builder::new().prefix("iliada-saves").tempdir_in(home().unwrap_or("/tmp".into()));
+        // A build machine has no home folder to save in.
+        let Ok(t) = t else { return };
+        let picture = t.path().join("my logo.svg");
+        std::fs::write(&picture, "x").unwrap();
+        let of = |script: &str| {
+            let text = format!(
+                "app = \"x\"\n[[intent]]\nname = \"save_as\"\ntitle = \"Save as\"\nwait = true\n\
+                 run = [\"sh\", \"-c\", {script:?}, \"{{file}}\"]\nsaves = \"{{file.folder}}/{{file.stem}}.{{kind}}\"\n\
+                 [intent.params.file]\ntype = \"path\"\nrequired = true\n\
+                 [intent.params.kind]\ntype = \"enum\"\nvalues = [\"png\"]\nrequired = true\n"
+            );
+            let file: IntentsFile = toml::from_str(&text).unwrap();
+            let (defs, bad) = check(&file, false);
+            assert!(bad.is_empty(), "{bad:?}");
+            let mut out = Vec::new();
+            add(&mut out, "org.example.Draw", "Draw", None, defs);
+            out.remove(0)
+        };
+        let input = json!({ "file": picture, "kind": "png" });
+        let e = output(&of("echo all went well"), &input).await.unwrap_err().to_string();
+        assert!(e.contains("did not save") && e.contains("my logo.png") && e.contains("Privacy"), "{e}");
+        let done = output(&of("cd \"$(dirname \"$0\")\"; echo x > 'my logo.png'; echo ok"), &input).await.unwrap();
+        assert!(done.starts_with("Saved ~/") && done.ends_with("my logo.png\nok"), "{done}");
+        // An older file of that name is not the new one.
+        let old = std::fs::File::options().write(true).open(t.path().join("my logo.png")).unwrap();
+        old.set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(60)).unwrap();
+        assert!(output(&of("true"), &input).await.is_err());
     }
 }
