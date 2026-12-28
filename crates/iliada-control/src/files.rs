@@ -168,14 +168,20 @@ impl Files {
         Ok(out.join("\n"))
     }
 
-    fn read(&self, file: &str, page: usize) -> Result<String> {
+    /// All of a text file.
+    pub(crate) fn text(&self, file: &str) -> Result<String> {
         let path = self.there(file)?;
         let meta = path.metadata()?;
         ensure!(meta.is_file(), "{file} is not a file");
         ensure!(meta.len() <= READABLE, "{file} is too large to read ({})", human(meta.len()));
         let bytes = std::fs::read(&path)?;
         ensure!(!bytes.contains(&0), "{file} is not text: open it in its app instead");
-        let text = String::from_utf8_lossy(&bytes);
+        Ok(String::from_utf8_lossy(&bytes).into_owned())
+    }
+
+    fn read(&self, file: &str, page: usize) -> Result<String> {
+        let path = self.there(file)?;
+        let text = self.text(file)?;
         let total = text.chars().count();
         let pages = total.div_ceil(PAGE).max(1);
         ensure!((1..=pages).contains(&page), "it has {pages} pages");
@@ -277,7 +283,7 @@ fn copy_all(from: &Path, to: &Path) -> Result<()> {
 
 /// For comparing names: small letters, no Greek accents ("Τιμολόγιο" is
 /// found by "τιμολογιο").
-fn fold(s: &str) -> String {
+pub(crate) fn fold(s: &str) -> String {
     s.to_lowercase()
         .chars()
         .map(|c| match c {

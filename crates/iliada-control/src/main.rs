@@ -12,6 +12,8 @@
 //! iliada-control forget <app>     ask again next time
 //! iliada-control note <title> <text>   a new note in Text Editor (an intent)
 //! iliada-control files <what> ...      find, list, read, move... files (intents; see files.rs)
+//! iliada-control contacts <what> ...   find, add, import... people (intents; see contacts.rs)
+//! iliada-control calendar <what> ...   what is on, add, import... (intents; see calendar.rs)
 //! ```
 
 use anyhow::{Context, Result};
@@ -103,6 +105,18 @@ async fn main() -> Result<()> {
             let trash = iliada_bundle::trash::home_trash().context("HOME is not set")?;
             println!("{}", iliada_control::files::Files::new(&home, &trash)?.run(&args[1..])?);
         }
+        "contacts" | "calendar" => {
+            let home = std::env::var_os("HOME").map(std::path::PathBuf::from).context("HOME is not set")?;
+            let data =
+                std::env::var_os("XDG_DATA_HOME").map_or_else(|| home.join(".local/share"), std::path::PathBuf::from);
+            let trash = iliada_bundle::trash::home_trash().context("HOME is not set")?;
+            let said = if cmd == "contacts" {
+                iliada_control::contacts::Contacts::new(&home, &data, &trash)?.run(&args[1..])?
+            } else {
+                iliada_control::calendar::Calendar::new(&home, &data, &trash)?.run(&args[1..])?
+            };
+            println!("{said}");
+        }
         "allow" | "deny" | "forget" => {
             let app = args.get(1).context("which app? (its id, host:<program>, or screen)")?;
             let mut p = ControlPolicy::load(&path);
@@ -118,7 +132,7 @@ async fn main() -> Result<()> {
         }
         _ => {
             eprintln!(
-                "usage: iliada-control [serve | stop | stop-or-lock | status | on | off | allow <app> | deny <app> | forget <app> | note <title> <text> | files <what> ...]"
+                "usage: iliada-control [serve | stop | stop-or-lock | status | on | off | allow <app> | deny <app> | forget <app> | note <title> <text> | files <what> ... | contacts <what> ... | calendar <what> ...]"
             );
             std::process::exit(2);
         }

@@ -91,7 +91,9 @@ they belong; keep each one short enough to act on.
       Then apps that bring their own controls (MCP).
     - Firefox: the extension is ready for it, but Firefox only installs what
       Mozilla has signed, which needs an account there.
-    - Contacts and a calendar on this computer that Homer can search.
+    - Contacts and the calendar: a window to see them in, a reminder before
+      an event, and keeping them the same as the phone's or an account's.
+      Homer can already find, add, bring in (.vcf, .ics) and remove.
     Reading and opening is done at once. Sending, paying, deleting and
     sharing ask first, as a web page or an email may try to give orders.
 

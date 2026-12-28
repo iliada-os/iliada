@@ -23,6 +23,10 @@
   text files and lists, at once and without their windows. Hidden files stay
   out of his reach, nothing is written over, and he asks before he moves
   something to the Trash.
+- Homer knows your contacts and your calendar: "what is Maria's number?",
+  "what is on tomorrow?", "dentist on Friday at 2". They stay on this
+  computer, and come in from a phone's or another calendar's file (.vcf,
+  .ics). There is no window for them and no reminder yet.
 - Homer can use the browser you use, where you are signed in: "what did the
   bank write me?". He asks once, and Chrome gets his extension the next time
   it opens. He reads pages without taking pictures of them, never sees private

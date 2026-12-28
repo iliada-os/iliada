@@ -1,0 +1,55 @@
+# Homer's intents for the contacts on this computer
+# (crates/iliada-control/src/contacts.rs). Format: docs/app-intents.md.
+app = "org.iliada.Contacts"
+name = "Contacts"
+
+[[intent]]
+name = "find"
+title = "Find a contact"
+description = "Phone numbers, emails, addresses and birthdays of the people the person knows, by any part of a name, number or email. Use it whenever a person is meant only by name."
+run = ["iliada-control", "contacts", "find", "--", "{words}"]
+wait = true
+looks = true
+[intent.params.words]
+description = "Part of the name, number or email, like \"maria\""
+required = true
+
+[[intent]]
+name = "add"
+title = "Save a contact"
+description = "Adds a person, or more about one who is there with the same name. Nothing is written over."
+run = ["iliada-control", "contacts", "add", "--", "{name}", "phone={phone}", "email={email}", "birthday={birthday}", "address={address}", "company={company}", "nickname={nickname}", "note={note}"]
+wait = true
+[intent.params.name]
+description = "First and last name"
+required = true
+[intent.params.phone]
+[intent.params.email]
+[intent.params.birthday]
+description = "Like 1990-05-03, or --05-03 without the year"
+[intent.params.address]
+[intent.params.company]
+[intent.params.nickname]
+[intent.params.note]
+
+[[intent]]
+name = "import"
+title = "Bring in contacts from a file"
+description = "From a .vcf file that a phone or an email account exported. Doing it again updates them."
+run = ["iliada-control", "contacts", "import", "--", "{file}"]
+wait = true
+[intent.params.file]
+type = "path"
+description = "The .vcf file, like ~/Downloads/contacts.vcf"
+required = true
+
+[[intent]]
+name = "remove"
+title = "Remove a contact"
+description = "Moves one contact to the Trash."
+run = ["iliada-control", "contacts", "remove", "--", "{name}"]
+wait = true
+important = "delete"
+[intent.params.name]
+description = "The whole name, as find shows it"
+required = true
