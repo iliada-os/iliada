@@ -19,7 +19,6 @@ path = "src/bin/iliada-notification-applet.rs"
 [dependencies]
 iliada-notify.workspace = true
 iliada-search.workspace = true
-iliada-types.workspace = true
 tokio = { workspace = true, features = ["time", "net", "io-util"] }
 libcosmic = { workspace = true, features = ["applet"] }
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }

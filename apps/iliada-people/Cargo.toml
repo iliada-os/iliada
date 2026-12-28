@@ -1,0 +1,29 @@
+[package]
+name = "iliada-people"
+description = "Iliada's Contacts and Calendar: what Homer knows of both, in a window"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "iliada-contacts"
+path = "src/bin/iliada-contacts.rs"
+
+[[bin]]
+name = "iliada-calendar"
+path = "src/bin/iliada-calendar.rs"
+
+[dependencies]
+iliada-settings = { path = "../iliada-settings" }
+# The bar's clock: times are written the way it writes them.
+iliada-notification-center = { path = "../iliada-notification-center" }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+tokio.workspace = true
+libcosmic = { workspace = true, features = ["single-instance", "xdg-portal"] }
+serde_json = "1"
+i18n-embed.workspace = true
+i18n-embed-fl.workspace = true
+rust-embed.workspace = true
+
+[dev-dependencies]
+fluent-syntax.workspace = true

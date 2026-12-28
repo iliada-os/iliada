@@ -15,7 +15,12 @@ pub fn claim(app_id: &str, action: Option<&str>) -> Option<Option<File>> {
     // Up to two minutes for a first window that is slow to open.
     match take_turn(lock_path(app_id).as_deref(), Duration::from_millis(100), 1200, || come_forward(app_id, action)) {
         Turn::Open(lock) => Some(lock),
-        Turn::HandedOver => None,
+        Turn::HandedOver => {
+            // Files gives what it opens no right to come forward, and the
+            // open window then stayed behind it, with its question unseen.
+            iliada_search::proto::focus_app(app_id);
+            None
+        }
     }
 }
 

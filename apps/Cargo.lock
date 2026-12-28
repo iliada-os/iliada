@@ -3102,7 +3102,6 @@ dependencies = [
  "i18n-embed-fl",
  "iliada-notify",
  "iliada-search",
- "iliada-types",
  "libcosmic",
  "rust-embed",
  "tokio",
@@ -3118,6 +3117,22 @@ dependencies = [
  "serde",
  "serde_json",
  "toml 0.8.23",
+]
+
+[[package]]
+name = "iliada-people"
+version = "0.2.20"
+dependencies = [
+ "chrono",
+ "fluent-syntax",
+ "i18n-embed",
+ "i18n-embed-fl",
+ "iliada-notification-center",
+ "iliada-settings",
+ "libcosmic",
+ "rust-embed",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]

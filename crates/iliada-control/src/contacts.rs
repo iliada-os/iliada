@@ -23,6 +23,36 @@ const DETAILS: [(&str, &str); 7] = [
     ("note", "NOTE"),
 ];
 
+/// The phones as [`person`] names them, for `change`.
+const PHONES: [(&str, &str); 4] =
+    [("mobile", "TEL;TYPE=CELL"), ("work phone", "TEL;TYPE=WORK"), ("home phone", "TEL;TYPE=HOME"), ("phone", "TEL")];
+
+/// "phone=694…" as a line of a card, or why it is none.
+fn line(kinds: &[(&str, &str)], key: &str, value: &str) -> Result<String> {
+    let line = kinds.iter().find(|(k, _)| *k == key).with_context(|| format!("no detail {key:?}"))?.1;
+    if line.starts_with("TEL") {
+        ensure!(digits(value).len() >= 3, "{value:?} is no phone number");
+    }
+    match key {
+        "email" => ensure!(value.contains('@') && !value.contains(' '), "{value:?} is no email address"),
+        "birthday" => {
+            let day = value.strip_prefix("--").map_or(value.to_owned(), |rest| format!("2000-{rest}"));
+            day.parse::<chrono::NaiveDate>().ok().context("write a birthday like 1990-05-03")?;
+        }
+        _ => {}
+    }
+    // An address is a street, a town…: here all of it is the street.
+    let value = if key == "address" { format!(";;{};;;;", cards::escaped(value)) } else { cards::escaped(value) };
+    Ok(format!("{line}:{value}"))
+}
+
+/// The lines of a card that say this name.
+fn name_lines(name: &str) -> String {
+    let written = cards::escaped(name);
+    let (given, family) = written.rsplit_once(' ').unwrap_or((&written, ""));
+    format!("FN:{written}\nN:{family};{given};;;\n")
+}
+
 #[derive(Debug)]
 pub struct Contacts {
     shelf: Shelf,
@@ -167,6 +197,24 @@ impl Person {
     }
 }
 
+type Card = (std::path::PathBuf, Person, String);
+
+/// Those with all these words in them; if none, those whose name sounds
+/// like that. Everyone, when no word is given.
+fn fitting(mut all: Vec<Card>, words: &str) -> Vec<Card> {
+    let words: Vec<String> = words.split_whitespace().map(fold).collect();
+    if all.iter().any(|(_, p, _)| p.fits(&words)) {
+        all.retain(|(_, p, _)| p.fits(&words));
+        return all;
+    }
+    let heard: Vec<String> = words.iter().map(|w| sounds(w)).collect();
+    all.retain(|(_, p, _)| {
+        let name = sounds(&fold(&p.name));
+        heard.iter().all(|w| name.contains(w.as_str()))
+    });
+    all
+}
+
 impl Contacts {
     pub fn new(home: &Path, data: &Path, trash: &Path) -> Result<Self> {
         let shelf = Shelf { dir: data.join("iliada/contacts"), ending: "vcf" };
@@ -179,6 +227,15 @@ impl Contacts {
             ["find", words] => self.find(words),
             // For programs (iliada-assistant's lookups.rs).
             ["json", name] => Ok(self.named(name).to_string()),
+            // For the Contacts window: everyone, and the one it shows.
+            ["json-all", words] => Ok(self.everyone(words).to_string()),
+            ["new", name, details @ ..] => self.new_card(name, details),
+            ["change", id, name, details @ ..] => self.change(id, name, details),
+            ["remove-id", id] => {
+                let (path, p, _) = self.one(id)?;
+                self.shelf.trash(&path, &p.name, &self.trash)?;
+                Ok(format!("{} is in the Trash.", p.name))
+            }
             ["add", name, details @ ..] => self.add(name, details),
             ["import", file] => self.import(file),
             ["remove", name] => self.remove(name),
@@ -189,7 +246,7 @@ impl Contacts {
         }
     }
 
-    fn all(&self) -> Vec<(std::path::PathBuf, Person, String)> {
+    fn all(&self) -> Vec<Card> {
         let mut all: Vec<_> = self
             .shelf
             .all()
@@ -201,6 +258,70 @@ impl Contacts {
             .collect();
         all.sort_by_key(|(_, p, _)| fold(&p.name));
         all
+    }
+
+    fn everyone(&self, words: &str) -> serde_json::Value {
+        let all = fitting(self.all(), words);
+        let one =
+            |(path, p, _): &Card| serde_json::json!({ "id": Shelf::id(path), "name": p.name, "details": p.details });
+        all.iter().map(one).collect::<Vec<_>>().into()
+    }
+
+    fn one(&self, id: &str) -> Result<Card> {
+        self.all().into_iter().find(|(path, _, _)| Shelf::id(path) == id).context("this contact is not there any more")
+    }
+
+    /// Someone new, also when another is called the same.
+    fn new_card(&self, name: &str, details: &[&str]) -> Result<String> {
+        let id = cards::new_id()?;
+        let path = self.shelf.path(&id);
+        let blank = format!("BEGIN:VCARD\nVERSION:3.0\nUID:{id}\n");
+        self.write(&path, &Person::default(), &blank, name, details)
+    }
+
+    /// This name and these details, and no others. What stays the same is
+    /// left as it was written, and so is what this does not know (a picture).
+    fn change(&self, id: &str, name: &str, details: &[&str]) -> Result<String> {
+        let (path, old, card) = self.one(id)?;
+        self.write(&path, &old, &card, name, details)
+    }
+
+    fn write(&self, path: &Path, old: &Person, card: &str, name: &str, details: &[&str]) -> Result<String> {
+        let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
+        ensure!(!name.is_empty(), "a contact needs a name");
+        let mut wanted = Vec::new();
+        for d in details {
+            let (key, value) = d.split_once('=').with_context(|| format!("{d:?}: write it as name=value"))?;
+            if !value.trim().is_empty() {
+                wanted.push((key, value.trim()));
+            }
+        }
+        let mut out = String::new();
+        for raw in card.lines().filter(|l| !l.eq_ignore_ascii_case("END:VCARD")) {
+            let Some(line) = cards::parse(raw) else { continue };
+            let keep = if matches!(line.name.as_str(), "FN" | "N") {
+                name == old.name
+            } else if let Some((what, said)) = person(&[line]).details.first() {
+                let there = wanted.iter().position(|(k, v)| k == what && v == said);
+                there.map(|i| wanted.remove(i)).is_some()
+            } else {
+                true
+            };
+            if keep {
+                out.push_str(raw);
+                out.push('\n');
+            }
+        }
+        if name != old.name {
+            out.push_str(&name_lines(&name));
+        }
+        let kinds: Vec<_> = PHONES.iter().chain(DETAILS.iter().filter(|(k, _)| *k != "phone")).copied().collect();
+        for (key, value) in wanted {
+            out.push_str(&line(&kinds, key, value)?);
+            out.push('\n');
+        }
+        self.shelf.put(path, &format!("{out}END:VCARD\n"))?;
+        Ok(format!("Saved {name}."))
     }
 
     /// Those with this in their name, also as Greek says whose something is
@@ -240,20 +361,13 @@ impl Contacts {
                        file that a phone or an email account exports."
                 .into());
         }
-        let mut found: Vec<String> = all.iter().filter(|(_, p, _)| p.fits(&words)).map(|(_, p, _)| p.said()).collect();
-        if found.is_empty() {
-            let heard: Vec<String> = words.iter().map(|w| sounds(w)).collect();
-            let fits = |p: &Person| {
-                let name = sounds(&fold(&p.name));
-                heard.iter().all(|w| name.contains(w.as_str()))
-            };
-            found = all.iter().filter(|(_, p, _)| fits(p)).map(|(_, p, _)| p.said()).collect();
-        }
+        let there = all.len();
+        let found: Vec<String> = fitting(all, &words.join(" ")).iter().map(|(_, p, _)| p.said()).collect();
         let mut out = found.iter().take(PEOPLE).cloned().collect::<Vec<_>>();
         if found.len() > PEOPLE {
             out.push(format!("({} in all: add a word)", found.len()));
         }
-        Ok(if out.is_empty() { format!("None of the {} contacts fits.", all.len()) } else { out.join("\n") })
+        Ok(if out.is_empty() { format!("None of the {there} contacts fits.") } else { out.join("\n") })
     }
 
     /// A new person, or more about one who is there.
@@ -263,33 +377,17 @@ impl Contacts {
         let mut new = Vec::new();
         for d in details {
             let (key, value) = d.split_once('=').with_context(|| format!("{d:?}: write it as name=value"))?;
-            let line = DETAILS.iter().find(|(k, _)| *k == key).with_context(|| format!("no detail {key:?}"))?.1;
-            let value = value.trim();
-            match key {
-                _ if value.is_empty() => continue,
-                "phone" => ensure!(digits(value).len() >= 3, "{value:?} is no phone number"),
-                "email" => ensure!(value.contains('@') && !value.contains(' '), "{value:?} is no email address"),
-                "birthday" => {
-                    let day = value.strip_prefix("--").map_or(value.to_owned(), |rest| format!("2000-{rest}"));
-                    day.parse::<chrono::NaiveDate>().ok().context("write a birthday like 1990-05-03")?;
-                }
-                _ => {}
+            if !value.trim().is_empty() {
+                new.push((key, line(&DETAILS, key, value.trim())?));
             }
-            // An address is a street, a town…: here all of it is the street.
-            let value =
-                if key == "address" { format!(";;{};;;;", cards::escaped(value)) } else { cards::escaped(value) };
-            new.push((key, format!("{line}:{value}")));
         }
         let same: Vec<_> = self.all().into_iter().filter(|(_, p, _)| fold(&p.name) == fold(&name)).collect();
         match same.as_slice() {
             [] => {
                 let id = cards::new_id()?;
                 let lines: String = new.iter().map(|(_, l)| format!("{l}\n")).collect();
-                let written = cards::escaped(&name);
-                let (given, family) = written.rsplit_once(' ').unwrap_or((&written, ""));
-                let card = format!(
-                    "BEGIN:VCARD\nVERSION:3.0\nUID:{id}\nFN:{written}\nN:{family};{given};;;\n{lines}END:VCARD\n"
-                );
+                let name_lines = name_lines(&name);
+                let card = format!("BEGIN:VCARD\nVERSION:3.0\nUID:{id}\n{name_lines}{lines}END:VCARD\n");
                 self.shelf.put(&self.shelf.path(&id), &card)?;
                 Ok(format!("Added {name}."))
             }
@@ -455,6 +553,45 @@ mod tests {
             assert!(h.go(&["add", "New", bad]).is_err(), "{bad}");
         }
         assert_eq!(h.1.all().len(), 1);
+    }
+
+    #[test]
+    fn a_change_keeps_what_the_window_does_not_show() {
+        let h = home();
+        let card = "BEGIN:VCARD\nVERSION:3.0\nUID:x\nFN:Ann Lee\nN:Lee;Ann;;;\nTEL;TYPE=WORK,VOICE:210 5\n\
+                    TEL;TYPE=CELL:694 1\nADR;TYPE=HOME:;;Main St 5;Athens;;;\nPHOTO;ENCODING=b:AAAA\nEND:VCARD\n";
+        std::fs::write(h.0.path().join("a.vcf"), card.repeat(2).replacen("UID:x", "UID:y", 1)).unwrap();
+        h.go(&["import", "a.vcf"]).unwrap();
+        let all: serde_json::Value = serde_json::from_str(&h.go(&["json-all", ""]).unwrap()).unwrap();
+        let ids: Vec<&str> = all.as_array().unwrap().iter().map(|p| p["id"].as_str().unwrap()).collect();
+        assert_eq!(ids.len(), 2, "two with the same name");
+        let found = |words: &str| h.go(&["json-all", words]).unwrap().matches("\"id\"").count();
+        assert_eq!((found("a"), found("αν"), found("210"), found("bob")), (2, 2, 2, 0));
+        let same = ["work phone=210 5", "address=Main St 5, Athens"];
+        let change = |name: &str, more: &[&str]| h.go(&[&["change", ids[0], name], &same[..], more].concat());
+        change("Ann Lee", &["mobile=694 2", "home phone=211", "email="]).unwrap();
+        let (_, p, text) = h.1.one(ids[0]).unwrap();
+        let details: Vec<String> = p.details.iter().map(|(k, v)| format!("{k}={v}")).collect();
+        assert_eq!(details, [same[0], same[1], "mobile=694 2", "home phone=211"]);
+        for as_it_was in ["TYPE=WORK,VOICE:210 5", "TYPE=HOME:;;Main St 5;Athens", "PHOTO;ENCODING=b:AAAA", "N:Lee;Ann"]
+        {
+            assert!(text.contains(as_it_was), "{as_it_was} in {text}");
+        }
+        change("Ann Marie Poe", &[]).unwrap();
+        let (_, p, text) = h.1.one(ids[0]).unwrap();
+        assert_eq!((p.name.as_str(), p.details.len()), ("Ann Marie Poe", 2));
+        assert!(text.contains("N:Poe;Ann Marie;;;") && !text.contains("Lee"));
+        // Nothing is saved when one of them is wrong, and the other is as it was.
+        assert!(change("Ann", &["email=x"]).is_err() && change(" ", &[]).is_err());
+        assert_eq!(h.1.one(ids[0]).unwrap().1.name, "Ann Marie Poe");
+        assert!(h.go(&["change", "../a", "Ann"]).is_err());
+        assert_eq!(h.1.one(ids[1]).unwrap().1.name, "Ann Lee");
+        h.go(&["new", "Ann Lee", "work phone=211", "mobile=695"]).unwrap();
+        assert_eq!(h.go(&["find", "695"]).unwrap(), "Ann Lee: work phone 211; mobile 695", "someone else");
+        assert!(h.go(&["new", " "]).is_err() && h.go(&["new", "Bob", "phone=x"]).is_err());
+        h.go(&["remove-id", ids[1]]).unwrap();
+        assert!(h.go(&["remove-id", ids[1]]).is_err());
+        assert_eq!(h.1.all().len(), 2);
     }
 
     #[test]

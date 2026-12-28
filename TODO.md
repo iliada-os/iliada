@@ -91,9 +91,9 @@ they belong; keep each one short enough to act on.
       Then apps that bring their own controls (MCP).
     - Firefox: the extension is ready for it, but Firefox only installs what
       Mozilla has signed, which needs an account there.
-    - Contacts and the calendar: a window to see them in, and keeping them
-      the same as the phone's or an account's. Homer can already find, add,
-      bring in (.vcf, .ics), remove and remind.
+    - Contacts and Calendar (`apps/iliada-people`): keep both the same as
+      the phone's or an account's, and change an event that is there (today
+      it is removed and added again).
     Reading and opening is done at once. Sending, paying, deleting and
     sharing ask first, as a web page or an email may try to give orders.
 
@@ -283,6 +283,9 @@ they belong; keep each one short enough to act on.
 - Chrome's icon looks bigger than the others in the dock: it fills its
   whole square, the others have a margin.
 
+- Printers: "Manage Printing" in Applications opens the web page of CUPS in a
+  browser, which is not for everyone. Settings needs a page for them: the
+  printers found, the default one, and what is waiting to print.
 - Renaming the computer: COSMIC's own field did nothing on Iliada and is
   gone. Add one to Settings, About that changes Iliada's configuration.
 

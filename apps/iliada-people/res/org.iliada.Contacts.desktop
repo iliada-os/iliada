@@ -1,0 +1,17 @@
+[Desktop Entry]
+Type=Application
+Name=Contacts
+Name[el]=Επαφές
+GenericName=Address Book
+GenericName[el]=Ατζέντα
+Comment=The people you know: phone numbers, emails and birthdays
+Comment[el]=Οι άνθρωποι που γνωρίζετε: τηλέφωνα, email και γενέθλια
+Exec=iliada-contacts %f
+Icon=org.iliada.Contacts
+Categories=Office;ContactManagement;
+Keywords=contacts;people;phone;email;address book;birthday;
+Keywords[el]=επαφές;άνθρωποι;τηλέφωνο;email;ατζέντα;γενέθλια;
+MimeType=text/vcard;text/x-vcard;
+StartupNotify=true
+StartupWMClass=org.iliada.Contacts
+SingleMainWindow=true

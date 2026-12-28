@@ -27,7 +27,17 @@
   "what is on tomorrow?", "dentist on Friday at 2". "Μαρία" finds
   Maria too. They stay on this computer, and come in from a phone's or
   another calendar's file (.vcf, .ics). A notification comes ten minutes
-  before an event. There is no window for them yet.
+  before an event.
+- Contacts, a new app: see, search, add and change the people you know, and
+  bring them in from a phone's .vcf file. It shows the same contacts as
+  Homer. What a phone wrote and the app does not show, like a picture, is
+  kept.
+- Calendar, a new app: a month, what is on each day, and new events, also
+  repeating ones. It shows the same calendar as Homer, and brings in another
+  calendar's .ics file.
+- A file opened from Files brings its app to the front when that is one of
+  Iliada's own and already open. It stayed behind Files, so nothing seemed to
+  happen.
 - "Remind me at 17:00 to call mum", "remind me in 20 minutes to check the
   oven": Homer does it at once, also without an API key. If the computer
   slept then, he says so when it wakes.

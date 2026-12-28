@@ -132,7 +132,7 @@ pub fn run(calendar: Calendar, note: &std::path::Path) {
         for (title, text) in all {
             // Until it is closed ("0"): the person may be in another room.
             let shown = std::process::Command::new("notify-send")
-                .args(["--app-name=Calendar", "--icon=x-office-calendar", "--expire-time", "0", "--", &title, &text])
+                .args(["--app-name=Calendar", "--icon=org.iliada.Calendar", "--expire-time", "0", "--", &title, &text])
                 .status();
             if !shown.is_ok_and(|s| s.success()) {
                 tracing::warn!("a reminder could not be shown");
