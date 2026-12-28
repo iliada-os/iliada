@@ -262,6 +262,19 @@ impl Calendar {
         match words.as_slice() {
             ["show", from] => self.show(from, 7, now),
             ["show", from, days] => self.show(from, days.parse().context("how many days?")?, now),
+            // For programs (iliada-assistant's lookups.rs): one day.
+            ["json", day] => {
+                let day = a_day(day, now.date())?;
+                let next = day.succ_opt().context("too far")?;
+                let mut times: Vec<Time> = self.all().iter().flat_map(|(_, e)| Self::times(e, day, next)).collect();
+                times.sort_by(|a, b| (!a.days, a.start, &a.title).cmp(&(!b.days, b.start, &b.title)));
+                let hour = |t: NaiveDateTime| (t.date() == day).then(|| t.format("%H:%M").to_string());
+                let one = |t: &Time| {
+                    let (from, to) = if t.days { (None, None) } else { (hour(t.start), hour(t.end)) };
+                    serde_json::json!({ "from": from, "to": to, "title": t.title, "place": t.place })
+                };
+                Ok(serde_json::Value::from(times.iter().map(one).collect::<Vec<_>>()).to_string())
+            }
             ["find", words] => self.find(words, now),
             ["add", title, when, more @ ..] => self.add(title, when, more, now),
             ["import", file] => self.import(file),
@@ -542,6 +555,9 @@ mod tests {
         assert_eq!(h.on("2026-01-08", "1").len(), 2, "the last day of the trip");
         assert_eq!(h.on("2026-01-09", "1"), ["Nothing is on Friday 9 January 2026 (2026-01-09)."]);
         assert!(h.go(&["find", "οδοντιατρος"]).unwrap().starts_with(day));
+        let json: serde_json::Value = serde_json::from_str(&h.go(&["json", "tuesday"]).unwrap()).unwrap();
+        assert_eq!(json[0], serde_json::json!({ "from": null, "to": null, "title": "A", "place": "" }));
+        assert_eq!((&json[4]["from"], &json[4]["to"]), (&"14:00".into(), &"15:30".into()));
         h.go(&["remove", "οδοντιατρος"]).unwrap();
         assert_eq!(h.on("tomorrow", "1").len(), 5);
         assert!(h.0.path().join(".local/share/Trash/files/Οδοντίατρος.ics").exists());

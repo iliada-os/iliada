@@ -33,8 +33,8 @@ pub struct Contacts {
 #[derive(Debug, Default, PartialEq, Eq)]
 struct Person {
     name: String,
-    /// "mobile 694…": as it is shown.
-    details: Vec<String>,
+    /// ("mobile", "694…"), in the order of the card.
+    details: Vec<(&'static str, String)>,
     /// Only the digits.
     numbers: Vec<String>,
 }
@@ -84,7 +84,7 @@ fn person(lines: &[cards::Line]) -> Person {
             _ => said,
         };
         // "tel:+30…" in newer cards.
-        p.details.push(format!("{what} {}", said.strip_prefix("tel:").unwrap_or(&said).replace('\n', " ")));
+        p.details.push((what, said.strip_prefix("tel:").unwrap_or(&said).replace('\n', " ")));
     }
     if p.name.is_empty() {
         // A company, or an address that was only written to.
@@ -96,7 +96,8 @@ fn person(lines: &[cards::Line]) -> Person {
 
 impl Person {
     fn fits(&self, words: &[String]) -> bool {
-        let all = fold(&format!("{} {}", self.name, self.details.join(" ")));
+        let details: Vec<&str> = self.details.iter().map(|(_, d)| d.as_str()).collect();
+        let all = fold(&format!("{} {}", self.name, details.join(" ")));
         words.iter().all(|w| {
             let number = digits(w);
             all.contains(w.as_str()) || (number.len() >= 3 && self.numbers.iter().any(|n| n.contains(&number)))
@@ -104,7 +105,8 @@ impl Person {
     }
 
     fn said(&self) -> String {
-        if self.details.is_empty() { self.name.clone() } else { format!("{}: {}", self.name, self.details.join("; ")) }
+        let details: Vec<String> = self.details.iter().map(|(what, d)| format!("{what} {d}")).collect();
+        if details.is_empty() { self.name.clone() } else { format!("{}: {}", self.name, details.join("; ")) }
     }
 }
 
@@ -118,6 +120,8 @@ impl Contacts {
         let words: Vec<&str> = args.iter().map(String::as_str).collect();
         match words.as_slice() {
             ["find", words] => self.find(words),
+            // For programs (iliada-assistant's lookups.rs).
+            ["json", name] => Ok(self.named(name).to_string()),
             ["add", name, details @ ..] => self.add(name, details),
             ["import", file] => self.import(file),
             ["remove", name] => self.remove(name),
@@ -140,6 +144,27 @@ impl Contacts {
             .collect();
         all.sort_by_key(|(_, p, _)| fold(&p.name));
         all
+    }
+
+    /// Those with this in their name, also as Greek says whose something is
+    /// ("της Μαρίας", "του Νίκου").
+    fn named(&self, name: &str) -> serde_json::Value {
+        let words: Vec<String> = name.split_whitespace().map(fold).collect();
+        let stem = |w: &String| {
+            let short = w.strip_suffix("ου").or_else(|| w.strip_suffix('σ')).filter(|s| s.chars().count() > 2);
+            short.unwrap_or(w).to_owned()
+        };
+        let all = self.all();
+        let of = |words: &[String]| -> Vec<serde_json::Value> {
+            let fits = |p: &Person| {
+                let name = fold(&p.name);
+                !words.is_empty() && words.iter().all(|w| name.split_whitespace().any(|n| n.starts_with(w.as_str())))
+            };
+            let found = all.iter().filter(|(_, p, _)| fits(p)).take(PEOPLE);
+            found.map(|(_, p, _)| serde_json::json!({ "name": p.name, "details": p.details })).collect()
+        };
+        let found = of(&words);
+        if found.is_empty() { of(&words.iter().map(stem).collect::<Vec<_>>()).into() } else { found.into() }
     }
 
     fn find(&self, words: &str) -> Result<String> {
@@ -208,8 +233,8 @@ impl Contacts {
                 let more: Vec<_> = new.iter().filter(|(k, l)| !had(k, l)).collect();
                 for (key, _) in &more {
                     let one = matches!(*key, "birthday" | "company");
-                    let there = old.details.iter().find(|d| one && d.starts_with(&format!("{key} ")));
-                    ensure!(there.is_none(), "{} has a {key} already: {}", old.name, there.map_or("", |d| d));
+                    let there = old.details.iter().find(|(what, _)| one && what == key).map(|(_, d)| d.as_str());
+                    ensure!(there.is_none(), "{} has a {key} already: {}", old.name, there.unwrap_or_default());
                 }
                 if more.is_empty() {
                     return Ok(format!("{} has that already.", old.name));
@@ -299,6 +324,23 @@ mod tests {
     }
 
     #[test]
+    fn a_name_is_found_as_greek_bends_it() {
+        let h = home();
+        for name in ["Μαρία Παππά", "Νίκος Μαρής", "Ann Lee"] {
+            h.go(&["add", name, "phone=694"]).unwrap();
+        }
+        let names = |asked: &str| -> Vec<String> {
+            let found: serde_json::Value = serde_json::from_str(&h.go(&["json", asked]).unwrap()).unwrap();
+            found.as_array().unwrap().iter().map(|p| p["name"].as_str().unwrap().to_owned()).collect()
+        };
+        assert_eq!(names("Μαρίας"), ["Μαρία Παππά"]);
+        assert_eq!(names("νίκου μαρή"), ["Νίκος Μαρής"]);
+        assert_eq!(names("μαρ").len(), 2);
+        assert_eq!(names("ann"), ["Ann Lee"]);
+        assert!(names("lean").is_empty() && names("").is_empty() && names("694").is_empty());
+    }
+
+    #[test]
     fn more_about_someone_goes_to_the_same_contact() {
         let h = home();
         h.go(&["add", "Maria", "phone=694 1"]).unwrap();
@@ -339,7 +381,7 @@ mod tests {
         h.go(&["add", "Maria", "note=x\nEND:VCARD\nBEGIN:VCARD"]).unwrap();
         let (path, p, _) = &h.1.all()[0];
         assert_eq!(p.name, "Maria");
-        assert_eq!(p.details, ["note x END:VCARD BEGIN:VCARD"], "a note stays a note");
+        assert_eq!(p.details, [("note", "x END:VCARD BEGIN:VCARD".to_owned())], "a note stays a note");
         assert_eq!(path.metadata().unwrap().permissions().mode() & 0o777, 0o600);
         assert_eq!(path.parent().unwrap().metadata().unwrap().permissions().mode() & 0o777, 0o700);
     }

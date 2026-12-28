@@ -323,8 +323,25 @@ async fn store() -> Result<Store> {
     Store::new(StoreConfig::from_env()?)
 }
 
+/// `iliada see | head -1`: the reader has what it wanted and is gone. That is
+/// no crash, so nothing is said about one.
+fn stop_quietly_when_nobody_reads() {
+    let others = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        if info.payload().downcast_ref::<String>().is_some_and(|m| nobody_reads(m)) {
+            std::process::exit(0);
+        }
+        others(info);
+    }));
+}
+
+fn nobody_reads(message: &str) -> bool {
+    message.starts_with("failed printing to stdout") && message.contains("os error 32")
+}
+
 #[tokio::main]
 async fn main() -> Result<()> {
+    stop_quietly_when_nobody_reads();
     tracing_subscriber::fmt()
         .with_env_filter(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "warn".into()))
         .with_writer(std::io::stderr)

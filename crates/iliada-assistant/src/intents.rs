@@ -418,13 +418,19 @@ pub async fn run(i: &Intent, input: &Value) -> Result<String> {
     Ok(answered(i, &output(i, input).await?))
 }
 
-/// Runs an intent; what the app answered (nothing, if it is not waited for).
-pub async fn output(i: &Intent, input: &Value) -> Result<String> {
+/// An error if the person keeps Homer out of this app.
+pub(crate) fn may_use(app: &str, name: &str) -> Result<()> {
     let policy = iliada_bundle::control::ControlPolicy::load_user();
     let system = iliada_bundle::control::SystemControl::load();
-    if policy.decide(&system, &i.app_id) == iliada_bundle::control::Control::Deny {
-        bail!("the person has not let Homer use {} (Settings → Homer → Use other apps)", i.app_name);
+    if policy.decide(&system, app) == iliada_bundle::control::Control::Deny {
+        bail!("the person has not let Homer use {name} (Settings → Homer → Use other apps)");
     }
+    Ok(())
+}
+
+/// Runs an intent; what the app answered (nothing, if it is not waited for).
+pub async fn output(i: &Intent, input: &Value) -> Result<String> {
+    may_use(&i.app_id, &i.app_name)?;
     let home = home();
     let (program, args): (String, Vec<String>) = if let Some(call) = &i.def.dbus {
         let args = arguments(&i.def, &call.args, input, home.as_deref())?;
@@ -472,7 +478,7 @@ pub async fn output(i: &Intent, input: &Value) -> Result<String> {
 }
 
 /// What a command said was wrong, without its own "Error:" before it.
-fn said(stderr: &str) -> &str {
+pub(crate) fn said(stderr: &str) -> &str {
     let text = stderr.trim();
     text.strip_prefix("Error: ").unwrap_or(text)
 }

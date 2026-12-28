@@ -807,7 +807,34 @@ async fn open_bundle(b: &iliada_bundle::Bundle) -> Result<Value> {
     Ok(json!({ "opened": b.info.name }))
 }
 
+/// "~/Documents", "/home/me/a.pdf": something of the person's by its path.
+/// `None`: a name, not a path.
+fn by_path(name: &str, home: &std::path::Path) -> Option<Result<std::path::PathBuf>> {
+    let name = name.trim();
+    let path = match name.strip_prefix('~') {
+        Some("") => home.to_path_buf(),
+        Some(rest) => home.join(rest.strip_prefix('/')?),
+        None => Some(std::path::PathBuf::from(name)).filter(|p| p.is_absolute())?,
+    };
+    let mine = || {
+        let (real, home) = (path.canonicalize().ok(), home.canonicalize().ok());
+        let real = real.with_context(|| format!("{name} is not there"))?;
+        let inside = home.and_then(|h| real.strip_prefix(h).map(std::path::Path::to_path_buf).ok());
+        let inside = inside.context("only what is in the home folder can be opened like that")?;
+        let hidden = inside.components().any(|c| c.as_os_str().to_string_lossy().starts_with('.'));
+        anyhow::ensure!(!hidden, "hidden files are settings and keys: they are left alone");
+        Ok(real)
+    };
+    Some(mine())
+}
+
 async fn open_by_name(name: &str) -> Result<Value> {
+    if let Some(home) = std::env::var_os("HOME")
+        && let Some(path) = by_path(name, std::path::Path::new(&home))
+    {
+        start(&["xdg-open".into(), path?.display().to_string()])?;
+        return Ok(json!({ "opened": name.trim() }));
+    }
     // By id, or by a name Search may not know yet (just installed).
     if let Ok(b) = find_installed(name.trim()) {
         return open_bundle(&b).await;
@@ -1394,6 +1421,24 @@ pub async fn run_command_in(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_path_opens_only_the_persons_own_things() {
+        let t = tempfile::tempdir().unwrap();
+        let home = t.path().join("me");
+        std::fs::create_dir_all(home.join("Documents/.keys")).unwrap();
+        std::fs::write(t.path().join("other"), "").unwrap();
+        std::os::unix::fs::symlink(t.path().join("other"), home.join("away")).unwrap();
+        let of = |name: &str| by_path(name, &home);
+        let real = home.canonicalize().unwrap();
+        assert_eq!(of("~/Documents").unwrap().unwrap(), real.join("Documents"));
+        assert_eq!(of(&home.join("Documents").display().to_string()).unwrap().unwrap(), real.join("Documents"));
+        assert_eq!(of("~").unwrap().unwrap(), real);
+        for no in ["~/Documents/.keys", "~/away", "~/../other", "/etc/passwd", "~/none"] {
+            assert!(of(no).unwrap().is_err(), "{no}");
+        }
+        assert!(of("Documents").is_none() && of("~root").is_none(), "names, not paths");
+    }
 
     /// Calculator's windows say `org.gnome.Calculator`, not its app id.
     #[test]

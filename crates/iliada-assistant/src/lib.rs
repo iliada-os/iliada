@@ -18,6 +18,7 @@ pub mod desktop;
 pub mod email;
 pub mod history;
 pub mod intents;
+pub mod lookups;
 pub mod quick;
 pub mod space;
 pub mod tools;
@@ -291,10 +292,17 @@ impl Errands {
     /// `None`: not a plain request, or one the model may know more about.
     pub async fn run(&self, text: &str) -> Option<Errand> {
         let q = quick::parse(words_of(text))?;
-        let doing = tools::describe(q.tool, &q.input);
-        let result = tools::run_in(&self.store, q.tool, &q.input, None).await;
+        let doing = lookups::describe(q.tool).map_or_else(|| tools::describe(q.tool, &q.input), str::to_owned);
+        let result = if lookups::is_one(q.tool) {
+            lookups::run(q.tool, &q.input).await
+        } else {
+            tools::run_in(&self.store, q.tool, &q.input, None).await
+        };
         // Names can mean more than Iliada knows ("open the garage plan").
-        if result.is_err() && self.converses && matches!(q.tool, "open" | "close_app" | "install_app") {
+        if result.is_err()
+            && self.converses
+            && matches!(q.tool, "open" | "close_app" | "install_app" | "look_up_contact")
+        {
             return None;
         }
         let outcome = if result.is_ok() { "done" } else { "failed" };

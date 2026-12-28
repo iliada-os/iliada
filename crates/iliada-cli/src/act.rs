@@ -4,6 +4,7 @@
 
 use anyhow::{Context, Result, bail};
 use iliada_assistant::intents::{self, Intent};
+use iliada_assistant::lookups;
 use iliada_assistant::quick::{self, Quick};
 use iliada_assistant::tools::{self, Tool};
 use iliada_store::Store;
@@ -92,7 +93,9 @@ fn asked(action: &str, details: &[String], apps: &[Intent]) -> Result<Asked> {
     // "open what=Files" names the detail, "open Files" is words.
     if named.is_none() || (!details.is_empty() && details.iter().all(|d| !d.contains('='))) {
         let words = std::iter::once(action).chain(details.iter().map(String::as_str)).collect::<Vec<_>>().join(" ");
-        if let Some(q) = quick::parse(&words).filter(|q| all.iter().any(|t| t.name == q.tool)) {
+        if let Some(q) =
+            quick::parse(&words).filter(|q| lookups::is_one(q.tool) || all.iter().any(|t| t.name == q.tool))
+        {
             return Ok(Asked::Words(words, q));
         }
     }
@@ -112,7 +115,11 @@ pub async fn run(store: &Store, action: &str, details: &[String]) -> Result<Stri
         }
         Asked::Named(tool, input) => tools::run(store, tool, &input).await,
         Asked::Words(words, q) => {
-            let out = tools::run(store, q.tool, &q.input).await?;
+            let out = if lookups::is_one(q.tool) {
+                lookups::run(q.tool, &q.input).await?
+            } else {
+                tools::run(store, q.tool, &q.input).await?
+            };
             Ok(quick::answer(&words, &q, &serde_json::from_str(&out).unwrap_or(Value::Null)))
         }
     }

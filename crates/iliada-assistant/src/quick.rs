@@ -39,7 +39,7 @@ fn plain(text: &str) -> Vec<char> {
 }
 
 /// `text` without `start`, when it begins with it as whole words.
-fn after<'a>(text: &'a str, start: &str) -> Option<&'a str> {
+pub(crate) fn after<'a>(text: &'a str, start: &str) -> Option<&'a str> {
     let (have, want) = (plain(text), plain(start));
     if !have.starts_with(&want) || have.get(want.len()).is_some_and(|c| c.is_alphanumeric()) {
         return None;
@@ -48,7 +48,7 @@ fn after<'a>(text: &'a str, start: &str) -> Option<&'a str> {
     Some(text[at..].trim_start_matches([' ', ':', ',']))
 }
 
-fn before<'a>(text: &'a str, end: &str) -> Option<&'a str> {
+pub(crate) fn before<'a>(text: &'a str, end: &str) -> Option<&'a str> {
     let (have, want) = (plain(text), plain(end));
     let keep = have.len().checked_sub(want.len())?;
     if !have.ends_with(&want) || (keep > 0 && have[keep - 1].is_alphanumeric()) {
@@ -58,11 +58,11 @@ fn before<'a>(text: &'a str, end: &str) -> Option<&'a str> {
     Some(text[..at].trim_end())
 }
 
-fn first<'a>(text: &'a str, starts: &[&str]) -> Option<&'a str> {
+pub(crate) fn first<'a>(text: &'a str, starts: &[&str]) -> Option<&'a str> {
     starts.iter().find_map(|s| after(text, s))
 }
 
-fn is(text: &str, any: &[&str]) -> bool {
+pub(crate) fn is(text: &str, any: &[&str]) -> bool {
     let t = plain(text);
     any.iter().any(|a| plain(a) == t)
 }
@@ -696,6 +696,10 @@ pub fn parse(text: &str) -> Option<Quick> {
         return None;
     }
     let t = without_politeness(text);
+    // These are questions, and the answer is on this computer.
+    if let Some(q) = crate::lookups::parse(t.trim_end_matches(['?', ';', ' '])) {
+        return Some(q);
+    }
     // A question wants an answer, unless it was "can you open Files?".
     let t = match t.strip_suffix('?') {
         Some(asked) if t.len() < text.trim().len() => asked.trim_end(),
@@ -731,6 +735,7 @@ pub fn answer(asked: &str, q: &Quick, result: &Value) -> String {
     let say = |en: String, gr: String| if el { gr } else { en };
     let text = |v: &Value| v.as_str().unwrap_or_default().to_owned();
     match q.tool {
+        t if crate::lookups::is_one(t) => crate::lookups::answer(el, q, result),
         "web_search" | "open_link" if !result["no_browser"].is_null() => say(
             "There is no browser yet. Pick one in agora, then ask me again.".into(),
             "Δεν υπάρχει ακόμα πρόγραμμα περιήγησης. Διάλεξε ένα στην agora και ζήτησέ το μου ξανά.".into(),
