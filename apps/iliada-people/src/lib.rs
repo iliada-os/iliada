@@ -94,6 +94,19 @@ impl Form {
         at
     }
 
+    /// The box this error is about: `iliada-control` quotes what is in it.
+    pub fn wrong(&self, error: &str) -> Option<usize> {
+        let phone = |w: &str| w == "mobile" || w.ends_with("phone");
+        self.fields.iter().position(|(w, v)| {
+            let quoted = error.contains(&format!("{:?}", v.trim()));
+            match w.as_str() {
+                "birthday" => error.contains("write a birthday"),
+                "email" => quoted && error.contains("no email address"),
+                w => phone(w) && quoted && error.contains("no phone number"),
+            }
+        })
+    }
+
     /// What `iliada-control contacts` is asked to do.
     pub fn request(&self) -> Vec<String> {
         let mut args: Vec<String> = match &self.id {
@@ -109,6 +122,13 @@ impl Form {
 fn place(what: &str) -> usize {
     let order = ["mobile", "phone", "home phone", "work phone", "email", "birthday", "address", "company", "nickname"];
     order.iter().position(|w| *w == what).unwrap_or(order.len())
+}
+
+/// Whether the list has a place in the window: not when there is nobody at
+/// all, but still there when a search finds nobody. The window would move
+/// under the search box, and lose the next letter.
+pub fn lists(people: Option<usize>, query: &str) -> bool {
+    people.is_some_and(|n| n > 0 || !query.is_empty())
 }
 
 /// What went wrong, in the person's language.
@@ -166,6 +186,23 @@ mod tests {
         assert_eq!(form.more("email"), 3);
         form.fields[1].1 = "695".into();
         assert_eq!(form.request(), ["new", "Bob", "mobile=694", "mobile=695"]);
+    }
+
+    #[test]
+    fn a_wrong_value_is_shown_at_its_box() {
+        let mut form = Form::of(Some(&ann()));
+        form.more("mobile");
+        form.fields[0].1 = "x\"y".into();
+        assert_eq!(form.wrong("Error: \"x\\\"y\" is no phone number"), Some(0));
+        assert_eq!(form.wrong("Error: \"ann@example.com\" is no email address"), Some(2));
+        assert_eq!(form.wrong("Error: write a birthday like 1990-05-03"), Some(3));
+        assert_eq!(form.wrong("Error: disk full"), None);
+    }
+
+    #[test]
+    fn the_list_stays_while_a_search_finds_nobody() {
+        assert!(lists(Some(2), "") && lists(Some(0), "z"));
+        assert!(!lists(Some(0), "") && !lists(None, ""));
     }
 
     #[test]

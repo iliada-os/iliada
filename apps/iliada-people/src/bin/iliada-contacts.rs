@@ -14,7 +14,7 @@ use cosmic::iced::platform_specific::shell::commands::activation;
 use cosmic::iced::{Alignment, Length, Size, Subscription};
 use cosmic::widget::{self, nav_bar, settings};
 use cosmic::{ApplicationExt, Core, Element, executor};
-use iliada_people::{Form, Person, changed, control, fl, kind, people, trouble};
+use iliada_people::{Form, Person, changed, control, fl, kind, lists, people, trouble};
 
 /// The most people the list shows at once: the rest are found by a word.
 const LISTED: usize = 300;
@@ -57,6 +57,7 @@ enum Message {
     Save,
     /// Saved, and the name it has.
     Saved(Result<String, String>),
+    CloseError,
     Cancel,
     AskRemove,
     Remove(String),
@@ -88,6 +89,8 @@ struct App {
     form: Option<Form>,
     ask: Option<Ask>,
     error: String,
+    /// The box of the form that `error` is about.
+    wrong: Option<usize>,
     busy: bool,
     seen: Option<SystemTime>,
 }
@@ -121,8 +124,13 @@ impl App {
         self.nav = nav;
     }
 
-    fn open(&mut self, form: Form) -> Task<Message> {
+    fn no_error(&mut self) {
         self.error.clear();
+        self.wrong = None;
+    }
+
+    fn open(&mut self, form: Form) -> Task<Message> {
+        self.no_error();
         self.form = Some(form);
         widget::text_input::focus(self.name_box.clone())
     }
@@ -173,15 +181,14 @@ impl App {
         } else {
             let mut section = settings::section();
             for (what, value) in &p.details {
-                let mut row = widget::row::with_capacity(3)
-                    .push(widget::text::body(value.as_str()))
-                    .spacing(spacing.space_xxs)
-                    .align_y(Alignment::Center);
+                // The value takes what is left, and leaves room for its buttons.
+                let value_text = widget::text::body(value.as_str()).width(Length::Fill).align_x(Alignment::End);
+                let mut row: Vec<Element<_>> = vec![widget::text::body(kind(what)).into(), value_text.into()];
                 if what == "email" {
-                    row = row.push(button("mail-send-symbolic", fl!("write-email"), Message::Write(value.clone())));
+                    row.push(button("mail-send-symbolic", fl!("write-email"), Message::Write(value.clone())));
                 }
-                row = row.push(button("edit-copy-symbolic", fl!("copy"), Message::Copy(value.clone())));
-                section = section.add(settings::item(kind(what), row));
+                row.push(button("edit-copy-symbolic", fl!("copy"), Message::Copy(value.clone())));
+                section = section.add(settings::item_row(row));
             }
             col = col.push(section);
         }
@@ -190,41 +197,52 @@ impl App {
 
     fn editor<'a>(&'a self, form: &'a Form) -> Element<'a, Message> {
         let spacing = cosmic::theme::spacing();
-        let title = if form.id.is_some() { fl!("edit-contact") } else { fl!("new-contact") };
         let name = widget::text_input(fl!("name-hint"), &form.name)
             .id(self.name_box.clone())
             .label(fl!("name"))
             .on_input(Message::Name)
             .on_submit(|_| Message::Save);
-        let mut col = widget::column::with_capacity(form.fields.len() + 5)
-            .push(widget::text::title3(title))
-            .push(name)
-            .spacing(spacing.space_s);
+        let mut col = widget::column::with_capacity(form.fields.len() + 2).push(name).spacing(spacing.space_s);
         for (i, (what, value)) in form.fields.iter().enumerate() {
             let hint = if what == "birthday" { fl!("birthday-hint") } else { String::new() };
-            col = col.push(
-                widget::text_input(hint, value)
-                    .label(kind(what))
-                    .on_input(move |v| Message::Field(i, v))
-                    .on_submit(|_| Message::Save),
-            );
+            let mut field = widget::text_input(hint, value)
+                .label(kind(what))
+                .on_input(move |v| Message::Field(i, v))
+                .on_submit(|_| Message::Save);
+            if self.wrong == Some(i) {
+                field = field.error(self.error.as_str());
+            }
+            col = col.push(field);
         }
-        col = col.push(
+        col.push(
             widget::row::with_capacity(2)
                 .push(widget::button::text(fl!("another-phone")).on_press(Message::More("mobile")))
                 .push(widget::button::text(fl!("another-email")).on_press(Message::More("email")))
                 .spacing(spacing.space_xs),
-        );
-        let save = (!form.name.trim().is_empty()).then(|| self.free(Message::Save)).flatten();
-        col.push(
-            widget::row::with_capacity(3)
-                .push(widget::space::horizontal())
-                .push(widget::button::standard(fl!("cancel")).on_press(Message::Cancel))
-                .push(widget::button::suggested(fl!("save")).on_press_maybe(save))
-                .spacing(spacing.space_xs),
         )
         .into()
     }
+
+    /// Above the form, and there however far it is scrolled.
+    fn editor_title<'a>(&'a self, form: &'a Form) -> Element<'a, Message> {
+        let spacing = cosmic::theme::spacing();
+        let title = if form.id.is_some() { fl!("edit-contact") } else { fl!("new-contact") };
+        let save = (!form.name.trim().is_empty()).then(|| self.free(Message::Save)).flatten();
+        widget::row::with_capacity(3)
+            .push(widget::text::title3(title).width(Length::Fill))
+            .push(widget::button::standard(fl!("cancel")).on_press(Message::Cancel))
+            .push(widget::button::suggested(fl!("save")).on_press_maybe(save))
+            .spacing(spacing.space_xs)
+            .align_y(Alignment::Center)
+            .into()
+    }
+}
+
+/// In the middle, however wide the window is.
+fn wide<'a>(
+    content: impl Into<Element<'a, Message>>,
+) -> widget::Container<'a, Message, cosmic::Theme, cosmic::Renderer> {
+    widget::container(content).center_x(Length::Fill)
 }
 
 fn button<'a>(icon: &'static str, tip: String, message: Message) -> Element<'a, Message> {
@@ -262,6 +280,7 @@ impl cosmic::Application for App {
             form: None,
             ask: Some(flags.file).filter(|f| !f.is_empty()).map(Ask::Import),
             error: String::new(),
+            wrong: None,
             busy: false,
             seen: changed(),
         };
@@ -275,14 +294,14 @@ impl cosmic::Application for App {
     }
 
     fn nav_model(&self) -> Option<&nav_bar::Model> {
-        self.people.as_ref().is_some_and(|p| !p.is_empty()).then_some(&self.nav)
+        lists(self.people.as_ref().map(Vec::len), &self.query).then_some(&self.nav)
     }
 
     fn on_nav_select(&mut self, id: nav_bar::Id) -> Task<Message> {
         // What is being written is not lost by a click on the list.
         if let (None, Some(person)) = (&self.form, self.nav.data::<String>(id)) {
             self.shown = Some(person.clone());
-            self.error.clear();
+            self.no_error();
             self.nav.activate(id);
         }
         Task::none()
@@ -412,11 +431,16 @@ impl cosmic::Application for App {
             Message::Field(i, value) => {
                 if let Some(field) = self.form.as_mut().and_then(|f| f.fields.get_mut(i)) {
                     field.1 = value;
+                    if self.wrong == Some(i) {
+                        self.no_error();
+                    }
                 }
             }
             Message::More(what) => {
                 if let Some(form) = &mut self.form {
-                    form.more(what);
+                    let at = form.more(what);
+                    // The box the error is at may have moved down.
+                    self.wrong = self.wrong.map(|i| if i >= at { i + 1 } else { i });
                 }
             }
             Message::Save => {
@@ -436,20 +460,24 @@ impl cosmic::Application for App {
                         // One who was there keeps the place, whatever the name.
                         let new = self.form.take().is_some_and(|f| f.id.is_none());
                         self.awaited = new.then_some(name);
-                        self.error.clear();
+                        self.no_error();
                         if new {
                             // Not hidden by a search for someone else.
                             self.query.clear();
                         }
                         return self.load();
                     }
-                    Err(e) => self.error = trouble(&e),
+                    Err(e) => {
+                        self.wrong = self.form.as_ref().and_then(|f| f.wrong(&e));
+                        self.error = trouble(&e);
+                    }
                 }
             }
+            Message::CloseError => self.no_error(),
             Message::Cancel => {
                 if self.ask.take().is_none() {
                     self.form = None;
-                    self.error.clear();
+                    self.no_error();
                 }
             }
             Message::AskRemove => self.ask = self.person().cloned().map(Ask::Remove),
@@ -515,11 +543,21 @@ impl cosmic::Application for App {
             (None, None) if self.error.is_empty() => return self.empty(),
             (None, None) => widget::text("").into(),
         };
-        let mut col = widget::column::with_capacity(2).spacing(spacing.space_s).max_width(640.0);
-        if !self.error.is_empty() {
-            col = col.push(widget::warning(self.error.as_str()));
+        // Always the same parts, so an error does not take the keyboard away
+        // from the box that is being written in.
+        let mut top = widget::column::with_capacity(2).spacing(spacing.space_s).max_width(640.0);
+        if let Some(form) = &self.form {
+            top = top.push(self.editor_title(form));
         }
-        let page = widget::container(col.push(content)).center_x(Length::Fill).padding(spacing.space_m);
-        widget::scrollable(page).height(Length::Fill).into()
+        if !self.error.is_empty() && self.wrong.is_none() {
+            top = top.push(widget::warning(self.error.as_str()).on_close(Message::CloseError));
+        }
+        widget::column::with_capacity(2)
+            .push(wide(top).padding([spacing.space_s, spacing.space_m, 0, spacing.space_m]))
+            .push(
+                widget::scrollable(wide(widget::container(content).max_width(640.0)).padding(spacing.space_m))
+                    .height(Length::Fill),
+            )
+            .into()
     }
 }
