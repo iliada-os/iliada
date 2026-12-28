@@ -48,17 +48,19 @@ pub fn read(json: &str) -> Busy {
     all.as_array().into_iter().flatten().filter_map(day).collect()
 }
 
-/// "14:00-15:00" as the bar's clock writes it, or that it is all day.
+/// "14:00-15:00" as the bar's clock writes it, or that it is all day, and
+/// whether it is on again.
 pub fn when(on: &On, clock: Clock) -> String {
     let clock = Clock { seconds: false, weekday: false, date: false, ..clock };
     let said = |t: NaiveTime| clock.show(NaiveDate::default().and_time(t));
-    match (on.from, on.to) {
+    let hours = match (on.from, on.to) {
         (Some(from), Some(to)) if from == to => said(from),
         (Some(from), Some(to)) => format!("{}-{}", said(from), said(to)),
         (Some(from), None) => fl!("from-hour", hour = said(from)),
         (None, Some(to)) => fl!("until-hour", hour = said(to)),
         (None, None) => fl!("all-day"),
-    }
+    };
+    if on.repeats { format!("{hours}, {}", fl!("repeats")) } else { hours }
 }
 
 /// The first day of the week in this locale, where it is not Monday.
@@ -209,8 +211,8 @@ mod tests {
         let busy = read(json);
         let on = &busy[&day("2026-01-06")];
         assert_eq!((on[0].title.as_str(), on[0].repeats, on[1].place.as_str()), ("Gym", true, "Home"));
-        assert_eq!(when(&on[0], CLOCK), "18:00-19:30");
-        assert_eq!(when(&on[0], Clock { hours_24: false, ..CLOCK }), "6:00 PM-7:30 PM");
+        assert_eq!(when(&on[0], CLOCK), format!("18:00-19:30, {}", fl!("repeats")));
+        assert_eq!(when(&on[0], Clock { hours_24: false, ..CLOCK }), format!("6:00 PM-7:30 PM, {}", fl!("repeats")));
         assert_eq!(when(&on[1], CLOCK), fl!("from-hour", hour = "22:00"));
         assert_eq!(when(&On { whole_day: true, ..On::default() }, CLOCK), fl!("all-day"));
         let at = NaiveTime::from_hms_opt(9, 0, 0);

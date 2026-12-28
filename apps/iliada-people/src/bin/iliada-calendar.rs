@@ -217,9 +217,6 @@ impl App {
                 what = what.push(widget::text::caption(one.place.as_str()));
             }
             let mut row: Vec<Element<_>> = vec![what.into()];
-            if one.repeats {
-                row.push(hint("view-refresh-symbolic", fl!("repeats")));
-            }
             row.push(button("edit-delete-symbolic", fl!("remove"), Message::AskRemove(one.clone())));
             section = section.add(settings::item_row(row));
         }
@@ -280,15 +277,6 @@ impl App {
             .align_y(Alignment::Center)
             .into()
     }
-}
-
-fn hint<'a>(icon: &'static str, tip: String) -> Element<'a, Message> {
-    widget::tooltip(
-        widget::icon::from_name(icon).size(16).icon(),
-        widget::text::body(tip),
-        widget::tooltip::Position::Bottom,
-    )
-    .into()
 }
 
 fn button<'a>(icon: &'static str, tip: String, message: Message) -> Element<'a, Message> {
