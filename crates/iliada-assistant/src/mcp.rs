@@ -180,10 +180,15 @@ impl Talk {
     }
 
     fn start(app: &App) -> Result<Talk> {
+        Self::start_in(app, std::env::var_os("HOME").map(PathBuf::from))
+    }
+
+    fn start_in(app: &App, home: Option<PathBuf>) -> Result<Talk> {
         let (program, args) = app.run.split_first().context("nothing to run")?;
         let mut cmd = Command::new(program);
         cmd.args(args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).kill_on_drop(true);
-        if let Some(home) = std::env::var_os("HOME") {
+        // Without one (a build machine) it starts where Homer is.
+        if let Some(home) = home.filter(|h| h.is_dir()) {
             cmd.current_dir(home);
         }
         let mut child = cmd.spawn().with_context(|| format!("{} could not be started", app.name))?;
@@ -640,6 +645,16 @@ mod tests {
         let step = apps.step(DO, &json!({ "app": "Notes", "action": "find" })).await.unwrap();
         assert!(apps.run(&step).await.is_err());
         assert!(apps.open.lock().await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn an_app_starts_without_a_home_folder_too() {
+        let script = r#"read m; echo '{"jsonrpc":"2.0","id":1,"result":{"supportedVersions":["2026-07-28"]}}'"#;
+        let app = App { run: vec!["sh".into(), "-c".into(), script.into()], ..notes() };
+        let t = tempfile::tempdir().unwrap();
+        for home in [Some(t.path().join("gone")), Some(t.path().to_owned()), None] {
+            assert!(Talk::start_in(&app, home).unwrap().greet().await.unwrap());
+        }
     }
 
     #[tokio::test(start_paused = true)]
