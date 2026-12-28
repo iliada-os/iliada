@@ -3121,6 +3121,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "iliada-people"
+version = "0.2.20"
+dependencies = [
+ "fluent-syntax",
+ "i18n-embed",
+ "i18n-embed-fl",
+ "iliada-settings",
+ "libcosmic",
+ "rust-embed",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "iliada-search"
 version = "0.2.20"
 dependencies = [

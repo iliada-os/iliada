@@ -78,6 +78,9 @@ ICONS = {
         '<path fill="#fff" d="M118 66c7 38 20 51 58 58c-38 7-51 20-58 58c-7-38-20-51-58-58c38-7 51-20 58-58Z"/>'
         '<path fill="#fff" fill-opacity=".85" d="M179 62c3 15 8 20 23 23c-15 3-20 8-23 23c-3-15-8-20-23-23c15-3 20-8 23-23Z"/>'
     )),
+    "contacts": ("Contacts", ORANGE, (
+        '<circle cx="128" cy="104" r="30" fill="#fff"/><path fill="#fff" d="M70 186c0-30 26-46 58-46s58 16 58 46a8 8 0 0 1-8 8H78a8 8 0 0 1-8-8Z"/>'
+    )),
     "setup": ("Welcome", INDIGO, line("M82 132l32 32l62-70", 20)),
     "installer": ("Install Iliada", GREEN, line("M128 66v78M96 114l32 32l32-32", 17) + line("M68 150v24a14 14 0 0 0 14 14h92a14 14 0 0 0 14-14v-24", 17)),
     "edit": ("Text Editor", LIGHT, (
@@ -118,6 +121,7 @@ TARGETS = [
     ("agora", "apps/iliada-store-gui/res/org.iliada.Agora.svg"),
     ("settings", "apps/iliada-settings/res/org.iliada.Settings.svg"),
     ("homer", "apps/iliada-settings/res/org.iliada.Assistant.svg"),
+    ("contacts", "apps/iliada-people/res/org.iliada.Contacts.svg"),
     ("setup", "apps/iliada-settings/res/org.iliada.Setup.svg"),
     ("installer", "apps/iliada-installer/res/org.iliada.Installer.svg"),
     ("settings", COSMIC + "Settings.svg"),
