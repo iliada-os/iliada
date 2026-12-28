@@ -45,6 +45,9 @@ impl BundleLayout {
     pub fn permissions_path(&self) -> PathBuf {
         self.contents().join("Permissions.toml")
     }
+    pub fn intents_path(&self) -> PathBuf {
+        self.contents().join("Intents.toml")
+    }
     pub fn provenance_path(&self) -> PathBuf {
         self.contents().join("Provenance.toml")
     }

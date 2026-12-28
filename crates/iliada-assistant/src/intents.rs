@@ -17,86 +17,8 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
-use serde::Deserialize;
+use iliada_bundle::intents::{IntentDef, IntentsFile, Param, check};
 use serde_json::{Value, json};
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct IntentsFile {
-    /// The app the intents belong to (system files; a bundle's are its own).
-    #[serde(default)]
-    pub app: Option<String>,
-    #[serde(default)]
-    pub name: Option<String>,
-    /// Started with this, the app speaks MCP on its stdin and stdout
-    /// (`mcp.rs`): the arguments for a bundle's app, else the whole command.
-    #[serde(default)]
-    pub mcp: Option<Vec<String>>,
-    #[serde(default, rename = "intent")]
-    pub intents: Vec<IntentDef>,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct IntentDef {
-    /// Lower case, digits and `_`: `open_folder`.
-    pub name: String,
-    /// How it reads to the person: "Open a folder".
-    pub title: String,
-    #[serde(default)]
-    pub description: String,
-    /// `send`, `submit`, `delete`, `purchase` or `post`: always shown to the
-    /// person first, in Auto mode too.
-    #[serde(default)]
-    pub important: Option<String>,
-    #[serde(default)]
-    pub params: BTreeMap<String, Param>,
-    /// Program and arguments (system intents) or the app's arguments
-    /// (bundles); `{param}` stands for a parameter's value.
-    #[serde(default)]
-    pub run: Vec<String>,
-    #[serde(default)]
-    pub dbus: Option<DbusCall>,
-    /// Wait for it to finish and pass its output back (otherwise it is
-    /// started and left running, like opening a window).
-    #[serde(default)]
-    pub wait: bool,
-    /// It only looks (finds or lists something): done without asking, in
-    /// Ask mode too.
-    #[serde(default)]
-    pub looks: bool,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Param {
-    /// `string`, `integer`, `boolean`, `path` (inside the home folder) or
-    /// `enum` (one of `values`).
-    #[serde(rename = "type", default = "string")]
-    pub kind: String,
-    #[serde(default)]
-    pub description: String,
-    #[serde(default)]
-    pub required: bool,
-    #[serde(default)]
-    pub values: Vec<String>,
-}
-
-fn string() -> String {
-    "string".into()
-}
-
-/// A method on the session bus; arguments are strings.
-#[derive(Debug, Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct DbusCall {
-    pub service: String,
-    pub path: String,
-    pub interface: String,
-    pub method: String,
-    #[serde(default)]
-    pub args: Vec<String>,
-}
 
 /// One intent, ready to offer.
 #[derive(Debug, Clone)]
@@ -110,57 +32,11 @@ pub struct Intent {
     pub def: IntentDef,
 }
 
-fn plain(s: &str) -> bool {
-    !s.is_empty() && s.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
-}
-
 /// `com.system76.CosmicFiles` → `cosmicfiles`; `org.debian.google-chrome` →
 /// `google_chrome`.
 fn short(app_id: &str) -> String {
     let last = app_id.rsplit('.').next().unwrap_or(app_id);
     last.to_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect()
-}
-
-/// Checks one file's intents; the bad ones are left out (with why).
-pub fn check(file: &IntentsFile, bundle: bool) -> (Vec<IntentDef>, Vec<String>) {
-    let mut ok = Vec::new();
-    let mut bad = Vec::new();
-    for d in &file.intents {
-        let placeholders: Vec<String> = d
-            .run
-            .iter()
-            .chain(d.dbus.iter().flat_map(|c| c.args.iter()))
-            .flat_map(|a| a.split('{').skip(1).filter_map(|p| p.split_once('}').map(|(n, _)| n.to_owned())))
-            .collect();
-        let why = if !plain(&d.name) {
-            Some("its name must be lower case letters, digits and _".to_owned())
-        } else if d.run.is_empty() == d.dbus.is_none() {
-            Some("it needs exactly one of run or dbus".to_owned())
-        } else if bundle && d.dbus.is_some() {
-            Some("an app's own intents run in its sandbox: use run".to_owned())
-        } else if d.looks && (bundle || d.important.is_some()) {
-            Some("looks is for Iliada's own actions that change nothing: this one is asked about".to_owned())
-        } else if let Some(p) = d.params.keys().find(|p| !plain(p)) {
-            Some(format!("parameter {p:?} must be lower case letters, digits and _"))
-        } else if let Some(p) = placeholders.iter().find(|p| !d.params.contains_key(*p)) {
-            Some(format!("{{{p}}} is not one of its parameters"))
-        } else if let Some((n, _)) = d.params.iter().find(|(_, p)| {
-            !["string", "integer", "boolean", "path", "enum"].contains(&p.kind.as_str())
-                || (p.kind == "enum" && p.values.is_empty())
-        }) {
-            Some(format!("parameter {n:?} has an unknown type (or an enum without values)"))
-        } else if d.important.as_deref().is_some_and(|k| !["send", "submit", "delete", "purchase", "post"].contains(&k))
-        {
-            Some("important must be send, submit, delete, purchase or post".to_owned())
-        } else {
-            None
-        };
-        match why {
-            None => ok.push(d.clone()),
-            Some(w) => bad.push(format!("{}: {w}", d.name)),
-        }
-    }
-    (ok, bad)
 }
 
 fn add(out: &mut Vec<Intent>, app_id: &str, app_name: &str, bundle: Option<PathBuf>, defs: Vec<IntentDef>) {

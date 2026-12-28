@@ -6,6 +6,7 @@
 //!     Info.toml          identity, entry point, isolation tier,  (Info)
 //!                        and [search] for a Search extension
 //!     Permissions.toml   capabilities the app may *ask* for      (Permissions)
+//!     Intents.toml       actions it offers Homer (optional)     (intents)
 //!     Provenance.toml    where every byte came from              (Provenance)
 //!     Executables/       launcher entry points (what the shell runs)
 //!     Libraries/         shared libraries bundled from dependencies
@@ -21,6 +22,7 @@ pub mod control;
 pub mod decisions;
 mod error;
 mod info;
+pub mod intents;
 mod layout;
 mod permissions;
 pub mod policy;

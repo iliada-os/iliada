@@ -7,8 +7,9 @@ this way: ADR 0008.
 
 ## The file
 
-An app from agora brings `Contents/Intents.toml`. Iliada's own apps have
-theirs in `nix/intents`.
+An app from agora brings `Contents/Intents.toml`, written from the
+`[[intent]]` parts of its recipe. Iliada's own apps have theirs in
+`nix/intents`.
 
 ```toml
 [[intent]]
