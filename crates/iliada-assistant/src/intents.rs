@@ -362,6 +362,21 @@ fn is_new(file: &Path, since: std::time::SystemTime) -> bool {
     std::fs::metadata(file).and_then(|m| m.modified()).is_ok_and(|t| t >= since)
 }
 
+/// Holds the turn of `app`: two things asked of one app at the same moment,
+/// here and in a terminal, met in the app, and one of them failed.
+async fn turn(runtime: &Path, app: &str) -> Result<std::fs::File> {
+    let dir = runtime.join("iliada/doing");
+    std::fs::create_dir_all(&dir)?;
+    let file = std::fs::File::create(dir.join(app))?;
+    for _ in 0..600 {
+        if file.try_lock().is_ok() {
+            return Ok(file);
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    bail!("it is still busy with something else")
+}
+
 /// Runs an intent; what the app answered (nothing, if it is not waited for).
 pub async fn output(i: &Intent, input: &Value) -> Result<String> {
     may_use(&i.app_id, &i.app_name)?;
@@ -396,6 +411,10 @@ pub async fn output(i: &Intent, input: &Value) -> Result<String> {
         cmd.current_dir(h);
     }
     let saves = saves(&i.def, input, home.as_deref())?;
+    let _turn = match (&i.bundle, std::env::var_os("XDG_RUNTIME_DIR")) {
+        (Some(_), Some(runtime)) if i.def.wait => Some(turn(Path::new(&runtime), &i.app_id).await?),
+        _ => None,
+    };
     let started = std::time::SystemTime::now();
     if i.def.wait || i.def.dbus.is_some() {
         let out = tokio::time::timeout(std::time::Duration::from_secs(60), cmd.output())
@@ -586,6 +605,17 @@ type = "path"
         assert!(arguments(d, &d.run, &json!({ "title": "t", "folder": "~/../../etc" }), h).is_err());
         assert!(arguments(d, &d.run, &json!({ "text": "x" }), h).is_err(), "title is required");
         assert!(arguments(d, &d.run, &json!({ "title": "t", "text": "--help" }), h).is_err(), "no options smuggled in");
+    }
+
+    #[tokio::test]
+    async fn one_app_does_one_thing_at_a_time() {
+        let t = tempfile::tempdir().unwrap();
+        let first = turn(t.path(), "org.example.Draw").await.unwrap();
+        let soon = std::time::Duration::from_millis(250);
+        assert!(tokio::time::timeout(soon, turn(t.path(), "org.example.Draw")).await.is_err(), "it waits");
+        assert!(tokio::time::timeout(soon, turn(t.path(), "org.example.Write")).await.is_ok(), "another app does not");
+        drop(first);
+        assert!(tokio::time::timeout(soon, turn(t.path(), "org.example.Draw")).await.is_ok());
     }
 
     /// "Done" while nothing was saved: an app that may not use the folder

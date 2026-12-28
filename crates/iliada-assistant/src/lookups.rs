@@ -313,7 +313,7 @@ fn setting(text: &str) -> Option<[&'static str; 2]> {
         ),
         (&["iliada style", "στυλ iliada"], ["style", "iliada"]),
     ];
-    const COLOURS: [(&str, &str, &str); 10] = [
+    const COLOURS: [(&str, &str, &str); 11] = [
         ("blue", "μπλε", "blue"),
         ("indigo", "λουλακί", "indigo"),
         ("purple", "μωβ", "purple"),
@@ -324,12 +324,30 @@ fn setting(text: &str) -> Option<[&'static str; 2]> {
         ("green", "πράσινο", "green"),
         ("grey", "γκρι", "grey"),
         ("gray", "γκρίζο", "grey"),
+        ("default", "προεπιλεγμένο", "default"),
     ];
     let start = ["use", "switch to", "change to", "set", "turn on", "make it", "make the desktop", "βάλε", "άλλαξε σε"];
     let rest = first(text, &start).unwrap_or(text);
     let rest = after(rest, "the").or_else(|| after(rest, "a")).unwrap_or(rest);
     if let Some((_, what)) = SAID.iter().find(|(said, _)| is(text, said) || is(rest, said)) {
         return Some(*what);
+    }
+    let to_style = [
+        "change the style to",
+        "set the style to",
+        "switch the style to",
+        "change style to",
+        "άλλαξε το στυλ σε",
+        "κάνε το στυλ",
+    ];
+    if let Some(style) = first(text, &to_style) {
+        const STYLES: [(&[&str], &str); 4] = [
+            (&["mac", "the mac one"], "mac"),
+            (&["classic", "windows", "the classic one", "κλασικό"], "classic"),
+            (&["cosmic"], "cosmic"),
+            (&["iliada", "ιλιάδα"], "iliada"),
+        ];
+        return STYLES.iter().find(|(said, _)| is(style, said)).map(|(_, id)| ["style", *id]);
     }
     let accent = [
         "make the accent colour",
@@ -677,6 +695,9 @@ mod tests {
             ("switch to the Mac style", "style", "mac"),
             ("make it look like Windows", "style", "classic"),
             ("change the accent color to gray", "accent", "grey"),
+            ("set the accent colour to default", "accent", "default"),
+            ("change the style to classic", "style", "classic"),
+            ("άλλαξε το στυλ σε Mac", "style", "mac"),
             ("κάνε το χρώμα έμφασης πράσινο", "accent", "green"),
             ("κρύψε το dock", "dock", "hide"),
             ("δείξε το dock", "dock", "show"),

@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Homer opens apps and pages of Settings by their name in either language:
+  "open Files" on a Greek computer, "άνοιξε τις Ρυθμίσεις" on an English one.
+- "Make the accent colour blue" makes it blue. It was a turquoise.
+- Homer understands "change the style to classic" and "set the accent colour
+  to default" at once.
+- An app started twice at the same moment opens. One of the two could fail
+  with "File exists".
+- Two things asked of one app at the same moment are done one after the
+  other. One of them failed.
+- Calendar follows the 24 hour clock at once, without opening it again.
+
 ## 0.2.21 (2026-12-28)
 
 - Homer does plain requests at once: "search for...", "open Files", "close

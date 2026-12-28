@@ -504,7 +504,8 @@ pub const ACCENTS: [&str; 9] = ["blue", "indigo", "purple", "pink", "red", "oran
 fn with_accent(mut b: ThemeBuilder, colour: &str, own: Option<Srgb>) -> Option<ThemeBuilder> {
     let p = b.palette.as_ref();
     let accent = match colour {
-        "blue" => p.accent_blue,
+        // COSMIC's own "blue" is a turquoise.
+        "blue" => rgba(if p.name.contains("light") { 0x007AFF } else { 0x0A84FF }),
         "indigo" => p.accent_indigo,
         "purple" => p.accent_purple,
         "pink" => p.accent_pink,
@@ -595,7 +596,10 @@ mod tests {
         for b in [Style::Iliada.dark(), Style::Mac.light()] {
             for colour in ACCENTS {
                 let new = with_accent(b.clone(), colour, b.accent).unwrap();
-                assert_ne!(new.accent, b.accent, "{colour}");
+                // The Mac-like style's own is the blue one.
+                if b.accent != Some(rgb(0x007AFF)) || colour != "blue" {
+                    assert_ne!(new.accent, b.accent, "{colour}");
+                }
                 assert_eq!(new.bg_color, b.bg_color);
                 let followed = b.window_hint == b.accent;
                 assert_eq!(new.window_hint == new.accent, followed, "a grey outline stays grey");
@@ -603,6 +607,15 @@ mod tests {
             }
         }
         assert!(with_accent(Style::Mac.dark(), "sparkly", None).is_none());
+    }
+
+    /// It was COSMIC's, a turquoise.
+    #[test]
+    fn blue_is_blue() {
+        for b in [Style::Mac.dark(), Style::Mac.light(), Style::Iliada.dark(), Style::Cosmic.light()] {
+            let blue = with_accent(b, "blue", None).unwrap().accent.unwrap();
+            assert!(blue.blue > 0.9 && blue.green < 0.6 && blue.red < 0.1, "{blue:?}");
+        }
     }
 
     #[test]

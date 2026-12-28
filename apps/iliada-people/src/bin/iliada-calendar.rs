@@ -391,6 +391,8 @@ impl cosmic::Application for App {
     fn update(&mut self, message: Message) -> Task<Message> {
         match message {
             Message::Look => {
+                // As the bar's: changed in Settings, it changes here too.
+                self.clock = Clock::load();
                 let now = today();
                 if now != self.today {
                     // Midnight: who was looking at today still is.

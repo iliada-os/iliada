@@ -44,7 +44,7 @@ impl Desk {
     pub fn run(&self, args: &[String]) -> Result<String> {
         let all: Vec<&str> = args.iter().map(String::as_str).collect();
         match all.as_slice() {
-            ["style", style] => theme(&["--apply", style]).map(|()| format!("The {style} style is on.")),
+            ["style", style] => theme(&["--apply", style]).map(|()| format!("The {} style is on.", style_name(style))),
             ["accent", colour] => theme(&["--accent", colour]).map(|()| format!("The accent colour is {colour} now.")),
             ["dock", how] => self.change_dock(how),
             ["clock", how] => self.change_clock(how),
@@ -121,6 +121,17 @@ impl Desk {
             done("xdg-mime", &["default", &file, kind])?;
         }
         Ok(format!("Links open in {name} now."))
+    }
+}
+
+/// A style by the name Settings gives it.
+fn style_name(id: &str) -> &str {
+    match id {
+        "mac" => "Mac",
+        "classic" => "Classic",
+        "cosmic" => "COSMIC",
+        "iliada" => "Iliada",
+        other => other,
     }
 }
 

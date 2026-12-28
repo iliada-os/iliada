@@ -56,7 +56,9 @@ impl Folder {
 
     /// Writes `name` anew; what was there (a link too) is replaced.
     pub fn write(&self, name: &str, contents: &[u8]) -> io::Result<()> {
-        let new = format!(".{name}.new");
+        // Its own for each start: two at once shared one, and one of them
+        // failed ("File exists").
+        let new = format!(".{name}.{}.new", unique());
         self.create(&new)?.write_all(contents)?;
         Ok(renameat(&self.0, &new, &self.0, name)?)
     }
@@ -106,6 +108,12 @@ impl Folder {
     }
 }
 
+/// Another one each time, in this program and among those running now.
+fn unique() -> String {
+    static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    format!("{}-{}", std::process::id(), NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
+}
+
 /// Tells an app where the folders it may use are (`g_get_user_special_dir`,
 /// Qt's standard paths): HandBrake saves to Videos, not to its own hidden
 /// folder. `names` as in a home: `Videos`, `Downloads`.
@@ -133,6 +141,29 @@ mod tests {
         std::fs::create_dir_all(&home).unwrap();
         std::fs::write(home.join("secret"), "mine").unwrap();
         (t, data, home)
+    }
+
+    /// Two starts of an app at once: one said "File exists" and did not open.
+    #[test]
+    fn starts_at_the_same_time_do_not_get_in_each_others_way() {
+        let (_t, data, _) = places();
+        std::thread::scope(|s| {
+            let starts: Vec<_> = (0..8)
+                .map(|_| {
+                    s.spawn(|| {
+                        for _ in 0..200 {
+                            write_user_dirs(&data, ["Pictures"].into_iter())?;
+                        }
+                        io::Result::Ok(())
+                    })
+                })
+                .collect();
+            for start in starts {
+                start.join().unwrap().unwrap();
+            }
+        });
+        let left: Vec<_> = std::fs::read_dir(data.join(".config")).unwrap().flatten().map(|e| e.file_name()).collect();
+        assert_eq!(left, ["user-dirs.dirs"]);
     }
 
     #[test]
