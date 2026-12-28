@@ -125,6 +125,7 @@ async fn main() -> Result<()> {
                 files: &iliada_control::files::Files::new(&home, &trash)?,
                 config: config.join("cosmic"),
                 open: iliada_control::library::open,
+                play: iliada_control::library::play,
             };
             println!("{}", library.run(&args[1..])?);
         }

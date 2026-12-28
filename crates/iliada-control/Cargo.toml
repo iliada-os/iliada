@@ -17,6 +17,7 @@ path = "src/bin/iliada-browser-bridge.rs"
 
 [dependencies]
 iliada-bundle.workspace = true
+iliada-search.workspace = true
 iliada-types.workspace = true
 anyhow.workspace = true
 serde.workspace = true

@@ -233,7 +233,11 @@ in
         # On a slow disk the first video showed a music note and no picture,
         # and its own full screen came back without a title bar.
         cosmic-player = patchLibcosmic (plainName "" (prev.cosmic-player.overrideAttrs (old: {
-          patches = (old.patches or [ ]) ++ [ ../patches/cosmic-player-slow-start-and-full-screen.patch ];
+          patches = (old.patches or [ ]) ++ [
+            ../patches/cosmic-player-slow-start-and-full-screen.patch
+            # Another song asked for plays in the same window.
+            ../patches/cosmic-player-open-uri.patch
+          ];
         })));
         cosmic-viewer = patchLibcosmic (plainName "s/COSMIC Viewer/Photos/; s/την Προβολή εικόνων COSMIC/τις Φωτογραφίες/; s/Προβολή εικόνων COSMIC/Φωτογραφίες/;" (prev.cosmic-viewer.overrideAttrs (old: {
           # Photos without a picture says what it is for, and Command Z

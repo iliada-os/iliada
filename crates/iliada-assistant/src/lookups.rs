@@ -438,6 +438,13 @@ fn agenda(el: bool, day: &str, events: &[Value]) -> String {
 /// "Playing ~/Music/ABBA/Waterloo.mp3" → "Playing Waterloo."
 fn plays(el: bool, said: &str) -> String {
     let name = std::path::Path::new(said).file_stem().unwrap_or_default().to_string_lossy();
+    // "02 Waterloo", "2. Waterloo", "02 - Waterloo", but "99 Luftballons".
+    let rest = name.trim_start_matches(|c: char| c.is_ascii_digit());
+    let number = &name[..name.len() - rest.len()];
+    let title = rest.trim_start_matches([' ', '.', '-', '_']);
+    let marked = number.starts_with('0') || rest.starts_with(['.', '-']) || rest.starts_with(" -");
+    let track = (1..=3).contains(&number.len()) && marked && title.starts_with(char::is_alphabetic);
+    let name = if track { title } else { &name };
     if el { format!("Παίζει: {name}.") } else { format!("Playing {name}.") }
 }
 
@@ -566,6 +573,10 @@ mod tests {
         assert_eq!(asked("what song is this?"), Some((PLAYING, json!({}))));
         assert_eq!(asked("τι παίζει;"), Some((PLAYING, json!({}))));
         assert_eq!(plays(false, "Playing ~/Music/ABBA/Waterloo.mp3"), "Playing Waterloo.");
+        assert_eq!(plays(true, "Playing ~/Music/ABBA/02 Waterloo.mp3"), "Παίζει: Waterloo.");
+        assert_eq!(plays(false, "Playing ~/Music/2. Waterloo.mp3"), "Playing Waterloo.");
+        assert_eq!(plays(false, "Playing ~/Music/99 Luftballons.mp3"), "Playing 99 Luftballons.");
+        assert_eq!(plays(false, "Playing ~/Music/1979.mp3"), "Playing 1979.");
         assert_eq!(playing(false, &Value::Null), "Nothing is playing.");
         let now = json!({ "state": "paused", "title": "Waterloo", "by": "ABBA" });
         assert_eq!(playing(false, &now), "Waterloo - ABBA (paused)");

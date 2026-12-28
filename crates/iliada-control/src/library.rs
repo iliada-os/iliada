@@ -67,6 +67,8 @@ pub struct Library<'a> {
     pub config: PathBuf,
     /// Opens a file in the person's app for it.
     pub open: fn(&Path) -> Result<()>,
+    /// Plays a file, instead of what plays now.
+    pub play: fn(&Path) -> Result<()>,
 }
 
 impl Library<'_> {
@@ -81,7 +83,7 @@ impl Library<'_> {
             }
             ["play", what] => {
                 let file = self.playable(what)?;
-                (self.open)(&file)?;
+                (self.play)(&file)?;
                 Ok(format!("Playing {}", self.files.short(&file)))
             }
             ["wallpaper", which] => {
@@ -206,6 +208,38 @@ pub fn open(path: &Path) -> Result<()> {
     Ok(())
 }
 
+const PLAYER: &str = "com.system76.CosmicPlayer";
+
+/// The open player that takes another file, if it is the person's app for
+/// it: a second window would play over the first.
+fn open_player<'a>(players: &'a str, default: &str) -> Option<&'a str> {
+    let ours = default.trim().trim_end_matches(".desktop") == PLAYER;
+    players.lines().map(str::trim).find(|p| ours && p.split('.').next() == Some("cosmic-player"))
+}
+
+/// In the open player, or else in the person's app for it.
+pub fn play(path: &Path) -> Result<()> {
+    let said = |c: &str, args: &[&std::ffi::OsStr]| {
+        let out = std::process::Command::new(c).args(args).output().ok().filter(|o| o.status.success());
+        out.map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+    };
+    let players = said("playerctl", &["-l".as_ref()]).unwrap_or_default();
+    if !players.trim().is_empty() {
+        // Not two songs at once, whatever plays the other.
+        said("playerctl", &["-a".as_ref(), "pause".as_ref()]);
+        let kind = said("xdg-mime", &["query".as_ref(), "filetype".as_ref(), path.as_os_str()]).unwrap_or_default();
+        let default =
+            said("xdg-mime", &["query".as_ref(), "default".as_ref(), kind.trim().as_ref()]).unwrap_or_default();
+        if let Some(player) = open_player(&players, &default)
+            && said("playerctl", &["-p".as_ref(), player.as_ref(), "open".as_ref(), path.as_os_str()]).is_some()
+        {
+            iliada_search::proto::focus_app(PLAYER);
+            return Ok(());
+        }
+    }
+    open(path)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -225,7 +259,12 @@ mod tests {
 
     impl Home {
         fn go(&self, args: &[&str]) -> Result<String> {
-            let l = Library { files: &self.1, config: self.0.path().join(".config/cosmic"), open: |_| Ok(()) };
+            let l = Library {
+                files: &self.1,
+                config: self.0.path().join(".config/cosmic"),
+                open: |_| Ok(()),
+                play: |_| Ok(()),
+            };
             l.run(&args.iter().map(|a| a.to_string()).collect::<Vec<_>>())
         }
     }
@@ -257,6 +296,16 @@ mod tests {
         {
             assert!(h.go(&["play", said]).is_err(), "{said}");
         }
+    }
+
+    #[test]
+    fn another_song_goes_to_the_open_player() {
+        let players = "chromium.instance12\ncosmic-player.pid7902\n";
+        let ours = "com.system76.CosmicPlayer.desktop\n";
+        assert_eq!(open_player(players, ours), Some("cosmic-player.pid7902"));
+        assert_eq!(open_player(players, "vlc.desktop\n"), None, "another app is chosen for it");
+        assert_eq!(open_player("chromium.instance12\n", ours), None);
+        assert_eq!(open_player("", ours), None);
     }
 
     #[test]
