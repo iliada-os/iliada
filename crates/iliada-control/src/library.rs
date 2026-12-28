@@ -196,9 +196,23 @@ impl Library<'_> {
     }
 }
 
+fn said(program: &str, args: &[&std::ffi::OsStr]) -> Option<String> {
+    let out = std::process::Command::new(program).args(args).output().ok().filter(|o| o.status.success())?;
+    Some(String::from_utf8_lossy(&out.stdout).trim().to_owned())
+}
+
+/// The desktop entry of the person's app for this file.
+fn app_for(path: &Path) -> Result<String> {
+    let kind = said("xdg-mime", &["query".as_ref(), "filetype".as_ref(), path.as_os_str()]).unwrap_or_default();
+    let app = said("xdg-mime", &["query".as_ref(), "default".as_ref(), kind.as_ref()]).unwrap_or_default();
+    ensure!(!app.is_empty(), "no app here opens {} files", if kind.is_empty() { "such" } else { &kind });
+    Ok(app)
+}
+
 /// With the person's app for it, which stays open after this ends.
 pub fn open(path: &Path) -> Result<()> {
     use std::os::unix::process::CommandExt;
+    app_for(path)?; // xdg-open tells nobody.
     let mut c = std::process::Command::new("xdg-open");
     c.arg(path).process_group(0);
     for io in [std::process::Command::stdin, std::process::Command::stdout, std::process::Command::stderr] {
@@ -213,25 +227,19 @@ const PLAYER: &str = "com.system76.CosmicPlayer";
 /// The open player that takes another file, if it is the person's app for
 /// it: a second window would play over the first.
 fn open_player<'a>(players: &'a str, default: &str) -> Option<&'a str> {
-    let ours = default.trim().trim_end_matches(".desktop") == PLAYER;
+    let ours = default.trim_end_matches(".desktop") == PLAYER;
     let name = |p: &str| p.trim_start_matches("org.mpris.MediaPlayer2.").starts_with("cosmic-player.");
     players.lines().map(str::trim).find(|p| ours && name(p))
 }
 
 /// In the open player, or else in the person's app for it.
 pub fn play(path: &Path) -> Result<()> {
-    let said = |c: &str, args: &[&std::ffi::OsStr]| {
-        let out = std::process::Command::new(c).args(args).output().ok().filter(|o| o.status.success());
-        out.map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
-    };
+    let app = app_for(path)?;
     let players = said("playerctl", &["-l".as_ref()]).unwrap_or_default();
-    if !players.trim().is_empty() {
+    if !players.is_empty() {
         // Not two songs at once, whatever plays the other.
         said("playerctl", &["-a".as_ref(), "pause".as_ref()]);
-        let kind = said("xdg-mime", &["query".as_ref(), "filetype".as_ref(), path.as_os_str()]).unwrap_or_default();
-        let default =
-            said("xdg-mime", &["query".as_ref(), "default".as_ref(), kind.trim().as_ref()]).unwrap_or_default();
-        if let Some(player) = open_player(&players, &default)
+        if let Some(player) = open_player(&players, &app)
             && said("playerctl", &["-p".as_ref(), player.as_ref(), "open".as_ref(), path.as_os_str()]).is_some()
         {
             iliada_search::proto::focus_app(PLAYER);
@@ -302,9 +310,9 @@ mod tests {
     #[test]
     fn another_song_goes_to_the_open_player() {
         let players = "chromium.instance12\ncosmic-player.pid7902\n";
-        let ours = "com.system76.CosmicPlayer.desktop\n";
+        let ours = "com.system76.CosmicPlayer.desktop";
         assert_eq!(open_player(players, ours), Some("cosmic-player.pid7902"));
-        assert_eq!(open_player(players, "vlc.desktop\n"), None, "another app is chosen for it");
+        assert_eq!(open_player(players, "vlc.desktop"), None, "another app is chosen for it");
         let long = "org.mpris.MediaPlayer2.cosmic-player.pid7902";
         assert_eq!(open_player(long, ours), Some(long), "as playerctl lists it here");
         assert_eq!(open_player("chromium.instance12\n", ours), None);
