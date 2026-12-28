@@ -27,6 +27,7 @@
   "what is on tomorrow?", "dentist on Friday at 2". They stay on this
   computer, and come in from a phone's or another calendar's file (.vcf,
   .ics). There is no window for them and no reminder yet.
+- Homer knows what day and time it is.
 - Homer can use the browser you use, where you are signed in: "what did the
   bank write me?". He asks once, and Chrome gets his extension the next time
   it opens. He reads pages without taking pictures of them, never sees private
