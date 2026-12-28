@@ -210,7 +210,8 @@ impl App {
                 .on_input(move |v| Message::Field(i, v))
                 .on_submit(|_| Message::Save);
             if self.wrong == Some(i) {
-                field = field.error(self.error.as_str());
+                // `error` alone only colours the box.
+                field = field.error(self.error.as_str()).helper_text(self.error.as_str());
             }
             col = col.push(field);
         }
@@ -549,11 +550,13 @@ impl cosmic::Application for App {
         if let Some(form) = &self.form {
             top = top.push(self.editor_title(form));
         }
-        if !self.error.is_empty() && self.wrong.is_none() {
+        let banner = !self.error.is_empty() && self.wrong.is_none();
+        let above = if banner || self.form.is_some() { spacing.space_s } else { 0 };
+        if banner {
             top = top.push(widget::warning(self.error.as_str()).on_close(Message::CloseError));
         }
         widget::column::with_capacity(2)
-            .push(wide(top).padding([spacing.space_s, spacing.space_m, 0, spacing.space_m]))
+            .push(wide(top).padding([above, spacing.space_m, 0, spacing.space_m]))
             .push(
                 widget::scrollable(wide(widget::container(content).max_width(640.0)).padding(spacing.space_m))
                     .height(Length::Fill),

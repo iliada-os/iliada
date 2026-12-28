@@ -27,7 +27,11 @@
   "what is on tomorrow?", "dentist on Friday at 2". "Μαρία" finds
   Maria too. They stay on this computer, and come in from a phone's or
   another calendar's file (.vcf, .ics). A notification comes ten minutes
-  before an event. There is no window for them yet.
+  before an event.
+- Contacts, a new app: see, search, add and change the people you know, and
+  bring them in from a phone's .vcf file. It shows the same contacts as
+  Homer. What a phone wrote and the app does not show, like a picture, is
+  kept.
 - "Remind me at 17:00 to call mum", "remind me in 20 minutes to check the
   oven": Homer does it at once, also without an API key. If the computer
   slept then, he says so when it wakes.
