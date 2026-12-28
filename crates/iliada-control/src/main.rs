@@ -35,6 +35,13 @@ fn locks(answer: Option<&serde_json::Value>) -> bool {
     answer.is_none_or(|a| a["busy"] != true)
 }
 
+/// The person's calendar, for the reminders.
+fn calendar() -> Option<iliada_control::calendar::Calendar> {
+    let home = std::path::PathBuf::from(std::env::var_os("HOME")?);
+    let data = std::env::var_os("XDG_DATA_HOME").map_or_else(|| home.join(".local/share"), std::path::PathBuf::from);
+    iliada_control::calendar::Calendar::new(&home, &data, &iliada_bundle::trash::home_trash()?).ok()
+}
+
 #[tokio::main(flavor = "multi_thread", worker_threads = 2)]
 async fn main() -> Result<()> {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
@@ -48,6 +55,10 @@ async fn main() -> Result<()> {
         "serve" => {
             tracing_subscriber::fmt().with_env_filter(tracing_subscriber::EnvFilter::from_default_env()).init();
             let sock = iliada_control::socket_path().context("XDG_RUNTIME_DIR is not set")?;
+            if let (Some(calendar), Some(run)) = (calendar(), std::env::var_os("XDG_RUNTIME_DIR")) {
+                let note = std::path::Path::new(&run).join("iliada-reminded");
+                std::thread::spawn(move || iliada_control::reminders::run(calendar, &note));
+            }
             let server = iliada_control::server::Server::new(iliada_control::server::Config::user());
             iliada_control::server::serve(server, &sock).await?;
         }

@@ -26,7 +26,8 @@
 - Homer knows your contacts and your calendar: "what is Maria's number?",
   "what is on tomorrow?", "dentist on Friday at 2". They stay on this
   computer, and come in from a phone's or another calendar's file (.vcf,
-  .ics). There is no window for them and no reminder yet.
+  .ics). A reminder comes ten minutes before an event. There is no window
+  for them yet.
 - Homer knows what day and time it is. "What time is it?", "what's on
   tomorrow?" and "what is Maria's number?" he answers at once, by himself,
   in English and Greek.

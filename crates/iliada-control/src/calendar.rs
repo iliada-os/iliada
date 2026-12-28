@@ -44,12 +44,12 @@ struct Event {
 
 /// One time an event is on.
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct Time {
-    start: NaiveDateTime,
-    end: NaiveDateTime,
-    days: bool,
-    title: String,
-    place: String,
+pub(crate) struct Time {
+    pub start: NaiveDateTime,
+    pub end: NaiveDateTime,
+    pub days: bool,
+    pub title: String,
+    pub place: String,
 }
 
 /// A wall-clock time there. An hour that the clocks skip is the next one.
@@ -253,6 +253,15 @@ impl Calendar {
         Ok(Self { shelf, files: Files::new(home, trash)?, trash: trash.to_path_buf() })
     }
 
+    /// When something was last added, changed or removed.
+    pub(crate) fn changed(&self) -> Option<std::time::SystemTime> {
+        self.shelf.dir.metadata().and_then(|m| m.modified()).ok()
+    }
+
+    pub(crate) fn between(&self, from: NaiveDate, to: NaiveDate) -> Vec<Time> {
+        self.all().iter().flat_map(|(_, e)| Self::times(e, from, to)).collect()
+    }
+
     pub fn run(&self, args: &[String]) -> Result<String> {
         self.run_at(args, Local::now().naive_local())
     }
@@ -266,7 +275,7 @@ impl Calendar {
             ["json", day] => {
                 let day = a_day(day, now.date())?;
                 let next = day.succ_opt().context("too far")?;
-                let mut times: Vec<Time> = self.all().iter().flat_map(|(_, e)| Self::times(e, day, next)).collect();
+                let mut times = self.between(day, next);
                 times.sort_by(|a, b| (!a.days, a.start, &a.title).cmp(&(!b.days, b.start, &b.title)));
                 let hour = |t: NaiveDateTime| (t.date() == day).then(|| t.format("%H:%M").to_string());
                 let one = |t: &Time| {
@@ -314,8 +323,7 @@ impl Calendar {
         ensure!((1..=92).contains(&days), "between 1 and 92 days");
         let from = a_day(from, now.date())?;
         let to = from.checked_add_days(Days::new(days)).context("too far")?;
-        let all = self.all();
-        let mut times: Vec<Time> = all.iter().flat_map(|(_, e)| Self::times(e, from, to)).collect();
+        let mut times = self.between(from, to);
         times.sort_by(|a, b| (!a.days, a.start, &a.title).cmp(&(!b.days, b.start, &b.title)));
         let mut by_day: BTreeMap<NaiveDate, Vec<String>> = BTreeMap::new();
         for day in from.iter_days().take_while(|d| *d < to) {
@@ -327,7 +335,7 @@ impl Calendar {
         let mut out = vec![format!("Now it is {}, {}.", day_name(now.date()), now.format("%H:%M"))];
         let until = to.pred_opt().unwrap_or(to);
         if by_day.is_empty() {
-            out.push(match all.is_empty() {
+            out.push(match self.shelf.all().is_empty() {
                 true => "The calendar on this computer is empty. Events can be added one by one, or from an .ics \
                          file that another calendar exports."
                     .into(),

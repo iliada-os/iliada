@@ -31,6 +31,7 @@ pub mod everyday;
 pub mod files;
 pub mod input;
 pub mod note;
+pub mod reminders;
 pub mod risk;
 pub mod screen;
 pub mod server;

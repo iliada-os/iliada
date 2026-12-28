@@ -31,7 +31,7 @@ required = true
 [[intent]]
 name = "add"
 title = "Add an event"
-description = "Puts something in the calendar on this computer. It does not invite anyone, and gives no reminder yet."
+description = "Puts something in the calendar on this computer. The person gets a reminder ten minutes before, or as it starts if that is sooner (at 9:00 for a whole day): \"remind me in 5 minutes\" is an event too. It does not invite anyone."
 run = ["iliada-control", "calendar", "add", "--", "{title}", "{when}", "until={until}", "place={place}", "repeat={repeat}"]
 wait = true
 [intent.params.title]
