@@ -24,8 +24,8 @@
   out of his reach, nothing is written over, and he asks before he moves
   something to the Trash.
 - Homer knows your contacts and your calendar: "what is Maria's number?",
-  "what is on tomorrow?", "dentist on Friday at 2". They stay on this
-  computer, and come in from a phone's or another calendar's file (.vcf,
+  "what is on tomorrow?", "dentist on Friday at 2". "Μαρία" finds
+  Maria too. They stay on this computer, and come in from a phone's or another calendar's file (.vcf,
   .ics). A notification comes ten minutes before an event. There is no
   window for them yet.
 - "Remind me at 17:00 to call mum", "remind me in 20 minutes to check the
@@ -118,7 +118,7 @@
   or kept you waiting for half an hour. A removed Chrome no longer comes back
   with its next update either.
 - Opening Notifications closes the menu that was open in the bar. It stayed
-  behind the panel.
+  behind the panel, and neither Esc nor the next click closed the panel.
 
 ## 0.2.20 (2026-12-26)
 

@@ -23,7 +23,7 @@ use cosmic::app::{Settings, Task};
 use cosmic::iced::keyboard::{Key, key::Named};
 use cosmic::iced::platform_specific::runtime::wayland::layer_surface::{IcedOutput, SctkLayerSurfaceSettings};
 use cosmic::iced::platform_specific::shell::commands::layer_surface::{
-    Anchor, KeyboardInteractivity, Layer, destroy_layer_surface, get_layer_surface,
+    Anchor, KeyboardInteractivity, Layer, destroy_layer_surface, get_layer_surface, set_keyboard_interactivity,
 };
 use cosmic::iced::{Alignment, Length, Subscription, window};
 use cosmic::widget;
@@ -132,6 +132,7 @@ enum Message {
     Hide,
     /// Something else has the keyboard now.
     LostKeyboard(window::Id),
+    GotKeyboard(window::Id),
     Nothing,
     Refresh,
     Loaded(Vec<Notification>, Option<Why>),
@@ -238,9 +239,11 @@ impl App {
         let surface = get_layer_surface(SctkLayerSurfaceSettings {
             id,
             layer: Layer::Overlay,
-            // Shared: with it all to itself, the bar's other buttons did
-            // nothing. Whatever they open takes it, which closes this.
-            keyboard_interactivity: KeyboardInteractivity::OnDemand,
+            // All to itself at first: an open menu of the bar still holds the
+            // keyboard for a moment, and lets go of it only for this. Without
+            // it, Esc and a click elsewhere did not close the panel. Shared
+            // once it is here (`Message::GotKeyboard`).
+            keyboard_interactivity: KeyboardInteractivity::Exclusive,
             anchor: Anchor::TOP | Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT,
             output: IcedOutput::Active,
             namespace: "iliada-notification-center".into(),
@@ -422,6 +425,9 @@ impl cosmic::Application for App {
             cosmic::iced::Event::PlatformSpecific(cosmic::iced::event::PlatformSpecific::Wayland(
                 cosmic::iced::event::wayland::Event::Layer(cosmic::iced::event::wayland::LayerEvent::Unfocused, _, id),
             )) => Some(Message::LostKeyboard(id)),
+            cosmic::iced::Event::PlatformSpecific(cosmic::iced::event::PlatformSpecific::Wayland(
+                cosmic::iced::event::wayland::Event::Layer(cosmic::iced::event::wayland::LayerEvent::Focused, _, id),
+            )) => Some(Message::GotKeyboard(id)),
             _ => None,
         });
         let mut subs = vec![Subscription::run(requests), keys];
@@ -441,6 +447,12 @@ impl cosmic::Application for App {
             Message::Hide => return self.hide(),
             Message::LostKeyboard(id) if self.surface == Some(id) => return self.hide(),
             Message::LostKeyboard(_) => {}
+            // Kept to itself, the bar's other buttons did nothing. Whatever
+            // they open takes it, which closes this.
+            Message::GotKeyboard(id) if self.surface == Some(id) => {
+                return set_keyboard_interactivity(id, KeyboardInteractivity::OnDemand);
+            }
+            Message::GotKeyboard(_) => {}
             Message::Nothing => {}
             Message::Refresh => {
                 if self.surface.is_some() {
