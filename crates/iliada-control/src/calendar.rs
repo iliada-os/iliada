@@ -308,6 +308,18 @@ impl Calendar {
                 };
                 Ok(serde_json::Value::from(times.iter().map(one).collect::<Vec<_>>()).to_string())
             }
+            // For the Calendar window: the days that have something on.
+            ["json-days", from, days] => {
+                let from = a_day(from, now.date())?;
+                self.days(from, days.parse().context("how many days?")?).map(|d| d.to_string())
+            }
+            ["remove-id", id] => {
+                let all = self.all();
+                let one = all.iter().find(|(path, _)| Shelf::id(path) == *id);
+                let (path, events) = one.context("this event is not there any more")?;
+                self.shelf.trash(path, &events[0].title, &self.trash)?;
+                Ok(format!("{} is in the Trash.", events[0].title))
+            }
             ["find", words] => self.find(words, now),
             ["add", title, when, more @ ..] => self.add(title, when, more, now),
             ["remind", title, when] => {
@@ -350,6 +362,36 @@ impl Calendar {
         all.retain(|t| from.iter_days().take_while(|d| *d < to).any(|d| t.is_on(d)));
         all.sort_by(|a, b| (a.start, &a.title).cmp(&(b.start, &b.title)));
         all
+    }
+
+    /// Each day with its times: those of the whole day first. An hour is only
+    /// there on the day it is on.
+    fn days(&self, from: NaiveDate, days: u64) -> Result<serde_json::Value> {
+        ensure!((1..=92).contains(&days), "between 1 and 92 days");
+        let to = from.checked_add_days(Days::new(days)).context("too far")?;
+        let mut times: Vec<(String, bool, Time)> = Vec::new();
+        for (path, events) in self.all() {
+            let repeats = events.iter().any(|e| e.rule.is_some());
+            let id = Shelf::id(&path).to_owned();
+            times.extend(Self::times(&events, from, to).into_iter().map(|t| (id.clone(), repeats, t)));
+        }
+        times.sort_by(|(_, _, a), (_, _, b)| (!a.days, a.start, &a.title).cmp(&(!b.days, b.start, &b.title)));
+        let mut out = Vec::new();
+        for day in from.iter_days().take_while(|d| *d < to) {
+            let hour = |t: NaiveDateTime| (t.date() == day).then(|| t.format("%H:%M").to_string());
+            let on = times.iter().filter(|(_, _, t)| t.is_on(day)).map(|(id, repeats, t)| {
+                let (from, to) = if t.days { (None, None) } else { (hour(t.start), hour(t.end)) };
+                serde_json::json!({
+                    "id": id, "from": from, "to": to, "whole_day": t.days, "title": t.title, "place": t.place,
+                    "repeats": repeats,
+                })
+            });
+            let on: Vec<_> = on.collect();
+            if !on.is_empty() {
+                out.push(serde_json::json!({ "day": day.to_string(), "on": on }));
+            }
+        }
+        Ok(out.into())
     }
 
     fn show(&self, from: &str, days: u64, now: NaiveDateTime) -> Result<String> {
@@ -587,6 +629,44 @@ mod tests {
                 .unwrap();
             self.go(&["import", "c.ics"]).unwrap();
         }
+    }
+
+    #[test]
+    fn the_window_gets_each_day_and_removes_the_one_it_shows() {
+        let h = home();
+        h.go(&["add", "Party", "2026-01-06 22:00", "until=02:00"]).unwrap();
+        h.go(&["add", "Gym", "2026-01-06 18:00", "repeat=weekly"]).unwrap();
+        h.go(&["add", "Gym", "2026-01-07"]).unwrap();
+        let days = || -> serde_json::Value {
+            serde_json::from_str(&h.go(&["json-days", "2026-01-05", "14"]).unwrap()).unwrap()
+        };
+        let said = |v: &serde_json::Value| -> Vec<String> {
+            let on = |d: &serde_json::Value| {
+                let one = |e: &serde_json::Value| {
+                    let hour = |k: &str| e[k].as_str().unwrap_or("-").to_owned();
+                    format!("{} {} {} {}", d["day"].as_str().unwrap(), hour("from"), hour("to"), hour("title"))
+                };
+                d["on"].as_array().unwrap().iter().map(one).collect::<Vec<_>>()
+            };
+            v.as_array().unwrap().iter().flat_map(on).collect()
+        };
+        let all = days();
+        assert_eq!(
+            said(&all),
+            [
+                "2026-01-06 18:00 19:00 Gym",
+                "2026-01-06 22:00 - Party",
+                "2026-01-07 - - Gym",
+                "2026-01-07 - 02:00 Party",
+                "2026-01-13 18:00 19:00 Gym",
+            ]
+        );
+        let (weekly, once) = (&all[0]["on"][0], &all[1]["on"][0]);
+        assert!(weekly["repeats"] == true && once["repeats"] == false && once["whole_day"] == true);
+        h.go(&["remove-id", weekly["id"].as_str().unwrap()]).unwrap();
+        assert_eq!(said(&days()), ["2026-01-06 22:00 - Party", "2026-01-07 - - Gym", "2026-01-07 - 02:00 Party"]);
+        assert!(h.go(&["remove-id", "../x"]).is_err());
+        assert!(h.go(&["json-days", "today", "0"]).is_err());
     }
 
     #[test]

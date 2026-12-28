@@ -55,7 +55,7 @@ fn unfold(text: &str) -> Vec<String> {
     out
 }
 
-fn parse(line: &str) -> Option<Line> {
+pub fn parse(line: &str) -> Option<Line> {
     let mut quoted = false;
     let mut cuts = Vec::new();
     let mut colon = None;
@@ -293,6 +293,11 @@ impl Shelf {
         };
         move_to_trash(trash, from).context("it could not go to the Trash")?;
         Ok(())
+    }
+
+    /// The name of its file: which one is meant when two are called the same.
+    pub fn id(path: &Path) -> &str {
+        path.file_stem().and_then(|s| s.to_str()).unwrap_or_default()
     }
 
     pub fn path(&self, uid: &str) -> PathBuf {
