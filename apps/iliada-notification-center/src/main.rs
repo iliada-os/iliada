@@ -252,7 +252,7 @@ impl App {
             exclusive_zone: 0,
             ..Default::default()
         });
-        Task::batch([surface, load()])
+        Task::batch([surface, load(), ask(Request::TakeDownBanners)])
     }
 
     fn hide(&mut self) -> Task<Message> {

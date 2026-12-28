@@ -37,6 +37,9 @@ pub enum Request {
         app: String,
     },
     ClearAll,
+    /// The panel is open, and shows what the banners on the screen say: they
+    /// go, and stay in the list.
+    TakeDownBanners,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -117,6 +120,8 @@ mod tests {
         assert_eq!(serde_json::to_string(&r).unwrap(), r#"{"request":"activate","id":3}"#);
         let back: Request = serde_json::from_str(r#"{"request":"clear_app","app":"mail"}"#).unwrap();
         assert_eq!(back, Request::ClearApp { app: "mail".into() });
+        let seen = serde_json::to_string(&Request::TakeDownBanners).unwrap();
+        assert_eq!(seen, r#"{"request":"take_down_banners"}"#);
         let done: Response = serde_json::from_str(r#"{"reply":"done","count":2}"#).unwrap();
         assert_eq!(done, Response::Done { count: 2 });
     }

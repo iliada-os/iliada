@@ -103,8 +103,7 @@ they belong; keep each one short enough to act on.
   app when one is open already (LibreOffice, Firefox). Hand it over through
   the document portal (`/run/user/<id>/doc/by-app/<app>`), so the open copy
   gets it.
-- With the Notifications panel open, the edge of a banner shows behind it.
-  Banners should go away when the panel opens.
+- A banner covers the menu of the bar that is open under it.
 - The clock once ignored a click right after three notifications came in.
   It did not happen again; keep an eye on it.
 - Apps written only in JavaScript or Python (Weather, Sound Recorder,
