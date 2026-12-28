@@ -88,9 +88,14 @@ they belong; keep each one short enough to act on.
     his own, and uses the person's own Chrome through an extension. What is missing, in this order:
     - Files, Text Editor, Photos, Media Player and Settings say what they
       can do (`docs/app-intents.md`).
-    - Apps can bring their own controls over MCP (ADR 0012), but none in
-      agora does yet: find out which of them speak it, and declare it for
-      them. Answer an app that asks the person something, and pass on the
+    - Apps can bring their own controls over MCP (ADR 0012), but no app in
+      agora has them built in (looked in December 2026: LibreOffice, GIMP,
+      Inkscape, Firefox, Thunderbird and Shotcut have add-ons by others
+      only). Give the apps in agora actions from their own command lines
+      first ("save this document as a PDF" with LibreOffice), then our own
+      controls for LibreOffice's open document. Bitwarden's official server
+      stays out: passwords do not go to a model.
+    - Answer an app that asks the person something over MCP, and pass on the
       pictures it answers with.
     - Firefox: the extension is ready for it, but Firefox only installs what
       Mozilla has signed, which needs an account there.
