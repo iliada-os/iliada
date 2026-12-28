@@ -44,6 +44,7 @@
 - A film in `.mkv` or `.avi`, an audiobook or a note in Markdown opens from
   Search and Homer too, not only from Files.
 - Another song asked for plays in the open Media Player, not over it.
+- On a Greek computer Homer answers an English message in English.
 - Apps in agora can bring actions for Homer, such as LibreOffice's "Save as
   PDF", which needs no window.
 - Apps can bring their own controls for Homer (MCP). He asks the app what it
