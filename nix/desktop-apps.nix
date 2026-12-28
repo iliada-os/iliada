@@ -1,5 +1,5 @@
 # Iliada's desktop apps: agora, Settings, the Setup Assistant, the
-# installer, the search overlay, the Notification Center and Contacts. One
+# installer, the search overlay, the Notification Center, Contacts and Calendar. One
 # cargo workspace (apps/), built separately from the core tools because it
 # depends on libcosmic (git dependencies, GPU rendering stack).
 { lib, rustPlatform, libcosmicAppHook, pkg-config, zstd, librsvg }:
@@ -59,6 +59,7 @@ rustPlatform.buildRustPackage {
       apps/iliada-settings/res/org.iliada.Setup.desktop \
       apps/iliada-settings/res/org.iliada.Assistant.desktop \
       apps/iliada-people/res/org.iliada.Contacts.desktop \
+      apps/iliada-people/res/org.iliada.Calendar.desktop \
       apps/iliada-notification-center/res/org.iliada.NotificationCenterApplet.desktop
     # Their icons (nix/branding/README.md): agora's stoa, Homer's coin,
     # the Settings gear, the Setup Assistant's wreath, the installer's ship.

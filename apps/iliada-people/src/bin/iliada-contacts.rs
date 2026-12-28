@@ -99,7 +99,7 @@ impl App {
     fn load(&self) -> Task<Message> {
         let query = self.query.clone();
         cosmic::task::future(async move {
-            let said = control(vec!["json-all".into(), query.clone()]).await;
+            let said = control("contacts", vec!["json-all".into(), query.clone()]).await;
             Message::Loaded(query, said.map(|json| people(&json)))
         })
     }
@@ -283,7 +283,7 @@ impl cosmic::Application for App {
             error: String::new(),
             wrong: None,
             busy: false,
-            seen: changed(),
+            seen: changed("contacts"),
         };
         app.set_header_title(fl!("contacts"));
         let title = match app.core.main_window_id() {
@@ -387,7 +387,7 @@ impl cosmic::Application for App {
     fn update(&mut self, message: Message) -> Task<Message> {
         match message {
             Message::Look => {
-                let now = changed();
+                let now = changed("contacts");
                 if now != self.seen {
                     self.seen = now;
                     return self.load();
@@ -450,7 +450,7 @@ impl cosmic::Application for App {
                     let (request, name) = (form.request(), form.name.clone());
                     return cosmic::task::future(async move {
                         let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
-                        Message::Saved(control(request).await.map(|_| name))
+                        Message::Saved(control("contacts", request).await.map(|_| name))
                     });
                 }
             }
@@ -485,9 +485,9 @@ impl cosmic::Application for App {
             Message::Remove(id) => {
                 self.ask = None;
                 self.busy = true;
-                return cosmic::task::future(
-                    async move { Message::Removed(control(vec!["remove-id".into(), id]).await) },
-                );
+                return cosmic::task::future(async move {
+                    Message::Removed(control("contacts", vec!["remove-id".into(), id]).await)
+                });
             }
             Message::Removed(result) => {
                 self.busy = false;
@@ -523,9 +523,9 @@ impl cosmic::Application for App {
             Message::Import(file) => {
                 self.ask = None;
                 self.busy = true;
-                return cosmic::task::future(
-                    async move { Message::Imported(control(vec!["import".into(), file]).await) },
-                );
+                return cosmic::task::future(async move {
+                    Message::Imported(control("contacts", vec!["import".into(), file]).await)
+                });
             }
             Message::Imported(result) => {
                 self.busy = false;

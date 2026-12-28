@@ -78,6 +78,11 @@ ICONS = {
         '<path fill="#fff" d="M118 66c7 38 20 51 58 58c-38 7-51 20-58 58c-7-38-20-51-58-58c38-7 51-20 58-58Z"/>'
         '<path fill="#fff" fill-opacity=".85" d="M179 62c3 15 8 20 23 23c-15 3-20 8-23 23c-3-15-8-20-23-23c15-3 20-8 23-23Z"/>'
     )),
+    "calendar": ("Calendar", RED, (
+        '<rect x="64" y="72" width="128" height="120" rx="18" fill="#fff"/><path fill="#FFD9D5" d="M64 104V90a18 18 0 0 1 18-18h92a18 18 0 0 1 18 18v14Z"/>'
+        + line("M98 60v24M158 60v24", 12)
+        + "".join(f'<circle cx="{94 + i % 3 * 34}" cy="{130 + i // 3 * 32}" r="9" fill="{"#E0342F" if i == 4 else "#C9D0DA"}"/>' for i in range(6))
+    )),
     "contacts": ("Contacts", ORANGE, (
         '<circle cx="128" cy="104" r="30" fill="#fff"/><path fill="#fff" d="M70 186c0-30 26-46 58-46s58 16 58 46a8 8 0 0 1-8 8H78a8 8 0 0 1-8-8Z"/>'
     )),
@@ -121,6 +126,7 @@ TARGETS = [
     ("agora", "apps/iliada-store-gui/res/org.iliada.Agora.svg"),
     ("settings", "apps/iliada-settings/res/org.iliada.Settings.svg"),
     ("homer", "apps/iliada-settings/res/org.iliada.Assistant.svg"),
+    ("calendar", "apps/iliada-people/res/org.iliada.Calendar.svg"),
     ("contacts", "apps/iliada-people/res/org.iliada.Contacts.svg"),
     ("setup", "apps/iliada-settings/res/org.iliada.Setup.svg"),
     ("installer", "apps/iliada-installer/res/org.iliada.Installer.svg"),

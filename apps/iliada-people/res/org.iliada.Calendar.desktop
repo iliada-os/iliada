@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name=Calendar
+Name[el]=Ημερολόγιο
+Comment=What is on, day by day
+Comment[el]=Τι έχετε, μέρα με τη μέρα
+Exec=iliada-calendar %f
+Icon=org.iliada.Calendar
+Categories=Office;Calendar;
+Keywords=calendar;date;event;appointment;reminder;month;
+Keywords[el]=ημερολόγιο;ημερομηνία;συμβάν;ραντεβού;υπενθύμιση;μήνας;
+MimeType=text/calendar;
+StartupNotify=true
+StartupWMClass=org.iliada.Calendar
+SingleMainWindow=true

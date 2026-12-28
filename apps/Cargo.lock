@@ -3124,9 +3124,11 @@ dependencies = [
 name = "iliada-people"
 version = "0.2.20"
 dependencies = [
+ "chrono",
  "fluent-syntax",
  "i18n-embed",
  "i18n-embed-fl",
+ "iliada-notification-center",
  "iliada-settings",
  "libcosmic",
  "rust-embed",

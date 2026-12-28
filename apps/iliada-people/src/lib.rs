@@ -1,7 +1,8 @@
-//! What Contacts shows and changes. The contacts are kept by
-//! `iliada-control contacts` (crates/iliada-control/src/contacts.rs), which
-//! Homer uses too, so both always see the same.
+//! What Contacts and Calendar show and change. Both are kept by
+//! `iliada-control` (contacts.rs and calendar.rs in crates/iliada-control),
+//! which Homer uses too, so all of them always see the same.
 
+pub mod calendar;
 pub mod i18n;
 
 use std::path::PathBuf;
@@ -17,9 +18,10 @@ pub struct Person {
     pub details: Vec<(String, String)>,
 }
 
-/// Run it and read its answer; what it says went wrong is the error.
-pub async fn control(args: Vec<String>) -> Result<String, String> {
-    let out = tokio::process::Command::new("iliada-control").arg("contacts").args(args).output().await;
+/// Ask `iliada-control contacts` or `calendar`, and read its answer; what it
+/// says went wrong is the error.
+pub async fn control(what: &str, args: Vec<String>) -> Result<String, String> {
+    let out = tokio::process::Command::new("iliada-control").arg(what).args(args).output().await;
     let out = out.map_err(|e| e.to_string())?;
     let said = |b: &[u8]| String::from_utf8_lossy(b).trim().to_owned();
     if out.status.success() { Ok(said(&out.stdout)) } else { Err(said(&out.stderr)) }
@@ -36,11 +38,12 @@ pub fn people(json: &str) -> Vec<Person> {
     all.as_array().into_iter().flatten().map(one).collect()
 }
 
-/// When a contact was last added, changed or removed, by anyone.
-pub fn changed() -> Option<SystemTime> {
+/// When a contact (or an event of the calendar) was last added, changed or
+/// removed, by anyone.
+pub fn changed(what: &str) -> Option<SystemTime> {
     let data = std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).filter(|p| p.is_absolute());
     let data = data.or_else(|| Some(PathBuf::from(std::env::var_os("HOME")?).join(".local/share")))?;
-    data.join("iliada/contacts").metadata().ok()?.modified().ok()
+    data.join("iliada").join(what).metadata().ok()?.modified().ok()
 }
 
 /// A detail's name in the person's language.
