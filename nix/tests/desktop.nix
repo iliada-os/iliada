@@ -41,6 +41,7 @@
   };
 
   testScript = ''
+    import json
     import shlex
 
     def session(command):
@@ -60,6 +61,17 @@
     # (^) as well.
     EACH = "for p in /proc/[0-9]*; do case \"''${p#/proc/}\" in \"$$\"|\"$PPID\"|\"$BASHPID\") continue;; esac; "
     PROCS = EACH + "tr '\\0' ' ' < $p/cmdline 2>/dev/null; echo; done | grep -v '^grep '"
+
+    def screen(name):
+        """What is on the screen now, one byte for red, green and blue each."""
+        picture = machine.state_dir / f"{name}.ppm"
+        machine.send_monitor_command(f"screendump {picture}")
+        return picture.read_bytes()
+
+    def changed(before, after):
+        """How much of the screen is different, from 0 to 1."""
+        assert len(before) == len(after), "the screen's size changed"
+        return sum(a != b for a, b in zip(before[::30], after[::30])) / len(before[::30])
 
     def running(pattern):
         """How many processes have a command line matching `pattern` (grep -E).
@@ -202,6 +214,43 @@
         left = machine.succeed(f"{PROCS} | grep -E '^(/[^ ]*/)?iliada-setup' || true")
         assert not left.strip(), f"still running: {left}"
 
+    with subtest("the window in front is known, and an app kept out of the clipboard history is"):
+        def until(true, timeout):
+            for _ in range(timeout):
+                if true():
+                    return
+                machine.sleep(1)
+            raise Exception(f"not in {timeout} seconds; now: {see()}")
+
+        def see():
+            return json.loads(session("iliada see"))
+
+        def ask_search(request):
+            return json.loads(session(f"echo {shlex.quote(json.dumps(request))} | ${pkgs.netcat}/bin/nc -N -U $XDG_RUNTIME_DIR/iliada-searchd.sock"))
+
+        def kept(text):
+            return text in json.dumps(ask_search({"op": "clipboard", "query": "", "limit": 20}))
+
+        session("setsid cosmic-edit >/dev/null 2>&1 &")
+        front = "com.system76.CosmicEdit"
+        until(lambda: see()["in_front"] == front, 120)
+        session("echo -n a-plain-copy | wl-copy")
+        until(lambda: kept("a-plain-copy"), 30)
+        ask_search({"op": "clipboard_exclude", "app": front, "exclude": True})
+        session("echo -n a-hidden-copy | wl-copy")
+        machine.sleep(3)
+        assert not kept("a-hidden-copy"), "a copy from an app that is kept out was kept"
+        ask_search({"op": "clipboard_exclude", "app": front, "exclude": False})
+        session("iliada do change_window do=minimize app='Text Editor'")
+        until(lambda: any(w["app"] == front and w.get("minimized") for w in see()["windows"]), 30)
+        stop("^(/[^ ]*/)?cosmic-edit")
+
+    with subtest("dark or light, chosen by Homer, stays when the sun sets"):
+        mode = "~/.config/cosmic/com.system76.CosmicTheme.Mode/v1"
+        session(f"echo -n true > {mode}/auto_switch")
+        session("iliada do set_appearance dark=no")
+        assert session(f"cat {mode}/auto_switch {mode}/is_dark") == "falsefalse"
+
     with subtest("no app crashes as it closes"):
         # It happened now and then, so more than once each.
         for app in ["cosmic-settings displays", "iliada-store-gui", "cosmic-player"] * 3:
@@ -215,6 +264,47 @@
         crashed = machine.succeed("journalctl -b --no-pager -o cat -t systemd-coredump | grep -E 'cosmic-(setting|player)|iliada-store' || true")
         assert not crashed.strip(), crashed
 
+    with subtest("Workspaces opened and closed quickly stays, and so does the desktop"):
+        restarts = "journalctl -b --no-pager -o cat | grep -cE 'restarting process cosmic-(workspaces|comp) ' || true"
+        workspaces = "busctl --user call com.system76.CosmicWorkspaces /com/system76/CosmicWorkspaces com.system76.CosmicWorkspaces"
+        before = machine.succeed(restarts)
+        session(f"for i in $(seq 30); do {workspaces} Show; sleep 0.5; {workspaces} Hide; sleep 0.2; done")
+        machine.sleep(3)
+        assert machine.succeed(restarts) == before, "Workspaces or the desktop started again"
+        # With the last window closed, the connection for the clipboard went too,
+        # while it was in use: memory was damaged, and a crash came later.
+        threads = session("cat /proc/$(busctl --user status com.system76.CosmicWorkspaces | grep ^PID= | cut -d= -f2)/task/*/comm")
+        assert "smithay-clip" in threads, f"the clipboard's connection ended with the window: {threads}"
+
+    # On a busy computer closing and opening again overlap: it stayed on the
+    # screen, empty, over every window, and no key or click closed it.
+    with subtest("Workspaces closes, also when the computer is busy"):
+        machine.send_key("esc")
+        machine.sleep(2)
+        quick = workspaces.replace("busctl", "busctl --expect-reply=no")
+        before = screen("before")
+        session(f"{workspaces} Show; sleep 3")
+        assert changed(before, screen("open")) > 0.05, "Workspaces did not open"
+        session(
+            "pid=$(busctl --user status com.system76.CosmicWorkspaces | grep ^PID= | cut -d= -f2); "
+            f"{workspaces} Show; sleep 2; for round in 1 2 3; do kill -STOP $pid; "
+            f"for i in 1 2 3; do {quick} Hide; {quick} Show; done; kill -CONT $pid; sleep 2; done; "
+            f"{workspaces} Hide; sleep 3"
+        )
+        left = changed(before, screen("closed"))
+        assert left < 0.03, f"{left:.0%} of the screen is not as it was before"
+
+    # Every program with this toolkit has the patch: without it, one fills the
+    # log by itself when the desktop is gone.
+    with subtest("No program was left out of the patch for a quiet end"):
+        unpatched = machine.succeed(
+            "for f in /run/current-system/sw/bin/* /run/current-system/sw/libexec/* /proc/[0-9]*/exe; do "
+            "r=$(readlink -f $f) || continue; echo $r; echo ''${r%/*}/.''${r##*/}-wrapped; done | sort -u"
+            " | while read -r f; do [ -f \"$f\" ] && echo \"$f\"; done"
+            " | xargs grep -lF 'SCTK dispatch error: ' || true"
+        )
+        assert not unpatched.strip(), unpatched
+
     # Last: every open window goes with it.
     with subtest("Search finds windows again after the desktop restarted"):
         follows = (
@@ -225,5 +315,8 @@
         assert before >= 1, "Search was not following the open windows"
         stop("^(/[^ ]*/)?cosmic-comp")
         machine.wait_until_succeeds(f"test $({follows}) -gt {before}", timeout=120)
+        # Every app wrote to the log without a pause until it had ended.
+        flood = int(machine.succeed("journalctl -b --no-pager -o cat | grep -cE 'flush the wayland display|SCTK dispatch error' || true"))
+        assert flood < 2000, f"{flood} lines in the log about the desktop being gone"
   '';
 }

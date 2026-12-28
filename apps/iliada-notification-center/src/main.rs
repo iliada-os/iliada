@@ -130,6 +130,8 @@ fn ticks() -> impl cosmic::iced::futures::Stream<Item = Message> {
 enum Message {
     Command(Command),
     Hide,
+    /// Something else has the keyboard now.
+    LostKeyboard(window::Id),
     Nothing,
     Refresh,
     Loaded(Vec<Notification>, Option<Why>),
@@ -207,7 +209,9 @@ fn icon(name: &str, fallback: &str, size: u16) -> Element<'static, Message> {
         return widget::icon(widget::icon::from_path(PathBuf::from(path))).size(size).into();
     }
     let name = if name.is_empty() { fallback } else { name };
-    widget::icon::from_name(name.to_owned()).size(size).icon().into()
+    // An app the computer does not know (one that is gone): a bell, not a gap.
+    let bell = widget::icon::IconFallback::Names(vec!["preferences-system-notifications".into()]);
+    widget::icon::from_name(name.to_owned()).size(size).fallback(Some(bell)).icon().into()
 }
 
 fn frosted(theme: &cosmic::Theme) -> widget::container::Style {
@@ -234,7 +238,9 @@ impl App {
         let surface = get_layer_surface(SctkLayerSurfaceSettings {
             id,
             layer: Layer::Overlay,
-            keyboard_interactivity: KeyboardInteractivity::Exclusive,
+            // Shared: with it all to itself, the bar's other buttons did
+            // nothing. Whatever they open takes it, which closes this.
+            keyboard_interactivity: KeyboardInteractivity::OnDemand,
             anchor: Anchor::TOP | Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT,
             output: IcedOutput::Active,
             namespace: "iliada-notification-center".into(),
@@ -413,6 +419,9 @@ impl cosmic::Application for App {
                 key: Key::Named(Named::Escape),
                 ..
             }) => Some(Message::Hide),
+            cosmic::iced::Event::PlatformSpecific(cosmic::iced::event::PlatformSpecific::Wayland(
+                cosmic::iced::event::wayland::Event::Layer(cosmic::iced::event::wayland::LayerEvent::Unfocused, _, id),
+            )) => Some(Message::LostKeyboard(id)),
             _ => None,
         });
         let mut subs = vec![Subscription::run(requests), keys];
@@ -430,6 +439,8 @@ impl cosmic::Application for App {
                 _ => {}
             },
             Message::Hide => return self.hide(),
+            Message::LostKeyboard(id) if self.surface == Some(id) => return self.hide(),
+            Message::LostKeyboard(_) => {}
             Message::Nothing => {}
             Message::Refresh => {
                 if self.surface.is_some() {

@@ -112,8 +112,7 @@ async fn main() -> Result<()> {
                 .find(|i| i.id == app || i.name.to_lowercase() == needle)
                 .map(|i| i.id.clone())
                 .with_context(|| format!("{app:?} is not installed"))?;
-            store.remove(&id)?;
-            eprintln!("removed {app}");
+            eprintln!("moved {} to the Trash", store.trash(&id)?);
         }
     }
     Ok(())

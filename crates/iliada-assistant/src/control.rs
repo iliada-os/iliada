@@ -283,9 +283,16 @@ pub fn result_content(text: &str, image: Option<&Value>) -> Value {
     }
 }
 
-/// Keeps only the newest `keep` images in a conversation (older
-/// screenshots are replaced by a note): they are large and stale.
-pub fn prune_images(messages: &mut [Value], keep: usize) {
+/// Once a conversation holds more than `most` images, keeps only the newest
+/// `keep` (older screenshots are replaced by a note): they are large and
+/// stale. Not at every step: a changed conversation has to be read again
+/// from the start by the model.
+pub fn prune_images(messages: &mut [Value], most: usize, keep: usize) {
+    let blocks = messages.iter().filter_map(|m| m["content"].as_array()).flatten();
+    let images = blocks.filter_map(|b| b["content"].as_array()).flatten().filter(|p| p["type"] == "image").count();
+    if images <= most {
+        return;
+    }
     let mut seen = 0;
     for m in messages.iter_mut().rev() {
         // (get_mut: indexing would add a "content" to every block.)
@@ -322,7 +329,10 @@ mod tests {
                                                   "content": result_content("shot", Some(&img)) }] })
         };
         let mut m = vec![block(1), block(2), block(3)];
-        prune_images(&mut m, 2);
+        let before = m.clone();
+        prune_images(&mut m, 3, 2);
+        assert_eq!(m, before, "not yet too many: nothing changes");
+        prune_images(&mut m, 2, 2);
         assert_eq!(m[0]["content"][0]["content"][1]["type"], "text");
         assert_eq!(m[1]["content"][0]["content"][1]["type"], "image");
         assert_eq!(m[2]["content"][0]["content"][1]["source"]["data"], "AAAA");

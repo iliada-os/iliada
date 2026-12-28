@@ -205,6 +205,12 @@ fn num(v: Option<&str>) -> Option<f64> {
     v?.trim().trim_end_matches("px").parse().ok()
 }
 
+/// For an app that brought no picture: a plain window on the tile.
+pub fn plain_window() -> String {
+    const WINDOW: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect x="13" y="16" width="38" height="32" rx="5" fill="#3B6EA8"/><path d="M13 25V21a5 5 0 0 1 5-5h28a5 5 0 0 1 5 5v4z" fill="#28507F"/><circle cx="18.5" cy="20.5" r="1.6" fill="#FBF7EF"/><circle cx="23.5" cy="20.5" r="1.6" fill="#FBF7EF"/><circle cx="28.5" cy="20.5" r="1.6" fill="#FBF7EF"/></svg>"##;
+    wrap_bytes(WINDOW.as_bytes(), "image/svg+xml")
+}
+
 fn wrap_bytes(bytes: &[u8], mime: &str) -> String {
     let sq = squircle_d(128.0, 124.0, TILE_R);
     let rim = squircle_d(128.0, 124.0, TILE_R - 0.75);

@@ -13,6 +13,7 @@ path = "src/main.rs"
 iliada-store.workspace = true
 iliada-catalog.workspace = true
 iliada-bundle.workspace = true
+iliada-types.workspace = true
 reqwest.workspace = true
 tokio.workspace = true
 # One agora window: opening it again brings it forward.

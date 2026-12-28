@@ -120,9 +120,7 @@ pub fn set_dark(dark: bool) -> Result<()> {
         .map(std::path::PathBuf::from)
         .or_else(|| crate::home().map(|h| h.join(".config")))
         .context("HOME is not set")?;
-    let dir = base.join("cosmic/com.system76.CosmicTheme.Mode/v1");
-    std::fs::create_dir_all(&dir)?;
-    std::fs::write(dir.join("is_dark"), if dark { "true" } else { "false" })?;
+    iliada_types::cosmic::set_dark(&base.join("cosmic"), dark)?;
     Ok(())
 }
 

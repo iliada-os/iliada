@@ -54,6 +54,17 @@ fn load_extensions(engine: &Engine, host: &extensions::Host) {
     *engine.extensions.write().unwrap_or_else(|e| e.into_inner()) = found;
 }
 
+/// An app in the Trash is not left running without its files and its icon.
+/// Its windows are asked to close, so it can still offer to save.
+fn close_windows_of(engine: &Engine, focus: &Focus, ids: &[String]) {
+    let open = engine.windows.read().unwrap_or_else(|e| e.into_inner()).clone();
+    for w in open.iter().filter(|w| ids.iter().any(|id| id.eq_ignore_ascii_case(&w.app_id))) {
+        if let Err(e) = focus.close(&w.identifier) {
+            tracing::warn!("closing a window of {}: {e:#}", w.app_id);
+        }
+    }
+}
+
 fn clip(store: &Mutex<Store>) -> std::sync::MutexGuard<'_, Store> {
     store.lock().unwrap_or_else(|e| e.into_inner())
 }
@@ -226,6 +237,18 @@ fn serve(
                     tracing::warn!("switching to a window: {e:#}");
                     Response::Error { message: format!("{e:#}") }
                 }
+            },
+            Ok(Request::CloseWindow { identifier }) => match focus.close(&identifier) {
+                Ok(()) => Response::Done,
+                Err(e) => Response::Error { message: format!("{e:#}") },
+            },
+            Ok(Request::ChangeWindow { identifier, change }) => match focus.change(&identifier, change) {
+                Ok(()) => Response::Done,
+                Err(e) => Response::Error { message: format!("{e:#}") },
+            },
+            Ok(Request::Windows) => match focus.now() {
+                Ok((front, windows)) => Response::Windows { front, windows },
+                Err(e) => Response::Error { message: format!("{e:#}") },
             },
             Ok(Request::ShowWindows { enabled }) => {
                 engine.show_windows.store(enabled, Ordering::Relaxed);
@@ -486,14 +509,19 @@ fn main() -> Result<()> {
     }
     // Apps: reload when an app folder changes (an app installed or removed).
     {
-        let engine = engine.clone();
+        let (engine, focus) = (engine.clone(), focus.clone());
         std::thread::spawn(move || {
             let mut seen = apps_changed();
+            let mut bundles = apps::bundles(&bundle_dirs());
             loop {
-                std::thread::sleep(Duration::from_secs(5));
+                std::thread::sleep(Duration::from_secs(1));
                 let now = apps_changed();
                 if now != seen {
                     seen = now;
+                    let trash = iliada_bundle::trash::home_trash().map(|t| t.join("files"));
+                    let there = apps::bundles(&bundle_dirs());
+                    close_windows_of(&engine, &focus, &apps::trashed(&bundles, &there, trash.as_deref()));
+                    bundles = there;
                     *engine.apps.write().unwrap_or_else(|e| e.into_inner()) = load_apps();
                     *engine.installed.write().unwrap_or_else(|e| e.into_inner()) = agora::installed(&bundle_dirs());
                     tracing::info!("apps reloaded");

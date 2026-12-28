@@ -1351,10 +1351,8 @@ impl Panel {
                 .control(widget::dropdown(&HOMER_NOTIFICATION_CHOICES[..], selected, Message::HomerNotifications)),
         );
 
-        let mut apps_section = settings::section().title(fl!("notify-apps")).add(info(fl!("notify-apps-desc"), None));
-        if self.notify.apps.is_empty() {
-            apps_section = apps_section.add(info(fl!("notify-apps-none"), None));
-        }
+        let about = if self.notify.apps.is_empty() { fl!("notify-apps-none") } else { fl!("notify-apps-desc") };
+        let apps_section = settings::section().title(fl!("notify-apps")).add(info(about, None));
         let mut apps: Vec<(&String, &iliada_notify::settings::AppRule)> = self.notify.apps.iter().collect();
         apps.sort_by_key(|(id, r)| if r.name.is_empty() { id.to_lowercase() } else { r.name.to_lowercase() });
         let mut col = widget::column::with_capacity(apps.len() + 3).spacing(space.space_m);

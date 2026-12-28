@@ -32,6 +32,9 @@ const ANTHROPIC_URL: &str = "https://api.anthropic.com/v1/messages";
 const OPENROUTER_URL: &str = "https://openrouter.ai/api/v1/chat/completions";
 const VERSION: &str = "2026-10-21";
 const MAX_TOKENS: u32 = 16000;
+const BINDING_BETA: &str = "thinking-binding-controls-2026-08-01";
+const NEEDS_KEY: &str = "Homer needs an API key for that: add one in Settings → Homer. \
+Without one he still opens and closes apps, searches the web and changes the volume";
 
 fn config_dir() -> Option<PathBuf> {
     let home = PathBuf::from(std::env::var_os("HOME")?);
@@ -191,6 +194,11 @@ impl Api {
         self.provider
     }
 
+    /// Whether it can reach the model at all.
+    pub fn has_key(&self) -> bool {
+        !self.key.is_empty()
+    }
+
     /// One call. Returns a Messages API response (`content`, `stop_reason`,
     /// `usage`), translated if the model is on OpenRouter; `usage.cost` is
     /// what the call cost in US dollars when the provider says.
@@ -207,13 +215,16 @@ impl Api {
         messages: &[Value],
         on_text: &(dyn Fn(&str) + Send + Sync),
     ) -> Result<Value> {
+        anyhow::ensure!(self.has_key(), NEEDS_KEY);
         let (body, req) = match self.provider {
             Provider::Anthropic => {
-                let body = json!({
-                    "model": self.model, "max_tokens": MAX_TOKENS, "stream": true,
-                    "system": system, "tools": tools, "messages": messages,
-                });
-                (body, self.http.post(&self.url).header("x-api-key", &self.key).header("anthropic-version", VERSION))
+                let body = to_messages(&self.model, system, tools, messages);
+                let mut req =
+                    self.http.post(&self.url).header("x-api-key", &self.key).header("anthropic-version", VERSION);
+                if body.get("thinking").is_some() {
+                    req = req.header("anthropic-beta", BINDING_BETA);
+                }
+                (body, req)
             }
             Provider::OpenRouter => {
                 let mut body = to_chat(system, tools, messages);
@@ -472,6 +483,31 @@ impl ChatStream {
 }
 
 /// A Messages API request (system, tools, messages) as chat completions.
+/// The request for Claude. What stays the same from one step to the next (the
+/// tools, the instructions, the conversation so far) is marked to be kept
+/// ready there, so each step only waits for what is new.
+fn to_messages(model: &str, system: &str, tools: &Value, messages: &[Value]) -> Value {
+    let mut body = json!({
+        "model": model, "max_tokens": MAX_TOKENS, "stream": true,
+        "cache_control": { "type": "ephemeral" },
+        "system": [{ "type": "text", "text": system, "cache_control": { "type": "ephemeral" } }],
+        "tools": tools, "messages": messages,
+    });
+    // Its earlier thinking belongs to the conversation as it was. Ours can
+    // change (old screenshots go, a setting changes the instructions): then
+    // that thinking is left out, instead of the whole request refused.
+    if binds_thinking(model) {
+        body["thinking"] = json!({ "type": "adaptive", "block_binding": { "prefix_mismatch_behavior": "drop_block" } });
+    }
+    body
+}
+
+/// The Claude 5 models, which tie their thinking to the conversation.
+fn binds_thinking(model: &str) -> bool {
+    let parts: Vec<&str> = model.split('-').collect();
+    matches!(parts[..], ["claude", family, "5", ..] if family.chars().all(char::is_alphabetic))
+}
+
 fn to_chat(system: &str, tools: &Value, messages: &[Value]) -> Value {
     let tools: Vec<Value> = tools
         .as_array()
@@ -604,6 +640,22 @@ fn from_chat(v: &Value) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn claude_keeps_what_stays_the_same_ready() {
+        let tools = json!([{ "name": "open" }]);
+        let messages = [json!({ "role": "user", "content": "hi" })];
+        let b = to_messages("claude-opus-5-5", "Be kind.", &tools, &messages);
+        assert_eq!(b["system"][0]["text"], "Be kind.");
+        assert_eq!(b["system"][0]["cache_control"]["type"], "ephemeral");
+        assert_eq!(b["cache_control"]["type"], "ephemeral");
+        assert_eq!(b["messages"], json!(messages), "the conversation goes as it is");
+        assert_eq!(b["thinking"]["block_binding"]["prefix_mismatch_behavior"], "drop_block");
+        // Older models know nothing of it.
+        for old in ["claude-haiku-4-5", "claude-3-5-haiku-20241022", "deepseek/deepseek-v4-flash"] {
+            assert!(to_messages(old, "", &tools, &messages).get("thinking").is_none(), "{old}");
+        }
+    }
 
     #[test]
     fn screenshots_reach_chat_models_after_the_tool_messages() {

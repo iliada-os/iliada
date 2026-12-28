@@ -83,21 +83,26 @@ they belong; keep each one short enough to act on.
 15. **Backup without a GitHub account.** To a backup server of our own, kept
     in its own repository. Waits for that server.
 
+16. **Homer does everything through the apps' own controls.** He already
+    reads and presses things by name in most apps, and drives a Chrome
+    window of his own. What is missing, in this order:
+    - Every Iliada app says what it can do and what it shows ("find a
+      file", "new note"), in one common form that other apps can offer too
+      (MCP). Homer calls that first, then the accessibility tree, and
+      looks at the screen only when nothing else is there. This also
+      covers COSMIC's own apps, which he cannot read today.
+    - The browser the person already uses, signed in, Firefox too: with an
+      extension of Iliada's that they add once.
+    - Contacts and a calendar on this computer that Homer can search.
+    Reading and opening is done at once. Sending, paying, deleting and
+    sharing ask first, as a web page or an email may try to give orders.
+
 ## To check
 
-- "Sound Settings..." in the volume menu opens Settings, but the menu stays
-  open on top of it. Close it, and do the same for the other menus of the
-  bar that open Settings.
-- Without a graphics chip (virtual machines) the desktop can crash as the
-  workspaces overview opens, and every window closes with it. Seen twice,
-  among many overviews that were fine. Mesa's software drawing uses its
-  scene after losing it (`lp_setup_whole_tile`, Mesa 26.2.6), while
-  cosmic-comp draws the small picture of a workspace. Just before, five
-  picture buffers fail to open ("Erroneous EGL call"). Leaving out the
-  frosted glass made it rarer but was not the cause. Find out why the
-  buffers fail; also try `LP_NUM_THREADS=0` and a newer Mesa.
-- Searching Settings for the wallpaper shows its preview black until the
-  page itself has been opened.
+- A file outside the folders an app may use opens in a second copy of the
+  app when one is open already (LibreOffice, Firefox). Hand it over through
+  the document portal (`/run/user/<id>/doc/by-app/<app>`), so the open copy
+  gets it.
 - With the Notifications panel open, the edge of a banner shows behind it.
   Banners should go away when the panel opens.
 - The clock once ignored a click right after three notifications came in.
@@ -287,14 +292,6 @@ they belong; keep each one short enough to act on.
   on the left, not the red, yellow and green ones. GTK takes them from a
   style sheet that the sandbox could lend, as it does the desktop's
   settings.
-
-- Settings, Appearance: in light mode no accent color has the tick, though
-  the Mac-like blue is in use.
-
-- Text Editor: quitting with one new note offers a grey "Save all" next to
-  "Save as". Ask as ⌘W does, with one "Save".
-
-- "How do you want to open": Files is in its own list. Leave it out.
 
 - Classic: on a screen up to 1600 wide some icons of the taskbar go behind
   "•••". Smaller icons, or the apps on the left.

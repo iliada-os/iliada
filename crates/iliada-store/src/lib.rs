@@ -132,7 +132,11 @@ impl Store {
 
     /// Download and verify the catalog: the apps this computer can run.
     pub async fn catalog(&self) -> Result<Catalog> {
-        Ok(self.full_catalog().await?.for_arch(std::env::consts::ARCH))
+        let mut catalog = self.full_catalog().await?.for_arch(std::env::consts::ARCH);
+        for app in &mut catalog.apps {
+            app.summary = iliada_catalog::words::summary(&app.id, std::mem::take(&mut app.summary));
+        }
+        Ok(catalog)
     }
 
     /// Every app, for every processor. `catalog-2.json` (one archive per
@@ -299,16 +303,11 @@ impl Store {
         Ok(report)
     }
 
-    /// Remove an app (what dragging it to the Trash and emptying it does).
-    pub fn remove(&self, id: &str) -> Result<()> {
-        let app = self.installed().remove(id).with_context(|| format!("{id} is not installed"))?;
-        fs::remove_dir_all(&app.path)?;
-        Ok(())
-    }
-
     /// Move an app to this person's Trash, as dragging it there in Files
-    /// does: it can be put back until the Trash is emptied, and its data
-    /// follows it there. Returns the app's name.
+    /// does: it can be put back until the Trash is emptied, its data follows
+    /// it there, and it closes if it is open. The only way to remove an app:
+    /// deleted on the spot it stayed open, and its data stayed behind.
+    /// Returns the app's name.
     pub fn trash(&self, id: &str) -> Result<String> {
         self.trash_into(id, &iliada_bundle::trash::home_trash().context("no home folder")?)
     }
@@ -439,7 +438,7 @@ mod tests {
         let list = std::fs::read_to_string(d.path().join("apps.toml")).unwrap();
         assert!(list.contains("store = \"org.example.hello\""));
 
-        store.remove("org.example.hello").unwrap();
+        fs::remove_dir_all(&path).unwrap();
         assert!(store.installed().is_empty());
 
         // Sync reinstalls what the list says should be there (a restore).

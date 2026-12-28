@@ -1,0 +1,82 @@
+diff --git a/cosmic-settings/src/app.rs b/cosmic-settings/src/app.rs
+index 66e2977..68696e8 100644
+--- a/cosmic-settings/src/app.rs
++++ b/cosmic-settings/src/app.rs
+@@ -341,9 +341,17 @@ impl cosmic::Application for SettingsApp {
+     }
+ 
+     fn subscription(&self) -> Subscription<Message> {
+-        let page = &self.pages.page[self.active_page];
++        // The pages with something in the search results too: without what
++        // they listen to, the wallpaper there was black, for one.
++        let pages = pages_in_view(self.active_page, &self.search_selections)
++            .into_iter()
++            .map(|page| {
++                self.pages.page[page]
++                    .subscription(self.core())
++                    .map(Message::PageMessage)
++            });
+ 
+-        let subscriptions = vec![
++        let mut subscriptions = vec![
+             #[cfg(feature = "ashpd")]
+             crate::subscription::daytime().map(|daytime| {
+                 Message::PageMessage(pages::Message::Appearance(appearance::Message::Daytime(
+@@ -399,7 +407,6 @@ impl cosmic::Application for SettingsApp {
+ 
+                     Message::PanelConfig(Box::new(update.config))
+                 }),
+-            page.subscription(self.core()).map(Message::PageMessage),
+             #[cfg(feature = "cosmic-comp-config")]
+             self.core()
+                 .watch_config::<CosmicCompConfig>("com.system76.CosmicComp")
+@@ -412,6 +419,7 @@ impl cosmic::Application for SettingsApp {
+                 }),
+         ];
+ 
++        subscriptions.extend(pages);
+         Subscription::batch(subscriptions)
+     }
+ 
+@@ -1542,10 +1550,41 @@ fn search_box_took_esc(key: &keyboard::Key, status: event::Status) -> bool {
+         && matches!(key, keyboard::Key::Named(keyboard::key::Named::Escape))
+ }
+ 
++/// The open page, and those with a part in the search results, each once.
++fn pages_in_view(
++    open: page::Entity,
++    results: &[(page::Entity, section::Entity)],
++) -> Vec<page::Entity> {
++    let mut pages = vec![open];
++    for (page, _) in results {
++        if !pages.contains(page) {
++            pages.push(*page);
++        }
++    }
++    pages
++}
++
+ #[cfg(test)]
+ mod iliada_tests {
+     use super::*;
+ 
++    #[test]
++    fn pages_in_the_search_results_get_what_they_show() {
++        let mut ids = slotmap::SlotMap::<page::Entity, ()>::with_key();
++        let mut parts = slotmap::SlotMap::<section::Entity, ()>::with_key();
++        let (open, found, other) = (ids.insert(()), ids.insert(()), ids.insert(()));
++        let mut part = || parts.insert(());
++        assert_eq!(pages_in_view(open, &[]), [open]);
++        // Each page once, also with several parts found, or when it is open.
++        let results = [
++            (found, part()),
++            (found, part()),
++            (open, part()),
++            (other, part()),
++        ];
++        assert_eq!(pages_in_view(open, &results), [open, found, other]);
++    }
++
+     #[test]
+     fn esc_closes_what_is_in_front() {
+         let layouts = Some("keyboard");

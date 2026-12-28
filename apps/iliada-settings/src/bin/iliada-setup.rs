@@ -13,6 +13,7 @@ use std::time::Duration;
 
 use cosmic::app::{Settings, Task};
 use cosmic::iced::keyboard::{self, key::Named};
+use cosmic::iced::widget::scrollable;
 use cosmic::iced::{Alignment, Background, Length, Size, Subscription, event};
 use cosmic::widget;
 use cosmic::{ApplicationExt, Core, Element, executor};
@@ -92,6 +93,9 @@ enum Message {
     Back,
     /// Enter: the page's main button.
     Enter,
+    /// Page Up, Page Down and the arrows move a page that is longer than the
+    /// window.
+    Scroll(f32),
     LogOut,
     Finish,
 }
@@ -291,9 +295,10 @@ impl App {
             col = col.push(c);
         }
         // Scrolls when it doesn't fit (a recovery key and its explanation).
-        let page = widget::container(widget::scrollable(
-            widget::container(col).center_x(Length::Fill).padding(spacing.space_l),
-        ))
+        let page = widget::container(
+            widget::scrollable(widget::container(col).center_x(Length::Fill).padding(spacing.space_l))
+                .id(widget::Id::new(PAGE)),
+        )
         .center_y(Length::Fill);
         match footer {
             None => page.into(),
@@ -303,6 +308,22 @@ impl App {
                 .push(widget::container(f).center_x(Length::Fill).padding(spacing.space_s))
                 .into(),
         }
+    }
+}
+
+/// The part of the window that scrolls.
+const PAGE: &str = "setup-page";
+
+/// How far a key moves the page.
+fn scrolls(key: Named) -> Option<f32> {
+    match key {
+        Named::PageDown => Some(400.0),
+        Named::PageUp => Some(-400.0),
+        Named::ArrowDown => Some(60.0),
+        Named::ArrowUp => Some(-60.0),
+        Named::End => Some(100_000.0),
+        Named::Home => Some(-100_000.0),
+        _ => None,
     }
 }
 
@@ -699,6 +720,10 @@ impl cosmic::Application for App {
                     return self.update(m);
                 }
             }
+            Message::Scroll(y) => {
+                let id = widget::Id::new(PAGE);
+                return scrollable::scroll_by(id, scrollable::AbsoluteOffset { x: 0.0, y });
+            }
             Message::LogOut => {
                 // Setup opens again after logging in, in the new language.
                 let _ = std::process::Command::new("cosmic-osd").arg("log-out").spawn();
@@ -725,6 +750,11 @@ impl cosmic::Application for App {
                 repeat: false,
                 ..
             }) if status == event::Status::Ignored => Some(Message::Enter),
+            cosmic::iced::Event::Keyboard(keyboard::Event::KeyPressed { key: keyboard::Key::Named(key), .. })
+                if status == event::Status::Ignored =>
+            {
+                scrolls(key).map(Message::Scroll)
+            }
             _ => None,
         })
     }
@@ -974,6 +1004,12 @@ fn account_action(m: account::Msg) -> cosmic::Action<Message> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn keys_move_a_long_page() {
+        assert!(scrolls(Named::PageDown) > Some(0.0) && scrolls(Named::PageUp) < Some(0.0));
+        assert_eq!(scrolls(Named::Enter), None, "Enter goes on");
+    }
 
     #[test]
     fn back_goes_to_the_page_before() {

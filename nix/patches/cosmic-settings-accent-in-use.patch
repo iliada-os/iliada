@@ -1,0 +1,71 @@
+diff --git a/cosmic-settings/src/pages/desktop/appearance/mode_and_colors.rs b/cosmic-settings/src/pages/desktop/appearance/mode_and_colors.rs
+index 01b31d0..123bf71 100644
+--- a/cosmic-settings/src/pages/desktop/appearance/mode_and_colors.rs
++++ b/cosmic-settings/src/pages/desktop/appearance/mode_and_colors.rs
+@@ -193,6 +193,19 @@ fn auto_switch<'a>(
+         .toggler(page.theme_manager.mode().auto_switch, Message::Autoswitch)
+ }
+ 
++/// Iliada: the accent colors to choose from. A style can bring a color of its
++/// own (the Mac-like blue), and none of these had the tick then: it comes
++/// first, unless it is the person's own color, which has its place at the end.
++fn with_the_one_in_use(
++    offered: &[Srgba],
++    in_use: Srgba,
++    custom: Option<cosmic::iced::Color>,
++) -> Vec<Srgba> {
++    let known = offered.contains(&in_use) || custom == Some(cosmic::iced::Color::from(in_use));
++    let first = (!known).then_some(in_use);
++    first.into_iter().chain(offered.iter().copied()).collect()
++}
++
+ fn accent_color_palette<'a>(
+     page: &Page,
+     section: &'a Section<crate::pages::Message>,
+@@ -205,9 +218,11 @@ fn accent_color_palette<'a>(
+         || page.theme_manager.builder().palette.as_ref().accent_blue,
+         Srgba::from,
+     );
+-    let mut accent_palette_row = Vec::with_capacity(accent.len());
++    let custom = page.drawer.custom_accent.get_applied_color();
++    let accent = with_the_one_in_use(accent, cur_accent, custom);
++    let mut accent_palette_row = Vec::with_capacity(accent.len() + 1);
+ 
+-    for &color in accent {
++    for color in accent {
+         accent_palette_row.push(color_button(
+             Some(Message::PaletteAccent(color.into())),
+             color.into(),
+@@ -393,3 +408,32 @@ fn i18n() -> (slab::Slab<String>, HashMap<String, usize>) {
+ 
+     (descriptions, keys)
+ }
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn the_accent_color_in_use_is_always_among_them() {
++        let (red, green) = (Srgba::new(1., 0., 0., 1.), Srgba::new(0., 1., 0., 1.));
++        let blue = Srgba::new(0., 0.4784314, 1., 1.);
++        // A style's own color.
++        assert_eq!(
++            with_the_one_in_use(&[red, green], blue, None),
++            [blue, red, green]
++        );
++        assert_eq!(
++            with_the_one_in_use(&[red, green], green, None),
++            [red, green]
++        );
++        // The person's own color has its button already.
++        let custom = Some(cosmic::iced::Color::from(blue));
++        assert_eq!(
++            with_the_one_in_use(&[red, green], blue, custom),
++            [red, green]
++        );
++        // It was chosen once, and the style's color is in use again.
++        let custom = Some(cosmic::iced::Color::from(red));
++        assert_eq!(with_the_one_in_use(&[green], blue, custom), [blue, green]);
++    }
++}

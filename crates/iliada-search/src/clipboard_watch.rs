@@ -7,7 +7,6 @@
 use std::collections::HashMap;
 use std::io::Read;
 use std::os::fd::AsFd;
-use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
 
 use anyhow::{Context, Result};
@@ -21,18 +20,14 @@ use wayland_protocols_wlr::data_control::v1::client::zwlr_data_control_source_v1
 
 use crate::clipboard::{Incoming, Store, choose_mime, is_secret};
 
-/// The app id of the focused window, from `lswt`, when it reports one.
+/// The app id of the window in front, which is where a copy came from. The
+/// search service follows the windows and knows; `lswt` cannot say, as the
+/// list it reads has no such thing on COSMIC.
 pub fn focused_app() -> Option<String> {
-    let out = Command::new("lswt").arg("-j").stdin(Stdio::null()).output().ok()?;
-    if !out.status.success() {
-        return None;
+    match crate::proto::Client::connect().ok()?.call(&crate::Request::Windows).ok()? {
+        crate::Response::Windows { front, .. } => front,
+        _ => None,
     }
-    focused_app_from_json(&String::from_utf8_lossy(&out.stdout))
-}
-
-/// `lswt -j`: looks for `activated`, `focused`, or a `state` list.
-pub fn focused_app_from_json(text: &str) -> Option<String> {
-    iliada_types::toplevel::focused_app_id(text)
 }
 
 /// What to keep from a copy: the MIME type to read, given those offered.
@@ -210,22 +205,5 @@ impl Dispatch<ZwlrDataControlOfferV1, ()> for State {
         if let zwlr_data_control_offer_v1::Event::Offer { mime_type } = event {
             state.mimes.entry(offer.clone()).or_default().push(mime_type);
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn focused_window_is_read_from_lswt() {
-        let json = r#"{"toplevels":[
-            {"title":"Inbox","app-id":"firefox","state":["maximized"]},
-            {"title":"Notes","app-id":"com.system76.CosmicEdit","activated":true}
-        ]}"#;
-        assert_eq!(focused_app_from_json(json).as_deref(), Some("com.system76.CosmicEdit"));
-        let json = r#"{"toplevels":[{"app_id":"org.keepassxc.KeePassXC","focused":true}]}"#;
-        assert_eq!(focused_app_from_json(json).as_deref(), Some("org.keepassxc.KeePassXC"));
-        assert!(focused_app_from_json(r#"{"toplevels":[{"app-id":"a"}]}"#).is_none());
     }
 }

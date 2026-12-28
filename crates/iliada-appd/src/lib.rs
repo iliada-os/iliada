@@ -62,7 +62,8 @@ pub fn upstream_entry(b: &Bundle) -> Upstream {
         .ok()
         .and_then(|rd| rd.flatten().map(|e| e.path()).find(|p| p.extension().is_some_and(|x| x == "desktop")))
     else {
-        return Upstream::default();
+        // By convention, and what VLC does: windows go by the program's name.
+        return Upstream { wm_class: Some(value(&b.info.executable)), ..Default::default() };
     };
     let mut u = Upstream {
         // GTK/Qt apps use the desktop file id as their app id by convention.
@@ -100,7 +101,18 @@ pub fn is_gui(b: &Bundle) -> bool {
     let has_entry = fs::read_dir(b.layout.resources())
         .map(|rd| rd.flatten().any(|e| e.path().extension().is_some_and(|x| x == "desktop")))
         .unwrap_or(false);
-    has_entry || !b.info.categories.is_empty()
+    has_entry || !b.info.categories.is_empty() || has_windows(b)
+}
+
+/// Packages that forget their launcher (VLC's) still bring a toolkit for
+/// windows. Without this the app was installed, and nowhere to be found.
+fn has_windows(b: &Bundle) -> bool {
+    const TOOLKITS: [&str; 4] = ["libgtk-3.so", "libgtk-4.so", "libQt5Gui.so", "libQt6Gui.so"];
+    fs::read_dir(b.layout.libraries())
+        .into_iter()
+        .flatten()
+        .flatten()
+        .any(|e| TOOLKITS.iter().any(|t| e.file_name().to_string_lossy().starts_with(t)))
 }
 
 pub fn desktop_entry(b: &Bundle, iliada_run: &Path, icon: Option<&Path>) -> String {
@@ -202,16 +214,17 @@ fn export_icon(
     keep_theme: &mut BTreeSet<String>,
     keep_bundle: &mut BTreeSet<String>,
 ) -> Result<Option<PathBuf>> {
-    let Some(src) = b.info.icon.as_ref().map(|i| b.layout.contents().join(i)).filter(|p| p.is_file()) else {
-        return Ok(None);
-    };
+    let src = b.info.icon.as_ref().map(|i| b.layout.contents().join(i)).filter(|p| p.is_file());
+    let src = src.unwrap_or_default();
     let Some(bundle_name) = bundle.file_name().map(|n| format!("{}.svg", n.to_string_lossy())) else {
         return Ok(Some(src));
     };
     let theme_name = format!("{PREFIX}{}.svg", b.info.id);
     let theme_dest = theme_icons.join(&theme_name);
     let bundle_dest = bundle_icons.join(&bundle_name);
-    match icon::wrap_if_needed(&src) {
+    // No picture of its own: a plain window on a tile, not a blank square.
+    let tiled = if src.is_file() { icon::wrap_if_needed(&src) } else { Some(icon::plain_window()) };
+    match tiled {
         Some(svg) => {
             keep_theme.insert(theme_name);
             keep_bundle.insert(bundle_name);
@@ -318,6 +331,28 @@ mod tests {
         let r = sync(&apps, &export, run).unwrap();
         assert_eq!(r.removed, ["iliada-org.debian.gnome-calculator.desktop"]);
         assert!(export.join("applications/other.desktop").exists());
+    }
+
+    /// VLC's package has no launcher, no categories and no icon.
+    #[test]
+    fn an_app_whose_package_forgot_its_launcher_still_shows() {
+        let d = tempfile::tempdir().unwrap();
+        let (apps, export) = (d.path().join("Applications"), d.path().join("export"));
+        fs::create_dir_all(&apps).unwrap();
+        let vlc = make(&apps, "VLC", "org.debian.vlc-bin", false);
+        fs::remove_file(vlc.join("Contents/Resources/icon.svg")).unwrap();
+        let run = Path::new("/run/current-system/sw/bin/iliada-run");
+        assert!(sync(&apps, &export, run).unwrap().written.is_empty(), "a command-line tool so far");
+        let libraries = vlc.join("Contents/Libraries");
+        fs::create_dir_all(&libraries).unwrap();
+        fs::write(libraries.join("libQt5Gui.so.5"), "").unwrap();
+        assert_eq!(sync(&apps, &export, run).unwrap().written, ["iliada-org.debian.vlc-bin.desktop"]);
+        let text = fs::read_to_string(export.join("applications/iliada-org.debian.vlc-bin.desktop")).unwrap();
+        assert!(text.contains("StartupWMClass=x\n"), "its window belongs to it: {text}");
+        let tile = export.join("icons/hicolor/scalable/apps/iliada-org.debian.vlc-bin.svg");
+        assert!(text.contains(&format!("Icon={}", tile.display())), "{text}");
+        assert!(icon::looks_tiled(&fs::read(&tile).unwrap()));
+        assert_eq!(sync(&apps, &export, run).unwrap(), SyncReport::default());
     }
 
     #[test]

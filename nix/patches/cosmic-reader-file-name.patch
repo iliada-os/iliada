@@ -1,0 +1,110 @@
+diff --git a/i18n/el/cosmic_reader.ftl b/i18n/el/cosmic_reader.ftl
+index 37b436a..dfb9b95 100644
+--- a/i18n/el/cosmic_reader.ftl
++++ b/i18n/el/cosmic_reader.ftl
+@@ -2,3 +2,6 @@ open-file = Άνοιγμα αρχείου
+ no-file-open = Κανένα ανοικτό αρχείο
+ search-nothing = Δεν βρέθηκε τίποτα
+ cannot-open = Αυτό το αρχείο δεν ανοίγει. Ίσως έχει χαλάσει ή είναι κλειδωμένο με κωδικό.
++zoom-page = Ολόκληρη σελίδα
++zoom-height = Προσαρμογή στο ύψος
++zoom-width = Προσαρμογή στο πλάτος
+diff --git a/i18n/en/cosmic_reader.ftl b/i18n/en/cosmic_reader.ftl
+index 8014f82..c078c9f 100644
+--- a/i18n/en/cosmic_reader.ftl
++++ b/i18n/en/cosmic_reader.ftl
+@@ -2,3 +2,6 @@ no-file-open = No file open
+ open-file = Open file
+ search-nothing = Nothing found
+ cannot-open = This file cannot be opened. It may be damaged, or locked with a password.
++zoom-page = Whole page
++zoom-height = Fit height
++zoom-width = Fit width
+diff --git a/src/mupdf/mod.rs b/src/mupdf/mod.rs
+index 80848c9..2ab1707 100644
+--- a/src/mupdf/mod.rs
++++ b/src/mupdf/mod.rs
+@@ -10,7 +10,7 @@ use cosmic::iced::{Alignment, Color, ContentFit, Length, Rectangle, Subscription
+ use cosmic::widget::nav_bar::Model;
+ use cosmic::widget::segmented_button::Entity;
+ use cosmic::widget::{self};
+-use cosmic::{Application, Element, action, cosmic_theme, executor, theme};
++use cosmic::{Application, ApplicationExt, Element, action, cosmic_theme, executor, theme};
+ use rayon::prelude::*;
+ use std::any::TypeId;
+ use std::cell::Cell;
+@@ -135,6 +135,12 @@ fn display_list_to_image(display_list: &mupdf::DisplayList, scale: f32) -> widge
+     widget::image::Handle::from_bytes(data)
+ }
+ 
++/// What people call this file: its name, as it is on the disk.
++fn file_title(url: &url::Url) -> Option<String> {
++    let path = url.to_file_path().ok()?;
++    Some(path.file_name()?.to_string_lossy().into_owned())
++}
++
+ struct Flags {
+     url_opt: Option<url::Url>,
+ }
+@@ -226,11 +232,10 @@ impl Zoom {
+ 
+ impl fmt::Display for Zoom {
+     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+-        //TODO: translate?
+         match self {
+-            Zoom::FitBoth => write!(f, "Fit width and height"),
+-            Zoom::FitHeight => write!(f, "Fit height"),
+-            Zoom::FitWidth => write!(f, "Fit width"),
++            Zoom::FitBoth => write!(f, "{}", fl!("zoom-page")),
++            Zoom::FitHeight => write!(f, "{}", fl!("zoom-height")),
++            Zoom::FitWidth => write!(f, "{}", fl!("zoom-width")),
+             Zoom::Percent(percent) => write!(f, "{}%", percent),
+         }
+     }
+@@ -311,6 +316,15 @@ impl App {
+         self.zoom = Zoom::Percent((percent + change).clamp(25, 500));
+     }
+ 
++    /// The window is named after its file, in the title bar and wherever
++    /// windows are listed.
++    fn update_title(&mut self) -> Task<Message> {
++        let title = self.flags.url_opt.as_ref().and_then(file_title);
++        let title = title.unwrap_or_default();
++        self.core.window.header_title.clone_from(&title);
++        self.set_window_title(title)
++    }
++
+     fn update_page(&mut self) -> Task<Message> {
+         let entity = self.nav_model.active();
+         let Some(page) = self.nav_model.data::<Page>(entity) else {
+@@ -443,7 +457,7 @@ impl Application for App {
+             zoom_names,
+             zoom_scroll: 0.0,
+         };
+-        let task = app.update_page();
++        let task = Task::batch([app.update_page(), app.update_title()]);
+         (app, task)
+     }
+ 
+@@ -562,6 +576,7 @@ impl Application for App {
+                 self.search_close();
+                 self.nav_model.clear();
+                 self.flags.url_opt = Some(url);
++                return self.update_title();
+             }
+             Message::FileOpen => {
+                 #[cfg(feature = "xdg-portal")]
+@@ -910,3 +925,13 @@ impl Application for App {
+         Subscription::batch(subscriptions)
+     }
+ }
++
++#[cfg(test)]
++mod title_tests {
++    #[test]
++    fn a_window_has_the_name_of_its_file() {
++        let title = |path: &str| super::file_title(&url::Url::from_file_path(path).unwrap());
++        assert_eq!(title("/home/me/My report.pdf").as_deref(), Some("My report.pdf"));
++        assert_eq!(title("/home/me/Λογαριασμός 50%.pdf").as_deref(), Some("Λογαριασμός 50%.pdf"));
++    }
++}

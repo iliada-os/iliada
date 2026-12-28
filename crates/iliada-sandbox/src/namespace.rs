@@ -33,6 +33,7 @@ use tokio::process::{Child, Command};
 
 use crate::appdir::{self, Folder};
 use crate::look::{self, Look};
+use crate::together::GUEST_BUS;
 use crate::{HostIsolationConfig, IsolationBackend, NetworkPolicy, SandboxHandle, SandboxSpec};
 
 pub const GUEST_BROKER_SOCKET: &str = "/run/iliada/broker.sock";
@@ -204,8 +205,16 @@ fn bwrap_prefix(spec: &SandboxSpec, host: &HostIsolationConfig, desktop: &HostDe
     }
     push(&["--ro-bind", &p(&contents.join("Libraries")), "/app/lib"]);
     push(&["--bind", &p(&spec.data_dir), "/home/app"]);
-    push(&["--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp"]);
+    push(&["--proc", "/proc", "--dev", "/dev"]);
+    match &spec.together {
+        Some(shared) => push(&["--bind", &p(&shared.tmp), "/tmp"]),
+        None => push(&["--tmpfs", "/tmp"]),
+    }
     push(&["--perms", "0700", "--dir", GUEST_XDG_RUNTIME_DIR]);
+    if let Some(bus) = spec.together.as_ref().and_then(|s| s.bus.as_ref()) {
+        push(&["--ro-bind", &p(bus), GUEST_BUS]);
+        push(&["--setenv", "DBUS_SESSION_BUS_ADDRESS", &format!("unix:path={GUEST_BUS}")]);
+    }
     // bwrap's "-try" skips only a missing source: a socket folder this user
     // may not enter (not in iliada-sandbox) would stop the app from starting.
     let broker = transport::broker_socket(&host.socket_dir, &spec.app_id);
@@ -454,6 +463,7 @@ mod tests {
             grants: Default::default(),
             files: vec![],
             file_sources: Default::default(),
+            together: None,
             broker: true,
         };
         (dir, spec)
@@ -485,6 +495,23 @@ mod tests {
         // The only writable bind is the data dir, and no display without a socket.
         assert_eq!(a.iter().filter(|x| *x == "--bind").count(), 1);
         assert!(!a.iter().any(|x| x.contains("wayland")));
+    }
+
+    #[test]
+    fn copies_of_an_app_share_only_a_folder_and_a_bus_of_their_own() {
+        let (_dir, mut spec) = fixture(NetworkPolicy::None, true);
+        let host = HostIsolationConfig::example();
+        let alone = bwrap_args(&spec, &host, &HostDesktop::default());
+        assert!(alone.windows(2).any(|w| w == ["--tmpfs", "/tmp"]));
+        assert!(!alone.iter().any(|x| x.contains("DBUS_SESSION_BUS_ADDRESS")));
+        spec.together = Some(crate::Shared { tmp: "/h/tmp".into(), bus: Some("/r/together/jq/bus".into()) });
+        let a = bwrap_args(&spec, &host, &HostDesktop::default());
+        assert!(!a.windows(2).any(|w| w == ["--tmpfs", "/tmp"]));
+        assert_eq!(after(&a, "--bind", "/h/tmp"), Some("/tmp"));
+        assert_eq!(after(&a, "--ro-bind", "/r/together/jq/bus"), Some(GUEST_BUS));
+        assert_eq!(after(&a, "--setenv", "DBUS_SESSION_BUS_ADDRESS"), Some("unix:path=/run/user/app/bus"));
+        // The desktop's own bus stays out.
+        assert!(!a.iter().any(|x| x.starts_with("/run/user/1000/bus")));
     }
 
     #[test]

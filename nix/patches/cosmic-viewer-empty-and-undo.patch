@@ -1,5 +1,5 @@
 diff --git a/cosmic-viewer/src/app.rs b/cosmic-viewer/src/app.rs
-index 9cb0b66..aad490a 100644
+index 9cb0b66..3ba5fff 100644
 --- a/cosmic-viewer/src/app.rs
 +++ b/cosmic-viewer/src/app.rs
 @@ -145,6 +145,8 @@ pub struct CosmicViewer {
@@ -147,7 +147,26 @@ index 9cb0b66..aad490a 100644
                      EditMessage::Undo => {
                          self.viewport.select_target = None;
                          if let Some(op) = self.viewport.undo() {
-@@ -4538,3 +4538,75 @@ fn tool_toggle_class(selected: bool) -> theme::Button {
+@@ -4093,7 +4093,18 @@ impl Application for CosmicViewer {
+             crate::watcher::watch_directory(self.nav.dir().map(std::path::Path::to_path_buf))
+                 .map(ViewerMessage::WatcherEvent);
+ 
++        // Its size is known once the picture has been drawn: look again then,
++        // or the toolbar goes on saying 0%.
++        let not_drawn = self.viewport.image().is_some()
++            && self.viewport.last_bounds().get().width <= 0.0;
++        let look_again = if not_drawn {
++            iced::time::every(Duration::from_millis(100)).map(|_| ViewerMessage::Cancelled)
++        } else {
++            Subscription::none()
++        };
++
+         Subscription::batch([
++            look_again,
+             event::listen_with(|event, _status, _id| match event {
+                 iced::Event::Window(iced::window::Event::Resized(size)) => {
+                     Some(ViewerMessage::WindowResized(size))
+@@ -4538,3 +4549,75 @@ fn tool_toggle_class(selected: bool) -> theme::Button {
          }),
      }
  }
@@ -236,6 +255,24 @@ index 5e64172..d6629b3 100644
      } else {
          menu::Item::ButtonDisabled(fl!("menu-undo"), None, MenuAction::Undo)
      };
+diff --git a/cosmic-viewer/src/watcher.rs b/cosmic-viewer/src/watcher.rs
+index 00314e4..f010c29 100644
+--- a/cosmic-viewer/src/watcher.rs
++++ b/cosmic-viewer/src/watcher.rs
+@@ -42,7 +42,12 @@ pub fn watch_directory(dir: Option<PathBuf>) -> Subscription<WatcherEvent> {
+                     }
+                 };
+ 
+-                if let Err(e) = watcher.watch(&dir, RecursiveMode::NonRecursive) {
++                let mode = if viewer_core::is_library(&dir) {
++                    RecursiveMode::Recursive
++                } else {
++                    RecursiveMode::NonRecursive
++                };
++                if let Err(e) = watcher.watch(&dir, mode) {
+                     let _ = output.send(WatcherEvent::Error(e.to_string())).await;
+                     std::future::pending::<()>().await;
+                     unreachable!();
 diff --git a/i18n/el/cosmic_viewer.ftl b/i18n/el/cosmic_viewer.ftl
 index c2ff8da..478dc09 100644
 --- a/i18n/el/cosmic_viewer.ftl
@@ -262,3 +299,96 @@ index 6302b66..c690e36 100644
 +no-pictures = No pictures here yet
 +no-pictures-hint = Pictures in your Pictures folder show up here.
 +toast-trashed = { $name } is in the Trash
+diff --git a/viewer-core/src/lib.rs b/viewer-core/src/lib.rs
+index 07ba2b9..a4a682b 100644
+--- a/viewer-core/src/lib.rs
++++ b/viewer-core/src/lib.rs
+@@ -9,4 +9,4 @@ pub mod nav;
+ pub use cache::{CachedImage, ImageCache};
+ pub use clipboard::{ClipboardImage, image_mime_type};
+ pub use loader::{LoadError, LoadedImage, load_image, load_thumbnail, read_dpi};
+-pub use nav::{NavState, get_image_dir, is_supported_image, scan_dir};
++pub use nav::{NavState, get_image_dir, is_library, is_supported_image, scan_dir};
+diff --git a/viewer-core/src/nav.rs b/viewer-core/src/nav.rs
+index f8257ed..8fbd3ad 100644
+--- a/viewer-core/src/nav.rs
++++ b/viewer-core/src/nav.rs
+@@ -145,17 +145,41 @@ pub async fn scan_dir(
+         .unwrap_or_default()
+ }
+ 
++/// How many folders deep the Pictures folder is shown.
++const LIBRARY_DEPTH: usize = 3;
++
++/// The person's Pictures folder: Photos shows all of it, also the folders in
++/// it (Screenshots, an album), and any other folder by itself.
++#[must_use]
++pub fn is_library(dir: &Path) -> bool {
++    std::env::var_os("HOME").is_some_and(|home| dir == Path::new(&home).join("Pictures"))
++}
++
++fn files_in(dir: &Path, depth: usize, include_hidden: bool, out: &mut Vec<PathBuf>) {
++    for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
++        let hidden = entry.file_name().to_string_lossy().starts_with('.');
++        // A link to a folder is not followed: it can lead round in circles.
++        if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
++            if depth > 0 && (include_hidden || !hidden) {
++                files_in(&entry.path(), depth - 1, include_hidden, out);
++            }
++        } else {
++            out.push(entry.path());
++        }
++    }
++}
++
+ fn scan_dir_sync(
+     dir: &Path,
+     include_hidden: bool,
+     sort_mode: SortMode,
+     sort_order: SortOrder,
+ ) -> Vec<PathBuf> {
+-    let mut images: Vec<PathBuf> = fs::read_dir(dir)
++    let depth = if is_library(dir) { LIBRARY_DEPTH } else { 0 };
++    let mut files = Vec::new();
++    files_in(dir, depth, include_hidden, &mut files);
++    let mut images: Vec<PathBuf> = files
+         .into_iter()
+-        .flatten()
+-        .filter_map(std::result::Result::ok)
+-        .map(|entry| entry.path())
+         .filter(|path| {
+             if !include_hidden
+                 && let Some(name) = path.file_name().and_then(|name| name.to_str())
+@@ -254,3 +278,32 @@ fn collect_number(chars: &mut std::iter::Peekable<std::str::Chars>) -> u64 {
+ 
+     num
+ }
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn folders_in_pictures_are_shown_too() {
++        let dir = std::env::temp_dir().join(format!("viewer-nav-{}", std::process::id()));
++        for file in ["a.png", "Screenshots/b.png", ".hidden/c.png", "Trip/Day 1/d.png"] {
++            let path = dir.join(file);
++            fs::create_dir_all(path.parent().unwrap()).unwrap();
++            fs::write(path, "").unwrap();
++        }
++        let names = |depth, hidden| {
++            let mut found = Vec::new();
++            files_in(&dir, depth, hidden, &mut found);
++            let mut names: Vec<_> = found
++                .iter()
++                .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
++                .collect();
++            names.sort();
++            names
++        };
++        assert_eq!(names(LIBRARY_DEPTH, false), ["a.png", "b.png", "d.png"]);
++        assert_eq!(names(LIBRARY_DEPTH, true).len(), 4);
++        assert_eq!(names(0, false), ["a.png"], "any other folder by itself");
++        fs::remove_dir_all(&dir).unwrap();
++    }
++}

@@ -22,6 +22,7 @@ pub mod cloud_hypervisor;
 pub mod host;
 pub mod look;
 pub mod namespace;
+pub mod together;
 pub mod wayland;
 
 use std::path::PathBuf;
@@ -69,6 +70,16 @@ pub struct SandboxSpec {
     /// Give it its broker socket, to ask for permissions. Search
     /// extensions get none: they can never ask for anything (ADR 0009).
     pub broker: bool,
+    /// The temporary folder and the bus this app's copies share, so a second
+    /// start hands over to the one that is open (`together.rs`).
+    pub together: Option<Shared>,
+}
+
+/// What the copies of one app share.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Shared {
+    pub tmp: PathBuf,
+    pub bus: Option<PathBuf>,
 }
 
 /// Host resources a user's permission decisions add to a sandbox.
@@ -130,6 +141,7 @@ impl SandboxSpec {
             files: vec![],
             file_sources: Default::default(),
             broker: true,
+            together: None,
         })
     }
 }

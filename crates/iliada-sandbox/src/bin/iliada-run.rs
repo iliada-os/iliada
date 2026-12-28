@@ -19,7 +19,8 @@ use iliada_bundle::policy::{self, AppFacts, Key, Policy, Value};
 use iliada_bundle::{Bundle, IsolationTier};
 use iliada_sandbox::appdir::Folder;
 use iliada_sandbox::cloud_hypervisor::CloudHypervisorBackend;
-use iliada_sandbox::{Grants, HostIsolationConfig, NetworkPolicy, SandboxSpec, SoundSockets, backend_for};
+use iliada_sandbox::together::{self, Together};
+use iliada_sandbox::{Grants, HostIsolationConfig, NetworkPolicy, SandboxSpec, Shared, SoundSockets, backend_for};
 use iliada_types::KnownDir;
 
 const APPLICATIONS: &str = "/Applications";
@@ -86,6 +87,10 @@ fn extra_isolation(app: &str) -> bool {
     std::fs::read_to_string(cfg.join("iliada/extra-isolation"))
         .map(|t| t.lines().any(|l| l.trim() == app))
         .unwrap_or(false)
+}
+
+fn runtime_dir() -> Option<PathBuf> {
+    std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from)
 }
 
 fn home() -> Option<PathBuf> {
@@ -166,6 +171,9 @@ fn notice(bundle: &Bundle, problems: &[policy::Problem]) {
 /// anything not decided yet, and the network it gets.
 fn grants(bundle: &Bundle, tier: IsolationTier) -> (Grants, NetworkPolicy) {
     let facts = AppFacts::from_bundle(bundle, tier);
+    // Two starts at once asked the same thing twice: the second waits, and
+    // finds the answer saved.
+    let _asking = runtime_dir().and_then(|run| together::one_question_at_a_time(&run, bundle.info.id.as_str()).ok());
     let mut policy = Policy::load();
     if !policy.readable() {
         notice(bundle, &policy.problems());
@@ -274,12 +282,34 @@ async fn run_search_extension(host: &HostIsolationConfig, target: &str) -> Resul
     std::process::exit(code);
 }
 
-/// Arguments that are files the user opened (absolute paths, or file://
-/// URLs, that exist): the app gets exactly those. System paths never.
+/// `file://` URLs become plain paths. Spaces and Greek letters are encoded
+/// in them ("two%20words.pdf").
+fn plain_path(arg: String) -> String {
+    let Some(path) = arg.strip_prefix("file://") else { return arg };
+    if Path::new(path).exists() { path.to_owned() } else { iliada_bundle::trash::percent_decode(path) }
+}
+
+/// The files opened, as the app sees them: those in a folder it may change
+/// by the folder's place in its home, so a copy that is open finds them too.
+/// The others stay in `files`, to be let in one by one.
+fn as_the_app_sees(args: Vec<String>, files: &mut Vec<PathBuf>, grants: &Grants) -> Vec<String> {
+    args.into_iter()
+        .map(|a| {
+            let path = PathBuf::from(&a);
+            let Some(at) = files.iter().position(|f| *f == path) else { return a };
+            let Some(seen) = together::seen_as(&path, &grants.folders) else { return a };
+            files.remove(at);
+            seen.to_string_lossy().into_owned()
+        })
+        .collect()
+}
+
+/// Arguments that are files the user opened (absolute paths that exist): the
+/// app gets exactly those. System paths never.
 fn opened_files(args: &[String]) -> Vec<PathBuf> {
     args.iter()
         .filter_map(|a| {
-            let p = PathBuf::from(a.strip_prefix("file://").unwrap_or(a));
+            let p = PathBuf::from(a);
             let system = ["/nix", "/proc", "/sys", "/dev", "/run", "/etc", "/boot", "/Applications"];
             (p.is_absolute() && p.exists() && !system.iter().any(|s| p.starts_with(s))).then_some(p)
         })
@@ -352,10 +382,24 @@ async fn main() -> Result<()> {
         Some(s) => Some(s.path().to_owned()),
         None => wayland_socket(),
     };
+    let mut args: Vec<String> = args.into_iter().map(plain_path).collect();
     spec.files = opened_files(&args);
-    // file:// URLs become plain paths (the file is at the same path inside).
-    let args: Vec<String> =
-        args.into_iter().map(|a| a.strip_prefix("file://").map(str::to_owned).unwrap_or(a)).collect();
+    // With its window open, a second start hands the link or the document
+    // over to it. (A micro-VM is one computer each.)
+    let mut copies = None;
+    if tier == IsolationTier::Namespace
+        && spec.display.is_some()
+        && let Some(run) = runtime_dir()
+    {
+        args = as_the_app_sees(args, &mut spec.files, &granted);
+        let tmp = iliada_sandbox::appdir::host_files(&spec.data_dir).join("tmp");
+        let rights = together::rights(&granted, network);
+        match Together::join(&run, &tmp, bundle.info.id.as_str(), &rights, spec.files.is_empty()) {
+            Ok(joined) => copies = joined,
+            Err(e) => eprintln!("iliada-run: {} runs apart from its other copies: {e:#}", bundle.info.id),
+        }
+    }
+    spec.together = copies.as_ref().map(|c| Shared { tmp: c.tmp.clone(), bus: c.bus.clone() });
     spec.args = bundle.info.args.iter().cloned().chain(args).collect();
     // Everyday Chrome must describe its page, or Homer can only see the frame.
     // It asks the desktop portal whether it is dark, and apps cannot reach
@@ -395,5 +439,47 @@ async fn main() -> Result<()> {
     // Closes the app's display socket (exit skips destructors).
     drop(secure);
     drop(_a11y);
+    drop(copies);
     std::process::exit(code);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn opened_files_get_the_names_the_app_knows() {
+        let d = tempfile::tempdir().unwrap();
+        let home = d.path().canonicalize().unwrap();
+        let docs = home.join("Documents");
+        std::fs::create_dir(&docs).unwrap();
+        for f in ["Documents/two words.rtf", "Documents/100%25.rtf", "other.rtf"] {
+            std::fs::write(home.join(f), "x").unwrap();
+        }
+        let grants = Grants { folders: vec![(docs.clone(), "Documents".into())], ..Grants::default() };
+        let args: Vec<String> = [
+            format!("file://{}/two%20words.rtf", docs.display()),
+            format!("{}/100%25.rtf", docs.display()),
+            format!("{}/other.rtf", home.display()),
+            "https://example.org/?q=two%20words".into(),
+            "--writer".into(),
+        ]
+        .map(plain_path)
+        .into();
+        let mut files = opened_files(&args);
+        assert_eq!(files.len(), 3);
+        let seen = as_the_app_sees(args, &mut files, &grants);
+        assert_eq!(
+            seen,
+            [
+                "/home/app/Documents/two words.rtf",
+                "/home/app/Documents/100%25.rtf",
+                &format!("{}/other.rtf", home.display()),
+                "https://example.org/?q=two%20words",
+                "--writer",
+            ]
+        );
+        // Only what it cannot see already is let in on its own.
+        assert_eq!(files, [home.join("other.rtf")]);
+    }
 }
