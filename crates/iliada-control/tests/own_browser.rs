@@ -84,6 +84,7 @@ async fn nothing_is_read_before_the_person_says_yes() {
     ] {
         let r = call(&s.srv, tool, input, "auto", None).await;
         assert!(r["confirm"].as_str().unwrap().contains("Firefox, where you are signed in"), "{tool}: {r}");
+        assert!(!r["confirm"].as_str().unwrap().contains("Settings → Homer"), "its switch is in Privacy: {r}");
     }
     assert!(s.heard.lock().unwrap().is_empty(), "{:?}", s.heard.lock().unwrap());
 

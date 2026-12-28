@@ -232,6 +232,7 @@ folder-read-only = Μόνο ανάγνωση
 folder-not-allowed = Δεν επιτρέπεται
 folder-ask-next = Ερώτηση την επόμενη φορά
 asks-next-time = Ρωτά την επόμενη φορά που θα ανοίξει
+homer-asks-first = Ο Όμηρος σας ρωτά πρώτα
 reset-permissions-q = Επαναφορά του αρχείου δικαιωμάτων;
 reset-permissions-body = Οι απαντήσεις σας ξεχνιούνται και κάθε εφαρμογή ρωτά ξανά την επόμενη φορά που θα ανοίξει. Το αρχείο με το σφάλμα φυλάσσεται δίπλα του, ως permissions.toml.broken.
 permissions-reset = Κάθε εφαρμογή ρωτά ξανά την επόμενη φορά που θα ανοίξει.

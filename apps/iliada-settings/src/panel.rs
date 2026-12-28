@@ -194,12 +194,22 @@ pub enum AppSwitch {
     History,
 }
 
+/// Notes one after the other, each starting with a capital letter.
+fn sentences(notes: &[String]) -> String {
+    let capital = |note: &String| {
+        let mut rest = note.chars();
+        rest.next().map(|c| c.to_uppercase().chain(rest).collect::<String>()).unwrap_or_default()
+    };
+    notes.iter().map(capital).collect::<Vec<_>>().join(". ")
+}
+
 /// One capability's control: a dropdown for folders, a switch otherwise.
 fn permission_control<'a>(app: &str, e: &Entry, title: String) -> Element<'a, Message> {
     let mut item = settings::item::builder(title);
     let mut said = Vec::new();
     if e.setting == Value::Ask {
-        said.push(fl!("asks-next-time"));
+        // Homer can ask at any time, an app as it starts.
+        said.push(if e.key == Key::ControlledByHomer { fl!("homer-asks-first") } else { fl!("asks-next-time") });
     }
     if let Some(s) = &e.scope {
         said.push(s.clone());
@@ -208,7 +218,7 @@ fn permission_control<'a>(app: &str, e: &Entry, title: String) -> Element<'a, Me
         said.push(n.clone());
     }
     if !said.is_empty() {
-        item = item.description(said.join(". "));
+        item = item.description(sentences(&said));
     }
     let (id, key) = (app.to_owned(), e.key);
     if key.folder().is_some() {
@@ -2581,6 +2591,14 @@ fn clear_clipboard_history() -> anyhow::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn notes_read_as_sentences() {
+        let notes = ["Asks the next time it opens", "not restricted while sound is allowed"].map(str::to_owned);
+        assert_eq!(sentences(&notes), "Asks the next time it opens. Not restricted while sound is allowed");
+        assert_eq!(sentences(&["έως τώρα".to_owned()]), "Έως τώρα");
+        assert_eq!(sentences(&[]), "");
+    }
 
     #[test]
     fn developer_services_show_by_themselves_only_when_one_is_used() {

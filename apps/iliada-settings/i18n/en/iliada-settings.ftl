@@ -232,6 +232,7 @@ folder-read-only = Read only
 folder-not-allowed = Not allowed
 folder-ask-next = Ask next time
 asks-next-time = Asks the next time it opens
+homer-asks-first = Homer asks you first
 reset-permissions-q = Reset your permissions file?
 reset-permissions-body = Your answers are forgotten and every app asks again the next time it opens. The file with the mistake is kept next to it, as permissions.toml.broken.
 permissions-reset = Every app asks again the next time it opens.

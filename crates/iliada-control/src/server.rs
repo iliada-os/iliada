@@ -240,6 +240,11 @@ fn is_protected(key: &str) -> bool {
     PROTECTED.iter().any(|p| key == format!("host:{p}"))
 }
 
+/// Where the person changes what they said about this app.
+fn place_in_settings(app: &AppRef) -> &'static str {
+    if everyday::is_key(&app.key) { "Settings → Privacy" } else { "Settings → Homer → Use other apps" }
+}
+
 fn no_control() -> Fail {
     Fail::Refuse("Homer's control of other apps is switched off (Settings → Homer → Use other apps).".into())
 }
@@ -456,8 +461,9 @@ impl Server {
         match policy.decide(&system, &app.key) {
             Control::Deny => {
                 return Err(Fail::Refuse(format!(
-                    "The person has not let Homer use {} (Settings → Homer → Use other apps).",
-                    app.name
+                    "The person has not let Homer use {} ({}).",
+                    app.name,
+                    place_in_settings(app)
                 )));
             }
             // In Auto with full access he may already do anything the person
@@ -473,8 +479,9 @@ impl Server {
                 } else {
                     ask.push(format!(
                         "Let Homer use {} (read it, click and type in it)? Homer will remember this; \
-                         change it in Settings → Homer",
-                        app.name
+                         change it in {}",
+                        app.name,
+                        place_in_settings(app)
                     ));
                     grants.push(Grant::Persist(app.key.clone()));
                 }
