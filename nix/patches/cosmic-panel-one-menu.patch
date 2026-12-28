@@ -1,0 +1,98 @@
+diff --git a/cosmic-panel-bin/src/space/popup.rs b/cosmic-panel-bin/src/space/popup.rs
+index 8aeabe1..028b7f1 100644
+--- a/cosmic-panel-bin/src/space/popup.rs
++++ b/cosmic-panel-bin/src/space/popup.rs
+@@ -2,13 +2,40 @@ use crate::xdg_shell_wrapper::space::{ClientEglSurface, PanelPopup, WrapperPopup
+ use cctk::wayland_client::Proxy;
+ use smithay::backend::egl::EGLSurface;
+ use smithay::backend::renderer::gles::GlesRenderer;
++use smithay::reexports::wayland_server::Resource;
++use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
+ use smithay::utils::Rectangle;
+ use smithay::wayland::seat::WaylandFocus;
+ use wayland_egl::WlEglSurface;
+ 
+ use super::PanelSpace;
+ 
++/// Whether an open popup goes away when something in the panel is pressed:
++/// the menu of another applet does. The pressed applet's own menu is left to
++/// that applet, and a popup without a grab (a tooltip) goes by itself.
++fn closes_on_press<C: PartialEq>(owner: Option<&C>, grab: bool, pressed: Option<&C>) -> bool {
++    grab && pressed.is_some() && owner != pressed
++}
++
+ impl PanelSpace {
++    /// An applet was pressed. It may open a window instead of a popup, and
++    /// then nothing else would close the menu that is open.
++    pub(crate) fn close_menus_of_others(&mut self, pressed: &WlSurface) {
++        let pressed = pressed.client().map(|c| c.id());
++        let closing: Vec<_> = self
++            .popups
++            .iter()
++            .filter(|p| {
++                let owner = p.s_surface.wl_surface().client().map(|c| c.id());
++                closes_on_press(owner.as_ref(), p.popup.grab, pressed.as_ref())
++            })
++            .map(|p| p.popup.c_popup.wl_surface().clone())
++            .collect();
++        if !closing.is_empty() {
++            self.close_popups(|p| !closing.contains(p.c_popup.wl_surface()));
++        }
++    }
++
+     pub(crate) fn close_popups(&mut self, exclude: impl Fn(&PanelPopup) -> bool) {
+         let mut to_destroy = Vec::with_capacity(self.popups.len());
+         self.popups.retain_mut(|p| {
+@@ -185,3 +212,22 @@ impl PanelSpace {
+         }
+     }
+ }
++
++#[cfg(test)]
++mod tests {
++    use super::closes_on_press;
++
++    #[test]
++    fn pressing_an_applet_closes_the_menus_of_the_others() {
++        let (network, clock) = (1, 2);
++        assert!(closes_on_press(Some(&network), true, Some(&clock)));
++        // Its own menu: the applet closes it, or the press is inside it.
++        assert!(!closes_on_press(Some(&network), true, Some(&network)));
++        // A tooltip is not a menu.
++        assert!(!closes_on_press(Some(&network), false, Some(&clock)));
++        // The menu of an applet that has just gone.
++        assert!(closes_on_press(None, true, Some(&clock)));
++        // Not an applet: the panel handles that press itself.
++        assert!(!closes_on_press(Some(&network), true, None));
++    }
++}
+diff --git a/cosmic-panel-bin/src/space_container/wrapper_space.rs b/cosmic-panel-bin/src/space_container/wrapper_space.rs
+index 209ac97..b43ae8d 100644
+--- a/cosmic-panel-bin/src/space_container/wrapper_space.rs
++++ b/cosmic-panel-bin/src/space_container/wrapper_space.rs
+@@ -591,7 +591,7 @@ impl WrapperSpace for SpaceContainer {
+     }
+ 
+     fn handle_button(&mut self, seat_name: &str, press: bool) -> Option<SpaceTarget> {
+-        if let Some((popup_space_i, popup_space)) =
++        let target = if let Some((popup_space_i, popup_space)) =
+             self.space_list.iter_mut().enumerate().find(|(_, s)| !s.popups.is_empty())
+         {
+             if let Some(p_ret) = popup_space.handle_button(seat_name, press) {
+@@ -603,7 +603,16 @@ impl WrapperSpace for SpaceContainer {
+             }
+         } else {
+             self.space_list.iter_mut().find_map(|s| s.handle_button(seat_name, press))
++        };
++
++        if press
++            && let Some(SpaceTarget::Surface(surface)) = target.as_ref()
++        {
++            for s in &mut self.space_list {
++                s.close_menus_of_others(surface);
++            }
+         }
++        target
+     }
+ 
+     fn keyboard_leave(&mut self, seat_name: &str, surface: Option<c_wl_surface::WlSurface>) {
