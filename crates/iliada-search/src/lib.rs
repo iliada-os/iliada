@@ -14,6 +14,7 @@
 //! * **Answers**: arithmetic, units and dates ([`calc`]).
 //! * **Recent** files and what you open most ([`usage`], [`recent`]).
 //! * **Open windows**: choosing one switches to it ([`windows`]).
+//! * **People** in Contacts, by name, number or email ([`people`]).
 //! * **Extensions** from agora: `<keyword> ` hands what follows to a
 //!   sandboxed extension, which answers with results ([`extensions`]).
 //!
@@ -39,6 +40,7 @@ pub mod engine;
 pub mod extensions;
 pub mod files;
 pub mod links;
+pub mod people;
 pub mod preview;
 pub mod proto;
 pub mod recent;
@@ -68,6 +70,8 @@ pub enum Kind {
     Command,
     Clipboard,
     Window,
+    /// Someone in the contacts on this computer.
+    Person,
     /// From a Search extension (its title is in [`Hit::source`]).
     Extension,
 }
@@ -88,6 +92,7 @@ impl Kind {
             Kind::Command => "Terminal",
             Kind::Clipboard => "Clipboard",
             Kind::Window => "Window",
+            Kind::Person => "Contact",
             Kind::Extension => "Extension",
         }
     }

@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail, ensure};
 use iliada_bundle::trash::move_to_trash;
+pub(crate) use iliada_search::people::fold;
 
 /// The most names one answer holds.
 pub(crate) const NAMES: usize = 60;
@@ -286,25 +287,6 @@ fn copy_all(from: &Path, to: &Path) -> Result<()> {
         std::fs::copy(from, to)?;
     }
     Ok(())
-}
-
-/// For comparing names: small letters, no Greek accents ("Τιμολόγιο" is
-/// found by "τιμολογιο").
-pub(crate) fn fold(s: &str) -> String {
-    s.to_lowercase()
-        .chars()
-        .map(|c| match c {
-            'ά' => 'α',
-            'έ' => 'ε',
-            'ή' => 'η',
-            'ί' | 'ϊ' | 'ΐ' => 'ι',
-            'ό' => 'ο',
-            'ύ' | 'ϋ' | 'ΰ' => 'υ',
-            'ώ' => 'ω',
-            'ς' => 'σ',
-            c => c,
-        })
-        .collect()
 }
 
 fn human(bytes: u64) -> String {

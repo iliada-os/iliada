@@ -42,6 +42,7 @@ kind-web = Ιστός
 kind-command = Τερματικό
 kind-clipboard = Πρόχειρο
 kind-window = Παράθυρο
+kind-person = Επαφή
 kind-extension = Επέκταση
 extension-searching = Αναζήτηση στο { $title }…
 extension-no-results = Κανένα αποτέλεσμα από το { $title }

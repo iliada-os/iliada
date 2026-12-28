@@ -529,6 +529,25 @@ fn main() -> Result<()> {
             }
         });
     }
+    // People: read again when Contacts changes. After a failure it waits for
+    // the next change.
+    {
+        let engine = engine.clone();
+        std::thread::spawn(move || {
+            let mut seen = None;
+            loop {
+                let now = iliada_search::people::changed();
+                if now != seen {
+                    seen = now;
+                    match iliada_search::people::load() {
+                        Ok(all) => *engine.people.write().unwrap_or_else(|e| e.into_inner()) = all,
+                        Err(e) => tracing::warn!("contacts: {e:#}"),
+                    }
+                }
+                std::thread::sleep(Duration::from_secs(1));
+            }
+        });
+    }
     // Exchange rates: the ones kept, then today's, then every six hours
     // (the ECB publishes once each working day).
     {

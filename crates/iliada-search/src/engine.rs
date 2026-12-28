@@ -11,6 +11,7 @@ use crate::agora::Offer;
 use crate::apps::App;
 use crate::extensions::Extension;
 use crate::files::FileIndex;
+use crate::people::Person;
 use crate::settings::{ACTIONS, PAGES};
 use crate::usage::Usage;
 use crate::windows::{Window, listable};
@@ -37,6 +38,8 @@ pub struct Engine {
     pub show_windows: std::sync::atomic::AtomicBool,
     /// Installed Search extensions (on or off, with their keywords).
     pub extensions: RwLock<Vec<Extension>>,
+    /// Everyone in Contacts.
+    pub people: RwLock<Vec<Person>>,
     /// Today's exchange rates, once fetched ("100 usd in eur").
     pub rates: RwLock<Option<crate::currency::Rates>>,
 }
@@ -44,6 +47,7 @@ pub struct Engine {
 /// Rows of each kind, at most.
 const FILES: usize = 12;
 const WINDOWS: usize = 8;
+const PEOPLE: usize = 5;
 
 /// An open window comes before its app's "open a new window" row when it
 /// matches about as well.
@@ -261,6 +265,7 @@ impl Engine {
             windows: RwLock::new(Vec::new()),
             show_windows: std::sync::atomic::AtomicBool::new(true),
             extensions: RwLock::new(Vec::new()),
+            people: RwLock::new(Vec::new()),
             rates: RwLock::new(None),
         }
     }
@@ -391,6 +396,18 @@ impl Engine {
             hits.extend(found);
         }
         drop(apps);
+        let people = self.people.read().unwrap_or_else(|e| e.into_inner());
+        let mut found: Vec<Hit> = people
+            .iter()
+            .filter_map(|p| {
+                let mut h = p.hit();
+                h.score = 1100 + p.fits(q)? + usage.boost(&h.key);
+                Some(h)
+            })
+            .collect();
+        found.sort_by_key(|h| std::cmp::Reverse(h.score));
+        found.truncate(PEOPLE);
+        hits.extend(found);
         for page in PAGES.iter().filter(|p| p.shown()) {
             if let Some(s) = close_name(&mut fz, page.title, &lower)
                 .max(close_name(&mut fz, page.title_el(), &lower))
@@ -442,12 +459,17 @@ impl Engine {
         // Things chosen before that no source has now (a file outside the
         // home, a removed index entry that came back).
         for h in usage.top(50) {
+            // As they were then: a contact may have changed, or be gone.
+            if h.kind == Kind::Person {
+                continue;
+            }
             if let Some(s) = fz.close(&h.title, &lower) {
                 let b = usage.boost(&h.key);
                 hits.push(Hit { score: 900 + s + b, ..h });
             }
         }
         drop(usage);
+        drop(people);
 
         hits.sort_by_key(|h| std::cmp::Reverse(h.score));
         let mut seen = HashSet::new();
@@ -506,6 +528,16 @@ impl Engine {
     fn empty(&self, limit: usize) -> Vec<Hit> {
         let mut hits = self.usage.lock().unwrap_or_else(|e| e.into_inner()).top(limit.min(8));
         hits.retain(|h| h.path().is_none_or(Path::exists));
+        let people = self.people.read().unwrap_or_else(|e| e.into_inner());
+        hits.retain_mut(|h| {
+            if h.kind == Kind::Person {
+                // As the contact is now, and not one that was removed.
+                let Some(p) = people.iter().find(|p| p.key() == h.key) else { return false };
+                *h = p.hit();
+            }
+            true
+        });
+        drop(people);
         let mut seen: HashSet<String> = hits.iter().map(|h| h.key.clone()).collect();
         if let Some(r) = &self.recent {
             for p in crate::recent::load(r, limit) {
@@ -946,5 +978,24 @@ mod tests {
         let after = e.search("files", false, 8).into_iter().find(|h| h.title == "Files").unwrap().score;
         assert!(after > before);
         assert_eq!(e.search("", false, 8)[0].title, "Files");
+    }
+
+    #[test]
+    fn people_are_found_until_they_are_removed() {
+        let e = engine();
+        let maria = Person { id: "a1".into(), name: "Maria Papa".into(), details: Vec::new() };
+        *e.people.write().unwrap() = vec![maria];
+        let h = e.search("maria", false, 8);
+        assert_eq!((h[0].kind, h[0].title.as_str()), (Kind::Person, "Maria Papa"));
+        assert!(!e.search("firefox", false, 8).iter().any(|h| h.kind == Kind::Person));
+        // Chosen before: shown with nothing typed, by the name they have now.
+        e.usage.lock().unwrap().used(&h[0]);
+        e.people.write().unwrap()[0].name = "Maria Lee".into();
+        assert_eq!(e.search("", false, 8)[0].title, "Maria Lee");
+        assert!(!e.search("papa", false, 8).iter().any(|h| h.kind == Kind::Person));
+        e.people.write().unwrap().clear();
+        for said in ["", "maria"] {
+            assert!(!e.search(said, false, 8).iter().any(|h| h.kind == Kind::Person), "{said:?}");
+        }
     }
 }

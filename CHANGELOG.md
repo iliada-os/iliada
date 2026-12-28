@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Search finds the people in Contacts, by name (in Greek or Latin letters),
+  number or email. Choosing one shows them in Contacts.
+- Homer answers "how much space is left?" and "find my letter" at once, also
+  without an API key.
 - Homer opens apps and pages of Settings by their name in either language:
   "open Files" on a Greek computer, "άνοιξε τις Ρυθμίσεις" on an English one.
 - "Make the accent colour blue" makes it blue. It was a turquoise.

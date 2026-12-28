@@ -672,7 +672,16 @@ in
       environment.LANG = config.i18n.defaultLocale;
       environment.LC_MESSAGES = config.i18n.defaultLocale;
       # curl: today's exchange rates ("100 usd in eur").
-      path = [ pkgs.xdg-utils pkgs.wl-clipboard pkgs.wtype pkgs.lswt pkgs.poppler-utils pkgs.curl ];
+      path = [
+        pkgs.xdg-utils
+        pkgs.wl-clipboard
+        pkgs.wtype
+        pkgs.lswt
+        pkgs.poppler-utils
+        pkgs.curl
+        # iliada-control lists the contacts.
+        config.iliada.package
+      ];
       serviceConfig = {
         ExecStart = "${config.iliada.package}/bin/iliada-searchd";
         Restart = "on-failure";

@@ -324,7 +324,7 @@ impl Errands {
         // Names can mean more than Iliada knows ("open the garage plan").
         if result.is_err()
             && self.converses
-            && matches!(q.tool, "open" | "close_app" | "install_app" | "look_up_contact" | "play_file")
+            && matches!(q.tool, "open" | "close_app" | "install_app" | "look_up_contact" | "play_file" | "find_file")
         {
             return None;
         }

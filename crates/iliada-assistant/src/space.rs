@@ -46,6 +46,12 @@ fn gb(bytes: u64) -> f64 {
     (bytes as f64 / 1e9 * 10.0).round() / 10.0
 }
 
+/// Only what is free and how much there is, which takes no walk.
+pub fn left(home: &Path) -> Result<Value> {
+    let (total, _, free) = disk(home).context("could not read the disk's size")?;
+    Ok(json!({ "total_gb": gb(total), "free_gb": gb(free) }))
+}
+
 /// The largest of `items` (name, bytes), at most `n`, as name and GB.
 fn largest(mut items: Vec<(String, u64)>, n: usize) -> Value {
     items.sort_by_key(|i| std::cmp::Reverse(i.1));
