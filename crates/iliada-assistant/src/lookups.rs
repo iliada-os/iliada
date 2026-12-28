@@ -1,6 +1,6 @@
 //! Plain questions this computer can answer by itself, at once: what time it
-//! is, what is on in the calendar, someone's phone number; and reminders. Like the rest of
-//! `quick.rs` they work without a model and nothing leaves the computer.
+//! is, what is on in the calendar, someone's phone number, what is playing; reminders, and
+//! the songs and videos that are here. Like the rest of `quick.rs` they work without a model and nothing leaves the computer.
 
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Value, json};
@@ -11,9 +11,11 @@ const CLOCK: &str = "look_at_clock";
 const CALENDAR: &str = "look_at_calendar";
 const CONTACT: &str = "look_up_contact";
 const REMIND: &str = "set_reminder";
+const PLAY: &str = "play_file";
+const PLAYING: &str = "look_what_plays";
 
 pub fn is_one(tool: &str) -> bool {
-    [CLOCK, CALENDAR, CONTACT, REMIND].contains(&tool)
+    [CLOCK, CALENDAR, CONTACT, REMIND, PLAY, PLAYING].contains(&tool)
 }
 
 pub fn describe(tool: &str) -> Option<&'static str> {
@@ -22,6 +24,8 @@ pub fn describe(tool: &str) -> Option<&'static str> {
         CALENDAR => Some("Look in the calendar"),
         CONTACT => Some("Look in the contacts"),
         REMIND => Some("Set a reminder"),
+        PLAY => Some("Find it in the music and videos"),
+        PLAYING => Some("Look what is playing"),
         _ => None,
     }
 }
@@ -242,6 +246,34 @@ fn reminder(text: &str) -> Option<(String, String)> {
     early.or_else(late)
 }
 
+const WHAT_PLAYS: [&str; 12] = [
+    "what's playing",
+    "what is playing",
+    "what song is this",
+    "what song is playing",
+    "which song is this",
+    "what's this song",
+    "what is this song",
+    "what am i listening to",
+    "τι παίζει",
+    "ποιο τραγούδι είναι αυτό",
+    "ποιο τραγούδι παίζει",
+    "τι ακούω",
+];
+
+/// "play Waterloo by ABBA": what of the person's own to play. Whether it is
+/// there shows when it is looked for.
+fn to_play(text: &str) -> Option<&str> {
+    let what = first(text, &["play", "παίξε μου", "παίξε"])?;
+    // "something by Bach", "some music", "a game": the choice is not made yet.
+    let open =
+        first(what, &["a", "an", "some", "something", "any", "anything", "κάτι", "κάποιο", "ένα", "μια"]).is_some();
+    let other = open || is(what, &["it", "this", "that", "music", "μουσική", "αυτό"]);
+    let plain = !crate::quick::has_another_step(what) && crate::quick::media(text).is_none();
+    let words = what.split_whitespace().count();
+    (!other && plain && (1..=10).contains(&words)).then_some(what)
+}
+
 /// `text`: without politeness and question mark.
 pub fn parse(text: &str) -> Option<Quick> {
     let quick = |tool, input| Some(Quick { tool, input });
@@ -254,6 +286,12 @@ pub fn parse(text: &str) -> Option<Quick> {
     if let Some(day) = calendar(text) {
         return quick(CALENDAR, json!({ "day": day }));
     }
+    if is(text, &WHAT_PLAYS) {
+        return quick(PLAYING, json!({}));
+    }
+    if let Some(what) = to_play(text) {
+        return quick(PLAY, json!({ "what": what }));
+    }
     let (who, what) = contact(text)?;
     quick(CONTACT, json!({ "who": who, "what": what }))
 }
@@ -265,6 +303,8 @@ pub async fn run(tool: &str, input: &Value) -> Result<String> {
         CLOCK => Ok(json!(iliada_bundle::day_and_time()).to_string()),
         CALENDAR => ask("org.iliada.Calendar", &["calendar", "json", &of("day")]).await,
         REMIND => ask("org.iliada.Calendar", &["calendar", "json-remind", "--", &of("what"), &of("when")]).await,
+        PLAYING => Ok(crate::desktop::media_now().await.unwrap_or_default().to_string()),
+        PLAY => Ok(json!(ask("com.system76.CosmicPlayer", &["library", "play", "--", &of("what")]).await?).to_string()),
         CONTACT => {
             let (who, what) = (of("who"), of("what"));
             let found: Value = serde_json::from_str(&ask("org.iliada.Contacts", &["contacts", "json", &who]).await?)?;
@@ -278,7 +318,12 @@ pub async fn run(tool: &str, input: &Value) -> Result<String> {
 }
 
 async fn ask(app: &str, args: &[&str]) -> Result<String> {
-    crate::intents::may_use(app, if args[0] == "contacts" { "Contacts" } else { "Calendar" })?;
+    let name = match args[0] {
+        "contacts" => "Contacts",
+        "library" => "Media Player",
+        _ => "Calendar",
+    };
+    crate::intents::may_use(app, name)?;
     let out = tokio::process::Command::new("iliada-control").args(args).stdin(std::process::Stdio::null()).output();
     let out = tokio::time::timeout(std::time::Duration::from_secs(10), out).await.context("it took too long")??;
     ensure!(out.status.success(), "{}", crate::intents::said(&String::from_utf8_lossy(&out.stderr)));
@@ -390,6 +435,26 @@ fn agenda(el: bool, day: &str, events: &[Value]) -> String {
     if all.len() == 1 { format!("{day}: {}", all[0]) } else { format!("{day}:\n- {}", all.join("\n- ")) }
 }
 
+/// "Playing ~/Music/ABBA/Waterloo.mp3" → "Playing Waterloo."
+fn plays(el: bool, said: &str) -> String {
+    let name = std::path::Path::new(said).file_stem().unwrap_or_default().to_string_lossy();
+    if el { format!("Παίζει: {name}.") } else { format!("Playing {name}.") }
+}
+
+fn playing(el: bool, now: &Value) -> String {
+    let text = |k: &str| now[k].as_str().unwrap_or_default();
+    if text("title").is_empty() {
+        return if el { "Δεν παίζει κάτι." } else { "Nothing is playing." }.into();
+    }
+    let by = if text("by").is_empty() { String::new() } else { format!(" - {}", text("by")) };
+    let paused = match (text("state") == "playing", el) {
+        (true, _) => "",
+        (false, false) => " (paused)",
+        (false, true) => " (σε παύση)",
+    };
+    format!("{}{by}{paused}", text("title"))
+}
+
 /// The answer in words; `el`: in Greek.
 pub fn answer(el: bool, q: &Quick, result: &Value) -> String {
     let list = result.as_array().map(Vec::as_slice).unwrap_or_default();
@@ -402,6 +467,8 @@ pub fn answer(el: bool, q: &Quick, result: &Value) -> String {
             let text = |k: &str| result[k].as_str().unwrap_or_default();
             will_remind(el, text("title"), text("at"))
         }
+        PLAY => plays(el, result.as_str().unwrap_or_default()),
+        PLAYING => playing(el, result),
         CALENDAR => agenda(el, q.input["day"].as_str().unwrap_or_default(), list),
         _ => {
             let kind = |k: &str| match k {
@@ -474,6 +541,34 @@ mod tests {
             will_remind(true, "Γάλα", "Monday 2026-12-28 17:00"),
             "Θα σας το θυμίσω στις 17:00, Δευτέρα 28 Δεκεμβρίου: Γάλα."
         );
+    }
+
+    #[test]
+    fn music_and_videos_are_understood() {
+        for (said, what) in [
+            ("play Waterloo by ABBA", "Waterloo by ABBA"),
+            ("Homer, please play the movie Heart of Stone", "the movie Heart of Stone"),
+            ("παίξε μου Χατζιδάκι", "Χατζιδάκι"),
+        ] {
+            assert_eq!(asked(said), Some((PLAY, json!({ "what": what }))), "{said}");
+        }
+        for said in [
+            "play",
+            "play music",
+            "play some music",
+            "play something by Bach",
+            "play a game",
+            "play it",
+            "play Waterloo and send it to Bob",
+        ] {
+            assert_ne!(asked(said).map(|q| q.0), Some(PLAY), "{said}");
+        }
+        assert_eq!(asked("what song is this?"), Some((PLAYING, json!({}))));
+        assert_eq!(asked("τι παίζει;"), Some((PLAYING, json!({}))));
+        assert_eq!(plays(false, "Playing ~/Music/ABBA/Waterloo.mp3"), "Playing Waterloo.");
+        assert_eq!(playing(false, &Value::Null), "Nothing is playing.");
+        let now = json!({ "state": "paused", "title": "Waterloo", "by": "ABBA" });
+        assert_eq!(playing(false, &now), "Waterloo - ABBA (paused)");
     }
 
     #[test]

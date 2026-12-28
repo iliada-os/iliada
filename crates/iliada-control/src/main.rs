@@ -116,6 +116,18 @@ async fn main() -> Result<()> {
             let trash = iliada_bundle::trash::home_trash().context("HOME is not set")?;
             println!("{}", iliada_control::files::Files::new(&home, &trash)?.run(&args[1..])?);
         }
+        "library" => {
+            let home = std::env::var_os("HOME").map(std::path::PathBuf::from).context("HOME is not set")?;
+            let trash = iliada_bundle::trash::home_trash().context("HOME is not set")?;
+            let config =
+                std::env::var_os("XDG_CONFIG_HOME").map_or_else(|| home.join(".config"), std::path::PathBuf::from);
+            let library = iliada_control::library::Library {
+                files: &iliada_control::files::Files::new(&home, &trash)?,
+                config: config.join("cosmic"),
+                open: iliada_control::library::open,
+            };
+            println!("{}", library.run(&args[1..])?);
+        }
         "contacts" | "calendar" => {
             let home = std::env::var_os("HOME").map(std::path::PathBuf::from).context("HOME is not set")?;
             let data =
@@ -143,7 +155,7 @@ async fn main() -> Result<()> {
         }
         _ => {
             eprintln!(
-                "usage: iliada-control [serve | stop | stop-or-lock | status | on | off | allow <app> | deny <app> | forget <app> | note <title> <text> | files <what> ... | contacts <what> ... | calendar <what> ...]"
+                "usage: iliada-control [serve | stop | stop-or-lock | status | on | off | allow <app> | deny <app> | forget <app> | note <title> <text> | files <what> ... | library <what> ... | contacts <what> ... | calendar <what> ...]"
             );
             std::process::exit(2);
         }

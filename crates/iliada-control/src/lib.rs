@@ -30,6 +30,7 @@ pub mod contacts;
 pub mod everyday;
 pub mod files;
 pub mod input;
+pub mod library;
 pub mod note;
 pub mod reminders;
 pub mod risk;

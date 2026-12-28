@@ -234,14 +234,6 @@ fn layout_files(l: &Layout) -> Vec<(&'static str, u64, &'static str, String)> {
     ]
 }
 
-/// COSMIC's wallpaper entry for every screen, showing `path`.
-fn wallpaper_entry(path: &Path) -> String {
-    format!(
-        "(\n    output: \"all\",\n    source: Path({:?}),\n    filter_by_theme: false,\n    rotation_frequency: 3600,\n    filter_method: Lanczos,\n    scaling_mode: Zoom,\n    sampling_method: Alphanumeric,\n)\n",
-        path.to_string_lossy()
-    )
-}
-
 fn write_key(root: &Path, id: &str, version: u64, key: &str, value: &str) -> Result<()> {
     Ok(iliada_types::cosmic::write_key(root, id, version, key, value)?)
 }
@@ -342,7 +334,7 @@ pub fn write_defaults(dir: &Path, wallpapers: &Path) -> Result<()> {
     for (id, version, key, value) in layout_files(&Style::DEFAULT.layout()) {
         write_key(&root, id, version, key, &value)?;
     }
-    let wallpaper = wallpaper_entry(&wallpapers.join(Style::DEFAULT.wallpaper()));
+    let wallpaper = iliada_types::cosmic::wallpaper_entry(&wallpapers.join(Style::DEFAULT.wallpaper()));
     write_key(&root, "com.system76.CosmicBackground", 1, "all", &wallpaper)?;
     // The volume ends at 100: the bar, the keys and Settings, Sound, where a
     // switch allows more.
@@ -518,7 +510,7 @@ pub fn apply(style: Style, root: &Path, wallpaper: bool, mac_behaviour: bool) ->
     }
     set_mac_behaviour(root, style == Style::Mac && mac_behaviour)?;
     if wallpaper {
-        let entry = wallpaper_entry(&Path::new(WALLPAPERS).join(style.wallpaper()));
+        let entry = iliada_types::cosmic::wallpaper_entry(&Path::new(WALLPAPERS).join(style.wallpaper()));
         write_key(root, "com.system76.CosmicBackground", 1, "all", &entry)?;
     }
     write_key(root, "org.iliada.Style", 1, "style", &format!("{:?}", style.id()))
@@ -794,8 +786,14 @@ mod tests {
         let config = temp("own");
         let root = config.join("cosmic");
         assert!(wallpaper_is_from_a_style(&root), "no setting yet: the system default");
-        write_key(&root, "com.system76.CosmicBackground", 1, "all", &wallpaper_entry(Path::new("/home/a/me.jpg")))
-            .unwrap();
+        write_key(
+            &root,
+            "com.system76.CosmicBackground",
+            1,
+            "all",
+            &iliada_types::cosmic::wallpaper_entry(Path::new("/home/a/me.jpg")),
+        )
+        .unwrap();
         assert!(!wallpaper_is_from_a_style(&root));
         std::fs::remove_dir_all(&config).unwrap();
     }

@@ -38,6 +38,9 @@
 - A file opened from Files brings its app to the front when that is one of
   Iliada's own and already open. It stayed behind Files, so nothing seemed to
   happen.
+- "Play Waterloo by ABBA": Homer finds your own songs and videos and starts
+  them at once, and answers "what's playing?". He also finds your photos by
+  name or day, shows them, and makes one the wallpaper.
 - "Remind me at 17:00 to call mum", "remind me in 20 minutes to check the
   oven": Homer does it at once, also without an API key. If the computer
   slept then, he says so when it wakes.

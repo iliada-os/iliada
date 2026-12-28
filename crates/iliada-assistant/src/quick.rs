@@ -99,7 +99,7 @@ fn without_politeness(text: &str) -> &str {
 }
 
 /// A second thing to do: a plain request does one.
-fn has_another_step(text: &str) -> bool {
+pub(crate) fn has_another_step(text: &str) -> bool {
     const JOINS: [&str; 6] = [" and ", " then ", ", ", " και ", " μετά ", " ύστερα "];
     const DO: [&str; 50] = [
         "then",
@@ -585,11 +585,14 @@ fn brightness(text: &str) -> Option<Quick> {
     quick("set_brightness", json!({ "percent": percent(rest)?.max(1) }))
 }
 
-fn media(text: &str) -> Option<Quick> {
+pub(crate) fn media(text: &str) -> Option<Quick> {
     let bare = first(text, &["the", "this", "τη", "το"]).unwrap_or(text);
     let what = [
         ("pause", &["pause", "pause the music", "pause the video", "pause music", "stop the music", "παύση"][..]),
-        ("play", &["play", "resume", "resume the music", "play the music", "play music", "αναπαραγωγή", "συνέχισε"]),
+        (
+            "play",
+            &["play", "resume", "resume the music", "play the music", "play music", "αναπαραγωγή", "συνέχισε", "παίξε"],
+        ),
         ("next", &["next song", "next track", "skip", "skip this song", "skip the song", "επόμενο τραγούδι"]),
         ("previous", &["previous song", "previous track", "last song", "προηγούμενο τραγούδι"]),
     ]

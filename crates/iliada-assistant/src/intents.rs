@@ -561,7 +561,7 @@ run = ["echo", "{nope}"]
         assert!(names.contains(&"intent_agora_search"), "{names:?}");
         // What needs no yes only looks; what deletes always asks.
         let free: Vec<&str> = all.iter().filter(|i| i.def.looks).map(|i| i.def.name.as_str()).collect();
-        assert_eq!(free, ["show", "find", "find", "find", "list"]);
+        assert_eq!(free, ["show", "find", "find", "find", "list", "find"]);
         for deletes in ["cosmicfiles_trash", "contacts_remove", "calendar_remove"] {
             let i = find(&all, &format!("intent_{deletes}")).unwrap();
             assert_eq!(i.def.important.as_deref(), Some("delete"), "{deletes}");

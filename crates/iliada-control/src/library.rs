@@ -1,0 +1,293 @@
+//! `iliada-control library <what> …`: the person's photos, music and videos,
+//! for Homer (nix/intents/photos.toml, player.toml). "Play Waterloo" finds
+//! the song and starts it; nothing is looked for on the screen.
+//!
+//! The same files as in [`crate::files`]: in the home folder, none hidden.
+
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context, Result, bail, ensure};
+use chrono::{DateTime, Datelike, Local, NaiveDate};
+
+use crate::files::{Files, NAMES, fold};
+
+const PICTURES: [&str; 13] =
+    ["jpg", "jpeg", "png", "webp", "gif", "heic", "heif", "avif", "jxl", "bmp", "tif", "tiff", "svg"];
+const SOUNDS: [&str; 11] = ["mp3", "m4a", "m4b", "flac", "ogg", "opus", "oga", "wav", "aac", "wma", "aiff"];
+const VIDEOS: [&str; 10] = ["mp4", "mkv", "webm", "avi", "mov", "m4v", "mpg", "mpeg", "wmv", "ogv"];
+/// What COSMIC can show as a wallpaper.
+const WALLPAPERS: [&str; 4] = ["jpg", "jpeg", "png", "webp"];
+
+/// "Waterloo by ABBA": these say nothing about the name.
+const SMALL: [&str; 18] = [
+    "a", "an", "the", "by", "from", "of", "my", "song", "movie", "film", "video", "του", "τησ", "των", "απο", "το",
+    "τη", "την",
+];
+
+fn is_one_of(path: &Path, endings: &[&str]) -> bool {
+    path.extension().is_some_and(|e| endings.contains(&e.to_string_lossy().to_ascii_lowercase().as_str()))
+}
+
+fn words(text: &str) -> Vec<String> {
+    fold(text).split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(str::to_owned).collect()
+}
+
+/// `said` is in a name: as a word of it, or the start of one ("water" for
+/// "Waterloo"), but not the middle ("art" is not in "Heart").
+fn in_name(said: &str, name: &[String]) -> bool {
+    name.iter().any(|n| n == said || (said.chars().count() >= 4 && n.starts_with(said)))
+}
+
+/// The day a photo was taken: cameras and phones write it in the name
+/// (IMG_20251224_101500.jpg, 2025-12-24 10.15.00.png). Copying a photo
+/// changes the date of the file, not its name.
+fn day_in_name(name: &str) -> Option<NaiveDate> {
+    let digits: Vec<(usize, char)> = name.char_indices().filter(|(_, c)| c.is_ascii_digit()).collect();
+    let bytes = name.as_bytes();
+    digits.iter().find_map(|&(i, _)| {
+        if i > 0 && bytes[i - 1].is_ascii_digit() {
+            return None;
+        }
+        let rest = &name[i..];
+        let run = rest.bytes().take_while(u8::is_ascii_digit).count();
+        let day = match run {
+            8 => NaiveDate::parse_from_str(&rest[..8], "%Y%m%d").ok(),
+            4 => rest.get(..10).and_then(|d| NaiveDate::parse_from_str(&d.replace('_', "-"), "%Y-%m-%d").ok()),
+            _ => None,
+        }?;
+        (1990..2100).contains(&day.year()).then_some(day)
+    })
+}
+
+/// Files and what this computer calls "open".
+#[derive(Debug)]
+pub struct Library<'a> {
+    pub files: &'a Files,
+    /// COSMIC's settings of this person (`~/.config/cosmic`).
+    pub config: PathBuf,
+    /// Opens a file in the person's app for it.
+    pub open: fn(&Path) -> Result<()>,
+}
+
+impl Library<'_> {
+    pub fn run(&self, args: &[String]) -> Result<String> {
+        let all: Vec<&str> = args.iter().map(String::as_str).collect();
+        match all.as_slice() {
+            ["photos", rest @ ..] => self.photos(rest),
+            ["show", which] => {
+                let photo = self.photo(which)?;
+                (self.open)(&photo)?;
+                Ok(format!("Opened {}", self.files.short(&photo)))
+            }
+            ["play", what] => {
+                let file = self.playable(what)?;
+                (self.open)(&file)?;
+                Ok(format!("Playing {}", self.files.short(&file)))
+            }
+            ["wallpaper", which] => {
+                let photo = self.photo(which)?;
+                ensure!(is_one_of(&photo, &WALLPAPERS), "a wallpaper is a JPEG, PNG or WebP picture");
+                let entry = iliada_types::cosmic::wallpaper_entry(&photo);
+                iliada_types::cosmic::write_key(&self.config, "com.system76.CosmicBackground", 1, "all", &entry)?;
+                // It may have been another one for each screen.
+                iliada_types::cosmic::write_key(
+                    &self.config,
+                    "com.system76.CosmicBackground",
+                    1,
+                    "same-on-all",
+                    "true",
+                )?;
+                Ok(format!("{} is the wallpaper now.", self.files.short(&photo)))
+            }
+            _ => bail!(
+                "usage: iliada-control library photos [words] [from=<day>] [until=<day>] | show <photo> | play <name> \
+                 | wallpaper <photo>"
+            ),
+        }
+    }
+
+    /// The pictures with these words, the newest first, with their days.
+    fn pictures(&self, said: &[String]) -> Vec<(NaiveDate, PathBuf)> {
+        let mut found = Vec::new();
+        self.files.walk(|path, name, dir| {
+            if dir || !is_one_of(path, &PICTURES) {
+                return;
+            }
+            let short = words(&self.files.short(path));
+            if said.iter().all(|w| in_name(w, &short)) {
+                let changed =
+                    path.metadata().and_then(|m| m.modified()).map(|t| DateTime::<Local>::from(t).date_naive());
+                found.push((day_in_name(name).or(changed.ok()).unwrap_or_default(), path.to_path_buf()));
+            }
+        });
+        found.sort_by(|a, b| b.cmp(a));
+        found
+    }
+
+    fn photos(&self, args: &[&str]) -> Result<String> {
+        let (mut from, mut until, mut said) = (NaiveDate::MIN, NaiveDate::MAX, Vec::new());
+        for a in args {
+            let day = |d: &str| {
+                d.parse::<NaiveDate>().ok().with_context(|| format!("write the day like 2025-12-24, not {d}"))
+            };
+            if let Some(d) = a.strip_prefix("from=") {
+                from = day(d)?;
+            } else if let Some(d) = a.strip_prefix("until=") {
+                until = day(d)?;
+            } else {
+                said.extend(words(a));
+            }
+        }
+        ensure!(from <= until, "it ends before it starts");
+        let mut found = self.pictures(&said);
+        found.retain(|(day, _)| (from..=until).contains(day));
+        let total = found.len();
+        let mut out: Vec<String> =
+            found.iter().take(NAMES).map(|(day, p)| format!("{day} {}", self.files.short(p))).collect();
+        if total > NAMES {
+            out.push(format!("({total} in all, the newest shown)"));
+        }
+        Ok(if out.is_empty() { "There are no such photos.".into() } else { out.join("\n") })
+    }
+
+    /// A picture by where it is, or the newest one with these words.
+    fn photo(&self, which: &str) -> Result<PathBuf> {
+        if let Ok(path) = self.files.there(which) {
+            ensure!(path.is_file() && is_one_of(&path, &PICTURES), "{which} is not a picture");
+            return Ok(path);
+        }
+        let said = words(which);
+        ensure!(!said.is_empty(), "say which picture");
+        let newest = self.pictures(&said).into_iter().next();
+        newest.map(|(_, p)| p).with_context(|| format!("there is no picture called {which}"))
+    }
+
+    /// The song or video that is meant: the one whose own name says the most
+    /// of it and the least else. A name of a folder (an album) is its first.
+    fn playable(&self, what: &str) -> Result<PathBuf> {
+        if let Ok(path) = self.files.there(what)
+            && path.is_file()
+        {
+            ensure!(is_one_of(&path, &SOUNDS) || is_one_of(&path, &VIDEOS), "{what} is no music and no video");
+            return Ok(path);
+        }
+        let all = words(what);
+        let said: Vec<&String> = all.iter().filter(|w| !SMALL.contains(&w.as_str())).collect();
+        // "The The": then they are the name.
+        let said = if said.is_empty() { all.iter().collect() } else { said };
+        ensure!(!said.is_empty(), "say what to play");
+        let mut found = Vec::new();
+        self.files.walk(|path, _, dir| {
+            if dir || !(is_one_of(path, &SOUNDS) || is_one_of(path, &VIDEOS)) {
+                return;
+            }
+            let whole = words(&self.files.short(path));
+            if said.iter().all(|w| in_name(w, &whole)) {
+                let own = words(&path.file_stem().unwrap_or_default().to_string_lossy());
+                let named = said.iter().filter(|w| in_name(w, &own)).count();
+                let rest = if named == 0 { 0 } else { own.len() };
+                found.push((std::cmp::Reverse(named), rest, path.to_path_buf()));
+            }
+        });
+        found.sort();
+        found.into_iter().next().map(|f| f.2).with_context(|| format!("no music and no video here is called {what}"))
+    }
+}
+
+/// With the person's app for it, which stays open after this ends.
+pub fn open(path: &Path) -> Result<()> {
+    use std::os::unix::process::CommandExt;
+    let mut c = std::process::Command::new("xdg-open");
+    c.arg(path).process_group(0);
+    for io in [std::process::Command::stdin, std::process::Command::stdout, std::process::Command::stderr] {
+        io(&mut c, std::process::Stdio::null());
+    }
+    c.spawn().context("it could not be opened")?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Home(tempfile::TempDir, Files);
+
+    fn home(files: &[&str]) -> Home {
+        let t = tempfile::tempdir().unwrap();
+        for f in files {
+            let f = t.path().join(f);
+            std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+            std::fs::write(f, "x").unwrap();
+        }
+        let f = Files::new(t.path(), &t.path().join(".local/share/Trash")).unwrap();
+        Home(t, f)
+    }
+
+    impl Home {
+        fn go(&self, args: &[&str]) -> Result<String> {
+            let l = Library { files: &self.1, config: self.0.path().join(".config/cosmic"), open: |_| Ok(()) };
+            l.run(&args.iter().map(|a| a.to_string()).collect::<Vec<_>>())
+        }
+    }
+
+    #[test]
+    fn what_is_meant_is_played() {
+        let h = home(&[
+            "Music/ABBA/Gold/01 Dancing Queen.mp3",
+            "Music/ABBA/Gold/02 Waterloo.mp3",
+            "Music/ABBA/Gold/03 Waterloo (Live at Wembley).mp3",
+            "Music/Χατζιδάκις/Μάνος.ogg",
+            "Videos/Heart of Stone.mkv",
+            "Documents/Waterloo.pdf",
+            ".cache/Waterloo.mp3",
+        ]);
+        for (said, file) in [
+            ("waterloo", "Music/ABBA/Gold/02 Waterloo.mp3"),
+            ("Waterloo by ABBA", "Music/ABBA/Gold/02 Waterloo.mp3"),
+            ("waterloo live", "Music/ABBA/Gold/03 Waterloo (Live at Wembley).mp3"),
+            ("abba", "Music/ABBA/Gold/01 Dancing Queen.mp3"),
+            ("μανος του Χατζιδακις", "Music/Χατζιδάκις/Μάνος.ogg"),
+            ("the movie heart of stone", "Videos/Heart of Stone.mkv"),
+            ("~/Videos/Heart of Stone.mkv", "Videos/Heart of Stone.mkv"),
+        ] {
+            assert_eq!(h.go(&["play", said]).unwrap(), format!("Playing ~/{file}"), "{said}");
+        }
+        for said in
+            ["art", "waterloo on youtube", "something relaxing", "", "Documents/Waterloo.pdf", ".cache/Waterloo.mp3"]
+        {
+            assert!(h.go(&["play", said]).is_err(), "{said}");
+        }
+    }
+
+    #[test]
+    fn photos_are_found_by_name_and_day() {
+        let h = home(&[
+            "Pictures/IMG_20251224_101500.jpg",
+            "Pictures/Crete/2025-08-01 beach.png",
+            "Pictures/Crete/2025_08_02.jpg",
+            "Pictures/notes.txt",
+        ]);
+        let crete = "2025-08-02 ~/Pictures/Crete/2025_08_02.jpg\n2025-08-01 ~/Pictures/Crete/2025-08-01 beach.png";
+        assert_eq!(h.go(&["photos", "crete"]).unwrap(), crete);
+        assert_eq!(h.go(&["photos", "from=2025-08-01", "until=2025-08-31"]).unwrap(), crete);
+        assert_eq!(h.go(&["photos", "from=2025-12-24"]).unwrap(), "2025-12-24 ~/Pictures/IMG_20251224_101500.jpg");
+        assert_eq!(h.go(&["photos", "paris"]).unwrap(), "There are no such photos.");
+        assert!(h.go(&["photos", "from=yesterday"]).is_err());
+        assert_eq!(h.go(&["show", "crete"]).unwrap(), "Opened ~/Pictures/Crete/2025_08_02.jpg");
+        assert!(h.go(&["show", "Pictures/notes.txt"]).is_err());
+        assert_eq!(day_in_name("Screenshot 12345678.png"), None);
+        assert_eq!(day_in_name("99999999999999.png"), None);
+    }
+
+    #[test]
+    fn a_picture_becomes_the_wallpaper() {
+        let h = home(&["Pictures/Crete/beach.png", "Pictures/drawing.svg"]);
+        assert_eq!(h.go(&["wallpaper", "beach"]).unwrap(), "~/Pictures/Crete/beach.png is the wallpaper now.");
+        let key = |k: &str| {
+            std::fs::read_to_string(h.0.path().join(".config/cosmic/com.system76.CosmicBackground/v1").join(k)).unwrap()
+        };
+        assert!(key("all").contains("Pictures/Crete/beach.png"));
+        assert_eq!(key("same-on-all"), "true");
+        assert!(h.go(&["wallpaper", "drawing"]).is_err(), "COSMIC cannot show it");
+    }
+}

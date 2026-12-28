@@ -186,7 +186,7 @@ fn step_for(percent: i64, most: i64) -> i64 {
     ((percent.clamp(1, 100) * most + 50) / 100).max(1)
 }
 
-async fn media_now() -> Option<Value> {
+pub(crate) async fn media_now() -> Option<Value> {
     let line = output("playerctl", &["metadata", "--format", "{{lc(status)}}\t{{title}}\t{{artist}}"]).await.ok()?;
     let mut parts = line.split('\t');
     let state = parts.next().filter(|s| !s.is_empty())?;
