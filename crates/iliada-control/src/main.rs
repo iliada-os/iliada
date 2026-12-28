@@ -116,6 +116,7 @@ async fn main() -> Result<()> {
             let trash = iliada_bundle::trash::home_trash().context("HOME is not set")?;
             println!("{}", iliada_control::files::Files::new(&home, &trash)?.run(&args[1..])?);
         }
+        "library" if args.get(1).is_some_and(|a| a == "play-next") => iliada_control::library::play_next(),
         "library" => {
             let home = std::env::var_os("HOME").map(std::path::PathBuf::from).context("HOME is not set")?;
             let trash = iliada_bundle::trash::home_trash().context("HOME is not set")?;

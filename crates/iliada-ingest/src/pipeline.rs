@@ -81,6 +81,8 @@ pub struct IngestConfig {
     /// Files written into the app's tree (path relative to it → contents):
     /// settings a distribution would ship, such as a browser's policies.
     pub writes: std::collections::BTreeMap<String, String>,
+    /// What the app lets Homer do (`Contents/Intents.toml`).
+    pub intents: Option<iliada_bundle::intents::IntentsFile>,
     /// Permissions the recipe declares (in addition to the inferred ones);
     /// a declared permission is still asked for when the app first runs.
     pub permissions: Vec<iliada_bundle::PermissionRequest>,
@@ -120,6 +122,7 @@ impl Default for IngestConfig {
             env: Default::default(),
             copies: Default::default(),
             writes: Default::default(),
+            intents: None,
             permissions: vec![],
             not_needed: vec![],
             build: 0,
@@ -501,6 +504,9 @@ impl Ingestor {
         }
         for (dst, contents) in &self.cfg.writes {
             write_within(&layout.fhs_root(), dst, contents).with_context(|| format!("recipe write {dst}"))?;
+        }
+        if let Some(intents) = &self.cfg.intents {
+            std::fs::write(layout.intents_path(), toml::to_string(intents)?).context("write Intents.toml")?;
         }
         let mut permissions = infer_permissions(closure.records.iter().map(|r| r.soname.as_str()));
         permissions.requests.retain(|r| !self.cfg.not_needed.contains(&r.capability));

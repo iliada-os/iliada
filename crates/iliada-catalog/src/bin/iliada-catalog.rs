@@ -169,6 +169,12 @@ struct Recipe {
     /// Environment always set for the app.
     #[serde(default)]
     env: BTreeMap<String, String>,
+    /// What the app lets Homer do, as in Intents.toml (docs/app-intents.md).
+    #[serde(default, rename = "intent")]
+    intents: Vec<iliada_bundle::intents::IntentDef>,
+    /// The arguments with which the app speaks MCP (docs/app-intents.md).
+    #[serde(default)]
+    mcp: Option<Vec<String>>,
 }
 
 /// Where an app comes from: a Debian package (`{ debian = "vlc" }`), or a
@@ -287,6 +293,8 @@ async fn build(
             eprintln!("==> {stem}: no {deb_arch} build (skipped)");
             continue;
         };
+        let intents = iliada_bundle::intents::IntentsFile::for_bundle(recipe.intents.clone(), recipe.mcp.clone())
+            .map_err(|e| anyhow::anyhow!("recipe {stem}: {e}"))?;
         eprintln!("==> {stem}: translating {}", recipe.source.label());
         let work = out.join(format!("work{sfx}")).join(&stem);
         let cfg = IngestConfig {
@@ -303,6 +311,7 @@ async fn build(
             env: recipe.env.clone(),
             copies: recipe.copy.clone(),
             writes: recipe.write.clone(),
+            intents,
             permissions: recipe
                 .folders
                 .iter()

@@ -1,6 +1,6 @@
 # ADR 0008: Homer uses other apps, gated by the permissions file
 
-**Status:** accepted, implemented
+**Status:** accepted, implemented (apps may also speak MCP: ADR 0012)
 
 ## Context
 Homer could manage Iliada itself (install and open apps, change settings,
