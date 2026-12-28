@@ -724,8 +724,11 @@ pub fn parse(text: &str) -> Option<Quick> {
         .or_else(|| install(t))
 }
 
+/// Whether the request is in Greek: by its first word, as names and apps in
+/// it may be in the other letters ("what is Μαρία's number").
 fn greek(text: &str) -> bool {
-    text.chars().any(|c| matches!(c, 'α'..='ω' | 'Α'..='Ω' | 'ά'..='ώ'))
+    let first = without_politeness(text).chars().find(|c| c.is_alphabetic());
+    first.is_some_and(|c| matches!(plain(&c.to_string())[..], ['α'..='ω']))
 }
 
 /// What Homer says once it is done, in the language he was asked in.
@@ -952,6 +955,15 @@ mod tests {
         assert!(answer("search for cats", &search, &none).contains("no browser"));
         assert!(answer("ψάξε για γάτες", &search, &none).contains("agora"));
         assert_eq!(answer("άνοιξε τα αρχεία", &q, &json!({ "opened": "Αρχεία" })), "Ανοίγω: Αρχεία.");
+        for (text, el) in [
+            ("what is Μαρία's number", false),
+            ("Homer, κλείσε το Google Chrome", true),
+            ("Ώρα;", true),
+            ("open Αρχεία", false),
+            ("", false),
+        ] {
+            assert_eq!(greek(text), el, "{text}");
+        }
         let q = parse("mute").unwrap();
         assert_eq!(answer("mute", &q, &json!({ "muted": true, "volume_percent": 40 })), "The sound is off.");
     }
