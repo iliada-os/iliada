@@ -31,7 +31,7 @@ required = true
 [[intent]]
 name = "add"
 title = "Add an event"
-description = "Puts something in the calendar on this computer. The person gets a reminder ten minutes before, or as it starts if that is sooner (at 9:00 for a whole day): \"remind me in 5 minutes\" is an event too. It does not invite anyone."
+description = "Puts something in the calendar on this computer. The person is told ten minutes before (at 9:00 for a whole day). It does not invite anyone."
 run = ["iliada-control", "calendar", "add", "--", "{title}", "{when}", "until={until}", "place={place}", "repeat={repeat}"]
 wait = true
 [intent.params.title]
@@ -45,6 +45,19 @@ description = "When it ends: 15:30, or a last day like 2026-02-03 (an hour later
 [intent.params.repeat]
 type = "enum"
 values = ["daily", "weekly", "monthly", "yearly"]
+
+[[intent]]
+name = "remind"
+title = "Set a reminder"
+description = "Tells the person something at a moment, with a notification."
+run = ["iliada-control", "calendar", "remind", "--", "{what}", "{when}"]
+wait = true
+[intent.params.what]
+description = "What to remind of, like \"Call mum\""
+required = true
+[intent.params.when]
+description = "\"in 20 minutes\", 17:00, \"tomorrow 9:00\", or a day (then at 9:00)"
+required = true
 
 [[intent]]
 name = "import"

@@ -26,8 +26,11 @@
 - Homer knows your contacts and your calendar: "what is Maria's number?",
   "what is on tomorrow?", "dentist on Friday at 2". They stay on this
   computer, and come in from a phone's or another calendar's file (.vcf,
-  .ics). A reminder comes ten minutes before an event. There is no window
-  for them yet.
+  .ics). A notification comes ten minutes before an event. There is no
+  window for them yet.
+- "Remind me at 17:00 to call mum", "remind me in 20 minutes to check the
+  oven": Homer does it at once, also without an API key. If the computer
+  slept then, he says so when it wakes.
 - Homer knows what day and time it is. "What time is it?", "what's on
   tomorrow?" and "what is Maria's number?" he answers at once, by himself,
   in English and Greek.

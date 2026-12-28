@@ -189,6 +189,11 @@ impl Event {
 }
 
 impl Time {
+    /// "Remind me at 17:00": a moment, not something that lasts.
+    pub(crate) fn is_reminder(&self) -> bool {
+        !self.days && self.start == self.end
+    }
+
     /// "14:00-15:00 Dentist (Main St)" on this day.
     fn said(&self, day: NaiveDate) -> String {
         let (first, last) = (self.start.date() == day, self.end.date() == day);
@@ -232,9 +237,28 @@ fn a_day(text: &str, today: NaiveDate) -> Result<NaiveDate> {
     Ok(day)
 }
 
-/// A day, or a day and an hour: "2026-01-05 14:00".
-fn a_time(text: &str, today: NaiveDate) -> Result<(NaiveDate, Option<NaiveTime>)> {
+/// A day, or a day and an hour: "2026-01-05 14:00". Also "in 20 minutes",
+/// and "14:00", the next time it is that late.
+fn a_time(text: &str, now: NaiveDateTime) -> Result<(NaiveDate, Option<NaiveTime>)> {
+    let today = now.date();
     let text = text.trim().replace('T', " ");
+    if let Some(ahead) = text.strip_prefix("in ") {
+        let (n, unit) = ahead.trim().split_once(' ').context("in how many minutes, hours or days?")?;
+        let n: i64 = n.parse().ok().with_context(|| format!("in how many {unit}? {n:?} is no number"))?;
+        let each = match unit.trim().trim_end_matches('s') {
+            "minute" | "min" => TimeDelta::minutes(1),
+            "hour" => TimeDelta::hours(1),
+            "day" => TimeDelta::days(1),
+            _ => bail!("in how many minutes, hours or days?"),
+        };
+        ensure!((1..=1000).contains(&n), "between 1 and 1000");
+        let then = now + each * i32::try_from(n)?;
+        return Ok((then.date(), Some(then.time())));
+    }
+    if let Some(hour) = an_hour(&text) {
+        let next = Days::new(u64::from(hour <= now.time()));
+        return Ok((today.checked_add_days(next).context("too far")?, Some(hour)));
+    }
     let (day, hour) = match text.split_once(' ') {
         Some((day, hour)) => (day, Some(hour.trim())),
         None => (text.as_str(), None),
@@ -286,12 +310,21 @@ impl Calendar {
             }
             ["find", words] => self.find(words, now),
             ["add", title, when, more @ ..] => self.add(title, when, more, now),
+            ["remind", title, when] => {
+                let day = self.remind(title, when, now)?;
+                Ok(format!("Reminder: {}, {}: {}.", day_name(day.date()), day.format("%H:%M"), title.trim()))
+            }
+            // For programs, as `iliada_bundle::day_and_time` writes it.
+            ["json-remind", title, when] => {
+                let at = self.remind(title, when, now)?.format("%A %Y-%m-%d %H:%M").to_string();
+                Ok(serde_json::json!({ "title": title.trim(), "at": at }).to_string())
+            }
             ["import", file] => self.import(file),
             ["remove", title] => self.remove(title, None, now),
             ["remove", title, day] => self.remove(title, Some(day), now),
             _ => bail!(
                 "usage: iliada-control calendar show <day> [days] | find <words> | add <title> <day [hour]> [until=…] \
-                 [place=…] [repeat=daily|weekly|monthly|yearly] | import <file.ics> | remove <title> [day]"
+                 [place=…] [repeat=daily|weekly|monthly|yearly] | remind <title> <when> | import <file.ics> | remove <title> [day]"
             ),
         }
     }
@@ -399,7 +432,7 @@ impl Calendar {
     fn add(&self, title: &str, when: &str, more: &[&str], now: NaiveDateTime) -> Result<String> {
         let title = title.split_whitespace().collect::<Vec<_>>().join(" ");
         ensure!(!title.is_empty(), "an event needs a title");
-        let (day, hour) = a_time(when, now.date())?;
+        let (day, hour) = a_time(when, now)?;
         let (mut until, mut place, mut rule) = (None, String::new(), String::new());
         for d in more {
             let (key, value) = d.split_once('=').with_context(|| format!("{d:?}: write it as name=value"))?;
@@ -413,7 +446,7 @@ impl Calendar {
                             (day.checked_add_days(next).context("too far")?, Some(h))
                         }
                         (Some(_), None) => bail!("it has an end but no hour to start"),
-                        (None, _) => a_time(value, now.date())?,
+                        (None, _) => a_time(value, now)?,
                     });
                 }
                 "place" => place = format!("LOCATION:{}\n", cards::escaped(value)),
@@ -449,15 +482,32 @@ impl Calendar {
         };
         let id = cards::new_id()?;
         let stamp = chrono::Utc::now().format("%Y%m%dT%H%M%SZ");
-        let body = format!(
-            "BEGIN:VEVENT\nUID:{id}\nDTSTAMP:{stamp}\n{times}SUMMARY:{}\n{place}{rule}END:VEVENT\n",
-            cards::escaped(&title)
-        );
+        let title = cards::escaped(&title);
+        let body =
+            format!("BEGIN:VEVENT\nUID:{id}\nDTSTAMP:{stamp}\n{times}SUMMARY:{title}\n{place}{rule}END:VEVENT\n");
         let (lines, _) = cards::blocks(&body, "VEVENT").into_iter().next().context("this event cannot be written")?;
         let made = event(&lines).context("this event cannot be written")?;
         self.shelf.put(&self.shelf.path(&id), &file_of(&body))?;
         let again = if rule.is_empty() { "" } else { ", and again after" };
         Ok(format!("Added: {}: {}{again}.", day_name(day), made.time(made.start).said(day)))
+    }
+
+    /// Something to be told of at a moment. Without an hour: at nine.
+    fn remind(&self, title: &str, when: &str, now: NaiveDateTime) -> Result<NaiveDateTime> {
+        ensure!(!title.trim().is_empty(), "remind of what?");
+        let (day, hour) = a_time(when, now)?;
+        let at = day.and_time(hour.or_else(|| NaiveTime::from_hms_opt(9, 0, 0)).unwrap_or_default());
+        ensure!(at > now, "{} has passed", at.format("%Y-%m-%d %H:%M"));
+        let id = cards::new_id()?;
+        let stamp = chrono::Utc::now().format("%Y%m%dT%H%M%SZ");
+        // No end: it does not last (RFC 5545, 3.6.1).
+        let body = format!(
+            "BEGIN:VEVENT\nUID:{id}\nDTSTAMP:{stamp}\nDTSTART:{}\nSUMMARY:{}\nEND:VEVENT\n",
+            at.format("%Y%m%dT%H%M%S"),
+            cards::escaped(title)
+        );
+        self.shelf.put(&self.shelf.path(&id), &file_of(&body))?;
+        Ok(at)
     }
 
     fn import(&self, file: &str) -> Result<String> {
@@ -599,6 +649,23 @@ mod tests {
         // A title is only a title.
         h.go(&["add", "a\nEND:VEVENT\nBEGIN:VEVENT", "today 9:00"]).unwrap();
         assert_eq!(h.1.all().iter().map(|(_, e)| e.len()).sum::<usize>(), 2);
+    }
+
+    #[test]
+    fn a_reminder_is_a_moment() {
+        let h = home();
+        let said = h.go(&["remind", "Call mum, please", "in 20 minutes"]).unwrap();
+        assert_eq!(said, "Reminder: Monday 5 January 2026 (2026-01-05), 10:20: Call mum, please.");
+        assert!(h.go(&["remind", "Milk", "09:30"]).unwrap().contains("6 January"), "half past nine has been");
+        assert!(h.go(&["remind", "Bread", "11:00"]).unwrap().contains("5 January"));
+        assert!(h.go(&["json-remind", "Rent", "friday"]).unwrap().contains("Friday 2026-01-09 09:00"));
+        assert_eq!(h.on("today", "1")[1..], ["  10:20 Call mum, please", "  11:00 Bread"]);
+        assert!(h.1.all().iter().all(|(_, e)| e[0].time(e[0].start).is_reminder()));
+        for (title, when) in
+            [("", "11:00"), ("x", "today 8:00"), ("x", "in a while"), ("x", "in 0 minutes"), ("x", "in 5 moons")]
+        {
+            assert!(h.go(&["remind", title, when]).is_err(), "{title} {when}");
+        }
     }
 
     #[test]

@@ -55,8 +55,8 @@ async fn main() -> Result<()> {
         "serve" => {
             tracing_subscriber::fmt().with_env_filter(tracing_subscriber::EnvFilter::from_default_env()).init();
             let sock = iliada_control::socket_path().context("XDG_RUNTIME_DIR is not set")?;
-            if let (Some(calendar), Some(run)) = (calendar(), std::env::var_os("XDG_RUNTIME_DIR")) {
-                let note = std::path::Path::new(&run).join("iliada-reminded");
+            if let (Some(calendar), Some(home)) = (calendar(), std::env::var_os("HOME")) {
+                let note = std::path::Path::new(&home).join(".local/state/iliada/reminded");
                 std::thread::spawn(move || iliada_control::reminders::run(calendar, &note));
             }
             let server = iliada_control::server::Server::new(iliada_control::server::Config::user());
