@@ -144,6 +144,7 @@ pub fn file_hit(path: &Path, dir: bool) -> Hit {
         pinned: false,
         at: 0,
         source: String::new(),
+        also: Vec::new(),
     }
 }
 
@@ -753,6 +754,19 @@ mod tests {
         for a in crate::settings::ACTIONS {
             assert!(!a.title_el().is_empty() && !a.words_el().is_empty(), "{}", a.title);
         }
+    }
+
+    /// Homer opens what is asked for by its name in either language.
+    #[test]
+    fn a_result_knows_its_name_in_the_other_language() {
+        let e = engine();
+        for (typed, title, other) in
+            [("files", "Files", "Αρχεία"), ("ρυθμίσεις", "Settings", "Ρυθμίσεις"), ("displays", "Displays", "Οθόνες")]
+        {
+            let hit = e.search(typed, false, 8).into_iter().find(|h| h.title == title).unwrap();
+            assert_eq!(hit.also, [other], "{typed}");
+        }
+        assert!(e.search("firefox", false, 8)[0].also.is_empty());
     }
 
     #[test]

@@ -162,6 +162,9 @@ pub struct Hit {
     /// title for an extension's result.
     #[serde(default)]
     pub source: String,
+    /// What else it is called: its name in the other language.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub also: Vec<String>,
 }
 
 impl Hit {
@@ -178,7 +181,13 @@ impl Hit {
             pinned: false,
             at: 0,
             source: String::new(),
+            also: Vec::new(),
         }
+    }
+    /// Its `names` in every language; those that are not its title are kept.
+    pub fn names(mut self, names: &[&str]) -> Self {
+        self.also = names.iter().filter(|n| !n.is_empty() && **n != self.title).map(|n| (*n).to_owned()).collect();
+        self
     }
     pub fn subtitle(mut self, s: impl Into<String>) -> Self {
         self.subtitle = s.into();

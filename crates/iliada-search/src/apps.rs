@@ -56,7 +56,9 @@ impl App {
             pinned: false,
             at: 0,
             source: String::new(),
+            also: Vec::new(),
         }
+        .names(&[&self.name, &self.name_el])
     }
 }
 

@@ -784,8 +784,14 @@ fn called<'a>(hits: &'a Value, name: &str, kinds: &[&str]) -> Option<&'a Value> 
         wanted.strip_suffix(w).or_else(|| wanted.strip_prefix(w)).map(str::trim).filter(|p| !p.is_empty())
     });
     let hits = hits.as_array()?;
-    let find =
-        |kind: &str, title: &str| hits.iter().find(|h| s(h, "kind") == kind && s(h, "title").to_lowercase() == title);
+    // "open Files" on a Greek computer, where it is called Αρχεία.
+    let also = |h: &Value, title: &str| {
+        h["also"].as_array().into_iter().flatten().any(|n| n.as_str().is_some_and(|n| n.to_lowercase() == title))
+    };
+    let find = |kind: &str, title: &str| {
+        let of = || hits.iter().filter(|h| s(h, "kind") == kind);
+        of().find(|h| s(h, "title").to_lowercase() == title).or_else(|| of().find(|h| also(h, title)))
+    };
     kinds
         .iter()
         .find_map(|k| find(k, &wanted).or_else(|| (*k == "Setting").then(|| page.and_then(|p| find(k, p))).flatten()))
@@ -1642,6 +1648,14 @@ mod tests {
         assert_eq!(called(&hits, "files", &both).unwrap()["key"], "com.system76.CosmicFiles");
         assert_eq!(called(&hits, "Bluetooth settings", &both).unwrap()["title"], "Bluetooth");
         assert_eq!(called(&hits, "ρυθμίσεις bluetooth", &both).unwrap()["title"], "Bluetooth");
+        // By its name in the other language.
+        let greek = json!([
+            { "kind": "App", "title": "Αρχεία", "also": ["Files"] },
+            { "kind": "Setting", "title": "Οθόνες", "also": ["Displays"] },
+        ]);
+        assert_eq!(called(&greek, "Files", &both).unwrap()["title"], "Αρχεία");
+        assert_eq!(called(&greek, "αρχεία", &both).unwrap()["title"], "Αρχεία");
+        assert_eq!(called(&greek, "displays settings", &both).unwrap()["title"], "Οθόνες");
         // Close to a name is not that name: the model sorts it out.
         assert!(called(&hits, "text", &both).is_none());
         assert!(called(&hits, "bluetooth", &["App"]).is_none());

@@ -218,6 +218,7 @@ impl Page {
         Hit::new(Kind::Setting, self.shown_title(), Action::Run(argv))
             .icon_name(self.icon)
             .key(format!("settings:{}", self.args.join("/")))
+            .names(&[self.title, self.title_el()])
     }
 }
 
