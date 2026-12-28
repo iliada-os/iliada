@@ -3102,7 +3102,6 @@ dependencies = [
  "i18n-embed-fl",
  "iliada-notify",
  "iliada-search",
- "iliada-types",
  "libcosmic",
  "rust-embed",
  "tokio",

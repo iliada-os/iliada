@@ -17,7 +17,7 @@ use cosmic::widget::{self, settings};
 use cosmic::{ApplicationExt, Core, Element, executor};
 use iliada_notification_center::clock::Clock;
 use iliada_people::calendar::{self, Busy, Form, On, SHOWN, Wrong};
-use iliada_people::{changed, control, fl};
+use iliada_people::{brought, changed, control, fl};
 
 fn main() -> cosmic::iced::Result {
     let file = std::env::args().nth(1).unwrap_or_default();
@@ -524,7 +524,7 @@ impl cosmic::Application for App {
                 match result {
                     // They may all be in another month.
                     Ok(said) => {
-                        let count = calendar::brought(&said);
+                        let count = brought(&said);
                         self.news = fl!("brought", count = count);
                     }
                     Err(e) => self.trouble(&e),

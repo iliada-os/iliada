@@ -14,7 +14,7 @@ use cosmic::iced::platform_specific::shell::commands::activation;
 use cosmic::iced::{Alignment, Length, Size, Subscription};
 use cosmic::widget::{self, nav_bar, settings};
 use cosmic::{ApplicationExt, Core, Element, executor};
-use iliada_people::{Form, Person, changed, control, fl, kind, lists, people, trouble};
+use iliada_people::{Form, Person, brought, changed, control, fl, kind, lists, people, trouble};
 
 /// The most people the list shows at once: the rest are found by a word.
 const LISTED: usize = 300;
@@ -89,6 +89,8 @@ struct App {
     form: Option<Form>,
     ask: Option<Ask>,
     error: String,
+    /// What was brought in.
+    news: String,
     /// The box of the form that `error` is about.
     wrong: Option<usize>,
     busy: bool,
@@ -126,6 +128,7 @@ impl App {
 
     fn no_error(&mut self) {
         self.error.clear();
+        self.news.clear();
         self.wrong = None;
     }
 
@@ -281,6 +284,7 @@ impl cosmic::Application for App {
             form: None,
             ask: Some(flags.file).filter(|f| !f.is_empty()).map(Ask::Import),
             error: String::new(),
+            news: String::new(),
             wrong: None,
             busy: false,
             seen: changed("contacts"),
@@ -529,7 +533,11 @@ impl cosmic::Application for App {
             }
             Message::Imported(result) => {
                 self.busy = false;
-                self.error = result.err().map(|e| trouble(&e)).unwrap_or_default();
+                self.no_error();
+                match result {
+                    Ok(said) => self.news = fl!("contacts-brought", count = brought(&said)),
+                    Err(e) => self.error = trouble(&e),
+                }
                 return self.load();
             }
         }
@@ -541,7 +549,7 @@ impl cosmic::Application for App {
         let content = match (&self.form, self.person()) {
             (Some(form), _) => self.editor(form),
             (None, Some(p)) => self.card(p),
-            (None, None) if self.error.is_empty() => return self.empty(),
+            (None, None) if self.error.is_empty() && self.news.is_empty() => return self.empty(),
             (None, None) => widget::text("").into(),
         };
         // Always the same parts, so an error does not take the keyboard away
@@ -551,9 +559,12 @@ impl cosmic::Application for App {
             top = top.push(self.editor_title(form));
         }
         let banner = !self.error.is_empty() && self.wrong.is_none();
-        let above = if banner || self.form.is_some() { spacing.space_s } else { 0 };
+        let above = if banner || !self.news.is_empty() || self.form.is_some() { spacing.space_s } else { 0 };
         if banner {
             top = top.push(widget::warning(self.error.as_str()).on_close(Message::CloseError));
+        }
+        if !self.news.is_empty() {
+            top = top.push(widget::text::body(self.news.as_str()));
         }
         widget::column::with_capacity(2)
             .push(wide(top).padding([above, spacing.space_m, 0, spacing.space_m]))

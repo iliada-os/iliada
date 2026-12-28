@@ -188,11 +188,6 @@ impl Form {
     }
 }
 
-/// "12 events from … are in the calendar now." → 12.
-pub fn brought(said: &str) -> usize {
-    said.split(' ').next().and_then(|n| n.parse().ok()).unwrap_or_default()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -291,6 +286,5 @@ mod tests {
         assert_eq!(form.request().unwrap()[2], "2026-12-30");
         form.title = " ".into();
         assert_eq!(form.request(), Err(Wrong::Title));
-        assert_eq!(brought("12 events from x.ics are in the calendar now."), 12);
     }
 }

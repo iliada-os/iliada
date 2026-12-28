@@ -62,6 +62,14 @@ pub fn is_protected(app_id: &str) -> bool {
     PROTECTED_APP_IDS.iter().any(|p| app_id.eq_ignore_ascii_case(p))
 }
 
+/// A window of `app`. Its id may be a whole one ("org.iliada.Calendar") or
+/// only the name at its end, in either letter case.
+pub fn window_of<'a>(tops: &'a [Toplevel], app: &str) -> Option<&'a Toplevel> {
+    let short = |s: &str| s.rsplit('.').next().unwrap_or(s).to_ascii_lowercase();
+    let exact = tops.iter().find(|t| !app.is_empty() && t.app_id.eq_ignore_ascii_case(app));
+    exact.or_else(|| tops.iter().find(|t| !t.app_id.is_empty() && short(&t.app_id) == short(app)))
+}
+
 /// The first protected window open, if any.
 pub fn protected_open(tops: &[Toplevel]) -> Option<&Toplevel> {
     tops.iter().find(|t| is_protected(&t.app_id))
@@ -80,6 +88,16 @@ mod tests {
         assert_eq!(parse_lswt(bare), want);
         assert!(parse_lswt("not json").is_empty());
         assert!(parse_lswt(r#"{"toplevels":{}}"#).is_empty());
+    }
+
+    #[test]
+    fn the_window_of_an_app() {
+        let top = |app: &str| Toplevel { title: String::new(), app_id: app.into(), identifier: app.into() };
+        let tops = [top(""), top("com.example.Calendar"), top("org.iliada.Calendar"), top("firefox")];
+        let found = |app| window_of(&tops, app).map(|t| t.identifier.as_str());
+        assert_eq!(found("org.iliada.Calendar"), Some("org.iliada.Calendar"), "not another app of that name");
+        assert_eq!(found("org.mozilla.Firefox"), Some("firefox"));
+        assert_eq!((found(""), found("org.iliada.Contacts")), (None, None));
     }
 
     #[test]

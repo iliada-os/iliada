@@ -83,3 +83,7 @@ brought = { $count ->
 }
 no-events-in-file = Δεν υπάρχουν συμβάντα σε αυτό το αρχείο.
 event-gone = Αυτό το συμβάν δεν υπάρχει πια.
+contacts-brought = { $count ->
+    [one] Προστέθηκε μία επαφή.
+   *[other] Προστέθηκαν { $count } επαφές.
+}

@@ -83,3 +83,7 @@ brought = { $count ->
 }
 no-events-in-file = There are no events in this file.
 event-gone = This event is not there any more.
+contacts-brought = { $count ->
+    [one] One contact was added.
+   *[other] { $count } contacts were added.
+}

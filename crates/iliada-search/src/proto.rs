@@ -157,6 +157,19 @@ pub struct Client {
     writer: UnixStream,
 }
 
+/// Bring a window of `app` to the front, on whatever workspace it is, if one
+/// is open. The service asks the compositor, so this works for a program
+/// that nothing gave the right to come forward.
+pub fn focus_app(app: &str) {
+    let Ok(out) = std::process::Command::new("lswt").arg("-j").output() else { return };
+    let windows = iliada_types::toplevel::parse_lswt(&String::from_utf8_lossy(&out.stdout));
+    if let Some(w) = iliada_types::toplevel::window_of(&windows, app)
+        && let Ok(mut service) = Client::connect()
+    {
+        let _ = service.call(&Request::FocusWindow { identifier: w.identifier.clone() });
+    }
+}
+
 impl Client {
     pub fn connect() -> Result<Self> {
         let path = socket_path().context("XDG_RUNTIME_DIR is not set")?;

@@ -38,6 +38,11 @@ pub fn people(json: &str) -> Vec<Person> {
     all.as_array().into_iter().flatten().map(one).collect()
 }
 
+/// How many were brought in, from what `import` says: "12 events from …" → 12.
+pub fn brought(said: &str) -> usize {
+    said.split(' ').next().and_then(|n| n.parse().ok()).unwrap_or_default()
+}
+
 /// When a contact (or an event of the calendar) was last added, changed or
 /// removed, by anyone.
 pub fn changed(what: &str) -> Option<SystemTime> {
@@ -224,5 +229,12 @@ mod tests {
             ids.collect::<std::collections::BTreeSet<_>>()
         };
         assert_eq!(read("en"), read("el"));
+    }
+
+    #[test]
+    fn how_many_were_brought_in() {
+        assert_eq!(brought("12 events from x.ics are in the calendar now."), 12);
+        assert_eq!(brought("3 contacts from people.vcf are on this computer now."), 3);
+        assert_eq!(brought(""), 0);
     }
 }

@@ -35,6 +35,9 @@
 - Calendar, a new app: a month, what is on each day, and new events, also
   repeating ones. It shows the same calendar as Homer, and brings in another
   calendar's .ics file.
+- A file opened from Files brings its app to the front when that is one of
+  Iliada's own and already open. It stayed behind Files, so nothing seemed to
+  happen.
 - "Remind me at 17:00 to call mum", "remind me in 20 minutes to check the
   oven": Homer does it at once, also without an API key. If the computer
   slept then, he says so when it wakes.

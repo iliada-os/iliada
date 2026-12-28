@@ -173,29 +173,11 @@ fn ask(request: Request) -> Task<Message> {
     })
 }
 
-/// Switch to a window of `app`, if one is open: Search's service focuses it
-/// (COSMIC's toplevel management, which also changes workspace).
-fn focus_app(app: &str) {
-    let Ok(out) = std::process::Command::new("lswt").arg("-j").output() else { return };
-    let windows = iliada_types::toplevel::parse_lswt(&String::from_utf8_lossy(&out.stdout));
-    let want = app.to_ascii_lowercase();
-    let short = |s: &str| s.rsplit('.').next().unwrap_or(s).to_owned();
-    let found = windows.iter().find(|w| {
-        let id = w.app_id.to_ascii_lowercase();
-        !id.is_empty() && (id == want || short(&id) == short(&want))
-    });
-    if let Some(w) = found
-        && let Ok(mut c) = iliada_search::proto::Client::connect()
-    {
-        let _ = c.call(&iliada_search::proto::Request::FocusWindow { identifier: w.identifier.clone() });
-    }
-}
-
 fn open(id: u32, action: Option<String>, app: String) -> Task<Message> {
     cosmic::task::future(async move {
         let _ = tokio::task::spawn_blocking(move || {
             let _ = proto::call(&Request::Activate { id, action });
-            focus_app(&app);
+            iliada_search::proto::focus_app(&app);
         })
         .await;
         Message::Hide
