@@ -45,6 +45,9 @@ impl Desk {
         let all: Vec<&str> = args.iter().map(String::as_str).collect();
         match all.as_slice() {
             ["style", style] => theme(&["--apply", style]).map(|()| format!("The {} style is on.", style_name(style))),
+            ["accent", "default"] => {
+                theme(&["--accent", "default"]).map(|()| "The accent colour is the style's own now.".to_owned())
+            }
             ["accent", colour] => theme(&["--accent", colour]).map(|()| format!("The accent colour is {colour} now.")),
             ["dock", how] => self.change_dock(how),
             ["clock", how] => self.change_clock(how),
