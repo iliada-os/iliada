@@ -44,6 +44,8 @@
 - A film in `.mkv` or `.avi`, an audiobook or a note in Markdown opens from
   Search and Homer too, not only from Files.
 - Another song asked for plays in the open Media Player, not over it.
+- Apps in agora can bring actions for Homer, such as LibreOffice's "Save as
+  PDF", which needs no window.
 - Apps can bring their own controls for Homer (MCP). He asks the app what it
   can do and does it there, without its window. The app stays in its sandbox,
   and he asks you before anything it does not mark as harmless.
