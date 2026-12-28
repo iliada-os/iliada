@@ -550,6 +550,14 @@ pub fn apply_accent(colour: &str, root: &Path) -> Result<()> {
 pub fn apply(style: Style, root: &Path, wallpaper: bool, mac_behaviour: bool) -> Result<()> {
     let config_dir = root.parent().unwrap_or(root).to_owned();
     write_themes(style.dark(), style.light(), &config_dir)?;
+    // The taskbar and the bar on top are one to COSMIC. A hidden taskbar is
+    // not a wish for a hidden bar.
+    let bar = "com.system76.CosmicPanel.Panel";
+    let moves = read_key(root, bar, "anchor").is_some_and(|now| now != style.layout().bar_anchor);
+    if moves && read_key(root, bar, "autohide").is_some() {
+        write_key(root, bar, 1, "autohide", "Never")?;
+        write_key(root, bar, 1, "exclusive_zone", "true")?;
+    }
     for (id, version, key, value) in layout_files(&style.layout()) {
         write_key(root, id, version, key, &value)?;
     }
@@ -595,6 +603,20 @@ mod tests {
             }
         }
         assert!(with_accent(Style::Mac.dark(), "sparkly", None).is_none());
+    }
+
+    #[test]
+    fn a_hidden_taskbar_does_not_hide_the_bar_on_top() {
+        let root = temp("taskbar").join("cosmic");
+        let bar = "com.system76.CosmicPanel.Panel";
+        let hides = || read_key(&root, bar, "autohide");
+        apply(Style::Classic, &root, false, false).unwrap();
+        write_key(&root, bar, 1, "autohide", "OnOverlap").unwrap();
+        apply(Style::Classic, &root, false, false).unwrap();
+        assert_eq!(hides().as_deref(), Some("OnOverlap"), "the same bar");
+        apply(Style::Mac, &root, false, false).unwrap();
+        assert_eq!(hides().as_deref(), Some("Never"));
+        let _ = std::fs::remove_dir_all(root.parent().unwrap());
     }
 
     #[test]

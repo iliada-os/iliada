@@ -287,7 +287,14 @@ fn setting(text: &str) -> Option<[&'static str; 2]> {
             ["dock", "hide"],
         ),
         (
-            &["show the dock", "always show the dock", "don't hide the dock", "show the taskbar", "εμφάνισε το dock"],
+            &[
+                "show the dock",
+                "always show the dock",
+                "don't hide the dock",
+                "show the taskbar",
+                "εμφάνισε το dock",
+                "δείξε το dock",
+            ],
             ["dock", "show"],
         ),
         (
@@ -669,6 +676,7 @@ mod tests {
             ("change the accent color to gray", "accent", "grey"),
             ("κάνε το χρώμα έμφασης πράσινο", "accent", "green"),
             ("κρύψε το dock", "dock", "hide"),
+            ("δείξε το dock", "dock", "show"),
         ] {
             assert_eq!(asked(said), Some((SETTING, json!({ "what": what, "how": how }))), "{said}");
         }
