@@ -94,6 +94,8 @@
   deleted on the spot and stayed open.
 - Homer and `iliada see` know when an app waits for your answer about a
   permission, and the question goes away when the app that asked is gone.
+- Workspaces no longer stays open when you open and close it quickly on a busy
+  computer.
 
 ## 0.2.20 (2026-12-26)
 

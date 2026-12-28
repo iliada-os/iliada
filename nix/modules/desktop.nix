@@ -300,7 +300,7 @@ in
         # it: a picture still on its way from the first time was used in the
         # second, or the next was asked for before the last was gone.
         # It also counted as open with nothing on the screen, and the next
-        # click did nothing.
+        # click did nothing. Closed before it was quite open, it stayed.
         cosmic-workspaces-epoch = patchQuietExit (prev.cosmic-workspaces-epoch.overrideAttrs (old: {
           patches = (old.patches or [ ]) ++ [ ../patches/cosmic-workspaces-old-frames.patch ];
         }));
