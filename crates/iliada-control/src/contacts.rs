@@ -94,6 +94,63 @@ fn person(lines: &[cards::Line]) -> Person {
     p
 }
 
+/// A name as it sounds, in Greek or Latin letters alike: "Γιάννης" is
+/// "Giannis", and "Φωτεινή" is "Fotini" or "Photeini". Takes a folded word.
+fn sounds(word: &str) -> String {
+    let mut s = word.to_owned();
+    for (from, to) in [
+        ("μπ", "b"),
+        ("ντ", "d"),
+        ("γκ", "g"),
+        ("αυ", "av"),
+        ("ευ", "ev"),
+        ("ου", "u"),
+        ("ει", "i"),
+        ("οι", "i"),
+        ("αι", "e"),
+        ("α", "a"),
+        ("β", "v"),
+        ("γ", "g"),
+        ("δ", "d"),
+        ("ε", "e"),
+        ("ζ", "z"),
+        ("η", "i"),
+        ("θ", "th"),
+        ("ι", "i"),
+        ("κ", "k"),
+        ("λ", "l"),
+        ("μ", "m"),
+        ("ν", "n"),
+        ("ξ", "x"),
+        ("ο", "o"),
+        ("π", "p"),
+        ("ρ", "r"),
+        ("σ", "s"),
+        ("τ", "t"),
+        ("υ", "i"),
+        ("φ", "f"),
+        ("χ", "h"),
+        ("ψ", "ps"),
+        ("ω", "o"),
+        // The ways to write the same in Latin letters.
+        ("ph", "f"),
+        ("ch", "h"),
+        ("ks", "x"),
+        ("mp", "b"),
+        ("nt", "d"),
+        ("gk", "g"),
+        ("ou", "u"),
+        ("ei", "i"),
+        ("oi", "i"),
+        ("ai", "e"),
+        ("y", "i"),
+        ("w", "o"),
+    ] {
+        s = s.replace(from, to);
+    }
+    s
+}
+
 impl Person {
     fn fits(&self, words: &[String]) -> bool {
         let details: Vec<&str> = self.details.iter().map(|(_, d)| d.as_str()).collect();
@@ -155,16 +212,23 @@ impl Contacts {
             short.unwrap_or(w).to_owned()
         };
         let all = self.all();
-        let of = |words: &[String]| -> Vec<serde_json::Value> {
+        let of = |words: &[String], as_heard: bool| -> Vec<serde_json::Value> {
             let fits = |p: &Person| {
-                let name = fold(&p.name);
+                let name = if as_heard { sounds(&fold(&p.name)) } else { fold(&p.name) };
                 !words.is_empty() && words.iter().all(|w| name.split_whitespace().any(|n| n.starts_with(w.as_str())))
             };
             let found = all.iter().filter(|(_, p, _)| fits(p)).take(PEOPLE);
             found.map(|(_, p, _)| serde_json::json!({ "name": p.name, "details": p.details })).collect()
         };
-        let found = of(&words);
-        if found.is_empty() { of(&words.iter().map(stem).collect::<Vec<_>>()).into() } else { found.into() }
+        // As written first, then as Greek bends it, then in the other letters.
+        let stems: Vec<String> = words.iter().map(stem).collect();
+        let heard = |w: &[String]| w.iter().map(|w| sounds(w)).collect::<Vec<_>>();
+        [(words.clone(), false), (stems.clone(), false), (heard(&words), true), (heard(&stems), true)]
+            .iter()
+            .map(|(w, as_heard)| of(w, *as_heard))
+            .find(|found| !found.is_empty())
+            .unwrap_or_default()
+            .into()
     }
 
     fn find(&self, words: &str) -> Result<String> {
@@ -176,7 +240,15 @@ impl Contacts {
                        file that a phone or an email account exports."
                 .into());
         }
-        let found: Vec<String> = all.iter().filter(|(_, p, _)| p.fits(&words)).map(|(_, p, _)| p.said()).collect();
+        let mut found: Vec<String> = all.iter().filter(|(_, p, _)| p.fits(&words)).map(|(_, p, _)| p.said()).collect();
+        if found.is_empty() {
+            let heard: Vec<String> = words.iter().map(|w| sounds(w)).collect();
+            let fits = |p: &Person| {
+                let name = sounds(&fold(&p.name));
+                heard.iter().all(|w| name.contains(w.as_str()))
+            };
+            found = all.iter().filter(|(_, p, _)| fits(p)).map(|(_, p, _)| p.said()).collect();
+        }
         let mut out = found.iter().take(PEOPLE).cloned().collect::<Vec<_>>();
         if found.len() > PEOPLE {
             out.push(format!("({} in all: add a word)", found.len()));
@@ -321,6 +393,36 @@ mod tests {
         h.go(&["add", "../x/.y"]).unwrap();
         h.go(&["remove", "../x/.y"]).unwrap();
         assert!(h.0.path().join(".local/share/Trash/files/x.y.vcf").exists(), "a name is no path");
+    }
+
+    #[test]
+    fn a_name_is_found_in_greek_or_latin_letters() {
+        for (greek, latin) in [
+            ("Μαρία", "Maria"),
+            ("Γιώργος", "Giorgos"),
+            ("Σταύρος", "Stavros"),
+            ("Μπάμπης", "Mpampis"),
+            ("Μπάμπης", "Babis"),
+            ("Χρήστος", "Christos"),
+            ("Φωτεινή", "Photini"),
+            ("Αλέξανδρος", "Aleksandros"),
+            ("Κυριακή", "Kyriaki"),
+        ] {
+            assert_eq!(sounds(&fold(greek)), sounds(&fold(latin)), "{greek} {latin}");
+        }
+        let Home(_t, c) = home();
+        c.add("Maria Pappas", &["phone=6912345678"]).unwrap();
+        c.add("Νίκος Παππάς", &["phone=6987654321"]).unwrap();
+        let who =
+            |name: &str| c.named(name).as_array().unwrap().iter().map(|p| p["name"].to_string()).collect::<String>();
+        assert_eq!(who("Μαρίας"), "\"Maria Pappas\"");
+        assert_eq!(who("Nikos"), "\"Νίκος Παππάς\"");
+        assert_eq!(who("Nik"), "\"Νίκος Παππάς\"");
+        // What is written that way comes first.
+        assert_eq!(who("Pappas"), "\"Maria Pappas\"");
+        assert_eq!(who("Ελένη"), "");
+        assert!(c.find("Μαρία").unwrap().contains("6912345678"));
+        assert!(c.find("Ελένη").unwrap().starts_with("None"));
     }
 
     #[test]
