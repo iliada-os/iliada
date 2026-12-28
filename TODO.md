@@ -91,9 +91,9 @@ they belong; keep each one short enough to act on.
       Then apps that bring their own controls (MCP).
     - Firefox: the extension is ready for it, but Firefox only installs what
       Mozilla has signed, which needs an account there.
-    - A window for the calendar, like Contacts (`apps/iliada-people`), and
-      keeping both the same as the phone's or an account's. Homer can already
-      find, add, bring in (.vcf, .ics), remove and remind.
+    - Contacts and Calendar (`apps/iliada-people`): keep both the same as
+      the phone's or an account's, and change an event that is there (today
+      it is removed and added again).
     Reading and opening is done at once. Sending, paying, deleting and
     sharing ask first, as a web page or an email may try to give orders.
 

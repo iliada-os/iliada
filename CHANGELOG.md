@@ -32,6 +32,9 @@
   bring them in from a phone's .vcf file. It shows the same contacts as
   Homer. What a phone wrote and the app does not show, like a picture, is
   kept.
+- Calendar, a new app: a month, what is on each day, and new events, also
+  repeating ones. It shows the same calendar as Homer, and brings in another
+  calendar's .ics file.
 - "Remind me at 17:00 to call mum", "remind me in 20 minutes to check the
   oven": Homer does it at once, also without an API key. If the computer
   slept then, he says so when it wakes.

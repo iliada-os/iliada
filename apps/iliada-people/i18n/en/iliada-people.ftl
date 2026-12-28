@@ -55,7 +55,6 @@ month-before = Previous month
 month-after = Next month
 nothing-on = Nothing is on this day.
 new-event = New event
-new-event-on = New event: { $day }
 all-day = All day
 from-hour = From { $hour }
 until-hour = Until { $hour }

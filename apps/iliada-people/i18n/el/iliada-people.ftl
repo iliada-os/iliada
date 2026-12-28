@@ -55,7 +55,6 @@ month-before = Προηγούμενος μήνας
 month-after = Επόμενος μήνας
 nothing-on = Δεν υπάρχει κάτι αυτή την ημέρα.
 new-event = Νέο συμβάν
-new-event-on = Νέο συμβάν: { $day }
 all-day = Όλη μέρα
 from-hour = Από { $hour }
 until-hour = Έως { $hour }

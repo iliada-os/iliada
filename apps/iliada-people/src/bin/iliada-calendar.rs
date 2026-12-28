@@ -7,7 +7,7 @@
 
 use std::time::{Duration, SystemTime};
 
-use chrono::{Datelike, Days, Local, NaiveDate, Weekday};
+use chrono::{Datelike, Local, NaiveDate, Weekday};
 use cosmic::app::{CosmicFlags, Settings, Task};
 use cosmic::dbus_activation::{self, Details};
 use cosmic::dialog::file_chooser;
@@ -86,12 +86,15 @@ struct App {
     day: NaiveDate,
     busy_days: Busy,
     title_box: widget::Id,
+    from_box: widget::Id,
+    to_box: widget::Id,
     repeats: Vec<String>,
     form: Option<Form>,
     wrong: Option<Wrong>,
     ask: Option<Ask>,
-    /// What went wrong, or was brought in.
+    /// What went wrong, and what was brought in.
     note: String,
+    news: String,
     busy: bool,
     seen: Option<SystemTime>,
 }
@@ -117,6 +120,7 @@ impl App {
     fn go(&mut self, day: NaiveDate) -> Task<Message> {
         let same_month = (day.year(), day.month()) == (self.day.year(), self.day.month());
         self.day = day;
+        self.news.clear();
         if let Some(form) = &mut self.form {
             // Choosing another day while writing: it is for that day.
             form.day = day;
@@ -180,7 +184,7 @@ impl App {
         };
         // A dot under a day that has something on.
         let dot = widget::text(if self.busy_days.contains_key(&day) { "•" } else { " " })
-            .size(12)
+            .size(18)
             .line_height(cosmic::iced::widget::text::LineHeight::Absolute(8.0.into()));
         let inside = widget::column::with_capacity(2).push(number).push(dot).align_x(Alignment::Center);
         widget::button::custom(widget::container(inside).center(Length::Fill))
@@ -241,10 +245,17 @@ impl App {
             .spacing(spacing.space_s);
         if !form.whole_day {
             let bad = |w: Wrong| Some((w, fl!("bad-hour")));
+            let like = |h: u32| {
+                let at = chrono::NaiveTime::from_hms_opt(h, 0, 0);
+                calendar::when(&On { from: at, to: at, ..On::default() }, self.clock)
+            };
             col = col.push(
                 widget::row::with_capacity(2)
-                    .push(input("14:00".into(), &form.from, fl!("starts"), bad(Wrong::From), Message::From))
-                    .push(input("15:00".into(), &form.to, fl!("ends"), bad(Wrong::To), Message::To))
+                    .push(
+                        input(like(14), &form.from, fl!("starts"), bad(Wrong::From), Message::From)
+                            .id(self.from_box.clone()),
+                    )
+                    .push(input(like(15), &form.to, fl!("ends"), bad(Wrong::To), Message::To).id(self.to_box.clone()))
                     .spacing(spacing.space_s),
             );
         }
@@ -258,7 +269,9 @@ impl App {
         let spacing = cosmic::theme::spacing();
         widget::row::with_capacity(3)
             .push(
-                widget::text::title4(fl!("new-event-on", day = calendar::day_name(self.day, self.today)))
+                widget::column::with_capacity(2)
+                    .push(widget::text::title4(fl!("new-event")))
+                    .push(widget::text::body(calendar::day_name(self.day, self.today)))
                     .width(Length::Fill),
             )
             .push(widget::button::standard(fl!("cancel")).on_press(Message::Cancel))
@@ -309,11 +322,14 @@ impl cosmic::Application for App {
             day: today(),
             busy_days: Busy::new(),
             title_box: widget::Id::unique(),
+            from_box: widget::Id::unique(),
+            to_box: widget::Id::unique(),
             repeats: calendar::repeats(),
             form: None,
             wrong: None,
             ask: Some(flags.file).filter(|f| !f.is_empty()).map(Ask::Import),
             note: String::new(),
+            news: String::new(),
             busy: false,
             seen: changed("calendar"),
         };
@@ -411,6 +427,7 @@ impl cosmic::Application for App {
             Message::Today => return self.go(self.today),
             Message::New => {
                 self.note.clear();
+                self.news.clear();
                 self.wrong = None;
                 self.form = Some(Form { day: self.day, ..Form::default() });
                 return widget::text_input::focus(self.title_box.clone());
@@ -436,7 +453,15 @@ impl cosmic::Application for App {
             Message::Save => {
                 if let (Some(form), false) = (&self.form, self.busy) {
                     match form.request() {
-                        Err(wrong) => self.wrong = Some(wrong),
+                        Err(wrong) => {
+                            self.wrong = Some(wrong);
+                            let field = match wrong {
+                                Wrong::Title => &self.title_box,
+                                Wrong::From => &self.from_box,
+                                Wrong::To => &self.to_box,
+                            };
+                            return widget::text_input::focus(field.clone());
+                        }
                         Ok(request) => {
                             self.wrong = None;
                             self.busy = true;
@@ -491,6 +516,8 @@ impl cosmic::Application for App {
                 });
             }
             Message::Chosen(file) => {
+                self.note.clear();
+                self.news.clear();
                 self.busy = false;
                 // Chosen by hand: that was the yes.
                 if let Some(file) = file {
@@ -510,7 +537,7 @@ impl cosmic::Application for App {
                     // They may all be in another month.
                     Ok(said) => {
                         let count = calendar::brought(&said);
-                        self.note = fl!("brought", count = count);
+                        self.news = fl!("brought", count = count);
                     }
                     Err(e) => self.trouble(&e),
                 }
@@ -529,13 +556,20 @@ impl cosmic::Application for App {
         if !self.note.is_empty() {
             top = top.push(widget::warning(self.note.as_str()).on_close(Message::CloseNote));
         }
+        if !self.news.is_empty() {
+            top = top.push(widget::text::body(self.news.as_str()));
+        }
         let side = self.form.as_ref().map_or_else(|| self.agenda(), |form| self.editor(form));
         // The same parts with and without a note, so the box that is being
         // written in keeps the keyboard.
         let side = widget::column::with_capacity(2)
             .push(top)
             .push(widget::scrollable(widget::container(side).padding([0, spacing.space_s, 0, 0])).height(Length::Fill))
-            .spacing(if self.form.is_some() || !self.note.is_empty() { spacing.space_s } else { 0 })
+            .spacing(if self.form.is_some() || !self.note.is_empty() || !self.news.is_empty() {
+                spacing.space_s
+            } else {
+                0
+            })
             .width(Length::Fill);
         widget::row::with_capacity(2)
             .push(widget::scrollable(self.month()))
