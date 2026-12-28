@@ -44,6 +44,9 @@
 - A film in `.mkv` or `.avi`, an audiobook or a note in Markdown opens from
   Search and Homer too, not only from Files.
 - Another song asked for plays in the open Media Player, not over it.
+- "Hide the dock", "use the 24 hour clock", "switch to the Mac style", "make
+  the accent colour green": Homer changes it at once. He can also choose the
+  browser that opens links and where sound comes from.
 - "Remind me at 17:00 to call mum", "remind me in 20 minutes to check the
   oven": Homer does it at once, also without an API key. If the computer
   slept then, he says so when it wakes.

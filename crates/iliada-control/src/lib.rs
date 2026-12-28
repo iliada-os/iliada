@@ -36,6 +36,7 @@ pub mod reminders;
 pub mod risk;
 pub mod screen;
 pub mod server;
+pub mod settings;
 pub mod untrusted;
 
 /// `$XDG_RUNTIME_DIR/iliada-control.sock`.

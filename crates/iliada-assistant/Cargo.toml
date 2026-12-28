@@ -8,6 +8,7 @@ repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+url = "2"
 iliada-system.workspace = true
 iliada-account.workspace = true
 iliada-store.workspace = true

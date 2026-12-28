@@ -187,11 +187,22 @@ fn step_for(percent: i64, most: i64) -> i64 {
 }
 
 pub(crate) async fn media_now() -> Option<Value> {
-    let line = output("playerctl", &["metadata", "--format", "{{lc(status)}}\t{{title}}\t{{artist}}"]).await.ok()?;
-    let mut parts = line.split('\t');
+    let line = output("playerctl", &["metadata", "--format", "{{lc(status)}}\t{{title}}\t{{artist}}\t{{xesam:url}}"]);
+    media_from(&line.await.ok()?)
+}
+
+fn media_from(line: &str) -> Option<Value> {
+    let mut parts = line.split('\t').map(str::trim);
     let state = parts.next().filter(|s| !s.is_empty())?;
-    let mut v = json!({ "state": state, "title": parts.next().unwrap_or_default() });
-    if let Some(by) = parts.next().filter(|a| !a.is_empty()) {
+    let title = parts.next().unwrap_or_default();
+    let by = parts.next().unwrap_or_default();
+    let mut v = json!({ "state": state, "title": title });
+    if title.is_empty() {
+        // A film often has no title inside: then the name of its file.
+        let file = parts.next().and_then(|u| url::Url::parse(u).ok()).and_then(|u| u.to_file_path().ok());
+        v["title"] = json!(file.as_deref().and_then(|f| f.file_stem()).map(|n| n.to_string_lossy()));
+    }
+    if !by.is_empty() {
         v["by"] = json!(by);
     }
     Some(v)
@@ -468,6 +479,15 @@ mod tests {
         assert_eq!(ids(chosen(&open, &["files".into()], false)), ["3"]);
         assert_eq!(ids(chosen(&open, &["files".into()], true)), ["3", "4"]);
         assert!(chosen(&open, &["firefox".into()], true).is_empty());
+    }
+
+    #[test]
+    fn what_plays_has_a_name() {
+        let song = media_from("playing\tWaterloo\tABBA\tfile:///m/02.mp3").unwrap();
+        assert_eq!(song, json!({ "state": "playing", "title": "Waterloo", "by": "ABBA" }));
+        let film = media_from("paused\t\t\tfile:///home/me/Videos/Heart%20of%20Stone.mkv").unwrap();
+        assert_eq!(film, json!({ "state": "paused", "title": "Heart of Stone" }));
+        assert_eq!(media_from(""), None);
     }
 
     #[test]

@@ -1,6 +1,8 @@
 //! Plain questions this computer can answer by itself, at once: what time it
-//! is, what is on in the calendar, someone's phone number, what is playing; reminders, and
-//! the songs and videos that are here. Like the rest of `quick.rs` they work without a model and nothing leaves the computer.
+//! is, what is on in the calendar, someone's phone number, what is
+//! playing; reminders, the songs and videos that are here, and the dock, the
+//! clock and the style. Like the rest of `quick.rs` they work without a model
+//! and nothing leaves the computer.
 
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Value, json};
@@ -13,9 +15,10 @@ const CONTACT: &str = "look_up_contact";
 const REMIND: &str = "set_reminder";
 const PLAY: &str = "play_file";
 const PLAYING: &str = "look_what_plays";
+const SETTING: &str = "change_setting";
 
 pub fn is_one(tool: &str) -> bool {
-    [CLOCK, CALENDAR, CONTACT, REMIND, PLAY, PLAYING].contains(&tool)
+    [CLOCK, CALENDAR, CONTACT, REMIND, PLAY, PLAYING, SETTING].contains(&tool)
 }
 
 pub fn describe(tool: &str) -> Option<&'static str> {
@@ -26,6 +29,7 @@ pub fn describe(tool: &str) -> Option<&'static str> {
         REMIND => Some("Set a reminder"),
         PLAY => Some("Find it in the music and videos"),
         PLAYING => Some("Look what is playing"),
+        SETTING => Some("Change it in Settings"),
         _ => None,
     }
 }
@@ -274,6 +278,68 @@ fn to_play(text: &str) -> Option<&str> {
     (!other && plain && (1..=10).contains(&words)).then_some(what)
 }
 
+/// The dock, the clock, the style and the accent colour: the words of
+/// `iliada-control settings`.
+fn setting(text: &str) -> Option<[&'static str; 2]> {
+    const SAID: [(&[&str], [&str; 2]); 11] = [
+        (
+            &["hide the dock", "auto-hide the dock", "autohide the dock", "hide the taskbar", "κρύψε το dock"],
+            ["dock", "hide"],
+        ),
+        (
+            &["show the dock", "always show the dock", "don't hide the dock", "show the taskbar", "εμφάνισε το dock"],
+            ["dock", "show"],
+        ),
+        (
+            &["make the dock bigger", "make the dock larger", "bigger dock", "κάνε το dock μεγαλύτερο"],
+            ["dock", "bigger"],
+        ),
+        (&["make the dock smaller", "smaller dock", "κάνε το dock μικρότερο"], ["dock", "smaller"]),
+        (&["24 hour clock", "24-hour clock", "24 hour time", "24-hour time", "24ωρο ρολόι"], ["clock", "24"]),
+        (&["12 hour clock", "12-hour clock", "12 hour time", "12-hour time", "12ωρο ρολόι"], ["clock", "12"]),
+        (&["show seconds", "show the seconds", "δείξε τα δευτερόλεπτα"], ["clock", "seconds"]),
+        (&["hide seconds", "hide the seconds", "κρύψε τα δευτερόλεπτα"], ["clock", "no-seconds"]),
+        (&["mac style", "mac look", "look like a mac", "στυλ mac"], ["style", "mac"]),
+        (
+            &["classic style", "windows style", "look like windows", "κλασικό στυλ", "στυλ windows"],
+            ["style", "classic"],
+        ),
+        (&["iliada style", "στυλ iliada"], ["style", "iliada"]),
+    ];
+    const COLOURS: [(&str, &str, &str); 10] = [
+        ("blue", "μπλε", "blue"),
+        ("indigo", "λουλακί", "indigo"),
+        ("purple", "μωβ", "purple"),
+        ("pink", "ροζ", "pink"),
+        ("red", "κόκκινο", "red"),
+        ("orange", "πορτοκαλί", "orange"),
+        ("yellow", "κίτρινο", "yellow"),
+        ("green", "πράσινο", "green"),
+        ("grey", "γκρι", "grey"),
+        ("gray", "γκρίζο", "grey"),
+    ];
+    let start = ["use", "switch to", "change to", "set", "turn on", "make it", "make the desktop", "βάλε", "άλλαξε σε"];
+    let rest = first(text, &start).unwrap_or(text);
+    let rest = after(rest, "the").or_else(|| after(rest, "a")).unwrap_or(rest);
+    if let Some((_, what)) = SAID.iter().find(|(said, _)| is(text, said) || is(rest, said)) {
+        return Some(*what);
+    }
+    let accent = [
+        "make the accent colour",
+        "make the accent color",
+        "change the accent colour to",
+        "change the accent color to",
+        "set the accent colour to",
+        "set the accent color to",
+        "accent colour",
+        "accent color",
+        "κάνε το χρώμα έμφασης",
+        "χρώμα έμφασης",
+    ];
+    let colour = first(text, &accent)?;
+    COLOURS.iter().find(|(en, el, _)| is(colour, &[*en, *el])).map(|(_, _, c)| ["accent", *c])
+}
+
 /// `text`: without politeness and question mark.
 pub fn parse(text: &str) -> Option<Quick> {
     let quick = |tool, input| Some(Quick { tool, input });
@@ -289,6 +355,9 @@ pub fn parse(text: &str) -> Option<Quick> {
     if is(text, &WHAT_PLAYS) {
         return quick(PLAYING, json!({}));
     }
+    if let Some([what, how]) = setting(text) {
+        return quick(SETTING, json!({ "what": what, "how": how }));
+    }
     if let Some(what) = to_play(text) {
         return quick(PLAY, json!({ "what": what }));
     }
@@ -303,6 +372,10 @@ pub async fn run(tool: &str, input: &Value) -> Result<String> {
         CLOCK => Ok(json!(iliada_bundle::day_and_time()).to_string()),
         CALENDAR => ask("org.iliada.Calendar", &["calendar", "json", &of("day")]).await,
         REMIND => ask("org.iliada.Calendar", &["calendar", "json-remind", "--", &of("what"), &of("when")]).await,
+        SETTING => {
+            let done = ask("com.system76.CosmicSettings", &["settings", &of("what"), &of("how")]).await?;
+            Ok(json!(done).to_string())
+        }
         PLAYING => Ok(crate::desktop::media_now().await.unwrap_or_default().to_string()),
         PLAY => Ok(json!(ask("com.system76.CosmicPlayer", &["library", "play", "--", &of("what")]).await?).to_string()),
         CONTACT => {
@@ -321,6 +394,7 @@ async fn ask(app: &str, args: &[&str]) -> Result<String> {
     let name = match args[0] {
         "contacts" => "Contacts",
         "library" => "Media Player",
+        "settings" => "Settings",
         _ => "Calendar",
     };
     crate::intents::may_use(app, name)?;
@@ -476,6 +550,8 @@ pub fn answer(el: bool, q: &Quick, result: &Value) -> String {
         }
         PLAY => plays(el, result.as_str().unwrap_or_default()),
         PLAYING => playing(el, result),
+        SETTING if el => "Έγινε.".into(),
+        SETTING => result.as_str().unwrap_or_default().into(),
         CALENDAR => agenda(el, q.input["day"].as_str().unwrap_or_default(), list),
         _ => {
             let kind = |k: &str| match k {
@@ -580,6 +656,25 @@ mod tests {
         assert_eq!(playing(false, &Value::Null), "Nothing is playing.");
         let now = json!({ "state": "paused", "title": "Waterloo", "by": "ABBA" });
         assert_eq!(playing(false, &now), "Waterloo - ABBA (paused)");
+    }
+
+    #[test]
+    fn settings_are_understood() {
+        for (said, what, how) in [
+            ("hide the dock", "dock", "hide"),
+            ("Homer, please make the dock bigger", "dock", "bigger"),
+            ("use the 24 hour clock", "clock", "24"),
+            ("switch to the Mac style", "style", "mac"),
+            ("make it look like Windows", "style", "classic"),
+            ("change the accent color to gray", "accent", "grey"),
+            ("κάνε το χρώμα έμφασης πράσινο", "accent", "green"),
+            ("κρύψε το dock", "dock", "hide"),
+        ] {
+            assert_eq!(asked(said), Some((SETTING, json!({ "what": what, "how": how }))), "{said}");
+        }
+        for said in ["hide the dock and open Files", "accent colour", "make the dock sing", "blue", "set the table"] {
+            assert_ne!(asked(said).map(|q| q.0), Some(SETTING), "{said}");
+        }
     }
 
     #[test]
