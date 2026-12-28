@@ -293,6 +293,14 @@
         )
         left = changed(before, screen("closed"))
         assert left < 0.03, f"{left:.0%} of the screen is not as it was before"
+        # Told to close before it was there, it came and stayed.
+        for round in range(3):
+            session(
+                "pid=$(busctl --user status com.system76.CosmicWorkspaces | grep ^PID= | cut -d= -f2); "
+                f"kill -STOP $pid; for i in 1 2 3; do {quick} Show; {quick} Hide; done; kill -CONT $pid; sleep 4"
+            )
+            left = changed(before, screen("closed-early"))
+            assert left < 0.03, f"round {round}: {left:.0%} of the screen is not as it was before"
 
     # Every program with this toolkit has the patch: without it, one fills the
     # log by itself when the desktop is gone.

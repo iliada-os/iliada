@@ -194,12 +194,22 @@ pub enum AppSwitch {
     History,
 }
 
+/// Notes one after the other, each starting with a capital letter.
+fn sentences(notes: &[String]) -> String {
+    let capital = |note: &String| {
+        let mut rest = note.chars();
+        rest.next().map(|c| c.to_uppercase().chain(rest).collect::<String>()).unwrap_or_default()
+    };
+    notes.iter().map(capital).collect::<Vec<_>>().join(". ")
+}
+
 /// One capability's control: a dropdown for folders, a switch otherwise.
 fn permission_control<'a>(app: &str, e: &Entry, title: String) -> Element<'a, Message> {
     let mut item = settings::item::builder(title);
     let mut said = Vec::new();
     if e.setting == Value::Ask {
-        said.push(fl!("asks-next-time"));
+        // Homer can ask at any time, an app as it starts.
+        said.push(if e.key == Key::ControlledByHomer { fl!("homer-asks-first") } else { fl!("asks-next-time") });
     }
     if let Some(s) = &e.scope {
         said.push(s.clone());
@@ -208,7 +218,7 @@ fn permission_control<'a>(app: &str, e: &Entry, title: String) -> Element<'a, Me
         said.push(n.clone());
     }
     if !said.is_empty() {
-        item = item.description(said.join(". "));
+        item = item.description(sentences(&said));
     }
     let (id, key) = (app.to_owned(), e.key);
     if key.folder().is_some() {
@@ -878,6 +888,19 @@ impl Panel {
                         if e.changeable {
                             section = section.add(permission_control(&app.id, e, key.label()));
                         }
+                    }
+                    if let Some(own) = app.own_browsing() {
+                        let r = self.policy.report(&own);
+                        let e = r.get(Key::ControlledByHomer);
+                        let id = own.id.clone();
+                        section = section.add(
+                            settings::item::builder(fl!("homer-own-browsing"))
+                                .description(fl!("homer-own-browsing-desc", name = app.name.clone()))
+                                .toggler(e.setting == Value::Allow, move |on| {
+                                    let v = if on { Value::Allow } else { Value::Deny };
+                                    Message::Permission(id.clone(), Key::ControlledByHomer, v)
+                                }),
+                        );
                     }
                     let loose: Vec<String> =
                         Key::ALL.into_iter().filter(|k| !r.get(*k).enforced).map(|k| k.phrase()).collect();
@@ -2137,7 +2160,8 @@ impl Panel {
                 }
             }
             Message::Permission(app, key, value) => {
-                if let Some(f) = self.programs.iter().find(|a| a.id == app).cloned() {
+                let own = || self.programs.iter().filter_map(AppFacts::own_browsing).find(|a| a.id == app);
+                if let Some(f) = self.programs.iter().find(|a| a.id == app).cloned().or_else(own) {
                     let programs = self.programs.clone();
                     if let Err(e) = self.policy.edit(&programs, |p| p.set(&f, key, value)) {
                         self.error = Some(fl!("save-failed", error = e.to_string()));
@@ -2567,6 +2591,14 @@ fn clear_clipboard_history() -> anyhow::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn notes_read_as_sentences() {
+        let notes = ["Asks the next time it opens", "not restricted while sound is allowed"].map(str::to_owned);
+        assert_eq!(sentences(&notes), "Asks the next time it opens. Not restricted while sound is allowed");
+        assert_eq!(sentences(&["έως τώρα".to_owned()]), "Έως τώρα");
+        assert_eq!(sentences(&[]), "");
+    }
 
     #[test]
     fn developer_services_show_by_themselves_only_when_one_is_used() {

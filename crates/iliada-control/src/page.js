@@ -39,7 +39,8 @@
       const e = { id: el.dataset.homerId, tag, role: el.getAttribute('role') || '', label: label(el) };
       if (tag === 'input') e.type = el.type;
       if (tag === 'a') e.href = clean(el.href, 200);
-      if ((tag === 'input' || tag === 'textarea' || tag === 'select') && el.type !== 'password' && el.type !== 'hidden')
+      if ((tag === 'input' || tag === 'textarea' || tag === 'select') && el.type !== 'password' && el.type !== 'hidden' &&
+          !/\bcc-/.test(el.autocomplete || ''))
         e.value = clean(el.value, 200);
       if (el.isContentEditable) e.editable = true;
       if (el.form) e.in_form = (el.form.method || 'get').toLowerCase();

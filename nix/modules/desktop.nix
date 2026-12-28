@@ -289,6 +289,9 @@ in
             # new ones have drawn themselves. There were none for a second or
             # two after every change of style.
             ../patches/cosmic-panel-keep-the-old-bar.patch
+            # Without a graphics chip there is no frosted glass. The bar's menus
+            # were not told, and showed what was behind them.
+            ../patches/cosmic-panel-solid-menus.patch
           ];
         });
         # A new wallpaper is drawn over the old one. COSMIC took the old one
@@ -300,7 +303,7 @@ in
         # it: a picture still on its way from the first time was used in the
         # second, or the next was asked for before the last was gone.
         # It also counted as open with nothing on the screen, and the next
-        # click did nothing.
+        # click did nothing. Closed before it was quite open, it stayed.
         cosmic-workspaces-epoch = patchQuietExit (prev.cosmic-workspaces-epoch.overrideAttrs (old: {
           patches = (old.patches or [ ]) ++ [ ../patches/cosmic-workspaces-old-frames.patch ];
         }));

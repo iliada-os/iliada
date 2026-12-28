@@ -335,6 +335,9 @@ pub fn parse_choice(key: Key, s: &str) -> Option<Value> {
 // ---------------------------------------------------------------------------
 // Apps
 
+/// Before a browser's id: Homer in the person's own browsing there.
+pub const OWN_BROWSING: &str = "browser:";
+
 /// Where an app comes from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
@@ -438,6 +441,15 @@ impl AppFacts {
             declared: BTreeMap::new(),
             search: None,
         }
+    }
+
+    /// The person's own browsing in this app, signed in, which Homer may use
+    /// apart from the app itself (ADR 0011). For the browsers that can have
+    /// his extension.
+    pub fn own_browsing(&self) -> Option<Self> {
+        let id = self.id.to_lowercase();
+        (self.source.sandboxed() && (id.contains("google-chrome") || id.contains("chromium")))
+            .then(|| Self::unsandboxed(&format!("{OWN_BROWSING}{}", self.id), &self.name, Source::BuiltIn))
     }
 
     pub fn declares(&self, key: Key) -> bool {
@@ -1272,7 +1284,12 @@ impl Policy {
                 continue;
             }
             s.push('\n');
-            s.push_str(&format!("[apps.{}]  # not installed now; kept for when it is\n", quote(id)));
+            let what = if id.starts_with(OWN_BROWSING) {
+                "Homer in the browser you use, signed in as you"
+            } else {
+                "not installed now; kept for when it is"
+            };
+            s.push_str(&format!("[apps.{}]  # {what}\n", quote(id)));
             for (k, v) in answers {
                 s.push_str(&format!("{} = {}\n", key_name(*k), quote(v.name())));
             }
@@ -1954,6 +1971,23 @@ mod tests {
         assert_eq!(r.get(Key::OtherApps).value, Value::Deny, "passt keeps the VM off this computer's services");
         let r = p.report(&gimp());
         assert_eq!(r.get(Key::OtherApps).value, Value::Unrestricted, "a shared network reaches localhost");
+    }
+
+    #[test]
+    fn homer_in_your_own_browsing_is_an_answer_of_its_own() {
+        let t = tempfile::tempdir().unwrap();
+        let mut chrome = gimp();
+        assert!(chrome.own_browsing().is_none(), "not a browser");
+        chrome.id = "org.debian.google-chrome-stable".into();
+        let own = chrome.own_browsing().unwrap();
+        assert_eq!(own.id, "browser:org.debian.google-chrome-stable");
+        let mut p = policy(t.path(), None, None);
+        p.set(&own, Key::ControlledByHomer, Value::Allow).unwrap();
+        let answer = |p: &Policy, a: &AppFacts| p.report(a).get(Key::ControlledByHomer).setting;
+        assert_eq!((answer(&p, &own), answer(&p, &chrome)), (Value::Allow, Value::Ask));
+        let text = p.render(&[chrome]);
+        assert!(text.contains("signed in as you") && !text.contains("not installed now"), "{text}");
+        assert_eq!(parse(&text, "x", Layer::User).apps[&own.id][&Key::ControlledByHomer], Value::Allow);
     }
 
     #[test]

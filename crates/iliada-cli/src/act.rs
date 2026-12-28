@@ -3,6 +3,7 @@
 //! (`iliada do light mode`), and are answered in words.
 
 use anyhow::{Context, Result, bail};
+use iliada_assistant::intents::{self, Intent};
 use iliada_assistant::quick::{self, Quick};
 use iliada_assistant::tools::{self, Tool};
 use iliada_store::Store;
@@ -16,23 +17,43 @@ fn actions() -> Vec<Tool> {
     tools::all().into_iter().filter(|t| !NOT_HERE.contains(&t.name)).collect()
 }
 
+/// What apps offer, but for what the person is always asked about first
+/// (sending, deleting, paying): Homer may run commands too.
+fn offered(all: Vec<Intent>) -> Vec<Intent> {
+    all.into_iter().filter(|i| i.def.important.is_none()).collect()
+}
+
+/// An app's action as it is typed: `files_find`, `text_editor_append`.
+fn typed(i: &Intent) -> String {
+    let app: String =
+        i.app_name.to_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect();
+    format!("{app}_{}", i.def.name)
+}
+
 pub fn list() {
-    for t in actions() {
+    let show = |name: &str, schema: &Value, about: &str| {
         let details: Vec<&str> =
-            t.schema["properties"].as_object().into_iter().flatten().map(|(k, _)| k.as_str()).collect();
-        println!("{}{}", t.name, details.iter().map(|d| format!(" {d}=…")).collect::<String>());
-        println!("    {}", t.description.split(". ").next().unwrap_or_default().trim_end_matches('.'));
+            schema["properties"].as_object().into_iter().flatten().map(|(k, _)| k.as_str()).collect();
+        println!("{name}{}", details.iter().map(|d| format!(" {d}=…")).collect::<String>());
+        println!("    {}", about.split(". ").next().unwrap_or_default().trim_end_matches('.'));
+    };
+    for t in actions() {
+        show(t.name, &t.schema, t.description);
+    }
+    let apps = offered(intents::load());
+    for (i, tool) in apps.iter().zip(intents::definitions(&apps)) {
+        show(&typed(i), &tool["input_schema"], &format!("{}: {}", i.app_name, i.def.title));
     }
 }
 
 /// `percent=40` as the action's schema types it.
-fn input(tool: &Tool, details: &[String]) -> Result<Value> {
-    let known = &tool.schema["properties"];
+fn input(action: &str, schema: &Value, details: &[String]) -> Result<Value> {
+    let known = &schema["properties"];
     let mut out = Map::new();
     for d in details {
         let (name, text) = d.split_once('=').with_context(|| format!("{d:?}: write it as name=value"))?;
         let value = match known[name]["type"].as_str() {
-            None => bail!("{} has no detail called {name:?}", tool.name),
+            None => bail!("{action} has no detail called {name:?}"),
             Some("integer") => text.parse::<i64>().with_context(|| format!("{name} must be a whole number"))?.into(),
             Some("boolean") => match text {
                 "true" | "yes" | "on" => true.into(),
@@ -44,8 +65,8 @@ fn input(tool: &Tool, details: &[String]) -> Result<Value> {
         };
         out.insert(name.to_owned(), value);
     }
-    for need in tool.schema["required"].as_array().into_iter().flatten().filter_map(Value::as_str) {
-        anyhow::ensure!(out.contains_key(need), "{} needs {need}=…", tool.name);
+    for need in schema["required"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+        anyhow::ensure!(out.contains_key(need), "{action} needs {need}=…");
     }
     Ok(Value::Object(out))
 }
@@ -57,9 +78,15 @@ enum Asked {
     Named(&'static str, Value),
     /// In words Homer understands at once: `volume 40`, `open Files`.
     Words(String, Quick),
+    /// Something an app offers: `files_find words=invoice`.
+    App(usize, Value),
 }
 
-fn asked(action: &str, details: &[String]) -> Result<Asked> {
+fn asked(action: &str, details: &[String], apps: &[Intent]) -> Result<Asked> {
+    if let Some(n) = apps.iter().position(|i| typed(i) == action.replace('-', "_")) {
+        let schema = &intents::definitions(&apps[n..=n])[0]["input_schema"];
+        return Ok(Asked::App(n, input(action, schema, details)?));
+    }
     let all = actions();
     let named = all.iter().find(|t| t.name == action || t.name.replace('_', "-") == action);
     // "open what=Files" names the detail, "open Files" is words.
@@ -72,11 +99,17 @@ fn asked(action: &str, details: &[String]) -> Result<Asked> {
     let tool = named.with_context(|| {
         format!("there is no action called {action:?}; `iliada do` lists them, and `iliada ask` asks Homer")
     })?;
-    Ok(Asked::Named(tool.name, input(tool, details)?))
+    Ok(Asked::Named(tool.name, input(tool.name, &tool.schema, details)?))
 }
 
 pub async fn run(store: &Store, action: &str, details: &[String]) -> Result<String> {
-    match asked(action, details)? {
+    let apps = offered(intents::load());
+    match asked(action, details, &apps)? {
+        // As the app answered: the notes for Homer are not for a person.
+        Asked::App(n, input) => {
+            let said = intents::output(&apps[n], &input).await?;
+            Ok(if said.is_empty() { "Done.".into() } else { said })
+        }
         Asked::Named(tool, input) => tools::run(store, tool, &input).await,
         Asked::Words(words, q) => {
             let out = tools::run(store, q.tool, &q.input).await?;
@@ -89,34 +122,35 @@ pub async fn run(store: &Store, action: &str, details: &[String]) -> Result<Stri
 mod tests {
     use super::*;
 
-    fn typed(action: &str, details: &[&str]) -> Result<Value> {
+    fn with(action: &str, details: &[&str]) -> Result<Value> {
         let all = actions();
         let tool = all.iter().find(|t| t.name == action).context("no such action")?;
-        input(tool, &details.iter().map(|d| (*d).to_owned()).collect::<Vec<_>>())
+        input(tool.name, &tool.schema, &details.iter().map(|d| (*d).to_owned()).collect::<Vec<_>>())
     }
 
     #[test]
     fn details_get_the_types_the_action_wants() {
         assert_eq!(
-            typed("set_volume", &["percent=40", "muted=no"]).unwrap(),
+            with("set_volume", &["percent=40", "muted=no"]).unwrap(),
             serde_json::json!({ "percent": 40, "muted": false })
         );
-        assert_eq!(typed("open", &["what=a=b"]).unwrap(), serde_json::json!({ "what": "a=b" }));
+        assert_eq!(with("open", &["what=a=b"]).unwrap(), serde_json::json!({ "what": "a=b" }));
         assert_eq!(
-            typed("add_tools", &["packages=vim, git"]).unwrap(),
+            with("add_tools", &["packages=vim, git"]).unwrap(),
             serde_json::json!({ "packages": ["vim", "git"] })
         );
-        assert!(typed("set_volume", &["percent=loud"]).is_err());
-        assert!(typed("set_volume", &["loudness=4"]).is_err());
-        assert!(typed("open", &[]).is_err());
+        assert!(with("set_volume", &["percent=loud"]).is_err());
+        assert!(with("set_volume", &["loudness=4"]).is_err());
+        assert!(with("open", &[]).is_err());
     }
 
     fn tool_for(line: &str) -> Option<(&'static str, bool)> {
         let mut words = line.split(' ').map(str::to_owned);
         let action = words.next().unwrap();
-        match asked(&action, &words.collect::<Vec<_>>()).ok()? {
+        match asked(&action, &words.collect::<Vec<_>>(), &[]).ok()? {
             Asked::Named(tool, _) => Some((tool, false)),
             Asked::Words(_, q) => Some((q.tool, true)),
+            Asked::App(..) => None,
         }
     }
 
@@ -136,14 +170,28 @@ mod tests {
         assert_eq!(tool_for("tidy up my photos"), None);
     }
 
+    #[test]
+    fn what_apps_offer_goes_by_their_names() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../nix/intents");
+        let apps = offered(intents::load_from(&[dir], std::path::Path::new("/nonexistent")));
+        let ask = |action: &str, details: &[&str]| {
+            asked(action, &details.iter().map(|d| (*d).to_owned()).collect::<Vec<_>>(), &apps)
+        };
+        let Asked::App(n, input) = ask("files_find", &["words=invoice march"]).unwrap() else { panic!("an app's") };
+        assert_eq!((apps[n].def.name.as_str(), &input["words"]), ("find", &"invoice march".into()));
+        assert!(matches!(ask("text-editor-read", &["file=a.txt", "page=2"]), Ok(Asked::App(..))));
+        assert!(ask("files_find", &[]).is_err(), "it needs words");
+        assert!(ask("files_trash", &["file=a.txt"]).is_err(), "deleting is asked about");
+    }
+
     /// Homer may run commands: this must not be a way round what he has to
     /// ask the person for.
     #[test]
     fn what_only_the_person_decides_is_not_here() {
         for name in NOT_HERE {
             assert!(tools::all().iter().any(|t| t.name == name), "{name} exists");
-            assert!(typed(name, &[]).is_err(), "{name}");
-            assert!(asked(name, &[]).is_err(), "{name}");
+            assert!(with(name, &[]).is_err(), "{name}");
+            assert!(asked(name, &[], &[]).is_err(), "{name}");
         }
     }
 }

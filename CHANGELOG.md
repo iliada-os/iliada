@@ -19,8 +19,18 @@
   were still kept, and sent to a linked phone.
 - Dark or light, chosen in Search or by Homer, stays when the sun sets, and
   no app sees half a change.
+- Homer finds, reads, moves and copies your files, makes folders, and writes
+  text files and lists, at once and without their windows. Hidden files stay
+  out of his reach, nothing is written over, and he asks before he moves
+  something to the Trash.
+- Homer can use the browser you use, where you are signed in: "what did the
+  bank write me?". He asks once, and Chrome gets his extension the next time
+  it opens. He reads pages without taking pictures of them, never sees private
+  windows, never types passwords, and asks before he sends, buys, posts or
+  deletes. Firefox follows.
 - `iliada do` does from the Terminal what Homer can do for you, by name or in
-  plain words (`iliada do light mode`), and `iliada see` shows what is open and
+  plain words (`iliada do light mode`, `iliada do files_find words=invoice`),
+  and `iliada see` shows what is open and
   how the desktop is set.
 - The menus of the bar close when you choose "Sound Settings..." or the like.
   They stayed open on top of Settings.
@@ -84,6 +94,13 @@
   deleted on the spot and stayed open.
 - Homer and `iliada see` know when an app waits for your answer about a
   permission, and the question goes away when the app that asked is gone.
+- Workspaces no longer stays open when you open and close it quickly on a busy
+  computer.
+- Homer can install Google Chrome when you ask him to. He said there was no such
+  app.
+- Removing an app while it asks for a permission takes its question away too.
+- On computers without a graphics chip, most virtual machines among them, the
+  bar's menus are solid. The windows behind them showed through the text.
 
 ## 0.2.20 (2026-12-26)
 

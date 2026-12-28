@@ -11,6 +11,10 @@ rust-version.workspace = true
 name = "iliada-control"
 path = "src/main.rs"
 
+[[bin]]
+name = "iliada-browser-bridge"
+path = "src/bin/iliada-browser-bridge.rs"
+
 [dependencies]
 iliada-bundle.workspace = true
 iliada-types.workspace = true

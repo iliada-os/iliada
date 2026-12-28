@@ -30,6 +30,7 @@ use tokio::sync::{Mutex, Notify};
 
 use crate::a11y::{A11y, NodeRef};
 use crate::chrome::Chrome;
+use crate::everyday::{self, Everyday};
 use crate::input::Pointer;
 use crate::{risk, screen, untrusted};
 
@@ -81,6 +82,8 @@ pub struct Config {
     pub banner: Option<String>,
     /// Where `iliada-run` says which app an accessibility proxy serves.
     pub a11y_map: Option<PathBuf>,
+    /// Where `iliada-run` makes a folder for each browser (everyday.rs).
+    pub browsers: Option<PathBuf>,
 }
 
 impl Config {
@@ -106,7 +109,8 @@ impl Config {
             log: data.map(|d| d.join("iliada/homer-control-log.jsonl")),
             chrome,
             banner: Some("iliada-homer-banner".into()),
-            a11y_map: runtime.map(|r| r.join("iliada/a11y")),
+            a11y_map: runtime.as_ref().map(|r| r.join("iliada/a11y")),
+            browsers: runtime.map(|r| r.join("iliada/browsers")),
         }
     }
 }
@@ -201,6 +205,7 @@ pub struct Server {
     state: Mutex<State>,
     stopped: AtomicBool,
     stop: Notify,
+    everyday: Arc<Everyday>,
 }
 
 impl std::fmt::Debug for Server {
@@ -235,13 +240,24 @@ fn is_protected(key: &str) -> bool {
     PROTECTED.iter().any(|p| key == format!("host:{p}"))
 }
 
+/// Where the person changes what they said about this app.
+fn place_in_settings(app: &AppRef) -> &'static str {
+    if everyday::is_key(&app.key) { "Settings → Privacy" } else { "Settings → Homer → Use other apps" }
+}
+
 fn no_control() -> Fail {
     Fail::Refuse("Homer's control of other apps is switched off (Settings → Homer → Use other apps).".into())
 }
 
 impl Server {
     pub fn new(cfg: Config) -> Arc<Self> {
-        Arc::new(Self { cfg, state: Mutex::default(), stopped: AtomicBool::new(false), stop: Notify::new() })
+        Arc::new(Self {
+            cfg,
+            state: Mutex::default(),
+            stopped: AtomicBool::new(false),
+            stop: Notify::new(),
+            everyday: Arc::default(),
+        })
     }
 
     /// One request, one answer.
@@ -342,11 +358,19 @@ impl Server {
 
     /// Hides the banner once Homer has been idle a while.
     pub async fn tick(&self) {
+        self.look_for_browsers();
         let mut st = self.state.lock().await;
         if st.last_action.is_some_and(|t| t.elapsed() > BANNER_IDLE)
             && let Some((mut child, _)) = st.banner.take()
         {
             let _ = child.kill().await;
+        }
+    }
+
+    /// Listens to the person's browsers that have started since.
+    pub fn look_for_browsers(&self) {
+        if let Some(dir) = &self.cfg.browsers {
+            self.everyday.look(dir);
         }
     }
 
@@ -437,15 +461,17 @@ impl Server {
         match policy.decide(&system, &app.key) {
             Control::Deny => {
                 return Err(Fail::Refuse(format!(
-                    "The person has not let Homer use {} (Settings → Homer → Use other apps).",
-                    app.name
+                    "The person has not let Homer use {} ({}).",
+                    app.name,
+                    place_in_settings(app)
                 )));
             }
             // In Auto with full access he may already do anything the person
             // can, so an app nobody decided about needs no question. Nothing
             // is saved: without full access he asks again. The whole screen
-            // (every app at once) is still asked.
-            Control::Ask if !ctx.ask_mode && ctx.full_access && app.key != SCREEN => {}
+            // (every app at once) and the browser where they are signed in to
+            // everything are still asked.
+            Control::Ask if !ctx.ask_mode && ctx.full_access && app.key != SCREEN && !everyday::is_key(&app.key) => {}
             Control::Ask if !approved_now => {
                 if ctx.ask_mode {
                     ask.push(format!("Let Homer use {} for this request (read it, click and type in it)", app.name));
@@ -453,8 +479,9 @@ impl Server {
                 } else {
                     ask.push(format!(
                         "Let Homer use {} (read it, click and type in it)? Homer will remember this; \
-                         change it in Settings → Homer",
-                        app.name
+                         change it in {}",
+                        app.name,
+                        place_in_settings(app)
                     ));
                     grants.push(Grant::Persist(app.key.clone()));
                 }
@@ -474,6 +501,7 @@ impl Server {
                 "delete" => "this deletes something",
                 "purchase" => "this may spend money",
                 "post" => "this publishes something",
+                "unknown" => "the button does not say what it does",
                 _ => "this has consequences",
             };
             ask.push(format!("{what} in {} ({why})", app.name));
@@ -562,6 +590,7 @@ impl Server {
             "read_ui" => self.read_ui(st, ctx, input).await,
             "act_ui" => self.act_ui(st, ctx, input).await,
             "screenshot" | "click" | "scroll" | "type_text" | "key_combo" => self.screen(st, ctx, tool, input).await,
+            t if t.starts_with("browser_") && everyday::meant(input) => self.own_browser(st, ctx, tool, input).await,
             t if t.starts_with("browser_") => self.browser(st, ctx, tool, input).await,
             other => Err(Fail::Error(anyhow::anyhow!("there is no control tool called {other}"))),
         }
@@ -765,6 +794,122 @@ impl Server {
         }
     }
 
+    /// The person's own browser, through its extension.
+    async fn own_browser(&self, st: &mut State, ctx: &Ctx, tool: &str, input: &Value) -> R<(AppRef, Out)> {
+        if !self.switched_on() {
+            return Err(no_control());
+        }
+        let id = s(input, "tab");
+        let (b, tab) = if everyday::is_tab(id) {
+            self.everyday.tab(id).ok_or_else(|| {
+                Fail::Error(anyhow::anyhow!("{id} is not open: call browser_tabs with the same browser again"))
+            })?
+        } else if matches!(tool, "browser_tabs" | "browser_open") {
+            let all = self.everyday.browsers();
+            let wanted = s(input, "browser");
+            let mine = match all.iter().find(|b| b.is_called(wanted)) {
+                Some(_) => None,
+                None => {
+                    let windows: Vec<String> = screen::toplevels().await.into_iter().map(|w| w.app_id).collect();
+                    let list = config_home().and_then(|c| std::fs::read_to_string(c.join("mimeapps.list")).ok());
+                    let default = list.as_deref().and_then(everyday::opens_links);
+                    everyday::wanted_browser(&installed_apps(), wanted, &windows, default)
+                }
+            };
+            let b = all
+                .iter()
+                .find(|b| b.is_called(wanted) || mine.as_ref().is_some_and(|(id, _)| b.app == *id))
+                .or_else(|| all.first().filter(|_| wanted == everyday::MINE));
+            let Some(b) = b.cloned() else {
+                let (id, name) = mine.ok_or_else(|| Fail::Refuse(everyday::NOT_THERE.into()))?;
+                if !everyday::can_be_added(&id) {
+                    return Err(Fail::Refuse(everyday::cannot_get_it(&name)));
+                }
+                let who = AppRef { key: everyday::key(&id), name: format!("{name}, where you are signed in") };
+                // Remembered in any mode: the extension stays.
+                self.gate(st, &Ctx { ask_mode: false, ..ctx.clone() }, tool, input, &who, None)?;
+                return Ok((who, Out::text(everyday::starts_with_it(&name))));
+            };
+            (b, 0)
+        } else {
+            return Err(Fail::Error(anyhow::anyhow!("say which tab: call browser_tabs first")));
+        };
+        let who = AppRef { key: everyday::key(&b.app), name: format!("{}, where you are signed in", b.name) };
+        // Nothing is read, not even what a button says, before the person
+        // has let Homer use this browser.
+        let policy = ControlPolicy::load(&self.cfg.policy);
+        let allowed = policy.decide(&SystemControl::load_from(&self.cfg.system), &who.key) == Control::Allow;
+        let approved = st.approved.contains(&(ctx.session.clone(), who.key.clone()));
+        if !approved && (ctx.ask_mode || !allowed) {
+            self.gate(st, ctx, tool, input, &who, None)?;
+        }
+        let consequence = match tool {
+            "browser_click" => {
+                let e = b.ask("element", json!({ "tab": tab, "element": s(input, "element") })).await?;
+                everyday::consequence_of_click(&e)
+            }
+            "browser_key" => {
+                let taken = b.ask("in_form", json!({ "tab": tab })).await? != false;
+                risk::classify_keys(s(input, "keys"), taken).map(|k| (k, format!("Press {}", s(input, "keys"))))
+            }
+            _ => None,
+        };
+        self.gate(st, ctx, tool, input, &who, consequence.as_ref().map(|(k, w)| (*k, w.as_str())))?;
+        let place = format!("the person's own {}", b.name);
+        let line = |t: &Value| format!("{}: {} ({})", b.tab_id(&t["id"]), s(t, "title"), s(t, "url"));
+        let mut out = Out::default();
+        out.text = match tool {
+            "browser_tabs" => {
+                let tabs = b.ask("tabs", json!({})).await?;
+                let tabs: Vec<String> = tabs
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(|t| format!("{}{}", line(t), if t["active"] == true { " (in front)" } else { "" }))
+                    .collect();
+                untrusted::wrap(&format!("the tabs of {place}"), &tabs.join("\n"))
+            }
+            "browser_open" => {
+                let t = b.ask("open", json!({ "url": s(input, "url") })).await?;
+                untrusted::wrap(&place, &format!("opened {}", line(&t)))
+            }
+            "browser_navigate" => {
+                let t = b.ask("navigate", json!({ "tab": tab, "url": s(input, "url") })).await?;
+                untrusted::wrap(&place, &format!("now shows {}", line(&t)))
+            }
+            "browser_close" => {
+                b.ask("close", json!({ "tab": tab })).await?;
+                format!("closed {id}")
+            }
+            "browser_read" => {
+                let v = b.ask("read", json!({ "tab": tab })).await?;
+                untrusted::wrap(&format!("the web page {:?} ({})", s(&v, "title"), s(&v, "url")), &page_text(&v))
+            }
+            "browser_click" => {
+                b.ask("click", json!({ "tab": tab, "element": s(input, "element") })).await?;
+                format!("clicked element {}", s(input, "element"))
+            }
+            "browser_fill" => {
+                let q = json!({ "tab": tab, "element": s(input, "element"), "text": s(input, "text") });
+                out.before = Some(b.ask("fill", q).await?.as_str().unwrap_or("").to_owned());
+                format!("filled element {}", s(input, "element"))
+            }
+            "browser_type" => {
+                b.ask("type", json!({ "tab": tab, "text": s(input, "text") })).await?;
+                "typed the text where the focus is".into()
+            }
+            "browser_key" => {
+                b.ask("key", json!({ "tab": tab, "keys": s(input, "keys") })).await?;
+                format!("pressed {}", s(input, "keys"))
+            }
+            "browser_screenshot" => {
+                return Err(Fail::Error(anyhow::anyhow!("there are no pictures of this browser: use browser_read")));
+            }
+            other => return Err(Fail::Error(anyhow::anyhow!("there is no tool called {other}"))),
+        };
+        Ok((who, out))
+    }
+
     async fn browser(&self, st: &mut State, ctx: &Ctx, tool: &str, input: &Value) -> R<(AppRef, Out)> {
         let who = self.chrome_app()?;
         if !self.switched_on() {
@@ -892,6 +1037,20 @@ pub fn page_text(v: &Value) -> String {
     text
 }
 
+fn config_home() -> Option<PathBuf> {
+    std::env::var_os("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .or_else(|| Some(PathBuf::from(std::env::var_os("HOME")?).join(".config")))
+}
+
+/// Every app in Applications: its id and its name.
+fn installed_apps() -> Vec<(String, String)> {
+    let apps = std::fs::read_dir("/Applications").into_iter().flatten().flatten();
+    apps.filter_map(|e| iliada_bundle::Bundle::open(e.path()).ok())
+        .map(|b| (b.info.id.as_str().to_owned(), b.info.name))
+        .collect()
+}
+
 /// Google Chrome (or Chromium) in Applications.
 fn find_chrome() -> Option<iliada_bundle::Bundle> {
     let mut found: Vec<iliada_bundle::Bundle> = std::fs::read_dir("/Applications")
@@ -970,6 +1129,7 @@ mod tests {
             chrome,
             banner: None,
             a11y_map: Some(dir.join("a11y")),
+            browsers: None,
         })
     }
 

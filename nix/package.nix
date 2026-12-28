@@ -38,6 +38,8 @@ rustPlatform.buildRustPackage {
 
   postInstall = ''
     install -Dm644 -t $out/share/iliada/intents nix/intents/*.toml
+    # Homer's extension for Chrome (scripts/pack-extension.mjs).
+    install -Dm644 -t $out/share/iliada crates/iliada-control/extension/homer.crx
   '';
 
   meta = {

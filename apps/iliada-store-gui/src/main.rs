@@ -339,12 +339,6 @@ fn popularity(id: &str) -> usize {
     POPULAR.iter().position(|p| *p == id).unwrap_or(POPULAR.len())
 }
 
-/// Apps whose makers don't let them be shared (Google Chrome): offered on
-/// the processors they're made for.
-fn makers() -> impl Iterator<Item = &'static translate::FromMaker> {
-    translate::FROM_MAKER.iter().filter(|_| std::env::consts::ARCH == "x86_64")
-}
-
 /// A calm empty tile where an app's icon goes while it loads (not a generic
 /// icon, which reads as something else, like a settings gear).
 fn icon_placeholder<'a>() -> Element<'a, Message> {
@@ -556,7 +550,7 @@ impl App {
                 found = true;
             }
         }
-        for m in makers().filter(|m| {
+        for m in translate::makers().filter(|m| {
             m.name.to_lowercase().contains(&needle)
                 || m.names.iter().any(|n| n.contains(&needle))
                 || words::called("google-chrome", &needle)
@@ -1025,7 +1019,7 @@ impl cosmic::Application for App {
                     apps.sort_by_key(|a| popularity(&a.id));
                 }
                 // Apps from their makers (Google Chrome): with the browsers.
-                let from_makers: Vec<_> = makers()
+                let from_makers: Vec<_> = translate::makers()
                     .filter(|m| match &page {
                         Page::Discover => true,
                         Page::Category(c) => *c == "Internet",
@@ -1040,7 +1034,7 @@ impl cosmic::Application for App {
                         .installed
                         .values()
                         .filter(|i| !catalog.apps.iter().any(|a| a.id == i.id))
-                        .filter(|i| !makers().any(|m| m.name == i.name))
+                        .filter(|i| !translate::makers().any(|m| m.name == i.name))
                         .filter(|i| needle.is_empty() || i.name.to_lowercase().contains(&needle))
                         .collect(),
                     _ => Vec::new(),

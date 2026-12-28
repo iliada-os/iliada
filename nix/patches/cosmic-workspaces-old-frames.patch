@@ -290,11 +290,43 @@ index b9692e0..4ef81eb 100644
 +        assert_eq!(log, ["old frame gone", "next frame"]);
 +    }
 +}
+diff --git a/src/dbus.rs b/src/dbus.rs
+index 349444c..f318722 100644
+--- a/src/dbus.rs
++++ b/src/dbus.rs
+@@ -15,7 +15,9 @@ struct CosmicWorkspaces {
+     event_sender: broadcast::Sender<Event>,
+ }
+ 
+-#[zbus::interface(name = "com.system76.CosmicWorkspaces")]
++// Iliada: one call after the other. Each ran on its own, and a "hide" could
++// overtake the "show" before it.
++#[zbus::interface(name = "com.system76.CosmicWorkspaces", spawn = false)]
+ impl CosmicWorkspaces {
+     fn show(&self) {
+         let _ = self.event_sender.send(Event::Show);
 diff --git a/src/main.rs b/src/main.rs
-index 4ba8e05..4c1d645 100644
+index 4ba8e05..4855f45 100644
 --- a/src/main.rs
 +++ b/src/main.rs
-@@ -243,6 +243,25 @@ impl Toplevels {
+@@ -90,6 +90,7 @@ enum Msg {
+     WaylandEvent(WaylandEvent),
+     Wayland(backend::Event),
+     Close,
++    Opened(SurfaceId),
+     ActivateWorkspace(ExtWorkspaceHandleV1),
+     #[allow(dead_code)]
+     CloseWorkspace(ExtWorkspaceHandleV1),
+@@ -170,6 +171,8 @@ struct Output {
+ #[derive(Debug)]
+ struct LayerSurface {
+     output: wl_output::WlOutput,
++    // Iliada: told to close; see `came_too_late`.
++    closing: bool,
+     // for transitions, would need windows in more than one workspace? But don't capture all of
+     // them all the time every frame.
+ }
+@@ -243,6 +246,33 @@ impl Toplevels {
      }
  }
  
@@ -317,28 +349,76 @@ index 4ba8e05..4c1d645 100644
 +    visible || surfaces == 0
 +}
 +
++/// Whether a surface that has just come to the screen must go again. Making
++/// one takes a step more than closing one, so on a busy computer it can be
++/// told to close before it is there. That did nothing, and the overview then
++/// came and stayed, although the last thing asked for was to close it.
++fn came_too_late(closing: Option<bool>) -> bool {
++    closing == Some(true)
++}
++
  impl App {
      fn create_surface(&mut self, output: wl_output::WlOutput) -> Task<cosmic::Action<Msg>> {
          let id = SurfaceId::unique();
-@@ -286,7 +305,7 @@ impl App {
+@@ -250,6 +280,7 @@ impl App {
+             id,
+             LayerSurface {
+                 output: output.clone(),
++                closing: false,
+             },
+         );
+         cosmic::surface::surface_task::<Msg>(cosmic::surface::action::simple_layer_shell::<Msg>(
+@@ -273,20 +304,25 @@ impl App {
      }
  
+     fn destroy_surface(&mut self, output: &wl_output::WlOutput) -> Task<cosmic::Action<Msg>> {
+-        if let Some((id, _)) = self
++        if let Some((id, surface)) = self
+             .layer_surfaces
+-            .iter()
++            .iter_mut()
+             .find(|(_id, surface)| &surface.output == output)
+         {
+-            let id = *id;
+-            destroy_layer_surface(id)
++            surface.closing = true;
++            destroy_layer_surface(*id)
+         } else {
+             Task::none()
+         }
+     }
+ 
++    /// Iliada: the surfaces that were not told to close.
++    fn open_surfaces(&self) -> usize {
++        self.layer_surfaces.values().filter(|s| !s.closing).count()
++    }
++
      fn toggle(&mut self) -> Task<cosmic::Action<Msg>> {
 -        if self.visible {
-+        if is_open(self.visible, self.layer_surfaces.len()) {
++        if is_open(self.visible, self.open_surfaces()) {
              self.hide()
          } else {
              self.show()
-@@ -294,7 +313,7 @@ impl App {
+@@ -294,7 +330,7 @@ impl App {
      }
  
      fn show(&mut self) -> Task<cosmic::Action<Msg>> {
 -        if !self.visible {
-+        if !is_open(self.visible, self.layer_surfaces.len()) {
++        if !is_open(self.visible, self.open_surfaces()) {
              self.visible = true;
              let outputs = self.outputs.clone();
              let cmd = Task::batch(
-@@ -385,14 +404,16 @@ impl App {
+@@ -355,6 +391,9 @@ impl App {
+         self.visible = false;
+         self.update_capture_filter();
+         self.drag_surface = None;
++        for surface in self.layer_surfaces.values_mut() {
++            surface.closing = true;
++        }
+         Task::batch(
+             self.layer_surfaces
+                 .keys()
+@@ -385,14 +424,16 @@ impl App {
  
          // Drop `CaptureImage` for workspaces and toplevels not matching new
          // filter.
@@ -362,22 +442,57 @@ index 4ba8e05..4c1d645 100644
              }
          }
  
-@@ -618,6 +639,14 @@ impl Application for App {
+@@ -453,9 +494,11 @@ impl App {
+         workspace_handle: ObjectId,
+     ) -> Option<Task<cosmic::Action<Msg>>> {
+         if let Some((cur_window, _)) = self.layer_surfaces.iter().find(|(_, layer_surface)| {
+-            self.workspaces
+-                .for_output(&layer_surface.output)
+-                .any(|w| w.handle().id() == workspace_handle)
++            !layer_surface.closing
++                && self
++                    .workspaces
++                    .for_output(&layer_surface.output)
++                    .any(|w| w.handle().id() == workspace_handle)
+         }) {
+             let active = cosmic::theme::active();
+             let rad = active
+@@ -618,6 +661,12 @@ impl Application for App {
                      }
                      self.sub_ctr += 1;
                      self.rects.retain(|k, _| k.id != id);
 +                    if !self.visible && self.layer_surfaces.is_empty() {
 +                        self.update_capture_filter();
 +                    }
-+                    if self.visible
-+                        && !stays_open(true, self.layer_surfaces.len(), self.outputs.len())
-+                    {
++                    if self.visible && !stays_open(true, self.open_surfaces(), self.outputs.len()) {
 +                        return self.hide();
 +                    }
                  }
                  _ => {}
              },
-@@ -1217,3 +1246,35 @@ pub fn main() -> iced::Result {
+@@ -784,6 +833,11 @@ impl Application for App {
+             Msg::Close => {
+                 return self.hide();
+             }
++            Msg::Opened(id) => {
++                if came_too_late(self.layer_surfaces.get(&id).map(|s| s.closing)) {
++                    return destroy_layer_surface(id);
++                }
++            }
+             Msg::ActivateWorkspace(workspace_handle) => {
+                 if let Some(workspace) = self.workspaces.for_handle(&workspace_handle)
+                     && workspace.is_active()
+@@ -1066,7 +1120,8 @@ impl Application for App {
+     }
+ 
+     fn subscription(&self) -> Subscription<Msg> {
+-        let events = iced::event::listen_with(|evt, _, _| match evt {
++        let events = iced::event::listen_with(|evt, _, id| match evt {
++            iced::Event::Window(iced::window::Event::Opened { .. }) => Some(Msg::Opened(id)),
+             iced::Event::PlatformSpecific(iced::event::PlatformSpecific::Wayland(evt)) => {
+                 if !matches!(evt, WaylandEvent::RequestResize) {
+                     Some(Msg::WaylandEvent(evt))
+@@ -1217,3 +1272,53 @@ pub fn main() -> iced::Result {
          Args::parse(),
      )
  }
@@ -394,6 +509,24 @@ index 4ba8e05..4c1d645 100644
 +        assert!(!is_open(true, 0));
 +        // Closing, its surface about to go: the click opens it again.
 +        assert!(!is_open(false, 1));
++    }
++
++    #[test]
++    fn a_surface_closed_before_it_was_there_goes_when_it_comes() {
++        assert!(came_too_late(Some(true)));
++        assert!(!came_too_late(Some(false)));
++        // Not one of the overview's.
++        assert!(!came_too_late(None));
++        // The one that is about to come and go does not count as open: the
++        // next click opens a new one.
++        let source = include_str!("main.rs");
++        assert!(!source.contains(concat!("is_open(self.visible, ", "self.layer_surfaces")));
++    }
++
++    /// Two calls close to each other came in either order.
++    #[test]
++    fn show_and_hide_come_in_the_order_they_were_asked_for() {
++        assert!(include_str!("dbus.rs").contains("spawn = false"));
 +    }
 +
 +    #[test]

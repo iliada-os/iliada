@@ -120,6 +120,7 @@ async fn homer_reads_fills_types_and_asks_before_sending() {
         chrome: ChromeLaunch::Command { program, args, key: "chrome".into(), name: "Chrome".into() },
         banner: None,
         a11y_map: None,
+        browsers: None,
     });
     let posted = Arc::new(Mutex::new(Vec::new()));
     let url = web(posted.clone()).await;

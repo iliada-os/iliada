@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "Homer for Iliada",
+  "version": "0.1",
+  "description": "Lets Homer, the assistant of your Iliada computer, read and use this browser when you ask him to.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAzAxomefL1y9A5VYSJ3c//reJP5KCQB+KGwbkY/BvkbLcebevUU+cxlmtkWb0ZhnImPFk5Ztz65iXxQDLmuK+RYHlDouJtP9LR5wEtHdlCRxJOWyaW5RgUhg/H5wkY5troptMz2jl+eR8lBqiFrmJV1s+GiPrqaBN7phK+cyYNsHwsQqfacaK7eegql3fAeaCQD15leFwUjbCoCx7DGkmuP1fpo0KfoSsgCOjra5k2oWvxaOobWxsKakACHkylcfRDw0uypKP+OtyGXFtoNaOS3ArQy+TTh/cSjAOGEvWgZ8O0t2L27CcYU2+BmdimODZ6pmO9YMb/l/sFAAaCtTu4QIDAQAB",
+  "minimum_chrome_version": "121",
+  "browser_specific_settings": { "gecko": { "id": "homer@iliada-os.com", "strict_min_version": "128.0" } },
+  "permissions": ["nativeMessaging", "scripting", "tabs", "alarms"],
+  "host_permissions": ["http://*/*", "https://*/*"],
+  "incognito": "not_allowed",
+  "background": { "service_worker": "background.js", "scripts": ["background.js"], "type": "module" }
+}

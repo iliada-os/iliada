@@ -208,6 +208,8 @@ no-apps = No apps are installed yet
 not-asked = Not asked yet
 extra-isolation = Extra isolation
 extra-isolation-desc = Run it in its own virtual machine: stronger isolation, slower start and graphics, no camera yet.
+homer-own-browsing = Homer where you are signed in
+homer-own-browsing-desc = Homer can read and use { $name } as you use it, with your accounts. His extension is added the next time { $name } opens, and removed when you turn this off.
 
 privacy-by-app = By app
 privacy-by-permission = By permission
@@ -230,6 +232,7 @@ folder-read-only = Read only
 folder-not-allowed = Not allowed
 folder-ask-next = Ask next time
 asks-next-time = Asks the next time it opens
+homer-asks-first = Homer asks you first
 reset-permissions-q = Reset your permissions file?
 reset-permissions-body = Your answers are forgotten and every app asks again the next time it opens. The file with the mistake is kept next to it, as permissions.toml.broken.
 permissions-reset = Every app asks again the next time it opens.

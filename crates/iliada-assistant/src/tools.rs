@@ -49,7 +49,7 @@ pub fn all() -> Vec<Tool> {
         },
         Tool {
             name: "search_store",
-            description: "Apps available in agora (name, id, category, summary, whether it uses the internet, whether it is installed, what it may ask for and its worst case if everything were allowed), and, with a query, desktop apps from Debian that are not in agora yet (from: \"debian\"; install_app can build them). Optional query filters by name or summary.",
+            description: "Apps available in agora (name, id, category, summary, whether it uses the internet, whether it is installed, what it may ask for and its worst case if everything were allowed), and, with a query, desktop apps from Debian that are not in agora yet (from: \"debian\"; install_app can build them). A few (Google Chrome) come from their maker's own download; install_app gets them too. Optional query filters by name or summary.",
             schema: obj(json!({ "query": { "type": "string" } }), &[]),
             acts: false,
             full_access: false,
@@ -622,11 +622,19 @@ fn installed_bundles() -> Vec<iliada_bundle::Bundle> {
         .collect()
 }
 
+/// Whether a person who says `said` means the app with this id and name.
+/// Chrome is "Google Chrome", though Chromium is another app.
+fn is_named(id: &str, name: &str, said: &str) -> bool {
+    let said = said.trim();
+    id == said
+        || name.to_lowercase() == said.to_lowercase()
+        || iliada_store::translate::from_maker(said).is_some_and(|m| m.name == name)
+}
+
 fn find_installed(app: &str) -> Result<iliada_bundle::Bundle> {
-    let needle = app.to_lowercase();
     installed_bundles()
         .into_iter()
-        .find(|b| b.info.id.as_str() == app || b.info.name.to_lowercase() == needle)
+        .find(|b| is_named(b.info.id.as_str(), &b.info.name, app))
         .with_context(|| format!("{app:?} is not installed"))
 }
 
@@ -926,6 +934,15 @@ pub async fn run_in(store: &Store, name: &str, input: &Value, cwd: Option<&std::
                     v
                 })
                 .collect();
+            // Not in agora's list (its maker allows no copies), but offered there too.
+            found.extend(
+                iliada_store::translate::makers()
+                    .filter(|m| q.is_empty() || iliada_store::translate::is_looked_for(m, &q))
+                    .map(|m| {
+                        let version = installed.values().find(|i| i.name == m.name).map(|i| i.version.clone());
+                        json!({ "name": m.name, "from": "its maker's download", "installed": version })
+                    }),
+            );
             if !q.is_empty() {
                 let debian = iliada_store::translate::debian_apps();
                 found.extend(
@@ -954,12 +971,25 @@ pub async fn run_in(store: &Store, name: &str, input: &Value, cwd: Option<&std::
                 let path = store.install(entry, &|_, _| {}).await?;
                 return Ok(json!({ "installed": entry.name, "path": path }).to_string());
             }
+            let list = StoreConfig::from_env()?.app_list.unwrap_or_else(|| "/etc/iliada/apps.toml".into());
+            // Google Chrome: downloaded from its maker, as agora does.
+            if let Some(m) = iliada_store::translate::from_maker(app) {
+                anyhow::ensure!(
+                    iliada_store::translate::makers().any(|x| x.url == m.url),
+                    "{} is not made for this computer's processor",
+                    m.name
+                );
+                let again = !iliada_store::translate::request_url(&list, m.url)?;
+                iliada_store::translate::wait_url(m.url, again, std::time::Duration::from_secs(30 * 60), &|_| {})
+                    .await
+                    .with_context(|| format!("{} could not be installed", m.name))?;
+                return Ok(json!({ "installed": m.name, "from": "its maker's download" }).to_string());
+            }
             // Not in agora: Debian's package, built on this computer.
             let debian = iliada_store::translate::debian_apps();
             let d = iliada_store::translate::find(&debian, app)
                 .with_context(|| format!("there is no app called {app:?} in agora or in Debian"))?
                 .clone();
-            let list = StoreConfig::from_env()?.app_list.unwrap_or_else(|| "/etc/iliada/apps.toml".into());
             let again = !iliada_store::translate::request(&list, &d.package)?;
             match iliada_store::translate::wait(&d.package, again, std::time::Duration::from_secs(10 * 60), &|_| {})
                 .await
@@ -1400,6 +1430,14 @@ mod tests {
         for c in ["org.gnome.Calculator", "gnome-calculator", "org.debian.gnome-calculator"] {
             assert!(classes.iter().any(|x| x == c), "{c} in {classes:?}");
         }
+    }
+
+    #[test]
+    fn an_app_is_known_by_the_name_people_say() {
+        let chrome = |said| is_named("org.debian.google-chrome-stable", "Google Chrome", said);
+        assert!(chrome("Chrome") && chrome("google chrome") && chrome("org.debian.google-chrome-stable"));
+        assert!(!chrome("Chromium") && !chrome("Firefox"));
+        assert!(!is_named("org.debian.chromium", "Chromium", "Chrome"));
     }
 
     #[test]
