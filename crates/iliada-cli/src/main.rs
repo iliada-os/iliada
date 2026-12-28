@@ -885,10 +885,12 @@ fn install_notice(done: &[String], failed: &[String], greek: bool) -> (String, S
 /// An app whose licence keeps it out of agora: this computer downloads
 /// it from its maker and makes it into a sandboxed app (and keeps it updated).
 async fn build_from_maker(m: &translate::FromMaker) -> Result<()> {
-    let list = StoreConfig::from_env()?.app_list.unwrap_or_else(|| "/etc/iliada/apps.toml".into());
-    let again = !translate::request_url(&list, m.url)?;
+    let store = StoreConfig::from_env()?;
+    let list = store.app_list.unwrap_or_else(|| "/etc/iliada/apps.toml".into());
     let name = m.name;
-    let r = translate::wait_url(m.url, again, std::time::Duration::from_secs(30 * 60), &move |state| match state {
+    let from = translate::BuiltFrom::Url(m.url);
+    let limit = std::time::Duration::from_secs(30 * 60);
+    let r = translate::install(&store.apps_dir, &list, from, limit, &move |state| match state {
         translate::BuildState::Queued => eprintln!("Waiting to download {name}…"),
         translate::BuildState::Building => eprintln!("Downloading {name} from its maker and setting it up…"),
         _ => {}
@@ -921,10 +923,12 @@ async fn build_from_debian(app: &translate::DebianApp, yes: bool) -> Result<()> 
             return Ok(());
         }
     }
-    let list = StoreConfig::from_env()?.app_list.unwrap_or_else(|| "/etc/iliada/apps.toml".into());
-    let again = !translate::request(&list, &app.package)?;
+    let store = StoreConfig::from_env()?;
+    let list = store.app_list.unwrap_or_else(|| "/etc/iliada/apps.toml".into());
     let name = app.name.clone();
-    let r = translate::wait(&app.package, again, std::time::Duration::from_secs(30 * 60), &move |state| match state {
+    let from = translate::BuiltFrom::Debian(&app.package);
+    let limit = std::time::Duration::from_secs(30 * 60);
+    let r = translate::install(&store.apps_dir, &list, from, limit, &move |state| match state {
         translate::BuildState::Queued => eprintln!("Waiting to build {name}…"),
         translate::BuildState::Building => eprintln!("Building {name} (this takes a minute or two)…"),
         _ => {}

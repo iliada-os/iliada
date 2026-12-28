@@ -113,6 +113,10 @@
 - Removing an app while it asks for a permission takes its question away too.
 - On computers without a graphics chip, most virtual machines among them, the
   bar's menus are solid. The windows behind them showed through the text.
+- An app you removed and install again is installed again. Google Chrome, and
+  apps built from Debian's packages, were called installed when they were not,
+  or kept you waiting for half an hour. A removed Chrome no longer comes back
+  with its next update either.
 - Opening Notifications closes the menu that was open in the bar. It stayed
   behind the panel.
 

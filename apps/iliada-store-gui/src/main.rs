@@ -291,6 +291,16 @@ async fn windows() -> usize {
     out.map_or(0, |o| iliada_types::toplevel::parse_lswt(&String::from_utf8_lossy(&o.stdout)).len())
 }
 
+/// An app that agora has no copy of, built on this computer.
+async fn build(from: translate::BuiltFrom<'_>) -> Result<(), String> {
+    let r = async {
+        let cfg = StoreConfig::from_env()?;
+        let list = cfg.app_list.unwrap_or_else(|| "/etc/iliada/apps.toml".into());
+        translate::install(&cfg.apps_dir, &list, from, Duration::from_secs(30 * 60), &|_| {}).await
+    };
+    r.await.map_err(|e| format!("{e:#}"))
+}
+
 /// Starts an app and waits until its window is there, it ends, or it takes
 /// too long.
 async fn open_app(path: &std::path::Path) -> Result<(), String> {
@@ -851,39 +861,17 @@ impl cosmic::Application for App {
                 self.installed = self.store.installed();
             }
             Message::FromMaker(url) => {
-                let list = StoreConfig::from_env()
-                    .ok()
-                    .and_then(|c| c.app_list)
-                    .unwrap_or_else(|| "/etc/iliada/apps.toml".into());
-                let again = match translate::request_url(&list, url) {
-                    Ok(new) => !new,
-                    Err(e) => {
-                        self.status.insert(url.to_owned(), Status::Failed(format!("{e:#}")));
-                        return Task::none();
-                    }
-                };
                 self.status.insert(url.to_owned(), Status::Working(fl!("downloading-setting-up")));
                 return cosmic::task::future(async move {
-                    let r = translate::wait_url(url, again, Duration::from_secs(30 * 60), &|_| {}).await;
-                    Message::Built(url.to_owned(), r.map_err(|e| format!("{e:#}")))
+                    let r = build(translate::BuiltFrom::Url(url)).await;
+                    Message::Built(url.to_owned(), r)
                 });
             }
             Message::Build(package) => {
-                let list = StoreConfig::from_env()
-                    .ok()
-                    .and_then(|c| c.app_list)
-                    .unwrap_or_else(|| "/etc/iliada/apps.toml".into());
-                let again = match translate::request(&list, &package) {
-                    Ok(new) => !new,
-                    Err(e) => {
-                        self.status.insert(package, Status::Failed(format!("{e:#}")));
-                        return Task::none();
-                    }
-                };
                 self.status.insert(package.clone(), Status::Working(fl!("building")));
                 return cosmic::task::future(async move {
-                    let r = translate::wait(&package, again, Duration::from_secs(30 * 60), &|_| {}).await;
-                    Message::Built(package, r.map_err(|e| format!("{e:#}")))
+                    let r = build(translate::BuiltFrom::Debian(&package)).await;
+                    Message::Built(package, r)
                 });
             }
             Message::Built(package, r) => {

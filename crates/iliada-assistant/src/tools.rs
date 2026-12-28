@@ -1006,8 +1006,9 @@ pub async fn run_in(store: &Store, name: &str, input: &Value, cwd: Option<&std::
                     "{} is not made for this computer's processor",
                     m.name
                 );
-                let again = !iliada_store::translate::request_url(&list, m.url)?;
-                iliada_store::translate::wait_url(m.url, again, std::time::Duration::from_secs(30 * 60), &|_| {})
+                let from = iliada_store::translate::BuiltFrom::Url(m.url);
+                let limit = std::time::Duration::from_secs(30 * 60);
+                iliada_store::translate::install(store.apps_dir(), &list, from, limit, &|_| {})
                     .await
                     .with_context(|| format!("{} could not be installed", m.name))?;
                 return Ok(json!({ "installed": m.name, "from": "its maker's download" }).to_string());
@@ -1017,10 +1018,9 @@ pub async fn run_in(store: &Store, name: &str, input: &Value, cwd: Option<&std::
             let d = iliada_store::translate::find(&debian, app)
                 .with_context(|| format!("there is no app called {app:?} in agora or in Debian"))?
                 .clone();
-            let again = !iliada_store::translate::request(&list, &d.package)?;
-            match iliada_store::translate::wait(&d.package, again, std::time::Duration::from_secs(10 * 60), &|_| {})
-                .await
-            {
+            let from = iliada_store::translate::BuiltFrom::Debian(&d.package);
+            let limit = std::time::Duration::from_secs(10 * 60);
+            match iliada_store::translate::install(store.apps_dir(), &list, from, limit, &|_| {}).await {
                 Ok(()) => json!({ "installed": d.name, "built_from_debian": d.package }),
                 Err(e) => anyhow::bail!("{} could not be built from Debian's package: {e:#}", d.name),
             }

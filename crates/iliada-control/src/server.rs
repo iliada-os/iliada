@@ -821,7 +821,7 @@ impl Server {
                 .find(|b| b.is_called(wanted) || mine.as_ref().is_some_and(|(id, _)| b.app == *id))
                 .or_else(|| all.first().filter(|_| wanted == everyday::MINE));
             let Some(b) = b.cloned() else {
-                let (id, name) = mine.ok_or_else(|| Fail::Refuse(everyday::NOT_THERE.into()))?;
+                let (id, name) = mine.ok_or_else(|| Fail::Refuse(everyday::not_there(wanted)))?;
                 if !everyday::can_be_added(&id) {
                     return Err(Fail::Refuse(everyday::cannot_get_it(&name)));
                 }

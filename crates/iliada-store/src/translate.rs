@@ -13,8 +13,10 @@ use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
 use iliada_applist::value;
+use iliada_bundle::Bundle;
 use iliada_catalog::AppEntry;
 pub use iliada_ingest::appstream::DebianApp;
+use iliada_ingest::serve::key_of_debian;
 pub use iliada_ingest::serve::{BuildState, BuildStatus};
 
 /// The translator's cache folder (its app list and statuses are readable by
@@ -124,13 +126,9 @@ pub fn search<'a>(apps: &'a [DebianApp], word: &str) -> Vec<&'a DebianApp> {
     hits.into_iter().map(|(_, a)| a).collect()
 }
 
-fn key(package: &str) -> String {
-    format!("debian:{package}")
-}
-
 /// Where building `package` stands (`None`: never asked for).
 pub fn status(package: &str) -> Option<BuildStatus> {
-    iliada_ingest::serve::read_status(&cache_dir()).remove(&key(package))
+    iliada_ingest::serve::read_status(&cache_dir()).remove(&key_of_debian(package))
 }
 
 /// Asks the translator to build `package`: adds it to the app list.
@@ -151,7 +149,7 @@ pub fn request(app_list: &Path, package: &str) -> Result<bool> {
         Ok(true)
     })?;
     if !new {
-        try_again_if_failed(app_list, &key(package))?;
+        try_again_if_failed(app_list, &key_of_debian(package))?;
     }
     Ok(new)
 }
@@ -224,17 +222,97 @@ pub fn request_url(app_list: &Path, url: &str) -> Result<bool> {
     Ok(new)
 }
 
-/// Waits until `package` is built (or fails), reporting each new state.
-/// Gives up after `limit`. `again`: it was asked for before (what
-/// [`request`] returned `false` for), so it may be built or building
-/// already.
-pub async fn wait(package: &str, again: bool, limit: Duration, on_state: &(dyn Fn(BuildState) + Sync)) -> Result<()> {
-    wait_key(&key(package), again, limit, on_state).await
+/// Where an app comes from that this computer builds.
+#[derive(Debug, Clone, Copy)]
+pub enum BuiltFrom<'a> {
+    /// Its maker's own download.
+    Url(&'a str),
+    /// Debian's package.
+    Debian(&'a str),
 }
 
-/// The same for an app built from its maker's download.
-pub async fn wait_url(url: &str, again: bool, limit: Duration, on_state: &(dyn Fn(BuildState) + Sync)) -> Result<()> {
-    wait_key(url, again, limit, on_state).await
+impl BuiltFrom<'_> {
+    fn key(self) -> String {
+        match self {
+            BuiltFrom::Url(url) => url.to_owned(),
+            BuiltFrom::Debian(package) => key_of_debian(package),
+        }
+    }
+
+    /// Whether the app is in the folder `apps` now.
+    fn is_in(self, apps: &Path) -> bool {
+        let id = match self {
+            BuiltFrom::Url(_) => None,
+            BuiltFrom::Debian(package) => {
+                let mut entry = iliada_applist::Table::new();
+                entry["debian"] = value(package);
+                iliada_applist::entry_id(&entry)
+            }
+        };
+        let all = std::fs::read_dir(apps).into_iter().flatten().flatten().map(|e| e.path());
+        all.filter(|p| p.extension().is_some_and(|x| x == "app")).filter_map(|p| Bundle::open(p).ok()).any(|b| {
+            match self {
+                BuiltFrom::Url(url) => b.provenance.is_some_and(|p| p.source.url == url),
+                BuiltFrom::Debian(_) => id.as_deref() == Some(b.info.id.as_str()),
+            }
+        })
+    }
+
+    fn ask(self, app_list: &Path) -> Result<bool> {
+        match self {
+            BuiltFrom::Url(url) => request_url(app_list, url),
+            BuiltFrom::Debian(package) => request(app_list, package),
+        }
+    }
+
+    fn take_off(self, app_list: &Path) -> Result<bool> {
+        let (field, from) = match self {
+            BuiltFrom::Url(url) => ("url", url),
+            BuiltFrom::Debian(package) => ("debian", package),
+        };
+        iliada_applist::edit(app_list, |aot| {
+            let before = aot.len();
+            aot.retain(|t| t.get(field).and_then(|v| v.as_str()) != Some(from));
+            Ok(aot.len() != before)
+        })
+    }
+}
+
+/// Has the translator build an app, and returns when it is in `apps`.
+///
+/// Built before is not enough: it may have gone to the Trash since. Then it
+/// is taken off the list until the translator has forgotten it, and asked
+/// for again.
+pub async fn install(
+    apps: &Path,
+    app_list: &Path,
+    from: BuiltFrom<'_>,
+    limit: Duration,
+    on_state: &(dyn Fn(BuildState) + Sync),
+) -> Result<()> {
+    if from.is_in(apps) {
+        return Ok(());
+    }
+    let key = from.key();
+    let now = || iliada_ingest::serve::read_status(&cache_dir()).remove(&key);
+    let mut new = from.ask(app_list)?;
+    if !new && was_removed(now().as_ref()) {
+        from.take_off(app_list)?;
+        // iliada-appd takes the removed app off the list too, within two
+        // seconds: not the new entry.
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        let start = std::time::Instant::now();
+        while now().is_some() && start.elapsed() < Duration::from_secs(60) {
+            tokio::time::sleep(Duration::from_millis(500)).await;
+        }
+        new = from.ask(app_list)?;
+    }
+    wait_key(&key, !new, limit, on_state).await
+}
+
+/// Whether an app that is not there now had been built.
+fn was_removed(status: Option<&BuildStatus>) -> bool {
+    status.is_some_and(|s| s.state == BuildState::Installed)
 }
 
 async fn wait_key(key: &str, again: bool, limit: Duration, on_state: &(dyn Fn(BuildState) + Sync)) -> Result<()> {
@@ -394,6 +472,62 @@ mod tests {
         std::fs::remove_file(&p).unwrap();
         assert!(text.starts_with("# my apps"));
         assert_eq!(text.matches("debian = \"krita\"").count(), 1);
+    }
+
+    #[test]
+    fn an_app_counts_as_installed_only_while_it_is_there() {
+        use iliada_bundle::{BundleLayout, Permissions, Provenance, SourceRecord};
+        let d = tempfile::tempdir().unwrap();
+        let url = "https://dl.example.org/browser_current_amd64.deb";
+        let (maker, debian) = (BuiltFrom::Url(url), BuiltFrom::Debian("browser"));
+        assert!(!maker.is_in(d.path()) && !debian.is_in(d.path()));
+
+        let l = BundleLayout::in_dir(d.path(), "Browser");
+        l.create_dirs().unwrap();
+        std::fs::write(l.executables().join("x"), "").unwrap();
+        let info = iliada_bundle::Info {
+            id: iliada_types::AppId::new("org.debian.browser").unwrap(),
+            name: "Browser".into(),
+            version: "1".into(),
+            executable: "x".into(),
+            entry: None,
+            args: vec![],
+            env: Default::default(),
+            icon: None,
+            runtime: "iliada-base-1".into(),
+            isolation: iliada_bundle::IsolationTier::Namespace,
+            network: false,
+            categories: vec![],
+            mime_types: vec![],
+            search: None,
+        };
+        let from = Provenance {
+            generator: "t".into(),
+            created_at: 0,
+            source: SourceRecord { url: url.into(), sha256: "0".into(), format: "deb".into() },
+            packages: vec![],
+            libraries: vec![],
+        };
+        Bundle::write_manifests(&l, &info, &Permissions::default(), Some(&from)).unwrap();
+        assert!(maker.is_in(d.path()) && debian.is_in(d.path()));
+        assert!(
+            !BuiltFrom::Url("https://example.org/x.deb").is_in(d.path()) && !BuiltFrom::Debian("x").is_in(d.path())
+        );
+
+        // Not there, and built before: it was removed.
+        let st = |state| BuildStatus { state, error: None, time: 1 };
+        assert!(was_removed(Some(&st(BuildState::Installed))));
+        assert!(!was_removed(Some(&st(BuildState::Building))) && !was_removed(None));
+
+        // Its entries go, the others stay.
+        let list = d.path().join("apps.toml");
+        let entry = format!("[[watch]]\nurl = \"{url}\"\n");
+        std::fs::write(&list, format!("{entry}{entry}id = \"org.debian.browser\"\n[[watch]]\ndebian = \"jq\"\n"))
+            .unwrap();
+        assert!(!maker.ask(&list).unwrap_or(false), "it is on the list");
+        assert!(maker.take_off(&list).unwrap() && !maker.take_off(&list).unwrap());
+        assert!(std::fs::read_to_string(&list).unwrap().contains("jq"));
+        assert!(maker.ask(&list).unwrap() && !debian.take_off(&list).unwrap());
     }
 
     #[test]

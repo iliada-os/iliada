@@ -35,9 +35,14 @@ pub fn is_key(key: &str) -> bool {
 /// How a tool asks for the person's own browser, whichever it is.
 pub const MINE: &str = "mine";
 
-/// Said when none is there.
-pub const NOT_THERE: &str = "The person's own browser is not open, or does not have the \"Homer for Iliada\" \
-extension yet. Use Homer's own window (leave out browser), or ask the person to open their browser and add it.";
+/// Said when the one asked for, or any at all, is not installed.
+pub fn not_there(wanted: &str) -> String {
+    let which = if wanted == MINE { "no browser".to_owned() } else { format!("no browser called {wanted:?}") };
+    format!(
+        "There is {which} in Applications. Use Homer's own window (leave out browser), or offer to install one \
+         (install_app)."
+    )
+}
 
 /// Said when the person has just let Homer use a browser that has not got the
 /// extension yet: it gets it when it starts.
@@ -406,6 +411,8 @@ mod tests {
         assert_eq!(of(3, MINE, &[], None).as_deref(), Some(chrome));
         assert_eq!(of(2, MINE, &[], None).as_deref(), Some(chromium));
         assert_eq!(of(0, MINE, &[], None), None);
+        assert!(not_there(MINE).starts_with("There is no browser in Applications"));
+        assert!(not_there("Brave").contains("\"Brave\""));
         // Chrome is there and never used: the open one is meant.
         let windows = ["org.iliada.Setup", "iliada-org.debian.chromium", "iliada-org.mozilla.firefox"];
         assert_eq!(of(3, MINE, &windows, Some("iliada-org.debian.google-chrome.desktop")).as_deref(), Some(chromium));

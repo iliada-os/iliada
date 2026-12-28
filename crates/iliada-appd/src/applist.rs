@@ -3,6 +3,8 @@
 //! * A bundle that appears in /Applications (drag-and-drop, dropped package,
 //!   translation) gets an entry, with its source when one is known, so that a
 //!   restore on another computer can reinstall it.
+//! * One that was asked for by its address has an entry already; it gets the
+//!   app's id, so that there is one entry and it can be found again.
 //! * A bundle that *this machine had* and that is now gone (dragged to the
 //!   Trash) loses its entry. Entries for apps never installed here (e.g. just
 //!   restored from a backup and still being installed) are left alone.
@@ -60,6 +62,11 @@ fn installed(apps: &Path) -> Vec<Installed> {
     v
 }
 
+/// The address an entry installs its app from.
+fn address(t: &Table) -> Option<String> {
+    t.get("url").and_then(|u| u.as_str()).map(str::to_owned)
+}
+
 pub fn sync_list(apps: &Path, list: &Path, seen_file: &Path) -> Result<ListReport> {
     let seen: BTreeSet<String> =
         fs::read(seen_file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
@@ -70,19 +77,32 @@ pub fn sync_list(apps: &Path, list: &Path, seen_file: &Path) -> Result<ListRepor
     iliada_applist::edit(list, |aot| {
         // Uninstalled here: was seen on this machine, is gone now.
         let gone: BTreeSet<&String> = seen.difference(&now_ids).collect();
+        let mut addresses = BTreeSet::new();
         let mut i = 0;
         while i < aot.len() {
             match aot.get(i).and_then(entry_id) {
                 Some(id) if gone.contains(&id) => {
+                    addresses.extend(aot.get(i).and_then(address));
                     aot.remove(i);
                     report.removed.push(id);
                 }
                 _ => i += 1,
             }
         }
+        // Earlier versions kept a second entry without an id for the same
+        // address: the app would have come back with its next update.
+        aot.retain(|t| entry_id(t).is_some() || address(t).is_none_or(|a| !addresses.contains(&a)));
         // Installed here but not listed: record it.
         let listed: BTreeSet<String> = aot.iter().filter_map(entry_id).collect();
         for app in now.iter().filter(|a| !listed.contains(&a.id)) {
+            let asked_for =
+                aot.iter_mut().find(|t| app.url.is_some() && entry_id(t).is_none() && address(t) == app.url);
+            if let Some(t) = asked_for {
+                t["id"] = value(app.id.as_str());
+                t["name"] = value(app.name.as_str());
+                report.added.push(app.id.clone());
+                continue;
+            }
             let mut t = Table::new();
             match (&app.debian, &app.url) {
                 (Some(d), _) => t["debian"] = value(d.as_str()),
@@ -185,5 +205,35 @@ mod tests {
 
         // Idempotent.
         assert_eq!(sync_list(&apps, &list, &seen).unwrap(), ListReport::default());
+    }
+
+    #[test]
+    fn an_app_from_its_makers_address_has_one_entry_and_leaves_with_it() {
+        let d = tempfile::tempdir().unwrap();
+        let (apps, list, seen) =
+            (d.path().join("Applications"), d.path().join("apps.toml"), d.path().join("seen.json"));
+        fs::create_dir_all(&apps).unwrap();
+        let url = "https://dl.example.org/browser_current_amd64.deb";
+        let entry = format!("[[watch]]\nurl = \"{url}\"\n");
+        let other = "[[watch]]\nurl = \"https://example.org/other.deb\"\n";
+        fs::write(&list, format!("{entry}\n{other}")).unwrap();
+        let entries = || fs::read_to_string(&list).unwrap().matches(url).count();
+
+        let app = bundle(&apps, "Browser", "browser", url);
+        assert_eq!(sync_list(&apps, &list, &seen).unwrap().added, ["org.debian.browser"]);
+        assert_eq!(entries(), 1, "the entry that asked for it is its entry");
+        assert_eq!(sync_list(&apps, &list, &seen).unwrap(), ListReport::default());
+
+        fs::remove_dir_all(&app).unwrap();
+        assert_eq!(sync_list(&apps, &list, &seen).unwrap().removed, ["org.debian.browser"]);
+        assert_eq!(entries(), 0, "nothing is left that would bring it back");
+        assert!(fs::read_to_string(&list).unwrap().contains("other.deb"), "one still to be installed stays");
+
+        // A list written by an earlier version: two entries, one without an id.
+        fs::write(&list, format!("{entry}\n{entry}id = \"org.debian.browser\"\n\n{other}")).unwrap();
+        fs::write(&seen, "[\"org.debian.browser\"]").unwrap();
+        sync_list(&apps, &list, &seen).unwrap();
+        assert_eq!(entries(), 0);
+        assert!(fs::read_to_string(&list).unwrap().contains("other.deb"));
     }
 }
