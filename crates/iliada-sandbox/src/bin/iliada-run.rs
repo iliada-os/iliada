@@ -133,10 +133,39 @@ fn ask(bundle: &Bundle, key: Key, purpose: &str) -> Option<bool> {
     if let Some(icon) = &bundle.info.icon {
         cmd.arg("--icon").arg(bundle.layout.contents().join(icon));
     }
-    match cmd.status().ok()?.code() {
+    let mut window = cmd.spawn().ok()?;
+    let Some(answer) = answer_while(&mut window, || bundle.layout.root().exists()) else {
+        // Removed while it asked: nothing is left to open.
+        std::process::exit(0);
+    };
+    match answer.ok()?.code() {
         Some(0) => Some(true),
         Some(1) => Some(false),
         _ => None,
+    }
+}
+
+/// Waits for the question's answer. `None`: the app went to the Trash
+/// meanwhile, and its question was closed. An update puts the new app in the
+/// old one's place, so it has to be missing for a moment to count as gone.
+fn answer_while(
+    window: &mut std::process::Child,
+    there: impl Fn() -> bool,
+) -> Option<std::io::Result<std::process::ExitStatus>> {
+    let mut missing = 0;
+    loop {
+        match window.try_wait() {
+            Ok(None) => {}
+            Ok(Some(status)) => return Some(Ok(status)),
+            Err(e) => return Some(Err(e)),
+        }
+        missing = if there() { 0 } else { missing + 1 };
+        if missing > 5 {
+            let _ = window.kill();
+            let _ = window.wait();
+            return None;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
     }
 }
 
@@ -462,6 +491,22 @@ async fn main() -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_question_goes_away_with_its_app() {
+        let start = |script: &str| std::process::Command::new("sh").args(["-c", script]).spawn().unwrap();
+        // Answered.
+        let answer = answer_while(&mut start("exit 1"), || true).unwrap().unwrap();
+        assert_eq!(answer.code(), Some(1));
+        // Removed: the question is closed, long before it would end.
+        let mut window = start("exec sleep 60");
+        assert!(answer_while(&mut window, || false).is_none());
+        assert!(window.try_wait().unwrap().is_some());
+        // Only being updated: missing for a moment.
+        let looks = std::cell::Cell::new(0);
+        let there = || looks.replace(looks.get() + 1) != 1;
+        assert!(answer_while(&mut start("sleep 1"), there).is_some());
+    }
 
     #[test]
     fn opened_files_get_the_names_the_app_knows() {

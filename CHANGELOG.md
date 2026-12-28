@@ -96,6 +96,9 @@
   permission, and the question goes away when the app that asked is gone.
 - Workspaces no longer stays open when you open and close it quickly on a busy
   computer.
+- Homer can install Google Chrome when you ask him to. He said there was no such
+  app.
+- Removing an app while it asks for a permission takes its question away too.
 
 ## 0.2.20 (2026-12-26)
 

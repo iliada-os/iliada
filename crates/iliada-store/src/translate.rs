@@ -187,6 +187,17 @@ pub const FROM_MAKER: &[FromMaker] = &[FromMaker {
     url: "https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb",
 }];
 
+/// Those whose makers have one for this computer's processor.
+pub fn makers() -> impl Iterator<Item = &'static FromMaker> {
+    FROM_MAKER.iter().filter(|_| std::env::consts::ARCH == "x86_64")
+}
+
+/// Whether someone looking for `query` (in small letters) means this app.
+pub fn is_looked_for(app: &FromMaker, query: &str) -> bool {
+    let q = query.trim();
+    !q.is_empty() && (app.name.to_lowercase().contains(q) || app.names.iter().any(|n| n.contains(q)) || q == "browser")
+}
+
 pub fn from_maker(typed: &str) -> Option<&'static FromMaker> {
     let t = typed.trim().to_lowercase();
     FROM_MAKER.iter().find(|a| a.names.contains(&t.as_str()) || a.name.to_lowercase() == t)
@@ -301,6 +312,17 @@ mod tests {
         };
         let left = without_names(vec![app("Text Editor"), app("Calculator"), app("Paint")], &names);
         assert_eq!(left.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(), ["Calculator", "Paint"]);
+    }
+
+    #[test]
+    fn chrome_is_found_by_the_names_people_use() {
+        for typed in ["Google Chrome", "chrome", " Chrome ", "google-chrome"] {
+            assert_eq!(from_maker(typed).map(|m| m.name), Some("Google Chrome"), "{typed}");
+        }
+        assert!(from_maker("Chromium").is_none());
+        let chrome = &FROM_MAKER[0];
+        assert!(["chrome", "google chrome", "goog", "browser"].iter().all(|q| is_looked_for(chrome, q)));
+        assert!(["", "chromium", "calculator"].iter().all(|q| !is_looked_for(chrome, q)));
     }
 
     #[test]
