@@ -23,6 +23,18 @@
   text files and lists, at once and without their windows. Hidden files stay
   out of his reach, nothing is written over, and he asks before he moves
   something to the Trash.
+- Homer knows your contacts and your calendar: "what is Maria's number?",
+  "what is on tomorrow?", "dentist on Friday at 2". They stay on this
+  computer, and come in from a phone's or another calendar's file (.vcf,
+  .ics). A notification comes ten minutes before an event. There is no
+  window for them yet.
+- "Remind me at 17:00 to call mum", "remind me in 20 minutes to check the
+  oven": Homer does it at once, also without an API key. If the computer
+  slept then, he says so when it wakes.
+- Homer knows what day and time it is. "What time is it?", "what's on
+  tomorrow?" and "what is Maria's number?" he answers at once, by himself,
+  in English and Greek.
+- "Open ~/Documents": things open by their path too.
 - Homer can use the browser you use, where you are signed in: "what did the
   bank write me?". He asks once, and Chrome gets his extension the next time
   it opens. He reads pages without taking pictures of them, never sees private
@@ -101,6 +113,12 @@
 - Removing an app while it asks for a permission takes its question away too.
 - On computers without a graphics chip, most virtual machines among them, the
   bar's menus are solid. The windows behind them showed through the text.
+- An app you removed and install again is installed again. Google Chrome, and
+  apps built from Debian's packages, were called installed when they were not,
+  or kept you waiting for half an hour. A removed Chrome no longer comes back
+  with its next update either.
+- Opening Notifications closes the menu that was open in the bar. It stayed
+  behind the panel.
 
 ## 0.2.20 (2026-12-26)
 

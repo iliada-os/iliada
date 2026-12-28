@@ -323,8 +323,25 @@ async fn store() -> Result<Store> {
     Store::new(StoreConfig::from_env()?)
 }
 
+/// `iliada see | head -1`: the reader has what it wanted and is gone. That is
+/// no crash, so nothing is said about one.
+fn stop_quietly_when_nobody_reads() {
+    let others = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        if info.payload().downcast_ref::<String>().is_some_and(|m| nobody_reads(m)) {
+            std::process::exit(0);
+        }
+        others(info);
+    }));
+}
+
+fn nobody_reads(message: &str) -> bool {
+    message.starts_with("failed printing to stdout") && message.contains("os error 32")
+}
+
 #[tokio::main]
 async fn main() -> Result<()> {
+    stop_quietly_when_nobody_reads();
     tracing_subscriber::fmt()
         .with_env_filter(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "warn".into()))
         .with_writer(std::io::stderr)
@@ -868,10 +885,12 @@ fn install_notice(done: &[String], failed: &[String], greek: bool) -> (String, S
 /// An app whose licence keeps it out of agora: this computer downloads
 /// it from its maker and makes it into a sandboxed app (and keeps it updated).
 async fn build_from_maker(m: &translate::FromMaker) -> Result<()> {
-    let list = StoreConfig::from_env()?.app_list.unwrap_or_else(|| "/etc/iliada/apps.toml".into());
-    let again = !translate::request_url(&list, m.url)?;
+    let store = StoreConfig::from_env()?;
+    let list = store.app_list.unwrap_or_else(|| "/etc/iliada/apps.toml".into());
     let name = m.name;
-    let r = translate::wait_url(m.url, again, std::time::Duration::from_secs(30 * 60), &move |state| match state {
+    let from = translate::BuiltFrom::Url(m.url);
+    let limit = std::time::Duration::from_secs(30 * 60);
+    let r = translate::install(&store.apps_dir, &list, from, limit, &move |state| match state {
         translate::BuildState::Queued => eprintln!("Waiting to download {name}…"),
         translate::BuildState::Building => eprintln!("Downloading {name} from its maker and setting it up…"),
         _ => {}
@@ -904,10 +923,12 @@ async fn build_from_debian(app: &translate::DebianApp, yes: bool) -> Result<()> 
             return Ok(());
         }
     }
-    let list = StoreConfig::from_env()?.app_list.unwrap_or_else(|| "/etc/iliada/apps.toml".into());
-    let again = !translate::request(&list, &app.package)?;
+    let store = StoreConfig::from_env()?;
+    let list = store.app_list.unwrap_or_else(|| "/etc/iliada/apps.toml".into());
     let name = app.name.clone();
-    let r = translate::wait(&app.package, again, std::time::Duration::from_secs(30 * 60), &move |state| match state {
+    let from = translate::BuiltFrom::Debian(&app.package);
+    let limit = std::time::Duration::from_secs(30 * 60);
+    let r = translate::install(&store.apps_dir, &list, from, limit, &move |state| match state {
         translate::BuildState::Queued => eprintln!("Waiting to build {name}…"),
         translate::BuildState::Building => eprintln!("Building {name} (this takes a minute or two)…"),
         _ => {}

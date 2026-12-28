@@ -35,6 +35,11 @@ pub use layout::{Bundle, BundleLayout};
 pub use permissions::{INFERRED_PURPOSE, PermissionRequest, Permissions};
 pub use provenance::{LibraryRecord, PackageRecord, PackageRole, Provenance, ResolutionStatus, SourceRecord};
 
+/// "Monday 2026-12-28 14:05": without the day, "on Friday" means nothing.
+pub fn day_and_time() -> String {
+    chrono::Local::now().format("%A %Y-%m-%d %H:%M").to_string()
+}
+
 /// What an app's desktop entry is named before its id: `iliada-<id>.desktop`
 /// (iliada-appd exports it).
 pub const DESKTOP_ENTRY_PREFIX: &str = "iliada-";

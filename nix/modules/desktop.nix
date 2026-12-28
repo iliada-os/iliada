@@ -292,6 +292,9 @@ in
             # Without a graphics chip there is no frosted glass. The bar's menus
             # were not told, and showed what was behind them.
             ../patches/cosmic-panel-solid-menus.patch
+            # The clock opens the Notifications panel, which is a window: a menu
+            # of the bar that was open stayed, behind the panel.
+            ../patches/cosmic-panel-one-menu.patch
           ];
         });
         # A new wallpaper is drawn over the old one. COSMIC took the old one

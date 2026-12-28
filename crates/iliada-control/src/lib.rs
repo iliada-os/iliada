@@ -23,11 +23,15 @@
 //! goes back to the model fenced as untrusted (`untrusted.rs`).
 
 pub mod a11y;
+pub mod calendar;
+pub mod cards;
 pub mod chrome;
+pub mod contacts;
 pub mod everyday;
 pub mod files;
 pub mod input;
 pub mod note;
+pub mod reminders;
 pub mod risk;
 pub mod screen;
 pub mod server;

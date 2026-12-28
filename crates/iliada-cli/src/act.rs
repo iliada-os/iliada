@@ -4,6 +4,7 @@
 
 use anyhow::{Context, Result, bail};
 use iliada_assistant::intents::{self, Intent};
+use iliada_assistant::lookups;
 use iliada_assistant::quick::{self, Quick};
 use iliada_assistant::tools::{self, Tool};
 use iliada_store::Store;
@@ -84,6 +85,8 @@ enum Asked {
 
 fn asked(action: &str, details: &[String], apps: &[Intent]) -> Result<Asked> {
     if let Some(n) = apps.iter().position(|i| typed(i) == action.replace('-', "_")) {
+        let title = apps[n].def.title.to_lowercase();
+        anyhow::ensure!(apps[n].def.important.is_none(), "to {title}, ask Homer: he asks you first");
         let schema = &intents::definitions(&apps[n..=n])[0]["input_schema"];
         return Ok(Asked::App(n, input(action, schema, details)?));
     }
@@ -92,7 +95,9 @@ fn asked(action: &str, details: &[String], apps: &[Intent]) -> Result<Asked> {
     // "open what=Files" names the detail, "open Files" is words.
     if named.is_none() || (!details.is_empty() && details.iter().all(|d| !d.contains('='))) {
         let words = std::iter::once(action).chain(details.iter().map(String::as_str)).collect::<Vec<_>>().join(" ");
-        if let Some(q) = quick::parse(&words).filter(|q| all.iter().any(|t| t.name == q.tool)) {
+        if let Some(q) =
+            quick::parse(&words).filter(|q| lookups::is_one(q.tool) || all.iter().any(|t| t.name == q.tool))
+        {
             return Ok(Asked::Words(words, q));
         }
     }
@@ -103,7 +108,7 @@ fn asked(action: &str, details: &[String], apps: &[Intent]) -> Result<Asked> {
 }
 
 pub async fn run(store: &Store, action: &str, details: &[String]) -> Result<String> {
-    let apps = offered(intents::load());
+    let apps = intents::load();
     match asked(action, details, &apps)? {
         // As the app answered: the notes for Homer are not for a person.
         Asked::App(n, input) => {
@@ -112,7 +117,11 @@ pub async fn run(store: &Store, action: &str, details: &[String]) -> Result<Stri
         }
         Asked::Named(tool, input) => tools::run(store, tool, &input).await,
         Asked::Words(words, q) => {
-            let out = tools::run(store, q.tool, &q.input).await?;
+            let out = if lookups::is_one(q.tool) {
+                lookups::run(q.tool, &q.input).await?
+            } else {
+                tools::run(store, q.tool, &q.input).await?
+            };
             Ok(quick::answer(&words, &q, &serde_json::from_str(&out).unwrap_or(Value::Null)))
         }
     }
@@ -173,7 +182,7 @@ mod tests {
     #[test]
     fn what_apps_offer_goes_by_their_names() {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../nix/intents");
-        let apps = offered(intents::load_from(&[dir], std::path::Path::new("/nonexistent")));
+        let apps = intents::load_from(&[dir], std::path::Path::new("/nonexistent"));
         let ask = |action: &str, details: &[&str]| {
             asked(action, &details.iter().map(|d| (*d).to_owned()).collect::<Vec<_>>(), &apps)
         };
@@ -181,7 +190,9 @@ mod tests {
         assert_eq!((apps[n].def.name.as_str(), &input["words"]), ("find", &"invoice march".into()));
         assert!(matches!(ask("text-editor-read", &["file=a.txt", "page=2"]), Ok(Asked::App(..))));
         assert!(ask("files_find", &[]).is_err(), "it needs words");
-        assert!(ask("files_trash", &["file=a.txt"]).is_err(), "deleting is asked about");
+        assert!(offered(apps.clone()).iter().all(|i| i.def.name != "trash"), "not in the list");
+        let why = ask("files_trash", &["file=a.txt"]).unwrap_err().to_string();
+        assert!(why.contains("ask Homer"), "deleting is asked about: {why}");
     }
 
     /// Homer may run commands: this must not be a way round what he has to

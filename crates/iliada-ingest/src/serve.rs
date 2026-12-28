@@ -94,7 +94,7 @@ impl Watch {
     fn key(&self) -> String {
         match (&self.url, &self.debian) {
             (Some(u), _) => u.clone(),
-            (_, Some(d)) => format!("debian:{d}"),
+            (_, Some(d)) => key_of_debian(d),
             _ => format!("id:{}", self.id.as_deref().unwrap_or_default()),
         }
     }
@@ -144,12 +144,38 @@ pub fn read_status(cache_dir: &Path) -> Statuses {
     std::fs::read(cache_dir.join(STATUS_FILE)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
 }
 
+/// The key of an app from its maker's address, or of a Debian package.
+pub fn key_of_debian(package: &str) -> String {
+    format!("debian:{package}")
+}
+
+/// Forgets apps that are no longer on the list: asked for again, they are
+/// installed again. Whether there was anything to forget.
+fn forget(state: &mut State, statuses: &mut Statuses, list: &Watchlist) -> bool {
+    let keys: BTreeSet<String> = list.watches.iter().map(Watch::key).collect();
+    let before = state.fingerprints.len() + statuses.len();
+    state.fingerprints.retain(|k, _| keys.contains(k));
+    statuses.retain(|k, _| keys.contains(k));
+    before != state.fingerprints.len() + statuses.len()
+}
+
+/// Whether the app of this entry is in Applications. Several entries may be
+/// for one address, and only one of them knows the app's id.
+fn is_there(w: &Watch, list: &Watchlist, vendor_prefix: &str, installed: &BTreeSet<String>) -> bool {
+    let same = list.watches.iter().filter(|x| x.key() == w.key());
+    same.filter_map(|x| x.app_id(vendor_prefix)).any(|id| installed.contains(id.as_str()))
+}
+
 async fn set_status(statuses: &Mutex<Statuses>, path: &Path, key: &str, state: BuildState, error: Option<String>) {
     let time = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
     let mut s = statuses.lock().await;
     s.insert(key.to_owned(), BuildStatus { state, error, time });
+    write_statuses(&s, path);
+}
+
+fn write_statuses(s: &Statuses, path: &Path) {
     let tmp = path.with_extension("tmp");
-    if std::fs::write(&tmp, serde_json::to_vec_pretty(&*s).unwrap_or_default())
+    if std::fs::write(&tmp, serde_json::to_vec_pretty(s).unwrap_or_default())
         .and_then(|_| std::fs::rename(&tmp, path))
         .is_err()
     {
@@ -196,7 +222,10 @@ pub async fn serve(ingestor: Arc<Ingestor>, cfg: ServeConfig) -> Result<()> {
     // server hiccup), then less and less often.
     let retries: Arc<Mutex<Retries>> = Arc::default();
 
-    let mut list = Watchlist::load(&cfg.list).unwrap_or_else(|e| {
+    let first = Watchlist::load(&cfg.list);
+    // An unreadable list says nothing about what was removed.
+    let mut readable = first.is_ok();
+    let mut list = first.unwrap_or_else(|e| {
         tracing::warn!(error = %format!("{e:#}"), "app list unreadable; starting empty");
         Watchlist { interval_secs: default_interval(), concurrency: default_concurrency(), watches: vec![] }
     });
@@ -252,8 +281,19 @@ pub async fn serve(ingestor: Arc<Ingestor>, cfg: ServeConfig) -> Result<()> {
         if list_changed {
             list_mtime = m;
             match Watchlist::load(&cfg.list) {
-                Ok(l) => list = l,
+                Ok(l) => {
+                    list = l;
+                    readable = true;
+                }
                 Err(e) => tracing::warn!(error = %format!("{e:#}"), "app list unreadable; keeping the previous one"),
+            }
+        }
+
+        if readable {
+            let (mut state, mut statuses) = (state.lock().await, statuses.lock().await);
+            if forget(&mut state, &mut statuses, &list) {
+                save_state(&state_path, &state);
+                write_statuses(&statuses, &status_path);
             }
         }
 
@@ -281,6 +321,12 @@ pub async fn serve(ingestor: Arc<Ingestor>, cfg: ServeConfig) -> Result<()> {
                 if known.is_some() && !full_check {
                     continue;
                 }
+                let present = is_there(w, &list, &ingestor.config().vendor_prefix, &installed);
+                // Installed once and removed since: an update must not bring
+                // it back.
+                if known.is_some() && !present {
+                    continue;
+                }
                 let fp = match fingerprint(&ingestor, w).await {
                     Ok(fp) => fp,
                     Err(e) => {
@@ -298,8 +344,6 @@ pub async fn serve(ingestor: Arc<Ingestor>, cfg: ServeConfig) -> Result<()> {
                 }
                 // Already installed (e.g. recorded by iliada-appd): adopt it
                 // instead of reinstalling; update only when upstream changes.
-                let present =
-                    w.app_id(&ingestor.config().vendor_prefix).is_some_and(|id| installed.contains(id.as_str()));
                 if known.is_none() && present {
                     let mut s = state.lock().await;
                     s.fingerprints.insert(w.key(), fp);
@@ -386,6 +430,36 @@ async fn fingerprint(ing: &Ingestor, w: &Watch) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_removed_app_is_forgotten_and_not_updated() {
+        let url = "https://example.org/browser.deb";
+        let list = |t: &str| toml::from_str::<Watchlist>(t).unwrap();
+        let twice = list(&format!(
+            "[[watch]]\nurl = \"{url}\"\n[[watch]]\nurl = \"{url}\"\nid = \"org.debian.browser\"\n\
+             [[watch]]\ndebian = \"jq\"\n"
+        ));
+        let has = |ids: &[&str]| ids.iter().map(|i| (*i).to_owned()).collect::<BTreeSet<_>>();
+        // Either entry finds the app; a Debian package needs no id.
+        for w in &twice.watches[..2] {
+            assert!(is_there(w, &twice, "org.debian", &has(&["org.debian.browser"])));
+            assert!(!is_there(w, &twice, "org.debian", &has(&["org.debian.jq"])));
+        }
+        assert!(is_there(&twice.watches[2], &twice, "org.debian", &has(&["org.debian.jq"])));
+        // What an earlier version left behind: nothing says it is there.
+        let left = list(&format!("[[watch]]\nurl = \"{url}\"\n"));
+        assert!(!is_there(&left.watches[0], &left, "org.debian", &has(&["org.debian.jq"])));
+
+        let done = |key: &str| (key.to_owned(), BuildStatus { state: BuildState::Installed, error: None, time: 1 });
+        let mut state = State::default();
+        state.fingerprints.insert(url.into(), "1".into());
+        state.fingerprints.insert(key_of_debian("jq"), "1".into());
+        let mut statuses: Statuses = [done(url), done("debian:jq")].into();
+        assert!(!forget(&mut state, &mut statuses, &twice), "all are on the list");
+        assert!(forget(&mut state, &mut statuses, &left));
+        assert_eq!(state.fingerprints.keys().collect::<Vec<_>>(), [url]);
+        assert_eq!(statuses.keys().collect::<Vec<_>>(), [url]);
+    }
 
     #[test]
     fn failed_installs_are_tried_again_less_and_less_often() {

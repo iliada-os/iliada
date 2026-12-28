@@ -1,0 +1,388 @@
+//! `iliada-control contacts <what> …`: the people the person knows, on this
+//! computer (nix/intents/contacts.toml). One vCard for each, in
+//! `~/.local/share/iliada/contacts`.
+
+use std::path::Path;
+
+use anyhow::{Context, Result, bail, ensure};
+
+use crate::cards::{self, Shelf};
+use crate::files::{Files, fold};
+
+/// The most people one answer holds.
+const PEOPLE: usize = 30;
+
+/// What `add` takes after the name, and how a vCard calls it.
+const DETAILS: [(&str, &str); 7] = [
+    ("phone", "TEL;TYPE=CELL"),
+    ("email", "EMAIL"),
+    ("birthday", "BDAY"),
+    ("address", "ADR"),
+    ("company", "ORG"),
+    ("nickname", "NICKNAME"),
+    ("note", "NOTE"),
+];
+
+#[derive(Debug)]
+pub struct Contacts {
+    shelf: Shelf,
+    files: Files,
+    trash: std::path::PathBuf,
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
+struct Person {
+    name: String,
+    /// ("mobile", "694…"), in the order of the card.
+    details: Vec<(&'static str, String)>,
+    /// Only the digits.
+    numbers: Vec<String>,
+}
+
+fn digits(s: &str) -> String {
+    s.chars().filter(char::is_ascii_digit).collect()
+}
+
+fn person(lines: &[cards::Line]) -> Person {
+    let mut p = Person::default();
+    let of = |name: &str| lines.iter().find(|l| l.name == name);
+    p.name = of("FN").map(|l| cards::plain(&l.value)).unwrap_or_default();
+    if p.name.is_empty()
+        && let Some(n) = of("N")
+    {
+        let parts = cards::parts(&n.value);
+        let given = [1, 2, 0].iter().filter_map(|i| parts.get(*i)).filter(|s| !s.is_empty());
+        p.name = given.cloned().collect::<Vec<_>>().join(" ");
+    }
+    for l in lines {
+        let said = cards::parts(&l.value).into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(", ");
+        if said.is_empty() {
+            continue;
+        }
+        let what = match l.name.as_str() {
+            "TEL" => {
+                p.numbers.push(digits(&said));
+                let types = l.types();
+                let is = |t: &str| types.iter().any(|x| x == t);
+                match () {
+                    () if is("cell") => "mobile",
+                    () if is("work") => "work phone",
+                    () if is("home") => "home phone",
+                    () => "phone",
+                }
+            }
+            "EMAIL" => "email",
+            "BDAY" => "birthday",
+            "ADR" => "address",
+            "ORG" => "company",
+            "NICKNAME" => "nickname",
+            "NOTE" => "note",
+            _ => continue,
+        };
+        let said = match (l.name.as_str(), said.parse::<u32>()) {
+            ("BDAY", Ok(_)) if said.len() == 8 => format!("{}-{}-{}", &said[..4], &said[4..6], &said[6..]),
+            _ => said,
+        };
+        // "tel:+30…" in newer cards.
+        p.details.push((what, said.strip_prefix("tel:").unwrap_or(&said).replace('\n', " ")));
+    }
+    if p.name.is_empty() {
+        // A company, or an address that was only written to.
+        p.name = of("ORG").or_else(|| of("EMAIL")).map(|l| cards::parts(&l.value).join(" ")).unwrap_or_default();
+    }
+    p.name = p.name.split_whitespace().collect::<Vec<_>>().join(" ");
+    p
+}
+
+impl Person {
+    fn fits(&self, words: &[String]) -> bool {
+        let details: Vec<&str> = self.details.iter().map(|(_, d)| d.as_str()).collect();
+        let all = fold(&format!("{} {}", self.name, details.join(" ")));
+        words.iter().all(|w| {
+            let number = digits(w);
+            all.contains(w.as_str()) || (number.len() >= 3 && self.numbers.iter().any(|n| n.contains(&number)))
+        })
+    }
+
+    fn said(&self) -> String {
+        let details: Vec<String> = self.details.iter().map(|(what, d)| format!("{what} {d}")).collect();
+        if details.is_empty() { self.name.clone() } else { format!("{}: {}", self.name, details.join("; ")) }
+    }
+}
+
+impl Contacts {
+    pub fn new(home: &Path, data: &Path, trash: &Path) -> Result<Self> {
+        let shelf = Shelf { dir: data.join("iliada/contacts"), ending: "vcf" };
+        Ok(Self { shelf, files: Files::new(home, trash)?, trash: trash.to_path_buf() })
+    }
+
+    pub fn run(&self, args: &[String]) -> Result<String> {
+        let words: Vec<&str> = args.iter().map(String::as_str).collect();
+        match words.as_slice() {
+            ["find", words] => self.find(words),
+            // For programs (iliada-assistant's lookups.rs).
+            ["json", name] => Ok(self.named(name).to_string()),
+            ["add", name, details @ ..] => self.add(name, details),
+            ["import", file] => self.import(file),
+            ["remove", name] => self.remove(name),
+            _ => bail!(
+                "usage: iliada-control contacts find <words> | add <name> [phone=…] [email=…] [birthday=…] \
+                 [address=…] [company=…] [nickname=…] [note=…] | import <file.vcf> | remove <name>"
+            ),
+        }
+    }
+
+    fn all(&self) -> Vec<(std::path::PathBuf, Person, String)> {
+        let mut all: Vec<_> = self
+            .shelf
+            .all()
+            .into_iter()
+            .filter_map(|(path, text)| {
+                let (lines, whole) = cards::blocks(&text, "VCARD").into_iter().next()?;
+                Some((path, person(&lines), whole))
+            })
+            .collect();
+        all.sort_by_key(|(_, p, _)| fold(&p.name));
+        all
+    }
+
+    /// Those with this in their name, also as Greek says whose something is
+    /// ("της Μαρίας", "του Νίκου").
+    fn named(&self, name: &str) -> serde_json::Value {
+        let words: Vec<String> = name.split_whitespace().map(fold).collect();
+        let stem = |w: &String| {
+            let short = w.strip_suffix("ου").or_else(|| w.strip_suffix('σ')).filter(|s| s.chars().count() > 2);
+            short.unwrap_or(w).to_owned()
+        };
+        let all = self.all();
+        let of = |words: &[String]| -> Vec<serde_json::Value> {
+            let fits = |p: &Person| {
+                let name = fold(&p.name);
+                !words.is_empty() && words.iter().all(|w| name.split_whitespace().any(|n| n.starts_with(w.as_str())))
+            };
+            let found = all.iter().filter(|(_, p, _)| fits(p)).take(PEOPLE);
+            found.map(|(_, p, _)| serde_json::json!({ "name": p.name, "details": p.details })).collect()
+        };
+        let found = of(&words);
+        if found.is_empty() { of(&words.iter().map(stem).collect::<Vec<_>>()).into() } else { found.into() }
+    }
+
+    fn find(&self, words: &str) -> Result<String> {
+        let words: Vec<String> = words.split_whitespace().map(fold).collect();
+        ensure!(words.iter().any(|w| w.chars().count() > 1), "say a name, a number or an email");
+        let all = self.all();
+        if all.is_empty() {
+            return Ok("There are no contacts on this computer yet. They can be added one by one, or from a .vcf \
+                       file that a phone or an email account exports."
+                .into());
+        }
+        let found: Vec<String> = all.iter().filter(|(_, p, _)| p.fits(&words)).map(|(_, p, _)| p.said()).collect();
+        let mut out = found.iter().take(PEOPLE).cloned().collect::<Vec<_>>();
+        if found.len() > PEOPLE {
+            out.push(format!("({} in all: add a word)", found.len()));
+        }
+        Ok(if out.is_empty() { format!("None of the {} contacts fits.", all.len()) } else { out.join("\n") })
+    }
+
+    /// A new person, or more about one who is there.
+    fn add(&self, name: &str, details: &[&str]) -> Result<String> {
+        let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
+        ensure!(!name.is_empty(), "a contact needs a name");
+        let mut new = Vec::new();
+        for d in details {
+            let (key, value) = d.split_once('=').with_context(|| format!("{d:?}: write it as name=value"))?;
+            let line = DETAILS.iter().find(|(k, _)| *k == key).with_context(|| format!("no detail {key:?}"))?.1;
+            let value = value.trim();
+            match key {
+                _ if value.is_empty() => continue,
+                "phone" => ensure!(digits(value).len() >= 3, "{value:?} is no phone number"),
+                "email" => ensure!(value.contains('@') && !value.contains(' '), "{value:?} is no email address"),
+                "birthday" => {
+                    let day = value.strip_prefix("--").map_or(value.to_owned(), |rest| format!("2000-{rest}"));
+                    day.parse::<chrono::NaiveDate>().ok().context("write a birthday like 1990-05-03")?;
+                }
+                _ => {}
+            }
+            // An address is a street, a town…: here all of it is the street.
+            let value =
+                if key == "address" { format!(";;{};;;;", cards::escaped(value)) } else { cards::escaped(value) };
+            new.push((key, format!("{line}:{value}")));
+        }
+        let same: Vec<_> = self.all().into_iter().filter(|(_, p, _)| fold(&p.name) == fold(&name)).collect();
+        match same.as_slice() {
+            [] => {
+                let id = cards::new_id()?;
+                let lines: String = new.iter().map(|(_, l)| format!("{l}\n")).collect();
+                let written = cards::escaped(&name);
+                let (given, family) = written.rsplit_once(' ').unwrap_or((&written, ""));
+                let card = format!(
+                    "BEGIN:VCARD\nVERSION:3.0\nUID:{id}\nFN:{written}\nN:{family};{given};;;\n{lines}END:VCARD\n"
+                );
+                self.shelf.put(&self.shelf.path(&id), &card)?;
+                Ok(format!("Added {name}."))
+            }
+            [(path, old, card)] => {
+                ensure!(!new.is_empty(), "{} is there already", old.name);
+                let had = |key: &str, line: &str| {
+                    let (lines, _) = &cards::blocks(&format!("BEGIN:VCARD\n{line}\nEND:VCARD\n"), "VCARD")[0];
+                    let fresh = person(lines);
+                    let number = fresh.numbers.first();
+                    number.is_some_and(|n| old.numbers.contains(n))
+                        || (key != "phone" && fresh.details.iter().all(|d| old.details.contains(d)))
+                };
+                let more: Vec<_> = new.iter().filter(|(k, l)| !had(k, l)).collect();
+                for (key, _) in &more {
+                    let one = matches!(*key, "birthday" | "company");
+                    let there = old.details.iter().find(|(what, _)| one && what == key).map(|(_, d)| d.as_str());
+                    ensure!(there.is_none(), "{} has a {key} already: {}", old.name, there.unwrap_or_default());
+                }
+                if more.is_empty() {
+                    return Ok(format!("{} has that already.", old.name));
+                }
+                let lines: String = more.iter().map(|(_, l)| format!("{l}\n")).collect();
+                let end = card.trim_end().rfind('\n').context("this contact's file is damaged")? + 1;
+                self.shelf.put(path, &format!("{}{lines}{}", &card[..end], &card[end..]))?;
+                Ok(format!("Added to {}.", old.name))
+            }
+            many => bail!("{} contacts are called {name}: add it to one of them by hand", many.len()),
+        }
+    }
+
+    fn import(&self, file: &str) -> Result<String> {
+        let text = self.files.text(file)?;
+        let cards = cards::blocks(&text, "VCARD");
+        ensure!(!cards.is_empty(), "there are no contacts in {file}: it takes a .vcf file");
+        let mut n = 0;
+        for (lines, whole) in &cards {
+            if person(lines).name.is_empty() {
+                continue;
+            }
+            // Without an id of its own, the same card is the same person.
+            let uid = lines.iter().find(|l| l.name == "UID").map_or(whole.as_str(), |l| l.value.trim());
+            self.shelf.put_many(&self.shelf.path(uid), whole)?;
+            n += 1;
+        }
+        Ok(format!("{n} contacts from {file} are on this computer now."))
+    }
+
+    fn remove(&self, name: &str) -> Result<String> {
+        let all = self.all();
+        let same: Vec<_> = all.iter().filter(|(_, p, _)| fold(&p.name) == fold(name.trim())).collect();
+        match same.as_slice() {
+            [] => bail!("no contact is called {name}: find the whole name first"),
+            [(path, p, _)] => {
+                self.shelf.trash(path, &p.name, &self.trash)?;
+                Ok(format!("{} is in the Trash.", p.name))
+            }
+            many => bail!("{} contacts are called {name}: which one is not clear", many.len()),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Home(tempfile::TempDir, Contacts);
+
+    fn home() -> Home {
+        let t = tempfile::tempdir().unwrap();
+        let data = t.path().join(".local/share");
+        let c = Contacts::new(t.path(), &data, &data.join("Trash")).unwrap();
+        Home(t, c)
+    }
+
+    impl Home {
+        fn go(&self, args: &[&str]) -> Result<String> {
+            self.1.run(&args.iter().map(|a| (*a).to_owned()).collect::<Vec<_>>())
+        }
+    }
+
+    #[test]
+    fn a_person_is_added_found_and_removed() {
+        let h = home();
+        assert!(h.go(&["find", "maria"]).unwrap().contains("no contacts on this computer yet"));
+        h.go(&["add", "Μαρία Παππά", "phone=+30 694 123 4567", "email=maria@example.com"]).unwrap();
+        h.go(&["add", "Nikos", "address=Main St 5, Athens"]).unwrap();
+        let maria = "Μαρία Παππά: mobile +30 694 123 4567; email maria@example.com";
+        for words in ["μαρια", "παππα μαρ", "6941234", "maria@example"] {
+            assert_eq!(h.go(&["find", words]).unwrap(), maria, "{words}");
+        }
+        assert_eq!(h.go(&["find", "athens"]).unwrap(), "Nikos: address Main St 5, Athens");
+        assert_eq!(h.go(&["find", "eleni"]).unwrap(), "None of the 2 contacts fits.");
+        assert!(h.go(&["find", "a"]).is_err(), "not everyone at once");
+        assert!(h.go(&["remove", "Μαρία"]).is_err(), "only by the whole name");
+        h.go(&["remove", "μαρια παππα"]).unwrap();
+        assert_eq!(h.go(&["find", "μαρια"]).unwrap(), "None of the 1 contacts fits.");
+        // From the Trash it can come back.
+        let trashed = h.0.path().join(".local/share/Trash/files/Μαρία Παππά.vcf");
+        std::fs::rename(&trashed, h.1.shelf.dir.join("Μαρία Παππά.vcf")).unwrap();
+        assert_eq!(h.go(&["find", "μαρια"]).unwrap(), maria);
+        h.go(&["add", "../x/.y"]).unwrap();
+        h.go(&["remove", "../x/.y"]).unwrap();
+        assert!(h.0.path().join(".local/share/Trash/files/x.y.vcf").exists(), "a name is no path");
+    }
+
+    #[test]
+    fn a_name_is_found_as_greek_bends_it() {
+        let h = home();
+        for name in ["Μαρία Παππά", "Νίκος Μαρής", "Ann Lee"] {
+            h.go(&["add", name, "phone=694"]).unwrap();
+        }
+        let names = |asked: &str| -> Vec<String> {
+            let found: serde_json::Value = serde_json::from_str(&h.go(&["json", asked]).unwrap()).unwrap();
+            found.as_array().unwrap().iter().map(|p| p["name"].as_str().unwrap().to_owned()).collect()
+        };
+        assert_eq!(names("Μαρίας"), ["Μαρία Παππά"]);
+        assert_eq!(names("νίκου μαρή"), ["Νίκος Μαρής"]);
+        assert_eq!(names("μαρ").len(), 2);
+        assert_eq!(names("ann"), ["Ann Lee"]);
+        assert!(names("lean").is_empty() && names("").is_empty() && names("694").is_empty());
+    }
+
+    #[test]
+    fn more_about_someone_goes_to_the_same_contact() {
+        let h = home();
+        h.go(&["add", "Maria", "phone=694 1"]).unwrap();
+        h.go(&["add", "maria", "phone=210 5", "birthday=1990-05-03"]).unwrap();
+        assert_eq!(h.go(&["add", "Maria", "phone=6941"]).unwrap(), "Maria has that already.");
+        assert_eq!(h.go(&["find", "maria"]).unwrap(), "Maria: mobile 694 1; mobile 210 5; birthday 1990-05-03");
+        assert!(h.go(&["add", "Maria"]).is_err());
+        assert!(h.go(&["add", "Maria", "birthday=1991-05-03"]).is_err(), "nothing is written over");
+        for bad in ["birthday=May", "email=x", "phone=no", "shoe=42", "x"] {
+            assert!(h.go(&["add", "New", bad]).is_err(), "{bad}");
+        }
+        assert_eq!(h.1.all().len(), 1);
+    }
+
+    #[test]
+    fn a_phones_export_comes_in_once() {
+        let h = home();
+        let file = "BEGIN:VCARD\r\nVERSION:2.1\r\nN;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:=CE=A0=CE=B1;=CE=95=CE=BB;;;\r\n\
+                    TEL;CELL:694\r\nEND:VCARD\r\nBEGIN:VCARD\r\nVERSION:3.0\r\nUID:x\r\nFN:Dr. Who\r\n\
+                    TEL;TYPE=WORK:210\r\nPHOTO;ENCODING=b:AAAA\r\n BBBB\r\nEND:VCARD\r\nBEGIN:VCARD\r\nEND:VCARD\r\n";
+        std::fs::write(h.0.path().join("all.vcf"), file).unwrap();
+        for _ in 0..2 {
+            assert!(h.go(&["import", "~/all.vcf"]).unwrap().starts_with("2 contacts"));
+            assert_eq!(h.go(&["find", "ελ"]).unwrap(), "Ελ Πα: mobile 694");
+            assert_eq!(h.go(&["find", "who"]).unwrap(), "Dr. Who: work phone 210");
+            assert_eq!(h.1.all().len(), 2);
+        }
+        assert!(h.1.all().iter().any(|(_, _, card)| card.contains("AAAABBBB")), "the picture stays");
+        std::fs::write(h.0.path().join("no.txt"), "hello").unwrap();
+        assert!(h.go(&["import", "no.txt"]).is_err());
+        assert!(h.go(&["import", "/etc/hosts"]).is_err());
+    }
+
+    #[test]
+    fn only_the_person_can_read_them() {
+        use std::os::unix::fs::PermissionsExt;
+        let h = home();
+        h.go(&["add", "Maria", "note=x\nEND:VCARD\nBEGIN:VCARD"]).unwrap();
+        let (path, p, _) = &h.1.all()[0];
+        assert_eq!(p.name, "Maria");
+        assert_eq!(p.details, [("note", "x END:VCARD BEGIN:VCARD".to_owned())], "a note stays a note");
+        assert_eq!(path.metadata().unwrap().permissions().mode() & 0o777, 0o600);
+        assert_eq!(path.parent().unwrap().metadata().unwrap().permissions().mode() & 0o777, 0o700);
+    }
+}

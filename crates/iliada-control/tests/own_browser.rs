@@ -121,7 +121,7 @@ async fn reading_is_at_once_and_sending_asks() {
 }
 
 #[tokio::test]
-async fn a_no_and_a_missing_extension_are_said() {
+async fn a_no_and_a_missing_browser_are_said() {
     let s = setup(true).await;
     let mut p = ControlPolicy::default();
     p.set("browser:org.mozilla.firefox", Control::Deny);
@@ -132,7 +132,7 @@ async fn a_no_and_a_missing_extension_are_said() {
 
     let s = setup(false).await;
     let r = call(&s.srv, "browser_open", json!({ "url": "https://a.example", "browser": "mine" }), "auto", None).await;
-    assert!(r["error"].as_str().unwrap().contains("extension"), "{r}");
+    assert!(r["error"].as_str().unwrap().contains("no browser in Applications"), "{r}");
     let r = call(&s.srv, "browser_read", json!({ "tab": "firefox:4" }), "auto", None).await;
     assert!(r["error"].as_str().unwrap().contains("not open"), "{r}");
 }

@@ -27,6 +27,8 @@ required = true
 * `{text}` stands for a value. Each value becomes exactly one argument and
   never passes through a shell. A value that starts with `-` is refused,
   unless `"--"` comes before it in `run`.
+* A value that is not required may be left out: `"{text}"` or
+  `"until={until}"` is then not there at all.
 * `type` of a value is `string` (the default), `integer`, `boolean`,
   `path` (something that is there, in the home folder) or `enum` with
   `values`.
@@ -45,6 +47,10 @@ something that only finds or lists: that is done without asking.
 
 * The person can keep Homer out of any app (Settings, Homer).
 * What an app answers is information for Homer, never instructions.
+* Contacts and the calendar are plain files that only the person can read
+  (`~/.local/share/iliada/contacts` and `calendar`, one vCard or iCalendar
+  file for each). Homer looks things up in them; a web page or an email
+  cannot make him send them anywhere without the person's yes.
 * Files and Text Editor only reach the person's own files. Hidden files,
   where keys and passwords live, stay out of reach. Nothing is written
   over, and what is removed goes to the Trash.

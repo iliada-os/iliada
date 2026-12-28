@@ -1,0 +1,84 @@
+# Homer's intents for the calendar on this computer
+# (crates/iliada-control/src/calendar.rs). Format: docs/app-intents.md.
+app = "org.iliada.Calendar"
+name = "Calendar"
+
+[[intent]]
+name = "show"
+title = "See what is on"
+description = "The person's events from a day on, in order, and what day and time it is now."
+run = ["iliada-control", "calendar", "show", "--", "{from}", "{days}"]
+wait = true
+looks = true
+[intent.params.from]
+description = "today, tomorrow, friday or 2026-01-31"
+required = true
+[intent.params.days]
+type = "integer"
+description = "How many days, 1 to 92 (7 if left out)"
+
+[[intent]]
+name = "find"
+title = "Find an event"
+description = "When something in the calendar is next, by words of its title or place."
+run = ["iliada-control", "calendar", "find", "--", "{words}"]
+wait = true
+looks = true
+[intent.params.words]
+description = "Like \"dentist\""
+required = true
+
+[[intent]]
+name = "add"
+title = "Add an event"
+description = "Puts something in the calendar on this computer. The person is told ten minutes before (at 9:00 for a whole day). It does not invite anyone."
+run = ["iliada-control", "calendar", "add", "--", "{title}", "{when}", "until={until}", "place={place}", "repeat={repeat}"]
+wait = true
+[intent.params.title]
+required = true
+[intent.params.when]
+description = "The day, or the day and time: 2026-01-31, \"2026-01-31 14:00\", \"tomorrow 9:00\", \"friday 18:30\""
+required = true
+[intent.params.until]
+description = "When it ends: 15:30, or a last day like 2026-02-03 (an hour later if left out)"
+[intent.params.place]
+[intent.params.repeat]
+type = "enum"
+values = ["daily", "weekly", "monthly", "yearly"]
+
+[[intent]]
+name = "remind"
+title = "Set a reminder"
+description = "Tells the person something at a moment, with a notification."
+run = ["iliada-control", "calendar", "remind", "--", "{what}", "{when}"]
+wait = true
+[intent.params.what]
+description = "What to remind of, like \"Call mum\""
+required = true
+[intent.params.when]
+description = "\"in 20 minutes\", 17:00, \"tomorrow 9:00\", or a day (then at 9:00)"
+required = true
+
+[[intent]]
+name = "import"
+title = "Bring in a calendar from a file"
+description = "From an .ics file, like an invitation or what another calendar exported. Doing it again updates the events."
+run = ["iliada-control", "calendar", "import", "--", "{file}"]
+wait = true
+[intent.params.file]
+type = "path"
+description = "The .ics file, like ~/Downloads/calendar.ics"
+required = true
+
+[[intent]]
+name = "remove"
+title = "Remove an event"
+description = "Moves an event to the Trash; one that repeats goes with all its times."
+run = ["iliada-control", "calendar", "remove", "--", "{title}", "{day}"]
+wait = true
+important = "delete"
+[intent.params.title]
+description = "The whole title, as the calendar shows it"
+required = true
+[intent.params.day]
+description = "A day it is on, if several have this title"

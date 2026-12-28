@@ -368,14 +368,28 @@ pub fn arguments(def: &IntentDef, template: &[String], input: &Value, home: Opti
             }
             continue;
         }
-        let mut s = a.clone();
-        for (n, v) in &values {
-            s = s.replace(&format!("{{{n}}}"), v);
+        // So is "phone={phone}", when no phone was given.
+        let named = a.strip_suffix('}').and_then(|r| r.split_once("={")).map(|(_, n)| n);
+        if named.is_some_and(|n| def.params.get(n).is_some_and(|p| !p.required) && !values.contains_key(n)) {
+            continue;
         }
-        anyhow::ensure!(
-            !s.contains('{') || !def.params.keys().any(|n| s.contains(&format!("{{{n}}}"))),
-            "a value is missing in {a:?}"
-        );
+        // Once through the template: a "{…}" in a value is only text.
+        let mut s = String::new();
+        let mut rest = a.as_str();
+        while let Some((before, after)) = rest.split_once('{') {
+            s.push_str(before);
+            match after.split_once('}').filter(|(n, _)| def.params.contains_key(*n)) {
+                Some((n, after)) => {
+                    s.push_str(values.get(n).with_context(|| format!("a value is missing in {a:?}"))?);
+                    rest = after;
+                }
+                None => {
+                    s.push('{');
+                    rest = after;
+                }
+            }
+        }
+        s.push_str(rest);
         out.push(s);
     }
     Ok(out)
@@ -404,13 +418,19 @@ pub async fn run(i: &Intent, input: &Value) -> Result<String> {
     Ok(answered(i, &output(i, input).await?))
 }
 
-/// Runs an intent; what the app answered (nothing, if it is not waited for).
-pub async fn output(i: &Intent, input: &Value) -> Result<String> {
+/// An error if the person keeps Homer out of this app.
+pub(crate) fn may_use(app: &str, name: &str) -> Result<()> {
     let policy = iliada_bundle::control::ControlPolicy::load_user();
     let system = iliada_bundle::control::SystemControl::load();
-    if policy.decide(&system, &i.app_id) == iliada_bundle::control::Control::Deny {
-        bail!("the person has not let Homer use {} (Settings → Homer → Use other apps)", i.app_name);
+    if policy.decide(&system, app) == iliada_bundle::control::Control::Deny {
+        bail!("the person has not let Homer use {name} (Settings → Homer → Use other apps)");
     }
+    Ok(())
+}
+
+/// Runs an intent; what the app answered (nothing, if it is not waited for).
+pub async fn output(i: &Intent, input: &Value) -> Result<String> {
+    may_use(&i.app_id, &i.app_name)?;
     let home = home();
     let (program, args): (String, Vec<String>) = if let Some(call) = &i.def.dbus {
         let args = arguments(&i.def, &call.args, input, home.as_deref())?;
@@ -458,7 +478,7 @@ pub async fn output(i: &Intent, input: &Value) -> Result<String> {
 }
 
 /// What a command said was wrong, without its own "Error:" before it.
-fn said(stderr: &str) -> &str {
+pub(crate) fn said(stderr: &str) -> &str {
     let text = stderr.trim();
     text.strip_prefix("Error: ").unwrap_or(text)
 }
@@ -541,9 +561,22 @@ run = ["echo", "{nope}"]
         assert!(names.contains(&"intent_agora_search"), "{names:?}");
         // What needs no yes only looks; what deletes always asks.
         let free: Vec<&str> = all.iter().filter(|i| i.def.looks).map(|i| i.def.name.as_str()).collect();
-        assert_eq!(free, ["find", "list"]);
-        let trash = find(&all, "intent_cosmicfiles_trash").unwrap();
-        assert_eq!(trash.def.important.as_deref(), Some("delete"));
+        assert_eq!(free, ["show", "find", "find", "find", "list"]);
+        for deletes in ["cosmicfiles_trash", "contacts_remove", "calendar_remove"] {
+            let i = find(&all, &format!("intent_{deletes}")).unwrap();
+            assert_eq!(i.def.important.as_deref(), Some("delete"), "{deletes}");
+        }
+    }
+
+    #[test]
+    fn details_that_were_not_given_are_left_out() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../nix/intents");
+        let all = load_from(&[dir], Path::new("/nonexistent"));
+        let add = find(&all, "intent_contacts_add").unwrap();
+        let input = json!({ "name": "Maria", "email": "m@example.com {phone}" });
+        let args = arguments(&add.def, &add.def.run, &input, None).unwrap();
+        assert_eq!(args[3..], ["--", "Maria", "email=m@example.com {phone}"]);
+        assert!(arguments(&add.def, &add.def.run, &json!({ "phone": "1" }), None).is_err(), "a name is needed");
     }
 
     #[test]
