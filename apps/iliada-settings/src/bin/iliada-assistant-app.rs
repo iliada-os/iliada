@@ -252,6 +252,8 @@ enum Message {
     /// The person came back to this window, or Homer is not set up yet:
     /// Settings may have changed.
     Look,
+    /// This window has the keyboard.
+    Front,
     Looked(Result<AssistantSettings, String>),
     Input(String),
     Send,
@@ -361,6 +363,8 @@ struct App {
     scroll: widget::Id,
     field: widget::Id,
     search: widget::Id,
+    /// The window has had the keyboard before.
+    was_front: bool,
     /// Asked from the search before the assistant was ready.
     pending: Option<String>,
 }
@@ -1114,6 +1118,7 @@ impl cosmic::Application for App {
             scroll: widget::Id::unique(),
             field: widget::Id::unique(),
             search: widget::Id::unique(),
+            was_front: false,
             pending: flags.ask.clone().filter(|q| !q.trim().is_empty()),
         };
         if app.panel {
@@ -1206,7 +1211,7 @@ impl cosmic::Application for App {
     fn subscription(&self) -> Subscription<Message> {
         let mut subs = vec![Subscription::run(show_requests)];
         subs.push(cosmic::iced::event::listen_with(|event, _status, _window| {
-            matches!(event, cosmic::iced::Event::Window(cosmic::iced::window::Event::Focused)).then_some(Message::Look)
+            matches!(event, cosmic::iced::Event::Window(cosmic::iced::window::Event::Focused)).then_some(Message::Front)
         }));
         if self.settings.is_some() && self.assistant.is_none() {
             // Being set up in Settings, perhaps right beside this window.
@@ -1257,6 +1262,15 @@ impl cosmic::Application for App {
                 if self.settings.is_some() && !self.busy {
                     return cosmic::task::future(async { Message::Looked(read_settings().await) });
                 }
+            }
+            Message::Front => {
+                let look = self.update(Message::Look);
+                // The first time only: asked for at the start, it came before
+                // the window on a busy computer, and what was typed was lost.
+                if std::mem::replace(&mut self.was_front, true) || self.page != Page::Chat {
+                    return look;
+                }
+                return Task::batch([look, widget::text_input::focus(self.field.clone())]);
             }
             Message::Looked(s) => {
                 let was_ready = self.assistant.is_some();

@@ -8,6 +8,8 @@
   without an API key.
 - The Tab key no longer stops at a window's own buttons. Tab and then Enter
   closed the window, with nothing on the screen to say so.
+- What you type as Homer opens reaches him. On a busy computer his box did
+  not have the keyboard yet, and the words were lost.
 - A new window opens with all of it on the screen. With a few windows open,
   the next one could go over the right edge.
 - "Open Files" and right after it "close Files" works: Homer waits for the
