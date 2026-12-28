@@ -2,6 +2,7 @@
 # programs come from cache.iliada-os.com). After a release, add it on top:
 # docs/releasing.md says how. Old ones stay: people update from them too.
 [
+  { version = "0.2.21"; rev = "d2fb869b90112ca8815864390b34a3f479eb06f5"; narHash = "sha256-GS1a0PB4X0ms1cy6NQ7+lT+BSON7d/fSoy2xeIdDt68="; }
   { version = "0.2.20"; rev = "4d8d0ea0a6f8d96036d55d9bef5b01ec81c65e15"; narHash = "sha256-0Ny3L/ba4/eUjZNhaDUvM0oYohjw5n4dPeSmbTBeNJE="; }
   { version = "0.2.19"; rev = "931fb462f13efcd00789bdabd8f31073437322b3"; narHash = "sha256-+XaVq+DxcBUwQ0Unf81ZDni93yO2x9Rgijkno6pioXw="; }
   { version = "0.2.18"; rev = "51a7e03b49312cbbd3fc1dd54e6041bff6b41e7a"; narHash = "sha256-LH7bU4YU847wtavEzynn3CM1CZUVu8xlFfwjeQWOIYY="; }
