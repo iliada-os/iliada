@@ -106,7 +106,10 @@ pub async fn run(store: &Store, action: &str, details: &[String]) -> Result<Stri
     let apps = offered(intents::load());
     match asked(action, details, &apps)? {
         // As the app answered: the notes for Homer are not for a person.
-        Asked::App(n, input) => intents::output(&apps[n], &input).await,
+        Asked::App(n, input) => {
+            let said = intents::output(&apps[n], &input).await?;
+            Ok(if said.is_empty() { "Done.".into() } else { said })
+        }
         Asked::Named(tool, input) => tools::run(store, tool, &input).await,
         Asked::Words(words, q) => {
             let out = tools::run(store, q.tool, &q.input).await?;

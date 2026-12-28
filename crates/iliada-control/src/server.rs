@@ -800,11 +800,24 @@ impl Server {
         } else if matches!(tool, "browser_tabs" | "browser_open") {
             let all = self.everyday.browsers();
             let wanted = s(input, "browser");
-            let b =
-                all.iter().find(|b| b.is_called(wanted)).or_else(|| all.first().filter(|_| wanted == everyday::MINE));
+            let mine = match all.iter().find(|b| b.is_called(wanted)) {
+                Some(_) => None,
+                None => {
+                    let windows: Vec<String> = screen::toplevels().await.into_iter().map(|w| w.app_id).collect();
+                    let list = config_home().and_then(|c| std::fs::read_to_string(c.join("mimeapps.list")).ok());
+                    let default = list.as_deref().and_then(everyday::opens_links);
+                    everyday::wanted_browser(&installed_apps(), wanted, &windows, default)
+                }
+            };
+            let b = all
+                .iter()
+                .find(|b| b.is_called(wanted) || mine.as_ref().is_some_and(|(id, _)| b.app == *id))
+                .or_else(|| all.first().filter(|_| wanted == everyday::MINE));
             let Some(b) = b.cloned() else {
-                let (id, name) = everyday::can_be_added(&installed_apps(), wanted)
-                    .ok_or_else(|| Fail::Refuse(everyday::NOT_THERE.into()))?;
+                let (id, name) = mine.ok_or_else(|| Fail::Refuse(everyday::NOT_THERE.into()))?;
+                if !everyday::can_be_added(&id) {
+                    return Err(Fail::Refuse(everyday::cannot_get_it(&name)));
+                }
                 let who = AppRef { key: everyday::key(&id), name: format!("{name}, where you are signed in") };
                 // Remembered in any mode: the extension stays.
                 self.gate(st, &Ctx { ask_mode: false, ..ctx.clone() }, tool, input, &who, None)?;
@@ -1015,6 +1028,12 @@ pub fn page_text(v: &Value) -> String {
         text.push('\n');
     }
     text
+}
+
+fn config_home() -> Option<PathBuf> {
+    std::env::var_os("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .or_else(|| Some(PathBuf::from(std::env::var_os("HOME")?).join(".config")))
 }
 
 /// Every app in Applications: its id and its name.

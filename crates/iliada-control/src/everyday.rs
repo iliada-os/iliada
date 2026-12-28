@@ -48,13 +48,61 @@ pub fn starts_with_it(name: &str) -> String {
     )
 }
 
-/// The browser in Applications that Iliada can add the extension to (Chrome
-/// takes it from the computer; Firefox only from Mozilla).
-pub fn can_be_added(apps: &[(String, String)], wanted: &str) -> Option<(String, String)> {
-    let of = |n: &str| {
-        apps.iter().find(|(id, _)| short_name(id) == n && (wanted == MINE || wanted.eq_ignore_ascii_case(n))).cloned()
-    };
-    of("chrome").or_else(|| of("chromium"))
+/// Said when their browser only takes extensions from its maker (Firefox).
+pub fn cannot_get_it(name: &str) -> String {
+    format!(
+        "The person's browser is {name}, which cannot get Homer's extension yet. Use Homer's own window (leave out \
+         browser)."
+    )
+}
+
+/// Which of the apps in Applications (id and name) a request for the
+/// person's own browser means: the one it names, else one that is open
+/// (`windows`: the app ids of the open windows), else the one that opens
+/// links (`default`: its launcher's file name; it comes first among several
+/// open ones too).
+pub fn wanted_browser(
+    apps: &[(String, String)],
+    wanted: &str,
+    windows: &[String],
+    default: Option<&str>,
+) -> Option<(String, String)> {
+    let browsers: Vec<_> = apps.iter().filter(|(id, _)| BROWSERS.contains(&short_name(id).as_str())).collect();
+    if wanted != MINE {
+        let named = |(id, name): &&&(String, String)| {
+            short_name(id).eq_ignore_ascii_case(wanted) || name.eq_ignore_ascii_case(wanted) || id == wanted
+        };
+        return browsers.iter().find(named).map(|b| (**b).clone());
+    }
+    let launcher = |id: &str| format!("iliada-{id}");
+    let of = |app: &str| browsers.iter().find(|(id, _)| launcher(id) == app);
+    let default = default.map(|d| d.trim_end_matches(".desktop"));
+    let open: Vec<_> = windows.iter().map(String::as_str).filter(|w| of(w).is_some()).collect();
+    default
+        .filter(|d| open.contains(d))
+        .or(open.first().copied())
+        .or(default)
+        .and_then(of)
+        .or_else(|| browsers.iter().min_by_key(|(id, _)| BROWSERS.iter().position(|b| *b == short_name(id))))
+        .map(|b| (**b).clone())
+}
+
+/// Whether Iliada can add the extension to it: Chrome takes it from the
+/// computer, Firefox only from Mozilla.
+pub fn can_be_added(app: &str) -> bool {
+    matches!(short_name(app).as_str(), "chrome" | "chromium")
+}
+
+/// What opens links, from a `mimeapps.list`.
+pub fn opens_links(mimeapps: &str) -> Option<&str> {
+    mimeapps
+        .lines()
+        .skip_while(|l| l.trim() != "[Default Applications]")
+        .skip(1)
+        .take_while(|l| !l.starts_with('['))
+        .find_map(|l| l.strip_prefix("x-scheme-handler/https="))
+        .and_then(|v| v.split(';').next())
+        .filter(|v| !v.is_empty())
 }
 
 /// Whether a request is about the person's own browser: by its tab, or
@@ -207,10 +255,13 @@ pub fn is_tab(id: &str) -> bool {
     id.contains(':')
 }
 
+/// Those there are names for, the likeliest first.
+const BROWSERS: [&str; 6] = ["chrome", "chromium", "firefox", "brave", "edge", "vivaldi"];
+
 /// "org.debian.google-chrome" is "chrome".
 fn short_name(app: &str) -> String {
     let last = app.rsplit('.').next().unwrap_or(app).to_lowercase();
-    ["chromium", "chrome", "firefox", "brave", "edge", "vivaldi"]
+    BROWSERS
         .iter()
         .find(|n| last.contains(**n))
         .map_or_else(|| last.chars().filter(char::is_ascii_alphanumeric).collect(), |n| (*n).to_owned())
@@ -343,16 +394,40 @@ mod tests {
     }
 
     #[test]
-    fn chrome_is_the_one_that_can_get_the_extension() {
+    fn the_persons_browser_is_the_one_they_use() {
         let apps: Vec<(String, String)> = ["org.mozilla.firefox", "org.debian.chromium", "org.debian.google-chrome"]
             .map(|i| (i.to_owned(), i.to_owned()))
             .into();
-        let of = |n: usize, wanted| can_be_added(&apps[..n], wanted).map(|a| a.0);
-        assert_eq!(of(3, MINE).unwrap(), "org.debian.google-chrome");
-        assert_eq!(of(2, MINE).unwrap(), "org.debian.chromium");
-        assert_eq!(of(3, "Chromium").unwrap(), "org.debian.chromium");
-        assert_eq!(of(3, "firefox"), None);
-        assert_eq!(of(1, MINE), None);
+        let of = |n: usize, wanted: &str, windows: &[&str], default| {
+            let windows: Vec<String> = windows.iter().map(|w| (*w).to_owned()).collect();
+            wanted_browser(&apps[..n], wanted, &windows, default).map(|a| a.0)
+        };
+        let (firefox, chromium, chrome) = (apps[0].0.as_str(), apps[1].0.as_str(), apps[2].0.as_str());
+        assert_eq!(of(3, MINE, &[], None).as_deref(), Some(chrome));
+        assert_eq!(of(2, MINE, &[], None).as_deref(), Some(chromium));
+        assert_eq!(of(0, MINE, &[], None), None);
+        // Chrome is there and never used: the open one is meant.
+        let windows = ["org.iliada.Setup", "iliada-org.debian.chromium", "iliada-org.mozilla.firefox"];
+        assert_eq!(of(3, MINE, &windows, Some("iliada-org.debian.google-chrome.desktop")).as_deref(), Some(chromium));
+        // Two are open: the one that opens links.
+        assert_eq!(of(3, MINE, &windows, Some("iliada-org.mozilla.firefox.desktop")).as_deref(), Some(firefox));
+        // None is open: the same.
+        assert_eq!(of(3, MINE, &[], Some("iliada-org.mozilla.firefox.desktop")).as_deref(), Some(firefox));
+        assert_eq!(of(3, MINE, &[], Some("org.iliada.WebLinks.desktop")).as_deref(), Some(chrome));
+        // Named: that one, whatever is open.
+        assert_eq!(of(3, "Chrome", &windows, None).as_deref(), Some(chrome));
+        assert_eq!(of(1, "chrome", &windows, None), None);
+        assert!(can_be_added(chrome) && can_be_added(chromium) && !can_be_added(firefox));
+        assert_eq!(short_name(chromium), "chromium");
+    }
+
+    #[test]
+    fn the_app_for_links_is_read_from_the_persons_settings() {
+        let list = "[Added Associations]\nx-scheme-handler/https=a.desktop;\n\n[Default Applications]\n\
+                    text/html=c.desktop\nx-scheme-handler/https=b.desktop;a.desktop;\n";
+        assert_eq!(opens_links(list), Some("b.desktop"));
+        assert_eq!(opens_links("[Default Applications]\ntext/html=c.desktop\n[X]\nx-scheme-handler/https=a"), None);
+        assert_eq!(opens_links(""), None);
     }
 
     #[test]

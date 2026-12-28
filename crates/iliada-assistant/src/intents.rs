@@ -332,7 +332,7 @@ fn value(name: &str, p: &Param, v: &Value, home: Option<&Path>) -> Result<Option
                 home.join(s)
             };
             // Resolved (symlinks, ..) before the check.
-            let real = raw.canonicalize().with_context(|| format!("{} does not exist", raw.display()))?;
+            let real = raw.canonicalize().ok().with_context(|| format!("{} does not exist", raw.display()))?;
             let home_real = home.canonicalize().unwrap_or_else(|_| home.to_path_buf());
             anyhow::ensure!(real.starts_with(&home_real), "{name} must be inside the home folder");
             real.display().to_string()
@@ -447,7 +447,7 @@ pub async fn output(i: &Intent, input: &Value) -> Result<String> {
             .context("it took longer than a minute")??;
         let text: String = String::from_utf8_lossy(&out.stdout).chars().take(ANSWER).collect();
         if !out.status.success() {
-            bail!("{} failed: {}", i.def.title, String::from_utf8_lossy(&out.stderr).trim());
+            bail!("{} failed: {}", i.def.title, said(&String::from_utf8_lossy(&out.stderr)));
         }
         Ok(text.trim().to_owned())
     } else {
@@ -457,9 +457,21 @@ pub async fn output(i: &Intent, input: &Value) -> Result<String> {
     }
 }
 
+/// What a command said was wrong, without its own "Error:" before it.
+fn said(stderr: &str) -> &str {
+    let text = stderr.trim();
+    text.strip_prefix("Error: ").unwrap_or(text)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_failure_says_error_once() {
+        assert_eq!(said("Error: ~/a.txt is there already\n"), "~/a.txt is there already");
+        assert_eq!(said("no such page"), "no such page");
+    }
 
     const FILES: &str = r#"
 app = "com.system76.CosmicFiles"
