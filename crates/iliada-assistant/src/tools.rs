@@ -346,7 +346,9 @@ pub fn definitions(full_access: bool) -> Value {
             .chain(if crate::control::definitions().is_empty() {
                 Vec::new()
             } else {
-                crate::intents::definitions(&crate::intents::load())
+                let mut all = crate::intents::definitions(&crate::intents::load());
+                all.extend(crate::mcp::definitions(&crate::mcp::apps()));
+                all
             })
             .collect(),
     )
@@ -557,6 +559,7 @@ pub fn describe(name: &str, input: &Value) -> String {
             _ => "Turn off Do Not Disturb".into(),
         },
         n if crate::control::is_control(n) => crate::control::describe(n, input),
+        n if crate::mcp::is_one(n) => crate::mcp::logged(input),
         n if n.starts_with("intent_") => crate::intents::find(&crate::intents::load(), n)
             .map(|i| crate::intents::describe(i, input))
             .unwrap_or_else(|| n.to_owned()),

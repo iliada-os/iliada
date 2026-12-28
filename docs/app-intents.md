@@ -43,6 +43,31 @@ The files of Iliada's own apps start with `app` and `name`, give the whole
 command in `run` (or a call with `dbus`), and may say `looks = true` for
 something that only finds or lists: that is done without asking.
 
+## An app that speaks MCP
+
+An app with many actions, or with ones that change while it runs, can
+answer Homer itself over the
+[Model Context Protocol](https://modelcontextprotocol.io). One line in the
+same file says how it is started for that:
+
+```toml
+mcp = ["--mcp"]                    # the app's arguments
+```
+
+* Started with these arguments, inside its sandbox, the app reads MCP
+  messages from stdin and writes them to stdout, one per line. Nothing else
+  may go to stdout. When stdin closes, it leaves.
+* Homer uses its tools (`tools/list` and `tools/call`) and nothing else: no
+  prompts or resources, and he does not lend it his model.
+* Version 2026-07-28 and the older ones back to 2024-11-05 work.
+* It is started when a request is about the app, and ended with the request.
+  An app whose window is open can pass the call on to it.
+* Say what is harmless: a tool with `readOnlyHint = true` or
+  `destructiveHint = false` is done without asking when Homer works on his
+  own. Any other tool asks the person each time, with its `title` and all
+  the details.
+* `[[intent]]` and `mcp` can be in one file.
+
 ## What keeps it safe
 
 * The person can keep Homer out of any app (Settings, Homer).

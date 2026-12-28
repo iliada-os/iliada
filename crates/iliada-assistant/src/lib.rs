@@ -19,6 +19,7 @@ pub mod email;
 pub mod history;
 pub mod intents;
 pub mod lookups;
+pub mod mcp;
 pub mod quick;
 pub mod space;
 pub mod tools;
@@ -192,6 +193,8 @@ pub struct Assistant {
     workdir: Option<std::path::PathBuf>,
     /// What other apps declare Homer can do in them (`intents.rs`).
     intents: Vec<intents::Intent>,
+    /// Apps with their own controls (`mcp.rs`).
+    mcp: mcp::Apps,
     /// This conversation, for app control approvals before it is saved.
     session: String,
     /// Tells the model what is on the screen with each message.
@@ -365,6 +368,7 @@ impl Assistant {
             conversation: None,
             workdir: None,
             intents: if controls { intents::load() } else { Vec::new() },
+            mcp: mcp::Apps::new(if controls { mcp::apps() } else { Vec::new() }),
             session: format!("s{}-{started}", std::process::id()),
             watches: false,
             off: false,
@@ -487,6 +491,13 @@ impl Assistant {
             None => json!({ "role": "user", "content": text }),
         });
         control::begin().await;
+        let answer = self.work(ui).await;
+        // No app keeps running for the next request.
+        self.mcp.close().await;
+        answer
+    }
+
+    async fn work(&mut self, ui: &dyn Frontend) -> Result<String> {
         for _ in 0..MAX_STEPS {
             control::prune_images(&mut self.messages, MOST_IMAGES, 2);
             let resp = self.api.create_streaming(&self.system, &self.tools, &self.messages, &|t| ui.text(t)).await;
@@ -509,7 +520,7 @@ impl Assistant {
                     results.push(json!({ "type": "tool_result", "tool_use_id": id, "content": "stopped by the person", "is_error": true }));
                     continue;
                 }
-                if control::is_control(name) || intents::find(&self.intents, name).is_some() {
+                if control::is_control(name) || mcp::is_one(name) || intents::find(&self.intents, name).is_some() {
                     let (content, ok, stop) = self.other_app(name, input, ui).await;
                     stopped = stop;
                     results
@@ -619,6 +630,10 @@ impl Assistant {
                 }
             };
         }
+        if mcp::is_one(name) {
+            let (said, ok) = self.own_controls(name, input, ui).await;
+            return (json!(said), ok, false);
+        }
         // Whatever the model put there, only the assistant says which
         // conversation and mode this is, and whether the person agreed.
         let mut input = input.clone();
@@ -665,6 +680,32 @@ impl Assistant {
             }
         }
         (json!("it kept asking for confirmation; not done"), false, false)
+    }
+}
+
+impl Assistant {
+    /// An app's own controls (`mcp.rs`): the answer, and whether it worked.
+    async fn own_controls(&self, name: &str, input: &Value, ui: &dyn Frontend) -> (String, bool) {
+        let step = match self.mcp.step(name, input).await {
+            Ok(step) => step,
+            Err(e) => return (format!("{e:#}"), false),
+        };
+        let action = step.says();
+        let ask = !step.looks() && (self.mode == AssistantMode::Ask || step.asks_always());
+        if ask && !ui.approve(&action).await {
+            self.audit(name, input, "declined");
+            return (format!("the person declined: {action}"), false);
+        }
+        ui.progress(&format!("{action}…"));
+        let r = self.mcp.run(&step).await;
+        if !step.looks() {
+            self.audit(name, input, if r.is_ok() { "done" } else { "failed" });
+        }
+        ui.progress(&format!("{} {action}", if r.is_ok() { "✓" } else { "✗" }));
+        match r {
+            Ok(said) => (said, true),
+            Err(e) => (format!("{e:#}"), false),
+        }
     }
 }
 
