@@ -1,0 +1,50 @@
+diff --git a/src/shell/focus/order.rs b/src/shell/focus/order.rs
+index d825faa..aeae624 100644
+--- a/src/shell/focus/order.rs
++++ b/src/shell/focus/order.rs
+@@ -535,12 +535,26 @@ fn render_input_order_internal<R: 'static>(
+     ControlFlow::Continue(())
+ }
+ 
++/// COSMIC's messages (cosmic-notifications) are popups of a layer with this
++/// name, as the bar's menus are of the bar's.
++const MESSAGES: &str = "notifications";
++
++/// The same order, with the messages behind all others.
++fn messages_last<T>(all: impl Iterator<Item = T>, namespace: impl Fn(&T) -> &str) -> Vec<T> {
++    let (messages, mut others): (Vec<T>, Vec<T>) = all.partition(|t| namespace(t) == MESSAGES);
++    others.extend(messages);
++    others
++}
++
+ fn layer_popups(
+     output: &Output,
+     layer: Layer,
+     element_filter: ElementFilter,
+ ) -> impl Iterator<Item = (LayerSurface, PopupKind, Point<i32, Global>)> + '_ {
+-    layer_surfaces(output, layer, element_filter).flat_map(move |(surface, location)| {
++    // Iliada: a menu that is open is in front of the messages, whichever of
++    // the two programs started last.
++    let surfaces = messages_last(layer_surfaces(output, layer, element_filter), |(s, _)| s.namespace());
++    surfaces.into_iter().flat_map(move |(surface, location)| {
+         let location_clone = location;
+         let surface_clone = surface.clone();
+         PopupManager::popups_for_surface(surface.wl_surface()).map(move |(popup, popup_offset)| {
+@@ -573,3 +587,17 @@ fn layer_surfaces(
+         })
+         .map(|(surface, geometry)| (surface, geometry.loc.as_local().to_global(output)))
+ }
++
++#[cfg(test)]
++mod iliada_tests {
++    use super::messages_last;
++
++    #[test]
++    fn an_open_menu_is_in_front_of_the_messages() {
++        let order = |all: &[&'static str]| messages_last(all.iter().copied(), |n| *n);
++        // Front to back; the messages started last, or first.
++        assert_eq!(order(&["notifications", "Panel", "Dock"]), ["Panel", "Dock", "notifications"]);
++        assert_eq!(order(&["Panel", "Dock", "notifications"]), ["Panel", "Dock", "notifications"]);
++        assert_eq!(order(&["Panel"]), ["Panel"]);
++    }
++}

@@ -32,12 +32,6 @@ fn due(times: &[Time], last: NaiveDateTime, now: NaiveDateTime) -> Vec<&Time> {
     times.iter().filter(|t| remind_at(t) > last && remind_at(t) <= now && !over(t)).collect()
 }
 
-/// How long the banner is there, in milliseconds. A reminder is there until
-/// it is closed ("0"): the person may be in another room.
-fn stays(t: &Time) -> &'static str {
-    if t.is_reminder() { "0" } else { "20000" }
-}
-
 /// "In 10 minutes, at 14:00", and the place.
 fn said(t: &Time, now: NaiveDateTime, el: bool) -> String {
     // A minute that has begun counts.
@@ -79,8 +73,8 @@ impl Reminders {
         Self { calendar, last: last.filter(|l| *l <= now).unwrap_or(now - MISSED), told: Vec::new(), read: None }
     }
 
-    /// What to show now: title, text, and for how long.
-    pub fn look(&mut self, now: NaiveDateTime, el: bool) -> Vec<(String, String, &'static str)> {
+    /// What to show now: title and text.
+    pub fn look(&mut self, now: NaiveDateTime, el: bool) -> Vec<(String, String)> {
         // The calendar is read again when it changed, and every hour.
         let changed = self.calendar.changed();
         let fresh = |r: &(NaiveDateTime, Option<SystemTime>, Vec<Time>)| {
@@ -101,7 +95,7 @@ impl Reminders {
         for t in all {
             let one = (t.start, t.title.clone());
             if !self.told.contains(&one) {
-                out.push((t.title.clone(), said(t, now, el), stays(t)));
+                out.push((t.title.clone(), said(t, now, el)));
                 self.told.push(one);
             }
         }
@@ -135,9 +129,10 @@ pub fn run(calendar: Calendar, note: &std::path::Path) {
             let _ = std::fs::write(note, now.format(FORM).to_string());
             noted = Some(now);
         }
-        for (title, text, stays) in all {
+        for (title, text) in all {
+            // Until it is closed ("0"): the person may be in another room.
             let shown = std::process::Command::new("notify-send")
-                .args(["--app-name=Calendar", "--icon=x-office-calendar", "--expire-time", stays, "--", &title, &text])
+                .args(["--app-name=Calendar", "--icon=x-office-calendar", "--expire-time", "0", "--", &title, &text])
                 .status();
             if !shown.is_ok_and(|s| s.success()) {
                 tracing::warn!("a reminder could not be shown");
@@ -198,7 +193,6 @@ mod tests {
         assert_eq!(after("16:59:50", "17:00:05").as_deref(), Some("17:00"));
         assert_eq!(after("16:00:00", "19:30:00").as_deref(), Some("It was for 17:00"), "after a sleep");
         assert_eq!(after("17:00:00", "17:00:15"), None, "once");
-        assert_eq!((stays(&one[0]), stays(&time("17:00:00", "18:00:00"))), ("0", "20000"));
     }
 
     #[test]

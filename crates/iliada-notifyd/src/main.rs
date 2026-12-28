@@ -95,6 +95,12 @@ struct State {
     banners: HashMap<u32, Banner>,
 }
 
+/// The banners the panel shows too. One that is not kept is only on the
+/// screen, and stays there.
+fn in_the_panel(banners: &HashMap<u32, Banner>) -> Vec<u32> {
+    banners.values().filter(|b| b.kept).map(|b| b.id).collect()
+}
+
 impl State {
     fn load() -> State {
         let history_path = iliada_notify::history_path();
@@ -391,6 +397,16 @@ impl Service {
                 let ids: Vec<u32> = self.state.lock().await.history.items.iter().map(|n| n.id).collect();
                 Response::Done { count: self.remove(&ids, DISMISSED).await }
             }
+            Request::TakeDownBanners => {
+                let ids = in_the_panel(&self.state.lock().await.banners);
+                if let Some(proxy) = self.banners().await {
+                    for id in &ids {
+                        // `follow_banners` hears of it and keeps the notification.
+                        let _ = proxy.close_notification(*id).await;
+                    }
+                }
+                Response::Done { count: ids.len() }
+            }
         }
     }
 
@@ -557,5 +573,17 @@ async fn main() -> Result<()> {
             tracing::info!("the session bus went away; stopping");
             Ok(())
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_what_the_panel_lists_leaves_the_screen() {
+        let banners = [(1, Banner { id: 11, kept: true }), (2, Banner { id: 12, kept: false })].into();
+        assert_eq!(in_the_panel(&banners), [11]);
+        assert!(in_the_panel(&HashMap::new()).is_empty());
     }
 }

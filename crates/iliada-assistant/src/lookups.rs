@@ -140,13 +140,20 @@ fn contact(text: &str) -> Option<(String, &'static str)> {
         })?;
         Some((who, what))
     };
+    // "the phone number of Maria", not "the address of the museum".
+    let of = || {
+        let t = first(t, &["the"])?;
+        let (rest, what) = ASKED.iter().find_map(|(said, what)| Some((after(t, said)?, *what)))?;
+        let who = first(rest, &["of", "for"])?;
+        first(who, &["the", "a", "an", "my", "our"]).is_none().then(|| (who.to_owned(), what))
+    };
     let greek = || {
         let t = first(t, &["ποιο είναι", "ποια είναι", "πότε είναι", "πότε έχει", "πες μου", "δώσε μου"]).unwrap_or(t);
         let t = first(t, &["το", "τη", "την", "τα"]).unwrap_or(t);
         let (rest, what) = ASKED_IN_GREEK.iter().find_map(|(said, what)| Some((after(t, said)?, *what)))?;
         Some((first(rest, &["του", "της"])?.to_owned(), what))
     };
-    let (who, what) = english().or_else(greek)?;
+    let (who, what) = english().or_else(of).or_else(greek)?;
     let words = who.split_whitespace().count();
     let name = |w: &str| w.chars().all(|c| c.is_alphabetic() || matches!(c, '-' | '.' | '\''));
     let other = is(&who, &["today", "it", "who", "what", "this", "that", "company", "someone"]);
@@ -474,6 +481,8 @@ mod tests {
         for (said, who, what) in [
             ("what is Maria's number?", "Maria", "phone"),
             ("Maria Papa’s email address", "Maria Papa", "email"),
+            ("what is the phone number of Μαρία?", "Μαρία", "phone"),
+            ("give me the email of Maria Papa", "Maria Papa", "email"),
             ("when is Nikos' birthday?", "Nikos", "birthday"),
             ("ποιο είναι το τηλέφωνο της Μαρίας;", "Μαρίας", "phone"),
             ("πότε έχει γενέθλια ο Νίκος", "", ""),
@@ -491,6 +500,8 @@ mod tests {
             "what's on TV tonight?",
             "what do I have to do to install Firefox?",
             "what is my number?",
+            "what is the address of the museum?",
+            "what is the number of the bus to town",
             "what is the number?",
             "what is the plural of phone",
             "what time is it in Tokyo?",
