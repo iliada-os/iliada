@@ -120,6 +120,7 @@
 - Opening Notifications closes the menu that was open in the bar. It stayed
   behind the panel, and neither Esc nor the next click closed the panel.
   The banners go too: the panel lists them.
+- A menu of the bar opens in front of the banners, not behind them.
 
 ## 0.2.20 (2026-12-26)
 

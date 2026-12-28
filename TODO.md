@@ -103,9 +103,6 @@ they belong; keep each one short enough to act on.
   app when one is open already (LibreOffice, Firefox). Hand it over through
   the document portal (`/run/user/<id>/doc/by-app/<app>`), so the open copy
   gets it.
-- A banner covers a menu of the bar that is open: COSMIC draws banners as
-  menus of the "notifications" layer, in no fixed order. `layer_popups` in
-  cosmic-comp (`src/shell/focus/order.rs`) should put that layer's last.
 - The clock once ignored a click right after three notifications came in.
   It did not happen again; keep an eye on it.
 - Apps written only in JavaScript or Python (Weather, Sound Recorder,

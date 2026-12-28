@@ -428,6 +428,8 @@ in
             ../patches/cosmic-comp-software-drawing-crash.patch
             # An app opened from Workspaces fits above the dock.
             ../patches/cosmic-comp-new-window-fits.patch
+            # An open menu of the bar is in front of the messages.
+            ../patches/cosmic-comp-menus-over-messages.patch
           ];
           env = (old.env or { }) // { CARGO_PROFILE_RELEASE_LTO = "thin"; };
           # On a PC with a graphics chip, GTK 4 apps (Calculator, Text Editor,
