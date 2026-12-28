@@ -99,6 +99,8 @@
 - Homer can install Google Chrome when you ask him to. He said there was no such
   app.
 - Removing an app while it asks for a permission takes its question away too.
+- On computers without a graphics chip, most virtual machines among them, the
+  bar's menus are solid. The windows behind them showed through the text.
 
 ## 0.2.20 (2026-12-26)
 

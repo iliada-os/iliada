@@ -1,0 +1,86 @@
+diff --git a/cosmic-panel-bin/src/xdg_shell_wrapper/client/handlers/ext_background_effect.rs b/cosmic-panel-bin/src/xdg_shell_wrapper/client/handlers/ext_background_effect.rs
+index 431e5df..a8cb347 100644
+--- a/cosmic-panel-bin/src/xdg_shell_wrapper/client/handlers/ext_background_effect.rs
++++ b/cosmic-panel-bin/src/xdg_shell_wrapper/client/handlers/ext_background_effect.rs
+@@ -13,7 +13,8 @@ use crate::xdg_shell_wrapper::shared_state::GlobalState;
+ #[derive(Debug, Clone)]
+ pub struct ExtBackgroundEffectManager {
+     pub manager: ExtBackgroundEffectManagerV1,
+-    capabilities: Capability,
++    // `None`: the desktop has not said yet.
++    capabilities: Option<Capability>,
+ }
+ 
+ impl ExtBackgroundEffectManager {
+@@ -22,7 +23,7 @@ impl ExtBackgroundEffectManager {
+         queue_handle: &QueueHandle<GlobalState>,
+     ) -> Result<Self, BindError> {
+         let manager = globals.bind(queue_handle, 1..=1, GlobalData)?;
+-        Ok(Self { manager, capabilities: Capability::empty() })
++        Ok(Self { manager, capabilities: None })
+     }
+ 
+     pub fn blur(
+@@ -33,11 +34,18 @@ impl ExtBackgroundEffectManager {
+         self.manager.get_background_effect(surface, queue_handle, ())
+     }
+ 
+-    pub fn capabilities(&self) -> Capability {
+-        self.capabilities
++    pub fn has_blur(&self) -> bool {
++        has_blur(self.capabilities)
+     }
+ }
+ 
++/// Iliada: what the bar's and the dock's menus hear, which is what the
++/// desktop said. They always heard that there is blur. Without a graphics
++/// chip there is none, and the windows behind a menu showed through it.
++fn has_blur(said: Option<Capability>) -> bool {
++    said.is_none_or(|said| said.contains(Capability::Blur))
++}
++
+ impl Dispatch<ExtBackgroundEffectManagerV1, GlobalData, GlobalState>
+     for ExtBackgroundEffectManager
+ {
+@@ -55,7 +63,7 @@ impl Dispatch<ExtBackgroundEffectManagerV1, GlobalData, GlobalState>
+                     if let Some(bg_effect_mgr) =
+                         state.client_state.ext_background_effect_manager.as_mut()
+                     {
+-                        bg_effect_mgr.capabilities = capability;
++                        bg_effect_mgr.capabilities = Some(capability);
+                     }
+                     if capability.contains(Capability::Blur) {
+                         state.enable_blur_capacity();
+@@ -87,3 +95,17 @@ impl Dispatch<ExtBackgroundEffectSurfaceV1, (), GlobalState> for ExtBackgroundEf
+ 
+ delegate_dispatch!(GlobalState: [ExtBackgroundEffectManagerV1: GlobalData] => ExtBackgroundEffectManager);
+ delegate_dispatch!(GlobalState: [ExtBackgroundEffectSurfaceV1: ()] => ExtBackgroundEffectManager);
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn menus_are_solid_where_the_desktop_has_no_blur() {
++        assert!(!has_blur(Some(Capability::empty())));
++        assert!(has_blur(Some(Capability::Blur)));
++        assert!(has_blur(None));
++        let asked = include_str!("../../server/handlers/ext_background_effect.rs");
++        assert!(asked.contains("has_blur()"), "the menus hear what the desktop said");
++    }
++}
+diff --git a/cosmic-panel-bin/src/xdg_shell_wrapper/server/handlers/ext_background_effect.rs b/cosmic-panel-bin/src/xdg_shell_wrapper/server/handlers/ext_background_effect.rs
+index 950d8bb..c7e445c 100644
+--- a/cosmic-panel-bin/src/xdg_shell_wrapper/server/handlers/ext_background_effect.rs
++++ b/cosmic-panel-bin/src/xdg_shell_wrapper/server/handlers/ext_background_effect.rs
+@@ -88,7 +88,9 @@ impl BlurHandler for GlobalState {
+ 
+ impl ExtBackgroundEffectHandler for GlobalState {
+     fn capabilities(&self) -> Capability {
+-        Capability::Blur
++        // Iliada: what the desktop has, not always blur.
++        let desktop = self.client_state.ext_background_effect_manager.as_ref();
++        if desktop.is_some_and(|d| d.has_blur()) { Capability::Blur } else { Capability::empty() }
+     }
+ 
+     fn set_blur_region(&mut self, surface: WlSurface, region: RegionAttributes) {
