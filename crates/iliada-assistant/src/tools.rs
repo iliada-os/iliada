@@ -959,13 +959,21 @@ async fn windows_of(ids: &[String]) -> Vec<iliada_types::toplevel::Toplevel> {
         .collect()
 }
 
-/// The windows with exactly this title, however it is typed.
+/// The windows with exactly this title, however it is typed. A page of
+/// Settings counts too ("Printers - Settings"): it is all its window shows,
+/// where a browser's or an editor's title only names the tab in front.
 fn titled(windows: Vec<iliada_types::toplevel::Toplevel>, title: &str) -> Vec<iliada_types::toplevel::Toplevel> {
     let title = plain(title.trim());
     windows
         .into_iter()
         .filter(|t| !iliada_types::toplevel::is_protected(&t.app_id))
-        .filter(|t| !title.is_empty() && plain(t.title.trim()) == title)
+        .filter(|t| {
+            let page = match t.app_id.as_str() {
+                "com.system76.CosmicSettings" => t.title.rsplit_once(" - ").map(|(page, _)| page),
+                _ => None,
+            };
+            !title.is_empty() && [Some(t.title.as_str()), page].into_iter().flatten().any(|n| plain(n.trim()) == title)
+        })
         .collect()
 }
 
@@ -1751,12 +1759,14 @@ mod tests {
             window("Welcome to Iliada", "org.iliada.Setup"),
             window("Cats - Firefox", "firefox"),
             window("Αρχεία", "com.system76.CosmicFiles"),
+            window("Printers - Settings", "com.system76.CosmicSettings"),
         ];
         let found =
             |said: &str| -> Vec<String> { titled(open.clone(), said).into_iter().map(|w| w.identifier).collect() };
         assert_eq!(found("welcome to iliada"), ["org.iliada.Setup"]);
         assert_eq!(found("αρχεια"), ["com.system76.CosmicFiles"]);
-        // Part of a title could be anything's.
+        assert_eq!(found("printers"), ["com.system76.CosmicSettings"]);
+        // Part of another title is only the tab in front: the rest would close with it.
         assert!(found("Cats").is_empty() && found("").is_empty());
     }
 

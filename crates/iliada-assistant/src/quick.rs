@@ -861,7 +861,7 @@ pub fn answer(asked: &str, q: &Quick, result: &Value) -> String {
             (_, Some(p)) => say(format!("The volume is at {p}%."), format!("Η ένταση είναι στο {p}%.")),
             _ => say("Done.".into(), "Έγινε.".into()),
         },
-        "set_appearance" if q.input["dark"] == true => say("Dark it is.".into(), "Σκούρη εμφάνιση.".into()),
+        "set_appearance" if q.input["dark"] == true => say("Dark it is.".into(), "Σκούρα εμφάνιση.".into()),
         "set_appearance" => say("Light it is.".into(), "Ανοιχτόχρωμη εμφάνιση.".into()),
         "set_do_not_disturb" if q.input["on"] == true => {
             say("Do Not Disturb is on.".into(), "Το «Μην ενοχλείτε» είναι ενεργό.".into())
@@ -1077,5 +1077,7 @@ mod tests {
         }
         let q = parse("mute").unwrap();
         assert_eq!(answer("mute", &q, &json!({ "muted": true, "volume_percent": 40 })), "The sound is off.");
+        let dark = "σκούρα εμφάνιση";
+        assert_eq!(answer(dark, &parse(dark).unwrap(), &json!({})), "Σκούρα εμφάνιση.");
     }
 }
