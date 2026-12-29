@@ -103,7 +103,7 @@ index faf1a8f..1b88c65 100644
      #[cfg(feature = "page-workspaces")]
      Workspaces,
 +    /// One of Iliada's pages: updates, privacy, homer, backup, account, phone, printers,
-+    /// services, tools, about, language, style
++    /// notifications, services, tools, about, language, style
 +    Iliada { page: String },
  }
  

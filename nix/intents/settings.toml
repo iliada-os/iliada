@@ -23,12 +23,15 @@ values = [
 [[intent]]
 name = "open_iliada_page"
 title = "Open a page of Iliada's settings"
-description = "Updates, Backup, Privacy (what each app may use), Homer, command-line tools, services, the Iliada account."
+description = "Style, Printers, Phone, Notifications, Updates, Backup, Privacy (what each app may use), Homer, language, command-line tools, services, the Iliada account."
 run = ["iliada-settings", "{page}"]
 [intent.params.page]
 type = "enum"
 required = true
-values = ["account", "updates", "backup", "tools", "services", "privacy", "homer", "about"]
+values = [
+  "style", "account", "phone", "printers", "privacy", "notifications", "homer", "updates",
+  "backup", "services", "tools", "language", "about",
+]
 
 # These write what Settings writes (crates/iliada-control/src/settings.rs).
 [[intent]]

@@ -17,6 +17,8 @@
 - Settings has a page for printers: add one that is near, pick the one used by
   default, and see or cancel what is waiting to print. Search finds it. It
   takes the place of "Manage Printing", which opened a technical web page.
+- Homer's action for opening a page of Settings knows Printers, Phone,
+  Notifications, Style and Language too.
 - In light mode, links and the chosen page in a list are in the accent colour.
   They were black. A computer in use gets it when the style or the accent
   colour is next changed.
