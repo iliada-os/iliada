@@ -11,6 +11,7 @@ use iliada_bundle::policy::{self, AppFacts, Key, Policy, Rule, SCHEMA, Value as 
 use iliada_store::{Store, StoreConfig};
 use iliada_system::client;
 use iliada_system::protocol::{AssistantMode, Request, Status};
+use iliada_types::web::SearchEngine;
 use serde_json::{Value, json};
 
 #[derive(Debug)]
@@ -98,7 +99,9 @@ pub fn all() -> Vec<Tool> {
             schema: obj(
                 json!({
                     "query": { "type": "string" },
-                    "browser": { "type": "string", "description": "Browser the person named, e.g. Chrome or Firefox" }
+                    "browser": { "type": "string", "description": "Browser the person named, e.g. Chrome or Firefox" },
+                    "engine": { "type": "string", "enum": SearchEngine::ALL.map(SearchEngine::id),
+                                "description": "Only when the person named one for this search" }
                 }),
                 &["query"],
             ),
@@ -1085,7 +1088,7 @@ pub async fn run_in(store: &Store, name: &str, input: &Value, cwd: Option<&std::
         "web_search" => {
             let query = s(input, "query").trim();
             anyhow::ensure!(!query.is_empty(), "nothing to search for");
-            let url = crate::quick::search_address(query);
+            let url = SearchEngine::from_name(s(input, "engine")).unwrap_or_else(SearchEngine::chosen).address(query);
             // Handed over and done: the browser takes it from here.
             start(&match s(input, "browser").trim() {
                 "" => vec!["xdg-open".into(), url],

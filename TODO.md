@@ -141,6 +141,8 @@ they belong; keep each one short enough to act on.
 - An app installed while Applications is open does not show up in it until
   it is opened again.
 
+- What Homer is doing ("Set the volume to 40%", tools::describe) is always
+  written in English, also when he is asked in Greek. His answers are not.
 - Homer's small panel has a doubled outline at its corners in the Mac-like
   style: his own rounded edge and the window's do not match.
 

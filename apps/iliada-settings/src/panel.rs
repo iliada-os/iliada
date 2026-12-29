@@ -20,6 +20,7 @@ use iliada_system::client;
 use iliada_system::protocol::{
     AssistantMode, AssistantSettings, Backup, Event, Provider, Request, ServiceInfo, Status, model_name,
 };
+use iliada_types::web::SearchEngine;
 
 /// Models offered in Settings (the first is the default). Claude models use
 /// an Anthropic key; "vendor/model" ones an OpenRouter key.
@@ -29,6 +30,9 @@ const MODELS: [&str; 5] =
 static MODEL_NAMES: std::sync::LazyLock<Vec<String>> =
     std::sync::LazyLock::new(|| MODELS.iter().map(|m| model_name(m)).collect());
 use iliada_assistant::email::{EmailAccount, Security};
+
+static WEB_SEARCH_NAMES: std::sync::LazyLock<Vec<String>> =
+    std::sync::LazyLock::new(|| SearchEngine::ALL.iter().map(|e| e.name().to_owned()).collect());
 
 static SECURITY_NAMES: std::sync::LazyLock<[String; 2]> =
     std::sync::LazyLock::new(|| [fl!("security-tls"), fl!("security-starttls")]);
@@ -359,6 +363,8 @@ pub enum Message {
     DndCritical(bool),
     /// Whether Homer may read notifications (an index into the choices).
     HomerNotifications(usize),
+    /// The site that searches the web, for Homer and for Search.
+    WebSearch(usize),
     NotifyApp(String, AppSwitch, bool),
     /// Log out (to see a new language).
     LogOut,
@@ -443,6 +449,8 @@ pub struct Panel {
     /// A style is being applied; the last one picked meanwhile comes next.
     style_busy: bool,
     style_next: Option<Style>,
+    /// Settings → Homer: the site that searches the web.
+    web_search: SearchEngine,
     /// Settings → Phone: the phone link's status, and the current round of
     /// refreshing it (0 when the page is not showing).
     phone: Option<Result<phone::Status, String>>,
@@ -1009,6 +1017,13 @@ impl Panel {
         let main = settings::section().add(
             settings::item::builder(fl!("use-homer")).description(fl!("use-homer-desc")).toggler_maybe(a.enabled, on),
         );
+        let engine = SearchEngine::ALL.iter().position(|e| *e == self.web_search);
+        let main =
+            main.add(
+                settings::item::builder(fl!("web-search"))
+                    .description(fl!("web-search-desc"))
+                    .control(widget::dropdown(&WEB_SEARCH_NAMES[..], engine, Message::WebSearch)),
+            );
         let mut items: Vec<Element<_>> = vec![main.into()];
         if a.enabled {
             let mode_item = |mode: AssistantMode, title: String, desc: String| {
@@ -1953,6 +1968,7 @@ impl Panel {
             style_mac_behaviour: true,
             style_busy: false,
             style_next: None,
+            web_search: SearchEngine::chosen(),
             phone: None,
             phone_round: 0,
             printers: None,
@@ -1977,6 +1993,7 @@ impl Panel {
         self.notice = None;
         if self.page() == Page::Assistant {
             self.replacing_key = false;
+            self.web_search = SearchEngine::chosen();
             let model = self.status().map(|s| s.assistant.model.clone()).unwrap_or_default();
             return Task::batch([load_status(), self.check_key(&model)]);
         }
@@ -2443,6 +2460,14 @@ impl Panel {
                 }
             }
             Message::DndCritical(on) => self.change_notify(|s| s.do_not_disturb.allow_critical = on),
+            Message::WebSearch(i) => {
+                if let Some(e) = SearchEngine::ALL.get(i) {
+                    match e.choose() {
+                        Ok(()) => self.web_search = *e,
+                        Err(e) => self.error = Some(fl!("save-failed", error = e.to_string())),
+                    }
+                }
+            }
             Message::HomerNotifications(i) => {
                 let value = HOMER_NOTIFICATION_VALUES[i.min(HOMER_NOTIFICATION_VALUES.len() - 1)];
                 let programs = policy::installed_programs();

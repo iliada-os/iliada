@@ -174,7 +174,7 @@ pub const PAGES: &[Page] = &[
     },
     Page {
         title: "Homer Settings",
-        words: "homer assistant ai model api key",
+        words: "homer assistant ai model api key search engine google duckduckgo",
         icon: "org.iliada.Assistant",
         args: &["iliada", "homer"],
     },
@@ -452,7 +452,7 @@ fn greek_page(title: &str) -> (&'static str, &'static str) {
         "Language" => ("Γλώσσα", "γλώσσα ελληνικά αγγλικά μετάφραση"),
         "Iliada Account" => ("Λογαριασμός Ιλιάδας", "λογαριασμός σύνδεση συγχρονισμός"),
         "Privacy" => ("Απόρρητο", "απόρρητο άδειες κάμερα μικρόφωνο αρχεία"),
-        "Homer Settings" => ("Ρυθμίσεις του Ομήρου", "όμηρος βοηθός μοντέλο κλειδί"),
+        "Homer Settings" => ("Ρυθμίσεις του Ομήρου", "όμηρος βοηθός μοντέλο κλειδί μηχανή αναζήτησης google"),
         "Updates" => ("Ενημερώσεις", "ενημερώσεις έκδοση αναβάθμιση"),
         "Backup" => ("Αντίγραφα ασφαλείας", "αντίγραφα ασφαλείας επαναφορά github"),
         "Services" => ("Υπηρεσίες", "υπηρεσίες εκτυπωτής εκτύπωση σαρωτής ssh διακομιστής"),

@@ -10,6 +10,7 @@ mod app_id;
 mod capability;
 pub mod cosmic;
 pub mod toplevel;
+pub mod web;
 
 pub use app_id::{AppId, AppIdError};
 pub use capability::{Capability, ClipboardAccess, FileScope, KnownDir, LocationPrecision};

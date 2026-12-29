@@ -689,3 +689,5 @@ printers-admin = Only an administrator of this computer can change its printers.
 printers-no-answer = The printer does not answer. Check that it is on, and try again.
 printers-no-driver = Iliada has no driver for { $name } yet.
 printers-failed = That did not work: { $error }
+web-search = Search the web with
+web-search-desc = For Homer and for Search. A browser's own address bar has its own setting.

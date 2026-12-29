@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Choose the site that searches the web: DuckDuckGo, Google, Bing, Brave,
+  Startpage or Ecosia. It is in Settings, Homer, and counts for Homer and for
+  Search. Or tell Homer "use Google for searches". "Search Google for olive
+  trees" uses it once.
+- Homer keeps to the language you write in. On a Greek computer he answered in
+  Greek after looking something up, or when the request was one word.
+- With a model that sees no pictures, Homer goes by the words on the screen.
+  The request ended with an error.
+- "Pause" pauses everything that is playing, not one of two players.
 - Settings has a page for printers: add one that is near, pick the one used by
   default, and see or cancel what is waiting to print. Search finds it. It
   takes the place of "Manage Printing", which opened a technical web page.

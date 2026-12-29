@@ -7,6 +7,8 @@ use std::sync::{Mutex, RwLock};
 use nucleo_matcher::pattern::{AtomKind, CaseMatching, Normalization, Pattern};
 use nucleo_matcher::{Config, Matcher, Utf32Str};
 
+use iliada_types::web::SearchEngine;
+
 use crate::agora::Offer;
 use crate::apps::App;
 use crate::extensions::Extension;
@@ -645,14 +647,7 @@ pub fn homer_hit(q: &str) -> Hit {
 }
 
 pub fn web_hit(q: &str) -> Hit {
-    let mut url = String::from("https://duckduckgo.com/?q=");
-    for b in q.bytes() {
-        match b {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => url.push(b as char),
-            b' ' => url.push('+'),
-            _ => url.push_str(&format!("%{b:02X}")),
-        }
-    }
+    let engine = SearchEngine::chosen();
     let title = if crate::greek() {
         if q.is_empty() {
             "Αναζήτηση στον ιστό".to_owned()
@@ -664,7 +659,10 @@ pub fn web_hit(q: &str) -> Hit {
     } else {
         format!("Search the web for “{q}”")
     };
-    Hit::new(Kind::Web, title, Action::Url(url)).subtitle("DuckDuckGo").icon_name("web-browser").score(-1)
+    Hit::new(Kind::Web, title, Action::Url(engine.address(q)))
+        .subtitle(engine.name())
+        .icon_name("web-browser")
+        .score(-1)
 }
 
 /// `/` and `~/`: what is in a folder, narrowed by what follows the last
@@ -872,7 +870,7 @@ mod tests {
         assert_eq!(h.len(), 1);
         assert_eq!(h[0].kind, Kind::Command);
         let h = e.search("?rust iced", false, 8);
-        assert_eq!(h[0].action, Action::Url("https://duckduckgo.com/?q=rust+iced".into()));
+        assert_eq!(h[0].action, Action::Url(SearchEngine::chosen().address("rust iced")));
         let d = tempfile::tempdir().unwrap();
         std::fs::create_dir(d.path().join("Alpha")).unwrap();
         std::fs::write(d.path().join("alpine.txt"), "").unwrap();

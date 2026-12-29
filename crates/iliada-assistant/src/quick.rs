@@ -6,6 +6,7 @@
 //! anything with a second step ("search for flights and email them to me"),
 //! goes to the model as before.
 
+use iliada_types::web::SearchEngine;
 use serde_json::{Value, json};
 
 /// A tool to run now (`tools.rs`) and its input.
@@ -240,22 +241,89 @@ fn site(name: &str) -> Option<&'static str> {
     SITES.iter().find(|(n, _)| is(name, &[n])).map(|(_, url)| *url)
 }
 
-/// A web address that searches for `query`, as Search's own web row does.
-pub fn search_address(query: &str) -> String {
-    let mut url = String::from("https://duckduckgo.com/?q=");
-    for b in query.trim().bytes() {
-        match b {
-            b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => url.push(b as char),
-            b' ' => url.push('+'),
-            _ => url.push_str(&format!("%{b:02X}")),
+/// "search Google for x" and "search for x on Google": what is left to
+/// search for, and where.
+fn with_engine(text: &str) -> (std::borrow::Cow<'_, str>, Option<SearchEngine>) {
+    for e in SearchEngine::ALL {
+        for name in [e.id(), e.name(), "duck duck go"] {
+            if SearchEngine::from_name(name) != Some(e) {
+                continue;
+            }
+            for start in
+                ["search {} for", "search on {} for", "search with {} for", "ψάξε στο {} για", "ψάξε με {} για"]
+            {
+                if let Some(rest) = after(text, &start.replace("{}", name)) {
+                    return (format!("search for {rest}").into(), Some(e));
+                }
+            }
+            // "in Brave" is the browser.
+            for with in ["on", "with", "using", "στο", "με", "με το"] {
+                if e != SearchEngine::Brave || name != e.id() {
+                    if let Some(rest) = before(text, &format!("{with} {name}")) {
+                        return (rest.into(), Some(e));
+                    }
+                }
+            }
         }
     }
-    url
+    let google = ["google", "γκούγκλαρε"].iter().any(|g| after(text, g).is_some());
+    (text.into(), google.then_some(SearchEngine::Google))
+}
+
+/// "Use Google for searches", "change the search engine to Bing".
+fn search_engine(text: &str) -> Option<Quick> {
+    const SAID: &[&str] = &[
+        "use @ for search",
+        "use @ for searches",
+        "use @ for searching",
+        "use @ to search",
+        "use @ to search the web",
+        "use @ for web searches",
+        "use @ as search engine",
+        "use @ as my search engine",
+        "use @ as the search engine",
+        "use @ instead of duckduckgo",
+        "always use @",
+        "always search with @",
+        "always search on @",
+        "search with @",
+        "search with @ from now on",
+        "search on @ from now on",
+        "use @ from now on",
+        "switch to @",
+        "switch search to @",
+        "switch the search engine to @",
+        "switch search engine to @",
+        "switch my search engine to @",
+        "change the search engine to @",
+        "change search engine to @",
+        "change my search engine to @",
+        "set the search engine to @",
+        "set my search engine to @",
+        "make @ my search engine",
+        "make @ the search engine",
+        "αλλαξε τη μηχανη αναζητησησ σε @",
+        "βαλε μηχανη αναζητησησ το @",
+        "χρησιμοποιησε το @ για αναζητηση",
+        "χρησιμοποιησε το @ για αναζητησεισ",
+        "ψαχνε με το @",
+    ];
+    let said: String = plain(text).into_iter().collect();
+    let said = said.split_whitespace().collect::<Vec<_>>().join(" ");
+    SearchEngine::ALL.into_iter().find_map(|e| {
+        let names = [e.name().to_lowercase(), e.id().to_owned(), "duck duck go".to_owned()];
+        let named = |n: &&String| SearchEngine::from_name(n) == Some(e);
+        let chosen = names.iter().filter(named).any(|n| SAID.iter().any(|s| s.replace('@', n) == said));
+        // "Switch to Brave" is the browser.
+        let sure = e != SearchEngine::Brave || said.contains("search");
+        (chosen && sure).then(|| quick("set_search_engine", json!({ "engine": e.id() })))?
+    })
 }
 
 fn web_search(text: &str) -> Option<Quick> {
+    let (text, engine) = with_engine(text);
     let rest = first(
-        text,
+        &text,
         &[
             "search the web for",
             "search the internet for",
@@ -342,6 +410,9 @@ fn web_search(text: &str) -> Option<Quick> {
     let mut input = json!({ "query": query });
     if let Some(b) = browser {
         input["browser"] = json!(b);
+    }
+    if let Some(e) = engine {
+        input["engine"] = json!(e.id());
     }
     quick("web_search", input)
 }
@@ -721,6 +792,7 @@ pub fn parse(text: &str) -> Option<Quick> {
         .or_else(|| session(t))
         .or_else(|| screenshot(t))
         .or_else(|| window(t))
+        .or_else(|| search_engine(t))
         .or_else(|| web_search(t))
         .or_else(|| open(t))
         .or_else(|| close(t))
@@ -749,6 +821,10 @@ pub fn answer(asked: &str, q: &Quick, result: &Value) -> String {
         "web_search" => {
             let x = text(&q.input["query"]);
             say(format!("Searching the web for “{x}”."), format!("Αναζήτηση στο διαδίκτυο για «{x}».",))
+        }
+        "set_search_engine" => {
+            let x = text(&result["searches_with"]);
+            say(format!("Searches use {x} now."), format!("Οι αναζητήσεις γίνονται πλέον με {x}."))
         }
         "open_link" => {
             let x = text(&q.input["url"]);
@@ -818,7 +894,6 @@ mod tests {
             ("Search for rust iced", "rust iced"),
             ("search this: best pizza in Athens", "best pizza in Athens"),
             ("Hey Homer, please search the web for cats and dogs.", "cats and dogs"),
-            ("google how tall is Olympus", "how tall is Olympus"),
             ("Can you look up the weather in Patra?", "the weather in Patra"),
             ("Ψάξε για συνταγές μουσακά", "συνταγές μουσακά"),
             ("αναζήτησε «Ιλιάδα»", "Ιλιάδα"),
@@ -943,9 +1018,26 @@ mod tests {
 
     #[test]
     fn a_search_becomes_one_safe_address() {
-        assert_eq!(search_address("rust iced"), "https://duckduckgo.com/?q=rust+iced");
-        assert_eq!(search_address("a&b=c #1"), "https://duckduckgo.com/?q=a%26b%3Dc+%231");
-        assert_eq!(search_address("ώρα"), "https://duckduckgo.com/?q=%CF%8E%CF%81%CE%B1");
+        for (said, engine) in [
+            ("use Google for searches", "google"),
+            ("Switch to Google", "google"),
+            ("Change the search engine to Duck Duck Go please", "duckduckgo"),
+            ("always use bing", "bing"),
+            ("use brave search for searching", "brave"),
+            ("Άλλαξε τη μηχανή αναζήτησης σε Google", "google"),
+        ] {
+            assert_eq!(does(said), Some(("set_search_engine", json!({ "engine": engine }))), "{said}");
+        }
+        assert!(does("switch to brave").is_none_or(|(tool, _)| tool != "set_search_engine"), "the browser");
+        for (said, query, engine) in [
+            ("search google for olive trees", "olive trees", "google"),
+            ("search for olive trees on Bing", "olive trees", "bing"),
+            ("google how tall is Olympus", "how tall is Olympus", "google"),
+            ("Ψάξε στο Google για ελιές", "ελιές", "google"),
+        ] {
+            let input = json!({ "query": query, "engine": engine });
+            assert_eq!(does(said), Some(("web_search", input)), "{said}");
+        }
     }
 
     #[test]
