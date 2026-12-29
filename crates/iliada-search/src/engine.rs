@@ -160,6 +160,8 @@ struct Fuzzy {
     matcher: Matcher,
     pattern: Pattern,
     buf: Vec<char>,
+    /// Names with a letter left out count too ("setings").
+    scattered: bool,
 }
 
 impl Fuzzy {
@@ -168,6 +170,7 @@ impl Fuzzy {
             matcher: Matcher::new(Config::DEFAULT),
             pattern: Pattern::new(&unaccented(q), CaseMatching::Ignore, Normalization::Smart, AtomKind::Fuzzy),
             buf: Vec::new(),
+            scattered: true,
         }
     }
     fn score(&mut self, text: &str) -> Option<i64> {
@@ -180,7 +183,7 @@ impl Fuzzy {
         let s = self.score(text)?;
         let w = word_start(text, lower);
         let close = 12 * lower.chars().filter(|c| !c.is_whitespace()).count() as i64;
-        (w > 0 || (s >= close && starts_a_word(text, lower))).then_some(s * 3 + w)
+        (w > 0 || (self.scattered && s >= close && starts_a_word(text, lower))).then_some(s * 3 + w)
     }
     /// A description or keywords: only when a word starts with the query.
     fn word(&mut self, text: &str, lower: &str) -> Option<i64> {
@@ -310,7 +313,7 @@ impl Engine {
     /// matches, it may have been typed with the other keyboard layout on:
     /// "σεττινγσ" is "settings".
     pub fn search(&self, query: &str, homer: bool, limit: usize) -> Vec<Hit> {
-        let hits = self.search_as_typed(query, homer, limit);
+        let hits = self.search_as_typed(query, homer, limit, true);
         let general = |h: &Hit| matches!(h.kind, Kind::Web | Kind::Homer);
         // What an extension answers, or `w ` finds, is not for other words.
         let asked_for = self.route(query).is_some() || query.trim_start().starts_with("w ");
@@ -318,14 +321,16 @@ impl Engine {
             return hits;
         }
         let Some(other) = other_layout(query) else { return hits };
-        let mut found = self.search_as_typed(&other, false, limit);
+        // Only a guess, so only what starts like that: "wea" is "σεα", with
+        // its letters here and there in "Σχετικά με".
+        let mut found = self.search_as_typed(&other, false, limit, false);
         found.retain(|h| !general(h));
         found.truncate(limit.clamp(1, 50).saturating_sub(hits.len()));
         found.extend(hits);
         found
     }
 
-    fn search_as_typed(&self, query: &str, homer: bool, limit: usize) -> Vec<Hit> {
+    fn search_as_typed(&self, query: &str, homer: bool, limit: usize, scattered: bool) -> Vec<Hit> {
         let limit = limit.clamp(1, 50);
         // `w ` lists open windows only.
         if let Some(words) = query.trim_start().strip_prefix("w ") {
@@ -374,6 +379,7 @@ impl Engine {
         }
         let usage = self.usage.lock().unwrap_or_else(|e| e.into_inner());
         let mut fz = Fuzzy::new(q);
+        fz.scattered = scattered;
 
         let apps = self.apps.read().unwrap_or_else(|e| e.into_inner());
         for app in apps.iter() {
@@ -832,6 +838,10 @@ mod tests {
         assert!(found("setings", "Settings"));
         assert!(found("αρχεια", "Αρχεία"));
         assert!(found("αγορα", "Άγορα"));
+        for typed in ["wea", "weat", "weather"] {
+            let hits = engine().search(typed, false, 8);
+            assert!(!hits.iter().any(|h| matches!(h.kind, Kind::Setting | Kind::Action)), "{typed}: {hits:?}");
+        }
     }
 
     #[test]
