@@ -23,20 +23,8 @@ fn quick(tool: &'static str, input: Value) -> Option<Quick> {
 /// Lower case and without Greek accents, letter for letter: a position in
 /// it is the same position in the original (in characters).
 fn plain(text: &str) -> Vec<char> {
-    text.chars()
-        .map(|c| match c.to_lowercase().next().unwrap_or(c) {
-            'ά' => 'α',
-            'έ' => 'ε',
-            'ή' => 'η',
-            'ί' | 'ϊ' | 'ΐ' => 'ι',
-            'ό' => 'ο',
-            'ύ' | 'ϋ' | 'ΰ' => 'υ',
-            'ώ' => 'ω',
-            'ς' => 'σ',
-            '’' => '\'',
-            c => c,
-        })
-        .collect()
+    let small = |c: char| iliada_types::text::bare(c.to_lowercase().next().unwrap_or(c));
+    text.chars().map(small).map(|c| if c == '’' { '\'' } else { c }).collect()
 }
 
 /// `text` without `start`, when it begins with it as whole words.

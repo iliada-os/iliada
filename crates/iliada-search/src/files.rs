@@ -16,6 +16,7 @@
 use std::collections::{BinaryHeap, HashMap};
 use std::path::{Path, PathBuf};
 
+use iliada_types::text::plain;
 use memchr::memmem;
 
 const ROOT: u32 = u32::MAX;
@@ -144,7 +145,7 @@ impl FileIndex {
             depth,
             flags: if is_dir { DIR } else { 0 },
         };
-        self.lower.extend(name.to_lowercase().bytes());
+        self.lower.extend(plain(&name).bytes());
         self.lower.push(b'\n');
         self.names.extend_from_slice(name.as_bytes());
         self.entries.push(entry);
@@ -223,7 +224,7 @@ impl FileIndex {
     /// The best `limit` matches for `query` (words, any case). Every word
     /// must appear in the name, or (after the first) in a folder above it.
     pub fn search(&self, query: &str, limit: usize) -> Vec<Found> {
-        let q = query.to_lowercase();
+        let q = plain(query);
         let mut words: Vec<&str> = q.split_whitespace().collect();
         if words.is_empty() || limit == 0 || self.entries.is_empty() {
             return Vec::new();
@@ -477,6 +478,8 @@ mod tests {
         let ix = index(&["Ιλιάδα.txt", "ΟΔΥΣΣΕΙΑ.md"]);
         assert_eq!(names(&ix, "ιλιάδα").len(), 1);
         assert_eq!(names(&ix, "οδυσσεια").len(), 1);
+        assert_eq!(names(&ix, "ιλιαδα").len(), 1, "without the accent");
+        assert_eq!(names(&ix, "Οδύσσεια").len(), 1);
     }
 
     #[test]

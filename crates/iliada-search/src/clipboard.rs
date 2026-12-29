@@ -20,6 +20,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result};
 use chacha20poly1305::aead::{Aead, KeyInit, Payload};
 use chacha20poly1305::{Key, XChaCha20Poly1305, XNonce};
+use iliada_types::text::plain;
 use serde::{Deserialize, Serialize};
 
 use crate::{Action, Hit, Kind};
@@ -444,7 +445,7 @@ impl Store {
     /// `query` is not empty.
     pub fn search(&self, query: &str, limit: usize) -> Vec<Hit> {
         let q = query.trim();
-        let lower = q.to_lowercase();
+        let lower = plain(q);
         let mut hits: Vec<(i64, &Item)> = self
             .items
             .iter()
@@ -541,9 +542,9 @@ fn safe_name(name: &str) -> String {
 }
 
 fn score_item(item: &Item, q: &str, lower: &str) -> Option<i64> {
-    let preview = item.preview.to_lowercase();
-    let text = item.text.as_deref().unwrap_or("").to_lowercase();
-    let source = item.source.as_deref().unwrap_or("").to_lowercase();
+    let preview = plain(&item.preview);
+    let text = plain(item.text.as_deref().unwrap_or(""));
+    let source = plain(item.source.as_deref().unwrap_or(""));
     if preview.contains(lower) || text.contains(lower) || source.contains(lower) {
         let mut s = 1000i64;
         if preview.starts_with(lower) {

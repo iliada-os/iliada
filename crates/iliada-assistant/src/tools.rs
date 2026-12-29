@@ -11,6 +11,7 @@ use iliada_bundle::policy::{self, AppFacts, Key, Policy, Rule, SCHEMA, Value as 
 use iliada_store::{Store, StoreConfig};
 use iliada_system::client;
 use iliada_system::protocol::{AssistantMode, Request, Status};
+use iliada_types::text::plain;
 use iliada_types::web::SearchEngine;
 use serde_json::{Value, json};
 
@@ -633,7 +634,7 @@ fn installed_bundles() -> Vec<iliada_bundle::Bundle> {
 fn is_named(id: &str, name: &str, said: &str) -> bool {
     let said = said.trim();
     id == said
-        || name.to_lowercase() == said.to_lowercase()
+        || plain(name) == plain(said)
         || iliada_store::translate::from_maker(said).is_some_and(|m| m.name == name)
 }
 
@@ -782,18 +783,22 @@ pub(crate) fn start(argv: &[String]) -> Result<()> {
 /// The app or Settings page among Search's results that is called exactly
 /// `name` ("bluetooth settings" is the page Bluetooth), apps first.
 fn called<'a>(hits: &'a Value, name: &str, kinds: &[&str]) -> Option<&'a Value> {
-    let wanted = name.trim().to_lowercase();
-    let page = ["settings", "ρυθμίσεις"].iter().find_map(|w| {
-        wanted.strip_suffix(w).or_else(|| wanted.strip_prefix(w)).map(str::trim).filter(|p| !p.is_empty())
+    let wanted = plain(name.trim());
+    let page = ["settings".to_owned(), plain("ρυθμίσεις")].iter().find_map(|w| {
+        wanted
+            .strip_suffix(w.as_str())
+            .or_else(|| wanted.strip_prefix(w.as_str()))
+            .map(str::trim)
+            .filter(|p| !p.is_empty())
     });
     let hits = hits.as_array()?;
     // "open Files" on a Greek computer, where it is called Αρχεία.
     let also = |h: &Value, title: &str| {
-        h["also"].as_array().into_iter().flatten().any(|n| n.as_str().is_some_and(|n| n.to_lowercase() == title))
+        h["also"].as_array().into_iter().flatten().any(|n| n.as_str().is_some_and(|n| plain(n) == title))
     };
     let find = |kind: &str, title: &str| {
         let of = || hits.iter().filter(|h| s(h, "kind") == kind);
-        of().find(|h| s(h, "title").to_lowercase() == title).or_else(|| of().find(|h| also(h, title)))
+        of().find(|h| plain(s(h, "title")) == title).or_else(|| of().find(|h| also(h, title)))
     };
     kinds
         .iter()
@@ -858,7 +863,7 @@ async fn open_by_name(name: &str) -> Result<Value> {
     let mut hits = search_hits(name).await?;
     if called(&hits, name, &OPENS).is_none() {
         // "bluetooth settings": Search knows the page as Bluetooth.
-        let page = name.to_lowercase().replace("settings", "").replace("ρυθμίσεις", "");
+        let page = plain(name).replace("settings", "").replace(&plain("ρυθμίσεις"), "");
         if !page.trim().is_empty() {
             hits = search_hits(page.trim()).await?;
         }
@@ -1713,6 +1718,9 @@ mod tests {
         assert_eq!(called(&greek, "Files", &both).unwrap()["title"], "Αρχεία");
         assert_eq!(called(&greek, "αρχεία", &both).unwrap()["title"], "Αρχεία");
         assert_eq!(called(&greek, "displays settings", &both).unwrap()["title"], "Οθόνες");
+        // As most people type it.
+        assert_eq!(called(&greek, "αρχεια", &both).unwrap()["title"], "Αρχεία");
+        assert_eq!(called(&greek, "ρυθμισεις οθονες", &both).unwrap()["title"], "Οθόνες");
         // Close to a name is not that name: the model sorts it out.
         assert!(called(&hits, "text", &both).is_none());
         assert!(called(&hits, "bluetooth", &["App"]).is_none());
