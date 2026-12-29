@@ -59,6 +59,10 @@
   Settings by the page it shows ("close printers").
 - "Battery", "how much battery is left" and "change my wallpaper" work at
   once, also without an API key. "Open wifi" opens Wi-Fi.
+- So do sums and conversions ("what is 15% of 80", "5 miles in km"), "check
+  for updates", "what version is this", "show my apps", "open trash" and
+  "switch to Files". "Open Downloads" and "άνοιξε τις λήψεις" work whichever
+  language the folders are named in.
 - "Open Downloads" and then "close Files" right away closes it. Homer said it
   was not open.
 

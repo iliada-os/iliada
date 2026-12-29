@@ -19,9 +19,10 @@ const SETTING: &str = "change_setting";
 const SPACE: &str = "look_at_space";
 const FIND: &str = "find_file";
 const BATTERY: &str = "look_at_battery";
+const SUM: &str = "work_out";
 
 pub fn is_one(tool: &str) -> bool {
-    [CLOCK, CALENDAR, CONTACT, REMIND, PLAY, PLAYING, SETTING, SPACE, FIND, BATTERY].contains(&tool)
+    [CLOCK, CALENDAR, CONTACT, REMIND, PLAY, PLAYING, SETTING, SPACE, FIND, BATTERY, SUM].contains(&tool)
 }
 
 pub fn describe(tool: &str) -> Option<&'static str> {
@@ -36,6 +37,7 @@ pub fn describe(tool: &str) -> Option<&'static str> {
         SPACE => Some("Look how much space is left"),
         FIND => Some("Look in your files"),
         BATTERY => Some("Look at the battery"),
+        SUM => Some("Work it out"),
         _ => None,
     }
 }
@@ -342,6 +344,58 @@ const SPACE_LEFT: [&str; 20] = [
     "πόσος ελεύθερος χώρος υπάρχει",
 ];
 
+/// "what is 15 percent of 80", "5 miles in km", "12 * 3", as the calculator
+/// in Search takes them.
+fn to_work_out(text: &str) -> Option<String> {
+    const ASKS: [&str; 10] = [
+        "calculate",
+        "work out",
+        "what is",
+        "what's",
+        "how much is",
+        "convert",
+        "υπολόγισε",
+        "πόσο κάνει",
+        "πόσο είναι",
+        "μετάτρεψε",
+    ];
+    const WORDS: [(&str, &str); 17] = [
+        (" percent of ", "% of "),
+        (" τοις εκατό του ", "% of "),
+        ("% του ", "% of "),
+        (" multiplied by ", " * "),
+        (" times ", " * "),
+        (" επί ", " * "),
+        (" x ", " * "),
+        ("×", "*"),
+        (" divided by ", " / "),
+        (" διά ", " / "),
+        ("÷", "/"),
+        (" plus ", " + "),
+        (" συν ", " + "),
+        (" minus ", " - "),
+        (" μείον ", " - "),
+        (" σε ", " in "),
+        ("−", "-"),
+    ];
+    let mut sum = first(text, &ASKS).unwrap_or(text).trim().to_lowercase();
+    for (said, sign) in WORDS {
+        sum = sum.replace(said, sign);
+    }
+    if !sum.starts_with(|c: char| c.is_ascii_digit() || matches!(c, '(' | '-' | '.')) {
+        return None;
+    }
+    let bare = sum.replace("% of ", "*");
+    let sums = bare.chars().all(|c| c.is_ascii_digit() || " .,+-*/^()%".contains(c))
+        && (bare.contains(['+', '*', '/', '^']) || bare.contains(" - "));
+    // A number, its unit, "in" or "to", and the other unit.
+    let words: Vec<&str> = sum.split_whitespace().collect();
+    let number = words[0].chars().all(|c| c.is_ascii_digit() || matches!(c, '.' | ','));
+    let to = words.iter().position(|w| matches!(*w, "in" | "to"));
+    let converts = number && to.is_some_and(|i| (2..=3).contains(&i) && (1..=2).contains(&(words.len() - i - 1)));
+    (sums || converts).then_some(sum)
+}
+
 const BATTERY_LEFT: [&str; 16] = [
     "battery",
     "battery level",
@@ -503,6 +557,9 @@ pub fn parse(text: &str) -> Option<Quick> {
     if is(text, &BATTERY_LEFT) {
         return quick(BATTERY, json!({}));
     }
+    if let Some(sum) = to_work_out(text) {
+        return quick(SUM, json!({ "sum": sum }));
+    }
     if let Some(what) = to_find(text) {
         return quick(FIND, json!({ "what": what }));
     }
@@ -526,6 +583,12 @@ pub async fn run(tool: &str, input: &Value) -> Result<String> {
         SPACE => {
             let home = std::path::PathBuf::from(std::env::var_os("HOME").context("HOME is not set")?);
             Ok(tokio::task::spawn_blocking(move || crate::space::left(&home)).await??.to_string())
+        }
+        SUM => {
+            let hits = crate::tools::search_hits(&of("sum")).await?;
+            let answer = hits.as_array().into_iter().flatten().find(|h| h["kind"] == "Answer");
+            let answer = answer.and_then(|h| h["title"].as_str()).context("that is not something to work out")?;
+            Ok(json!(answer.trim_start_matches("= ")).to_string())
         }
         BATTERY => Ok(crate::desktop::battery().await.unwrap_or_default().to_string()),
         FIND => {
@@ -760,6 +823,8 @@ pub fn answer(el: bool, q: &Quick, result: &Value) -> String {
         SETTING => result.as_str().unwrap_or_default().into(),
         SPACE => space(el, result),
         BATTERY => battery(el, result),
+        SUM if el => format!("Κάνει {}.", result.as_str().unwrap_or_default()),
+        SUM => format!("That is {}.", result.as_str().unwrap_or_default()),
         FIND => found(el, list),
         CALENDAR => agenda(el, q.input["day"].as_str().unwrap_or_default(), list),
         _ => {
@@ -937,6 +1002,31 @@ mod tests {
         }
         assert_eq!(space(false, &json!({ "free_gb": 113.4, "total_gb": 255.9 })), "113 GB of 256 GB are free.");
         assert_eq!(space(true, &json!({ "free_gb": 2.4, "total_gb": 64.0 })), "Μένουν 2,4 GB ελεύθερα από 64 GB.");
+    }
+
+    #[test]
+    fn sums_are_understood() {
+        for (said, sum) in [
+            ("What is 15 percent of 80?", "15% of 80"),
+            ("calculate 15 * 3", "15 * 3"),
+            ("12 times 3", "12 * 3"),
+            ("πόσο κάνει 12 επί 3;", "12 * 3"),
+            ("(2+3)*4", "(2+3)*4"),
+            ("convert 5 miles to km", "5 miles to km"),
+            ("what's 100 usd in eur?", "100 usd in eur"),
+        ] {
+            assert_eq!(asked(said), Some((SUM, json!({ "sum": sum }))), "{said}");
+        }
+        for said in [
+            "what is 42",
+            "what is 5 in roman numerals",
+            "210-1234567",
+            "40%",
+            "what is love",
+            "3 ways to learn to cook rice",
+        ] {
+            assert_eq!(asked(said), None, "{said}");
+        }
     }
 
     #[test]

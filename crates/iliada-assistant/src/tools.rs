@@ -807,7 +807,7 @@ fn called<'a>(hits: &'a Value, name: &str, kinds: &[&str]) -> Option<&'a Value> 
         .find_map(|k| find(k, &wanted).or_else(|| (*k == "Setting").then(|| page.and_then(|p| find(k, p))).flatten()))
 }
 
-async fn search_hits(name: &str) -> Result<Value> {
+pub(crate) async fn search_hits(name: &str) -> Result<Value> {
     let r = ask_search(json!({ "op": "search", "query": name, "homer": false, "limit": 30 })).await?;
     Ok(r["hits"].clone())
 }
@@ -874,6 +874,21 @@ async fn open_by_name(name: &str) -> Result<Value> {
             hits = search_hits(page.trim()).await?;
         }
     }
+    if called(&hits, name, &OPENS).is_none() {
+        if let Some((program, id)) = place(name) {
+            start(&program.iter().map(|a| (*a).to_owned()).collect::<Vec<_>>())?;
+            if !id.is_empty() {
+                note_opening(id);
+            }
+            return Ok(json!({ "opened": name.trim() }));
+        }
+        if let Some(folder) = home_folder(name) {
+            start(&["xdg-open".into(), folder.display().to_string()])?;
+            note_opening(FILES);
+            let shown = folder.file_name().map(|n| n.to_string_lossy().into_owned());
+            return Ok(json!({ "opened": shown.unwrap_or_default() }));
+        }
+    }
     let hit = called(&hits, name, &OPENS)
         .with_context(|| format!("there is no app, Settings page, folder or file called {name:?}"))?;
     let title = s(hit, "title").to_owned();
@@ -899,6 +914,49 @@ async fn open_by_name(name: &str) -> Result<Value> {
         _ => {}
     }
     Ok(json!({ "opened": title }))
+}
+
+/// What is neither an app, a page nor a folder: how it is started, and the
+/// id of its window.
+fn place(name: &str) -> Option<(&'static [&'static str], &'static str)> {
+    let any = |names: &[&str]| names.iter().any(|n| plain(n) == plain(name.trim()));
+    if any(&["trash", "bin", "trash bin", "recycle bin", "απορρίμματα", "κάδος", "κάδο", "κάδο απορριμμάτων"])
+    {
+        Some((&["cosmic-files", "--trash"], FILES))
+    } else if any(&["applications", "apps", "all apps", "all applications", "εφαρμογές", "όλες τις εφαρμογές"])
+    {
+        Some((&["cosmic-app-library"], ""))
+    } else {
+        None
+    }
+}
+
+/// A folder of the home folder by its English or Greek name, whatever it is
+/// called on this computer.
+fn home_folder(name: &str) -> Option<PathBuf> {
+    let home = PathBuf::from(std::env::var_os("HOME")?);
+    let config = std::env::var_os("XDG_CONFIG_HOME").map_or_else(|| home.join(".config"), PathBuf::from);
+    let dirs = std::fs::read_to_string(config.join("user-dirs.dirs")).ok()?;
+    folder_called(name, &dirs, &home).filter(|f| f.is_dir())
+}
+
+/// `dirs` is what `user-dirs.dirs` holds: `XDG_MUSIC_DIR="$HOME/Μουσική"`.
+fn folder_called(name: &str, dirs: &str, home: &std::path::Path) -> Option<PathBuf> {
+    const FOLDERS: [(&str, &[&str]); 6] = [
+        ("XDG_DESKTOP_DIR", &["desktop", "επιφάνεια εργασίας"]),
+        ("XDG_DOWNLOAD_DIR", &["downloads", "λήψεις"]),
+        ("XDG_DOCUMENTS_DIR", &["documents", "έγγραφα"]),
+        ("XDG_MUSIC_DIR", &["music", "μουσική"]),
+        ("XDG_PICTURES_DIR", &["pictures", "photos", "εικόνες", "φωτογραφίες"]),
+        ("XDG_VIDEOS_DIR", &["videos", "βίντεο"]),
+    ];
+    let wanted = plain(name.trim());
+    let wanted = wanted.strip_suffix(" folder").unwrap_or(&wanted);
+    let (key, _) = FOLDERS.iter().find(|(_, names)| names.iter().any(|n| plain(n) == wanted))?;
+    let value = dirs.lines().find_map(|l| l.trim().strip_prefix(key)?.strip_prefix('='))?;
+    let inside = value.trim().trim_matches('"').strip_prefix("$HOME/")?;
+    // Turned off, a folder is the home folder itself.
+    (!inside.is_empty()).then(|| home.join(inside))
 }
 
 /// The apps that show folders and pages of Settings, by the ids of their windows.
@@ -1532,6 +1590,25 @@ mod tests {
         std::fs::write(&file, FILES).unwrap();
         assert!(is_opening(&file, "Αρχεία", &["Αρχεία".into(), FILES.into()], now));
         assert!(!is_opening(&file, "Terminal", &["com.system76.CosmicTerm".into()], now));
+    }
+
+    #[test]
+    fn home_folders_go_by_both_names() {
+        let home = std::path::Path::new("/home/me");
+        let greek = "# made by xdg-user-dirs\nXDG_DOWNLOAD_DIR=\"$HOME/Λήψεις\"\nXDG_MUSIC_DIR=\"$HOME/\"\n";
+        for said in ["downloads", "Downloads folder", "ληψεις"] {
+            assert_eq!(folder_called(said, greek, home), Some(home.join("Λήψεις")), "{said}");
+        }
+        assert_eq!(folder_called("music", greek, home), None, "turned off");
+        assert_eq!(folder_called("garage", greek, home), None);
+    }
+
+    #[test]
+    fn trash_and_applications_are_places() {
+        assert_eq!(place("Trash").unwrap().0, ["cosmic-files", "--trash"]);
+        assert_eq!(place("απορριμματα").unwrap().1, FILES);
+        assert_eq!(place("applications").unwrap().0, ["cosmic-app-library"]);
+        assert!(place("Trash Bandit").is_none());
     }
 
     #[test]

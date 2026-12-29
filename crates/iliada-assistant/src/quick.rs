@@ -408,7 +408,21 @@ fn web_search(text: &str) -> Option<Quick> {
 fn open(text: &str) -> Option<Quick> {
     let rest = first(
         text,
-        &["open up", "open", "launch", "start", "go to", "take me to", "άνοιξε μου", "άνοιξε", "πήγαινε στο", "ξεκίνα"],
+        &[
+            "open up",
+            "open",
+            "launch",
+            "start",
+            "go to",
+            "take me to",
+            "switch to",
+            "bring back",
+            "bring up",
+            "άνοιξε μου",
+            "άνοιξε",
+            "πήγαινε στο",
+            "ξεκίνα",
+        ],
     )?;
     let (what, browser) = with_browser(rest);
     let what = first(what, &["the", "my", "το", "τη", "την", "τον", "τα", "τις"]).unwrap_or(what);
@@ -426,7 +440,67 @@ fn open(text: &str) -> Option<Quick> {
     if browser.is_some() {
         return None;
     }
+    let what = if is(what, &["about", "about this pc", "σχετικά"]) {
+        "About This Computer"
+    } else if is(
+        what,
+        &["system settings", "preferences", "system preferences", "control panel", "ρυθμίσεις συστήματος"],
+    ) {
+        "Settings"
+    } else {
+        what
+    };
     quick("open", json!({ "what": what }))
+}
+
+/// What is asked for in other words than "open": the updates, which version
+/// this is, all the apps.
+fn page(text: &str) -> Option<Quick> {
+    const PAGES: [(&str, &[&str]); 3] = [
+        (
+            "Updates",
+            &[
+                "check for updates",
+                "check for an update",
+                "are there updates",
+                "are there any updates",
+                "any updates",
+                "update the computer",
+                "update my computer",
+                "έλεγξε για ενημερώσεις",
+                "υπάρχουν ενημερώσεις",
+                "ενημέρωσε τον υπολογιστή",
+            ],
+        ),
+        (
+            "About This Computer",
+            &[
+                "what version is this",
+                "which version is this",
+                "what version do i have",
+                "what version of iliada is this",
+                "which version of iliada is this",
+                "about this computer",
+                "τι έκδοση είναι αυτή",
+                "ποια έκδοση έχω",
+            ],
+        ),
+        (
+            "Applications",
+            &[
+                "show my apps",
+                "show me my apps",
+                "show all apps",
+                "show me all apps",
+                "show all my apps",
+                "show applications",
+                "δείξε τις εφαρμογές",
+                "δείξε μου τις εφαρμογές",
+            ],
+        ),
+    ];
+    let (page, _) = PAGES.iter().find(|(_, said)| is(text, said))?;
+    quick("open", json!({ "what": page }))
 }
 
 fn close(text: &str) -> Option<Quick> {
@@ -785,7 +859,8 @@ pub fn parse(text: &str) -> Option<Quick> {
         return None;
     }
     let t = without_politeness(text);
-    if let Some(q) = printers(t.trim_end_matches(['?', ';', ' '])) {
+    let asked = t.trim_end_matches(['?', ';', ' ']);
+    if let Some(q) = printers(asked).or_else(|| page(asked)) {
         return Some(q);
     }
     // These are questions, and the answer is on this computer.
@@ -939,6 +1014,19 @@ mod tests {
         for said in ["find printers", "Add a printer", "set up my printer", "βρες εκτυπωτες", "πρόσθεσε έναν εκτυπωτή"]
         {
             assert_eq!(does(said), Some(("open", json!({ "what": "Printers" }))), "{said}");
+        }
+        for (said, what) in [
+            ("check for updates", "Updates"),
+            ("Are there any updates?", "Updates"),
+            ("what version is this?", "About This Computer"),
+            ("open about", "About This Computer"),
+            ("open system settings", "Settings"),
+            ("show my apps", "Applications"),
+            ("δείξε μου τις εφαρμογες", "Applications"),
+            ("switch to Files", "Files"),
+            ("bring back Files", "Files"),
+        ] {
+            assert_eq!(does(said), Some(("open", json!({ "what": what }))), "{said}");
         }
         for said in ["change my wallpaper", "Change the wallpaper", "άλλαξε την ταπετσαρια", "choose a new background"]
         {
