@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The Iliada style has its Greek icons back: the bronze gear, the temple of
+  agora, the lyre, Homer's bust, and new ones for Contacts and Calendar. The
+  other styles keep the plain icons.
 - Choose the site that searches the web: DuckDuckGo, Google, Bing, Brave,
   Startpage or Ecosia. It is in Settings, Homer, and counts for Homer and for
   Search. Or tell Homer "use Google for searches". "Search Google for olive

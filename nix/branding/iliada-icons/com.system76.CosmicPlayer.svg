@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <title>Media Player</title>
+  <defs>
+    <linearGradient id="il-bronze" x1="58" y1="58" x2="188" y2="230" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#F6D38E"/>
+      <stop offset="0.45" stop-color="#DDA34E"/>
+      <stop offset="1" stop-color="#A5671F"/>
+    </linearGradient>
+    <linearGradient id="il-crest" x1="48" y1="34" x2="218" y2="184" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#EE5442"/>
+      <stop offset="0.55" stop-color="#CF3228"/>
+      <stop offset="1" stop-color="#9E1F18"/>
+    </linearGradient>
+    <filter id="il-drop" filterUnits="userSpaceOnUse" x="-20" y="-20" width="296" height="300">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="7" result="b1"/>
+      <feOffset in="b1" dy="8" result="o1"/>
+      <feComponentTransfer in="o1" result="s1"><feFuncA type="linear" slope="0.42"/></feComponentTransfer>
+      <feGaussianBlur in="SourceAlpha" stdDeviation="1.6" result="b2"/>
+      <feOffset in="b2" dy="2" result="o2"/>
+      <feComponentTransfer in="o2" result="s2"><feFuncA type="linear" slope="0.35"/></feComponentTransfer>
+      <feMerge><feMergeNode in="s1"/><feMergeNode in="s2"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <g filter="url(#il-drop)">
+    <g transform="translate(128 124) scale(1.1811) translate(-128.00 -128.00)">
+  <path fill="none" stroke="url(#il-bronze)" stroke-width="14" stroke-linecap="round" d="M86 196 C70 150 60 112 78 70 C86 54 102 56 104 74 M170 196 C186 150 196 112 178 70 C170 54 154 56 152 74"/>
+  <rect x="70" y="80" width="116" height="12" rx="6" fill="#F6D38E"/>
+  <path fill="none" stroke="#FFF1CC" stroke-width="3" opacity="0.9" d="M104 92 V184 M118 92 V184 M128 92 V184 M138 92 V184 M152 92 V184"/>
+  <path fill="url(#il-crest)" d="M80 182 H176 Q176 204 128 204 Q80 204 80 182 Z"/>
+
+    </g>
+  </g>
+</svg>

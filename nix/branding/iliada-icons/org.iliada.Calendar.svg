@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <title>Calendar</title>
+  <defs>
+    <linearGradient id="il-bronze" x1="58" y1="58" x2="188" y2="230" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#F6D38E"/>
+      <stop offset="0.45" stop-color="#DDA34E"/>
+      <stop offset="1" stop-color="#A5671F"/>
+    </linearGradient>
+    <linearGradient id="il-crest" x1="48" y1="34" x2="218" y2="184" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#EE5442"/>
+      <stop offset="0.55" stop-color="#CF3228"/>
+      <stop offset="1" stop-color="#9E1F18"/>
+    </linearGradient>
+    <filter id="il-drop" filterUnits="userSpaceOnUse" x="-20" y="-20" width="296" height="300">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="7" result="b1"/>
+      <feOffset in="b1" dy="8" result="o1"/>
+      <feComponentTransfer in="o1" result="s1"><feFuncA type="linear" slope="0.42"/></feComponentTransfer>
+      <feGaussianBlur in="SourceAlpha" stdDeviation="1.6" result="b2"/>
+      <feOffset in="b2" dy="2" result="o2"/>
+      <feComponentTransfer in="o2" result="s2"><feFuncA type="linear" slope="0.35"/></feComponentTransfer>
+      <feMerge><feMergeNode in="s1"/><feMergeNode in="s2"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <g filter="url(#il-drop)">
+    <g transform="translate(128 124) scale(1.12) translate(-128 -128)">
+  <rect x="50" y="52" width="156" height="152" rx="12" fill="url(#il-bronze)"/>
+  <path fill="#14254A" d="M62 52H194A12 12 0 0 1 206 64V94H50V64A12 12 0 0 1 62 52Z"/>
+  <path fill="none" stroke="#F6D38E" stroke-width="2.6" stroke-linecap="square" d=" M68 82 V74 H76 V80 H72 V78 M80 82 V74 H88 V80 H84 V78 M92 82 V74 H100 V80 H96 V78 M104 82 V74 H112 V80 H108 V78 M116 82 V74 H124 V80 H120 V78 M128 82 V74 H136 V80 H132 V78 M140 82 V74 H148 V80 H144 V78 M152 82 V74 H160 V80 H156 V78 M164 82 V74 H172 V80 H168 V78 M176 82 V74 H184 V80 H180 V78"/>
+  <rect x="62" y="106" width="132" height="88" rx="5" fill="#FFF1CC"/>
+  <rect x="74" y="124" width="17" height="15" rx="3" fill="#A5671F" opacity="0.62"/><rect x="96" y="124" width="17" height="15" rx="3" fill="#A5671F" opacity="0.62"/><rect x="118" y="124" width="17" height="15" rx="3" fill="#A5671F" opacity="0.62"/><rect x="140" y="124" width="17" height="15" rx="3" fill="#A5671F" opacity="0.62"/><rect x="162" y="124" width="17" height="15" rx="3" fill="#A5671F" opacity="0.62"/><rect x="74" y="148" width="17" height="15" rx="3" fill="#A5671F" opacity="0.62"/><rect x="96" y="148" width="17" height="15" rx="3" fill="#A5671F" opacity="0.62"/><rect x="118" y="148" width="17" height="15" rx="3" fill="#A5671F" opacity="0.62"/><rect x="140" y="148" width="17" height="15" rx="3" fill="url(#il-crest)"/><rect x="162" y="148" width="17" height="15" rx="3" fill="#A5671F" opacity="0.62"/><rect x="74" y="172" width="17" height="15" rx="3" fill="#A5671F" opacity="0.62"/><rect x="96" y="172" width="17" height="15" rx="3" fill="#A5671F" opacity="0.62"/><rect x="118" y="172" width="17" height="15" rx="3" fill="#A5671F" opacity="0.62"/><rect x="140" y="172" width="17" height="15" rx="3" fill="#A5671F" opacity="0.62"/>
+  <path fill="none" stroke="#8A5418" stroke-width="11" stroke-linecap="round" d="M88 44V62M168 44V62"/>
+  <path fill="none" stroke="#F6D38E" stroke-width="4" stroke-linecap="round" d="M86.500 44V60M166.500 44V60"/>
+    </g>
+  </g>
+</svg>

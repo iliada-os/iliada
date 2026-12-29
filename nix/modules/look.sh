@@ -46,6 +46,13 @@ style=$(cat "$base/org.iliada.Style/v1/style" 2>/dev/null | tr -d '"[:space:]')
 follows=true
 case "$style" in ""|mac) ;; *) follows=false ;; esac
 comp=$base/com.system76.CosmicComp/v1
+# Iliada's style has its own icons again. Someone who has had that style
+# since before gets them too, once; what they pick later stays.
+if [ "$style" = iliada ] && [ ! -e "$saved/greek-icons" ] \
+  && [ ! -e "$base/com.system76.CosmicTk/v1/icon_theme" ]; then
+  put_value com.system76.CosmicTk icon_theme '"Iliada"'
+fi
+mkdir -p "$saved" && touch "$saved/greek-icons"
 # Someone new starts with the Mac behaviours of the default style:
 # its shortcuts, a green button that opens full screen, trackpad
 # gestures, and workspaces side by side. Someone who only updated

@@ -312,7 +312,11 @@ in
         # It also counted as open with nothing on the screen, and the next
         # click did nothing. Closed before it was quite open, it stayed.
         cosmic-workspaces-epoch = patchQuietExit (prev.cosmic-workspaces-epoch.overrideAttrs (old: {
-          patches = (old.patches or [ ]) ++ [ ../patches/cosmic-workspaces-old-frames.patch ];
+          patches = (old.patches or [ ]) ++ [
+            ../patches/cosmic-workspaces-old-frames.patch
+            # The icons of the style in use, also after it changed.
+            ../patches/cosmic-workspaces-style-icons.patch
+          ];
         }));
         cosmic-applets = patchQuietExit (patchHover (prev.cosmic-applets.overrideAttrs (old: {
           patches = (old.patches or [ ]) ++ [

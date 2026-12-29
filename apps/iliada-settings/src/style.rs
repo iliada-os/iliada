@@ -217,6 +217,21 @@ fn ron_list(items: &[&str]) -> String {
     format!("[{}]", items.iter().map(|s| format!("{s:?}")).collect::<Vec<_>>().join(", "))
 }
 
+/// Iliada's own icons, after the Greeks (nix/modules/branding.nix), and
+/// COSMIC's theme, which has the plain ones.
+const GREEK_ICONS: &str = "Iliada";
+const PLAIN_ICONS: &str = "Cosmic";
+
+/// The icon theme `style` brings: its own for Iliada's style, and the plain
+/// one when that style is left. `None`: another theme someone chose stays.
+fn icons_for(style: Style, now: Option<&str>) -> Option<&'static str> {
+    match style {
+        Style::Iliada => Some(GREEK_ICONS),
+        _ if now.is_some_and(|now| now.trim().trim_matches('"') == GREEK_ICONS) => Some(PLAIN_ICONS),
+        _ => None,
+    }
+}
+
 /// The files a layout consists of: (config id, version, key, RON value).
 fn layout_files(l: &Layout) -> Vec<(&'static str, u64, &'static str, String)> {
     vec![
@@ -591,6 +606,9 @@ pub fn apply(style: Style, root: &Path, wallpaper: bool, mac_behaviour: bool) ->
     for (id, version, key, value) in layout_files(&style.layout()) {
         write_key(root, id, version, key, &value)?;
     }
+    if let Some(icons) = icons_for(style, read_key(root, "com.system76.CosmicTk", "icon_theme").as_deref()) {
+        write_key(root, "com.system76.CosmicTk", 1, "icon_theme", &format!("{icons:?}"))?;
+    }
     set_mac_behaviour(root, style == Style::Mac && mac_behaviour)?;
     if wallpaper {
         let entry = iliada_types::cosmic::wallpaper_entry(&Path::new(WALLPAPERS).join(style.wallpaper()));
@@ -771,6 +789,24 @@ mod tests {
         apply(Style::Mac, &root, false, true).unwrap();
         assert_eq!((tk("mac_window_buttons").as_str(), tk("maximize_full_screen").as_str()), ("true", "true"));
         assert!(wallpaper_is_from_a_style(&root));
+        std::fs::remove_dir_all(&config).unwrap();
+    }
+
+    #[test]
+    fn iliadas_style_has_its_own_icons() {
+        let config = temp("icons");
+        let root = config.join("cosmic");
+        let icons = || read_key(&root, "com.system76.CosmicTk", "icon_theme");
+        apply(Style::Mac, &root, false, true).unwrap();
+        assert_eq!(icons(), None);
+        apply(Style::Iliada, &root, false, true).unwrap();
+        assert_eq!(icons().as_deref(), Some("\"Iliada\""));
+        apply(Style::Classic, &root, false, true).unwrap();
+        assert_eq!(icons().as_deref(), Some("\"Cosmic\""));
+        // A theme of one's own stays when a style without icons is picked.
+        write_key(&root, "com.system76.CosmicTk", 1, "icon_theme", "\"Papirus\"").unwrap();
+        apply(Style::Mac, &root, false, true).unwrap();
+        assert_eq!(icons().as_deref(), Some("\"Papirus\""));
         std::fs::remove_dir_all(&config).unwrap();
     }
 
