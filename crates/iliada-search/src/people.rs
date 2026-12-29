@@ -93,20 +93,7 @@ pub fn load() -> Result<Vec<Person>> {
 /// For comparing names: small letters, no Greek accents ("Τιμολόγιο" is
 /// found by "τιμολογιο").
 pub fn fold(s: &str) -> String {
-    s.to_lowercase()
-        .chars()
-        .map(|c| match c {
-            'ά' => 'α',
-            'έ' => 'ε',
-            'ή' => 'η',
-            'ί' | 'ϊ' | 'ΐ' => 'ι',
-            'ό' => 'ο',
-            'ύ' | 'ϋ' | 'ΰ' => 'υ',
-            'ώ' => 'ω',
-            'ς' => 'σ',
-            c => c,
-        })
-        .collect()
+    iliada_types::text::plain(s)
 }
 
 /// A name as it sounds, in Greek or Latin letters alike: "Γιάννης" is

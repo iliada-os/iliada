@@ -7,6 +7,7 @@ use std::sync::{Mutex, RwLock};
 use nucleo_matcher::pattern::{AtomKind, CaseMatching, Normalization, Pattern};
 use nucleo_matcher::{Config, Matcher, Utf32Str};
 
+use iliada_types::text::{bare, plain};
 use iliada_types::web::SearchEngine;
 
 use crate::agora::Offer;
@@ -159,26 +160,30 @@ struct Fuzzy {
     matcher: Matcher,
     pattern: Pattern,
     buf: Vec<char>,
+    /// Names with a letter left out count too ("setings").
+    scattered: bool,
 }
 
 impl Fuzzy {
     fn new(q: &str) -> Self {
         Fuzzy {
             matcher: Matcher::new(Config::DEFAULT),
-            pattern: Pattern::new(q, CaseMatching::Ignore, Normalization::Smart, AtomKind::Fuzzy),
+            pattern: Pattern::new(&unaccented(q), CaseMatching::Ignore, Normalization::Smart, AtomKind::Fuzzy),
             buf: Vec::new(),
+            scattered: true,
         }
     }
     fn score(&mut self, text: &str) -> Option<i64> {
-        self.pattern.score(Utf32Str::new(text, &mut self.buf), &mut self.matcher).map(i64::from)
+        self.pattern.score(Utf32Str::new(&unaccented(text), &mut self.buf), &mut self.matcher).map(i64::from)
     }
     /// A name: matched closely, or a word in it starts with the query. A
-    /// scattered match ("days until" in "LibreOffice Draw") is noise.
+    /// scattered match ("days until" in "LibreOffice Draw", "wea" in "Power &
+    /// Battery") is noise.
     fn close(&mut self, text: &str, lower: &str) -> Option<i64> {
         let s = self.score(text)?;
         let w = word_start(text, lower);
         let close = 12 * lower.chars().filter(|c| !c.is_whitespace()).count() as i64;
-        (s >= close || w > 0).then_some(s * 3 + w)
+        (w > 0 || (self.scattered && s >= close && starts_a_word(text, lower))).then_some(s * 3 + w)
     }
     /// A description or keywords: only when a word starts with the query.
     fn word(&mut self, text: &str, lower: &str) -> Option<i64> {
@@ -200,7 +205,8 @@ fn close_name(fz: &mut Fuzzy, text: &str, lower: &str) -> Option<i64> {
 }
 
 fn word_start(name: &str, q: &str) -> i64 {
-    let n = name.to_lowercase();
+    let (n, q) = (plain(name), plain(q));
+    let q = q.as_str();
     if n.starts_with(q) {
         400
     } else if n.split(|c: char| !c.is_alphanumeric()).any(|w| w.starts_with(q)) {
@@ -210,6 +216,18 @@ fn word_start(name: &str, q: &str) -> i64 {
     } else {
         0
     }
+}
+
+/// Whether a word of the name starts as the query does.
+fn starts_a_word(name: &str, q: &str) -> bool {
+    let first = plain(q).chars().next();
+    first.is_some() && plain(name).split(|c: char| !c.is_alphanumeric()).any(|w| w.chars().next() == first)
+}
+
+/// As written, without the Greek accents: "Ρυθμίσεις" is found by
+/// "ρυθμισεις", as most people type it.
+fn unaccented(text: &str) -> std::borrow::Cow<'_, str> {
+    if text.is_ascii() { text.into() } else { text.chars().map(bare).collect::<String>().into() }
 }
 
 /// The Greek letter on each key of a Latin keyboard.
@@ -295,7 +313,7 @@ impl Engine {
     /// matches, it may have been typed with the other keyboard layout on:
     /// "σεττινγσ" is "settings".
     pub fn search(&self, query: &str, homer: bool, limit: usize) -> Vec<Hit> {
-        let hits = self.search_as_typed(query, homer, limit);
+        let hits = self.search_as_typed(query, homer, limit, true);
         let general = |h: &Hit| matches!(h.kind, Kind::Web | Kind::Homer);
         // What an extension answers, or `w ` finds, is not for other words.
         let asked_for = self.route(query).is_some() || query.trim_start().starts_with("w ");
@@ -303,14 +321,16 @@ impl Engine {
             return hits;
         }
         let Some(other) = other_layout(query) else { return hits };
-        let mut found = self.search_as_typed(&other, false, limit);
+        // Only a guess, so only what starts like that: "wea" is "σεα", with
+        // its letters here and there in "Σχετικά με".
+        let mut found = self.search_as_typed(&other, false, limit, false);
         found.retain(|h| !general(h));
         found.truncate(limit.clamp(1, 50).saturating_sub(hits.len()));
         found.extend(hits);
         found
     }
 
-    fn search_as_typed(&self, query: &str, homer: bool, limit: usize) -> Vec<Hit> {
+    fn search_as_typed(&self, query: &str, homer: bool, limit: usize, scattered: bool) -> Vec<Hit> {
         let limit = limit.clamp(1, 50);
         // `w ` lists open windows only.
         if let Some(words) = query.trim_start().strip_prefix("w ") {
@@ -359,6 +379,7 @@ impl Engine {
         }
         let usage = self.usage.lock().unwrap_or_else(|e| e.into_inner());
         let mut fz = Fuzzy::new(q);
+        fz.scattered = scattered;
 
         let apps = self.apps.read().unwrap_or_else(|e| e.into_inner());
         for app in apps.iter() {
@@ -679,13 +700,13 @@ fn browse(q: &str, limit: usize) -> Vec<Hit> {
         Some(i) => (&expanded[..=i], &expanded[i + 1..]),
         None => return Vec::new(),
     };
-    let part = part.to_lowercase();
+    let part = plain(part);
     let Ok(rd) = std::fs::read_dir(dir) else { return Vec::new() };
     let mut v: Vec<(bool, bool, String, PathBuf)> = rd
         .flatten()
         .filter_map(|e| {
             let name = e.file_name().to_string_lossy().into_owned();
-            let l = name.to_lowercase();
+            let l = plain(&name);
             if name.starts_with('.') && !part.starts_with('.') {
                 return None;
             }
@@ -783,6 +804,8 @@ mod tests {
             ("printer", "Printers"),
             ("printers", "Printers"),
             ("εκτυπωτής", "Printers"),
+            ("εκτυπωτης", "Printers"),
+            ("καδος", "Trash"),
         ] {
             assert_eq!(titles(&e, typed, false)[0], first, "{typed}");
         }
@@ -804,6 +827,21 @@ mod tests {
             assert_eq!(hit.also, [other], "{typed}");
         }
         assert!(e.search("firefox", false, 8)[0].also.is_empty());
+    }
+
+    #[test]
+    fn letters_from_the_middle_of_a_name_do_not_find_it() {
+        let found = |q: &str, name: &str| Fuzzy::new(q).close(name, q).is_some();
+        assert!(!found("wea", "Power & Battery"));
+        assert!(found("pow", "Power & Battery"));
+        assert!(found("bat", "Power & Battery"));
+        assert!(found("setings", "Settings"));
+        assert!(found("αρχεια", "Αρχεία"));
+        assert!(found("αγορα", "Άγορα"));
+        for typed in ["wea", "weat", "weather"] {
+            let hits = engine().search(typed, false, 8);
+            assert!(!hits.iter().any(|h| matches!(h.kind, Kind::Setting | Kind::Action)), "{typed}: {hits:?}");
+        }
     }
 
     #[test]

@@ -542,6 +542,23 @@ run = ["echo", "{nope}"]
         }
     }
 
+    /// Printers, Phone and Notifications were pages that Search opened and
+    /// Homer's action did not know.
+    #[test]
+    fn homer_opens_every_page_of_settings_that_search_knows() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let all = load_from(&[root.join("../../nix/intents")], Path::new("/nonexistent"));
+        let open = find(&all, "intent_cosmicsettings_open_iliada_page").unwrap();
+        let search = std::fs::read_to_string(root.join("../iliada-search/src/settings.rs")).unwrap();
+        let pages: Vec<&str> =
+            search.split("args: &[\"iliada\", \"").skip(1).filter_map(|rest| rest.split('"').next()).collect();
+        assert!(pages.contains(&"printers") && pages.len() >= 12, "{pages:?}");
+        for page in pages {
+            let args = arguments(&open.def, &open.def.run, &json!({ "page": page }), None);
+            assert_eq!(args.unwrap_or_else(|e| panic!("{page}: {e}")), ["iliada-settings", page]);
+        }
+    }
+
     #[test]
     fn details_that_were_not_given_are_left_out() {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../nix/intents");

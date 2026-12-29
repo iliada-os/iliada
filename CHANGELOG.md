@@ -17,6 +17,14 @@
 - Settings has a page for printers: add one that is near, pick the one used by
   default, and see or cancel what is waiting to print. Search finds it. It
   takes the place of "Manage Printing", which opened a technical web page.
+- Homer's action for opening a page of Settings knows Printers, Phone,
+  Notifications, Style and Language too.
+- "Set a timer for 10 minutes" works at once, also without an API key.
+- Search no longer finds names by letters from the middle of a word: "wea"
+  showed Power & Battery first.
+- Greek without the accents finds everything: "ρυθμισεις" is Ρυθμίσεις for
+  Search, agora and Homer. Search found nothing, and "άνοιξε τις ρυθμισεις"
+  was an error.
 - In light mode, links and the chosen page in a list are in the accent colour.
   They were black. A computer in use gets it when the style or the accent
   colour is next changed.
@@ -43,6 +51,8 @@
 - Two things asked of one app at the same moment are done one after the
   other. One of them failed.
 - Calendar follows the 24 hour clock at once, without opening it again.
+- Workspaces no longer crashes now and then when it is opened and closed
+  quickly. Document Reader had the same fault.
 
 ## 0.2.21 (2026-12-28)
 

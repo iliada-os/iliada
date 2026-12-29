@@ -25,6 +25,7 @@ use iliada_store::translate::{self, DebianApp};
 use iliada_store::{Installed, Store, StoreConfig};
 use iliada_system::protocol::{Request, Status as SystemStatus};
 use iliada_system::software::{CATALOG as SOFTWARE, Item, Kind};
+use iliada_types::text::plain;
 
 /// Room on the right of a scrolled list, so its scrollbar covers no text.
 const SCROLLBAR_ROOM: u16 = 16;
@@ -548,12 +549,12 @@ impl App {
     /// and services.
     fn search_results(&self) -> Element<'_, Message> {
         let spacing = cosmic::theme::spacing();
-        let needle = self.search.trim().to_lowercase();
+        let needle = plain(self.search.trim());
         let mut list = widget::column::with_capacity(8).spacing(spacing.space_s);
         let mut found = false;
         if let Some(Ok(catalog)) = &self.catalog {
             for app in catalog.apps.iter().filter(|a| {
-                [&a.name, &a.summary, &a.category].iter().any(|f| f.to_lowercase().contains(&needle))
+                [&a.name, &a.summary, &a.category].iter().any(|f| plain(f).contains(&needle))
                     || words::called(&a.id, &needle)
             }) {
                 list = list.push(self.row(app));
@@ -561,8 +562,8 @@ impl App {
             }
         }
         for m in translate::makers().filter(|m| {
-            m.name.to_lowercase().contains(&needle)
-                || m.names.iter().any(|n| n.contains(&needle))
+            plain(m.name).contains(&needle)
+                || m.names.iter().any(|n| plain(n).contains(&needle))
                 || words::called("google-chrome", &needle)
         }) {
             list = list.push(self.maker_row(m));
@@ -606,15 +607,17 @@ impl App {
             Some(Err(e)) => return widget::container(widget::text::body(e.as_str())).center(Length::Fill).into(),
             Some(Ok(s)) => s,
         };
-        let needle = self.search.to_lowercase();
+        let needle = plain(&self.search);
         let mut list = widget::column::with_capacity(SOFTWARE.len() + 2).spacing(spacing.space_s);
         list = list.push(widget::text::body(intro));
         if !s.admin {
             list = list.push(widget::text::caption(fl!("admin-only")));
         }
-        for item in SOFTWARE.iter().filter(|i| i.kind == kind).filter(|i| {
-            needle.is_empty() || i.name.to_lowercase().contains(&needle) || i.summary.to_lowercase().contains(&needle)
-        }) {
+        for item in SOFTWARE
+            .iter()
+            .filter(|i| i.kind == kind)
+            .filter(|i| needle.is_empty() || plain(i.name).contains(&needle) || plain(i.summary).contains(&needle))
+        {
             list = list.push(self.system_row(item, s));
         }
         widget::scrollable(list.padding([0, SCROLLBAR_ROOM, 0, 0])).height(Length::Fill).into()
@@ -986,7 +989,7 @@ impl cosmic::Application for App {
             .center(Length::Fill)
             .into(),
             Some(Ok(catalog)) => {
-                let needle = self.search.to_lowercase();
+                let needle = plain(&self.search);
                 let mut apps: Vec<&AppEntry> = catalog
                     .apps
                     .iter()
@@ -997,9 +1000,7 @@ impl cosmic::Application for App {
                         Page::System(_) => false,
                     })
                     .filter(|a| {
-                        needle.is_empty()
-                            || a.name.to_lowercase().contains(&needle)
-                            || a.summary.to_lowercase().contains(&needle)
+                        needle.is_empty() || plain(&a.name).contains(&needle) || plain(&a.summary).contains(&needle)
                     })
                     .collect();
                 let discover = page == Page::Discover;
@@ -1014,7 +1015,7 @@ impl cosmic::Application for App {
                         Page::Installed => self.installed.values().any(|i| i.name == m.name),
                         Page::System(_) => false,
                     })
-                    .filter(|m| needle.is_empty() || m.name.to_lowercase().contains(&needle))
+                    .filter(|m| needle.is_empty() || plain(m.name).contains(&needle))
                     .collect();
                 // On Installed, also the apps agora doesn't list.
                 let others: Vec<&Installed> = match &page {
@@ -1023,7 +1024,7 @@ impl cosmic::Application for App {
                         .values()
                         .filter(|i| !catalog.apps.iter().any(|a| a.id == i.id))
                         .filter(|i| !translate::makers().any(|m| m.name == i.name))
-                        .filter(|i| needle.is_empty() || i.name.to_lowercase().contains(&needle))
+                        .filter(|i| needle.is_empty() || plain(&i.name).contains(&needle))
                         .collect(),
                     _ => Vec::new(),
                 };

@@ -254,6 +254,41 @@ fn reminder(text: &str) -> Option<(String, String)> {
     early.or_else(late)
 }
 
+/// "set a timer for 10 minutes", "start a 10 minute timer for the eggs": a
+/// reminder that many minutes or hours ahead. Seconds are not for a calendar.
+fn timer(text: &str) -> Option<(String, String)> {
+    let start = ["set", "start", "put", "βάλε", "ξεκίνα"];
+    let t = first(text, &start).unwrap_or(text);
+    let t = first(t, &["a", "an", "ένα"]).filter(|rest| !rest.is_empty()).unwrap_or(t);
+    let (name, rest) = if let Some(rest) = first(t, &["timer", "χρονόμετρο"]) {
+        (&t[..t.len() - rest.len()], rest)
+    } else {
+        // "10 minute timer", "10-minute timer for the eggs"
+        let i = t.to_ascii_lowercase().find(" timer")?;
+        let after = &t[i + " timer".len()..];
+        if !after.is_empty() && !after.starts_with(' ') {
+            return None;
+        }
+        return timed("Timer", &t[..i].replace('-', " "), after);
+    };
+    let name = if is(name.trim(), &["χρονόμετρο"]) { "Χρονόμετρο" } else { "Timer" };
+    let rest = first(rest, &["for", "of", "για"]).unwrap_or(rest);
+    // "10 minutes for the eggs"
+    let mut spaces = rest.char_indices().filter(|(_, c)| *c == ' ').map(|(i, _)| i);
+    let end = spaces.nth(1).unwrap_or(rest.len());
+    timed(name, &rest[..end], &rest[end..])
+}
+
+fn timed(name: &str, long: &str, what: &str) -> Option<(String, String)> {
+    let when = moment(&format!("in {}", long.trim())).filter(|w| !w.ends_with("days"))?;
+    let what = what.trim();
+    if what.is_empty() {
+        return Some((name.to_owned(), when));
+    }
+    let what = first(what, &["for", "to", "για", "να"])?;
+    Some((format!("{name}: {what}"), when))
+}
+
 const WHAT_PLAYS: [&str; 12] = [
     "what's playing",
     "what is playing",
@@ -426,7 +461,7 @@ pub fn parse(text: &str) -> Option<Quick> {
     if is(text, &TIME) {
         return quick(CLOCK, json!({}));
     }
-    if let Some((what, when)) = reminder(text) {
+    if let Some((what, when)) = reminder(text).or_else(|| timer(text)) {
         return quick(REMIND, json!({ "what": what, "when": when }));
     }
     if let Some(day) = calendar(text) {
@@ -760,6 +795,25 @@ mod tests {
             will_remind(true, "Γάλα", "Monday 2026-12-28 17:00"),
             "Θα σας το θυμίσω στις 17:00, Δευτέρα 28 Δεκεμβρίου: Γάλα."
         );
+    }
+
+    #[test]
+    fn a_timer_is_a_reminder_that_far_ahead() {
+        for (said, what, when) in [
+            ("set a timer for 10 minutes", "Timer", "in 10 minutes"),
+            ("Homer, set a timer for an hour please", "Timer", "in 1 hours"),
+            ("timer 5 min", "Timer", "in 5 minutes"),
+            ("start a 10 minute timer", "Timer", "in 10 minutes"),
+            ("set a 10-minute timer for the eggs", "Timer: the eggs", "in 10 minutes"),
+            ("set a timer for 3 minutes for the tea", "Timer: the tea", "in 3 minutes"),
+            ("βάλε χρονόμετρο για 10 λεπτά", "Χρονόμετρο", "in 10 minutes"),
+        ] {
+            assert_eq!(asked(said), Some((REMIND, json!({ "what": what, "when": when }))), "{said}");
+        }
+        for said in ["set a timer", "set a timer for 5 seconds", "timer", "set a timer for 0 minutes", "stop the timer"]
+        {
+            assert!(asked(said).is_none(), "{said}");
+        }
     }
 
     #[test]

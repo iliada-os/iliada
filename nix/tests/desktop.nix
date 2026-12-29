@@ -350,6 +350,19 @@
         )
         assert not unpatched.strip(), unpatched
 
+    # Before 0.3.16 this library read an object that another thread had just
+    # closed: Workspaces crashed now and then. The desktop itself only uses
+    # that part when it runs in a window, which it never does here.
+    with subtest("No program has the Wayland library that crashes now and then"):
+        old = machine.succeed(
+            "for f in /run/current-system/sw/bin/* /run/current-system/sw/libexec/* /proc/[0-9]*/exe; do "
+            "r=$(readlink -f $f) || continue; echo $r; echo ''${r%/*}/.''${r##*/}-wrapped; done | sort -u"
+            " | while read -r f; do [ -f \"$f\" ] && echo \"$f\"; done"
+            " | xargs grep -lF '[wayland-backend-sys] libwayland reported an allocation failure'"
+            " | grep -v '/[.]\\?cosmic-comp' | xargs -r grep -LF 'NULL user data on object' || true"
+        )
+        assert not old.strip(), old
+
     # Last: every open window goes with it.
     with subtest("Search finds windows again after the desktop restarted"):
         follows = (

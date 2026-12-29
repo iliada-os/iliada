@@ -183,6 +183,20 @@ in
             patch -d "$iw" -p1 < ${../patches/iced-winit-quiet-exit.patch}
           '';
         });
+        # An event for something another thread had just closed crashed the
+        # program, now and then. It is mended in wayland-backend 0.3.16, which
+        # most programs have (the system-desktop test looks for one without).
+        # Once a program has it too, the patch no longer applies: then this goes.
+        patchClosedInBetween = pkg: pkg.overrideAttrs (old: {
+          postPatch = (old.postPatch or "") + ''
+            backend=
+            for d in "$cargoDepsCopy"/wayland-backend-* "$cargoDepsCopy"/*/wayland-backend-*; do
+              [ -d "$d" ] && backend=$d
+            done
+            chmod -R u+w "$backend"
+            patch -d "$backend" -p1 < ${../patches/wayland-backend-closed-in-between.patch}
+          '';
+        });
         # The app's own name as Iliada gives it ("Files", not "COSMIC Files")
         # in its window title and About, in English and Greek, as in the dock
         # (renamedApps). Extra sed commands ($2) come first.
@@ -311,13 +325,13 @@ in
         # second, or the next was asked for before the last was gone.
         # It also counted as open with nothing on the screen, and the next
         # click did nothing. Closed before it was quite open, it stayed.
-        cosmic-workspaces-epoch = patchQuietExit (prev.cosmic-workspaces-epoch.overrideAttrs (old: {
+        cosmic-workspaces-epoch = patchClosedInBetween (patchQuietExit (prev.cosmic-workspaces-epoch.overrideAttrs (old: {
           patches = (old.patches or [ ]) ++ [
             ../patches/cosmic-workspaces-old-frames.patch
             # The icons of the style in use, also after it changed.
             ../patches/cosmic-workspaces-style-icons.patch
           ];
-        }));
+        })));
         cosmic-applets = patchQuietExit (patchHover (prev.cosmic-applets.overrideAttrs (old: {
           patches = (old.patches or [ ]) ++ [
             ../patches/cosmic-app-list-new-apps.patch
@@ -560,7 +574,7 @@ in
         # F, full screen had no way out, and a damaged file was an empty
         # window. (Its libcosmic is older, from before the buttons that stayed
         # lit.)
-        cosmic-reader = patchWindows ((prev.cosmic-reader.override {
+        cosmic-reader = patchClosedInBetween (patchWindows ((prev.cosmic-reader.override {
           tesseract = final.tesseract.override {
             enableLanguages = [
               "eng"
@@ -577,7 +591,7 @@ in
             # The window says which file it shows.
             ../patches/cosmic-reader-file-name.patch
           ];
-        }));
+        })));
         # The login screen shows a picture of its own until someone has signed
         # in once (it shows each person's wallpaper after that): Iliada's
         # default wallpaper instead of COSMIC's nebula, so a new install
