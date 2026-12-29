@@ -258,10 +258,10 @@ fn with_engine(text: &str) -> (std::borrow::Cow<'_, str>, Option<SearchEngine>) 
             }
             // "in Brave" is the browser.
             for with in ["on", "with", "using", "στο", "με", "με το"] {
-                if e != SearchEngine::Brave || name != e.id() {
-                    if let Some(rest) = before(text, &format!("{with} {name}")) {
-                        return (rest.into(), Some(e));
-                    }
+                if (e != SearchEngine::Brave || name != e.id())
+                    && let Some(rest) = before(text, &format!("{with} {name}"))
+                {
+                    return (rest.into(), Some(e));
                 }
             }
         }

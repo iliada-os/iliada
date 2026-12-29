@@ -537,7 +537,7 @@ mod tests {
             let choices = props.values().find_map(|p| p["enum"].as_array()).cloned().unwrap_or(vec![json!("")]);
             let mut said: Vec<String> = choices
                 .iter()
-                .map(|c| describe(t.name, &json!({ "do": c, "mode": c, "on": true })).expect(t.name))
+                .map(|c| describe(t.name, &json!({ "do": c, "mode": c, "engine": c, "on": true })).expect(t.name))
                 .collect();
             said.dedup();
             assert_eq!(said.len(), choices.len(), "{}: {said:?}", t.name);
