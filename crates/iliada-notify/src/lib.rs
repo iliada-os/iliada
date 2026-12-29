@@ -20,6 +20,8 @@ pub mod proto;
 pub mod rules;
 pub mod settings;
 
+pub use iliada_types::hours;
+
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};

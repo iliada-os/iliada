@@ -196,13 +196,13 @@ pub fn end_from(until: Option<&str>, length: Option<&str>) -> anyhow::Result<Opt
     }
 }
 
-/// A Unix time as the local clock shows it ("07:00").
+/// A Unix time as the person's clock shows it ("07:00", "7:00 AM").
 pub fn clock_time(unix: u64) -> String {
     use chrono::TimeZone;
     i64::try_from(unix)
         .ok()
         .and_then(|t| chrono::Local.timestamp_opt(t, 0).single())
-        .map(|t| t.format("%H:%M").to_string())
+        .map(|t| crate::hours::Hours::of_the_computer().write(&t.format("%H:%M").to_string()))
         .unwrap_or_default()
 }
 
