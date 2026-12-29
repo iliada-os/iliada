@@ -8,6 +8,7 @@ use anyhow::{Context, Result, bail, ensure};
 
 use crate::cards::{self, Shelf};
 use crate::files::{Files, fold};
+use iliada_search::people::sounds;
 
 /// The most people one answer holds.
 const PEOPLE: usize = 30;
@@ -122,63 +123,6 @@ fn person(lines: &[cards::Line]) -> Person {
     }
     p.name = p.name.split_whitespace().collect::<Vec<_>>().join(" ");
     p
-}
-
-/// A name as it sounds, in Greek or Latin letters alike: "Γιάννης" is
-/// "Giannis", and "Φωτεινή" is "Fotini" or "Photeini". Takes a folded word.
-fn sounds(word: &str) -> String {
-    let mut s = word.to_owned();
-    for (from, to) in [
-        ("μπ", "b"),
-        ("ντ", "d"),
-        ("γκ", "g"),
-        ("αυ", "av"),
-        ("ευ", "ev"),
-        ("ου", "u"),
-        ("ει", "i"),
-        ("οι", "i"),
-        ("αι", "e"),
-        ("α", "a"),
-        ("β", "v"),
-        ("γ", "g"),
-        ("δ", "d"),
-        ("ε", "e"),
-        ("ζ", "z"),
-        ("η", "i"),
-        ("θ", "th"),
-        ("ι", "i"),
-        ("κ", "k"),
-        ("λ", "l"),
-        ("μ", "m"),
-        ("ν", "n"),
-        ("ξ", "x"),
-        ("ο", "o"),
-        ("π", "p"),
-        ("ρ", "r"),
-        ("σ", "s"),
-        ("τ", "t"),
-        ("υ", "i"),
-        ("φ", "f"),
-        ("χ", "h"),
-        ("ψ", "ps"),
-        ("ω", "o"),
-        // The ways to write the same in Latin letters.
-        ("ph", "f"),
-        ("ch", "h"),
-        ("ks", "x"),
-        ("mp", "b"),
-        ("nt", "d"),
-        ("gk", "g"),
-        ("ou", "u"),
-        ("ei", "i"),
-        ("oi", "i"),
-        ("ai", "e"),
-        ("y", "i"),
-        ("w", "o"),
-    ] {
-        s = s.replace(from, to);
-    }
-    s
 }
 
 impl Person {

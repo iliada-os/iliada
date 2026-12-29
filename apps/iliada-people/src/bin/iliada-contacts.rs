@@ -14,7 +14,9 @@ use cosmic::iced::platform_specific::shell::commands::activation;
 use cosmic::iced::{Alignment, Length, Size, Subscription};
 use cosmic::widget::{self, nav_bar, settings};
 use cosmic::{ApplicationExt, Core, Element, executor};
-use iliada_people::{Form, Person, brought, changed, control, fl, initials, kind, lists, people, trouble};
+use iliada_people::{
+    Form, Person, Start, brought, changed, control, fl, initials, kind, lists, people, start, trouble,
+};
 
 /// The most people the list shows at once: the rest are found by a word.
 const LISTED: usize = 300;
@@ -83,6 +85,8 @@ struct App {
     shown: Option<String>,
     /// Shown as soon as it is in the list: who was just saved.
     awaited: Option<String>,
+    /// The same by id: who was chosen in Search.
+    wanted: Option<String>,
     query: String,
     search: widget::Id,
     name_box: widget::Id,
@@ -104,6 +108,22 @@ impl App {
             let said = control("contacts", vec!["json-all".into(), query.clone()]).await;
             Message::Loaded(query, said.map(|json| people(&json)))
         })
+    }
+
+    /// Do what it was started for, and read the contacts.
+    fn started_for(&mut self, asked: &str) -> Task<Message> {
+        match start(asked) {
+            Some(Start::Import(file)) => self.ask = Some(Ask::Import(file)),
+            // What is being written is not lost.
+            Some(Start::Show(id)) if self.form.is_none() => {
+                self.wanted = Some(id);
+                self.ask = None;
+                self.no_error();
+                self.query.clear();
+            }
+            _ => {}
+        }
+        self.load()
     }
 
     fn person(&self) -> Option<&Person> {
@@ -295,11 +315,12 @@ impl cosmic::Application for App {
             people: None,
             shown: None,
             awaited: None,
+            wanted: None,
             query: String::new(),
             search: widget::Id::unique(),
             name_box: widget::Id::unique(),
             form: None,
-            ask: Some(flags.file).filter(|f| !f.is_empty()).map(Ask::Import),
+            ask: None,
             error: String::new(),
             news: String::new(),
             wrong: None,
@@ -311,7 +332,7 @@ impl cosmic::Application for App {
             Some(id) => app.set_window_title(fl!("contacts"), id),
             None => Task::none(),
         };
-        let load = app.load();
+        let load = app.started_for(&flags.file);
         (app, Task::batch([title, load]))
     }
 
@@ -357,14 +378,16 @@ impl cosmic::Application for App {
 
     /// Started again: come forward, with the file it was started for.
     fn dbus_activation(&mut self, msg: dbus_activation::Message) -> Task<Message> {
-        if let Details::ActivateAction { action, .. } = msg.msg {
-            self.ask = Some(Ask::Import(action));
-        }
-        match (self.core.main_window_id(), msg.activation_token) {
+        let load = match msg.msg {
+            Details::ActivateAction { action, .. } => self.started_for(&action),
+            _ => Task::none(),
+        };
+        let forward = match (self.core.main_window_id(), msg.activation_token) {
             (Some(id), Some(token)) => activation::activate(id, token),
             (Some(id), None) => cosmic::iced::window::gain_focus(id),
             (None, _) => Task::none(),
-        }
+        };
+        Task::batch([load, forward])
     }
 
     fn on_search(&mut self) -> Task<Message> {
@@ -421,6 +444,12 @@ impl cosmic::Application for App {
                     && let Some(p) = people.iter().find(|p| p.name == name)
                 {
                     self.shown = Some(p.id.clone());
+                }
+                if let Some(id) = self.wanted.take()
+                    && self.form.is_none()
+                    && people.iter().any(|p| p.id == id)
+                {
+                    self.shown = Some(id);
                 }
                 self.people = Some(people);
                 self.list();

@@ -58,6 +58,22 @@ pub fn changed(what: &str) -> Option<SystemTime> {
     data.join("iliada").join(what).metadata().ok()?.modified().ok()
 }
 
+/// What Contacts was started for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Start {
+    /// Someone Search found, by their id.
+    Show(String),
+    /// A file to bring in.
+    Import(String),
+}
+
+pub fn start(asked: &str) -> Option<Start> {
+    match asked.strip_prefix("person:") {
+        Some(id) => Some(Start::Show(id.to_owned())),
+        None => (!asked.is_empty()).then(|| Start::Import(asked.to_owned())),
+    }
+}
+
 /// A detail's name in the person's language.
 pub fn kind(what: &str) -> String {
     match what {
@@ -257,5 +273,12 @@ mod tests {
         ] {
             assert_eq!(initials(name), are, "{name}");
         }
+    }
+
+    #[test]
+    fn contacts_starts_with_a_person_or_a_file() {
+        assert_eq!(start("person:a-1"), Some(Start::Show("a-1".into())));
+        assert_eq!(start("/home/ann/all.vcf"), Some(Start::Import("/home/ann/all.vcf".into())));
+        assert_eq!(start(""), None);
     }
 }

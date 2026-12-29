@@ -308,8 +308,62 @@ index 9653e92..c558c98 100644
 +        assert_eq!(theme.hovered(false, true, &Button::Image).border_color, chosen.border_color);
 +    }
 +}
+diff --git a/src/widget/button/widget.rs b/src/widget/button/widget.rs
+index 91e8862..7ca7ba5 100644
+--- a/src/widget/button/widget.rs
++++ b/src/widget/button/widget.rs
+@@ -54,6 +54,7 @@ pub struct Button<'a, Message> {
+     style: crate::theme::Button,
+     variant: Variant<Message>,
+     force_enabled: bool,
++    tab_stop: bool,
+ }
+ 
+ impl<'a, Message: Clone + 'a> Button<'a, Message> {
+@@ -77,6 +78,7 @@ impl<'a, Message: Clone + 'a> Button<'a, Message> {
+             style: crate::theme::Button::default(),
+             variant: Variant::Normal,
+             force_enabled: false,
++            tab_stop: true,
+         }
+     }
+ 
+@@ -91,6 +93,7 @@ impl<'a, Message: Clone + 'a> Button<'a, Message> {
+             #[cfg(feature = "a11y")]
+             description: None,
+             force_enabled: false,
++            tab_stop: true,
+             #[cfg(feature = "a11y")]
+             label: None,
+             content: content.into(),
+@@ -244,6 +247,14 @@ impl<'a, Message: Clone + 'a> Button<'a, Message> {
+         self
+     }
+ 
++    /// Whether the Tab key stops at this button. Never at the window's own
++    /// buttons: Tab and Enter closed the window.
++    #[inline]
++    pub fn tab_stop(mut self, tab_stop: bool) -> Self {
++        self.tab_stop = tab_stop;
++        self
++    }
++
+     /// Sets the widget to a selected state.
+     ///
+     /// Displays a selection indicator on image buttons.
+@@ -356,7 +367,9 @@ impl<'a, Message: 'a + Clone> Widget<Message, crate::Theme, crate::Renderer>
+             );
+         });
+         let state = tree.state.downcast_mut::<State>();
+-        operation.focusable(Some(&self.id), layout.bounds(), state);
++        if self.tab_stop {
++            operation.focusable(Some(&self.id), layout.bounds(), state);
++        }
+     }
+ 
+     fn update(
 diff --git a/src/widget/header_bar.rs b/src/widget/header_bar.rs
-index 556466f..35ebd91 100644
+index 556466f..5348376 100644
 --- a/src/widget/header_bar.rs
 +++ b/src/widget/header_bar.rs
 @@ -24,6 +24,7 @@ pub fn header_bar<'a, Message>() -> HeaderBar<'a, Message> {
@@ -353,7 +407,7 @@ index 556466f..35ebd91 100644
  
          let padding = if is_ssd {
              [2, 8, 2, 8]
-@@ -444,6 +455,72 @@ impl<'a, Message: Clone + 'static> HeaderBar<'a, Message> {
+@@ -444,16 +455,84 @@ impl<'a, Message: Clone + 'static> HeaderBar<'a, Message> {
          widget.into()
      }
  
@@ -410,6 +464,7 @@ index 556466f..35ebd91 100644
 +                            hovered: Box::new(move |_, theme| light_style(theme, color, false)),
 +                            pressed: Box::new(move |_, theme| light_style(theme, color, true)),
 +                        })
++                        .tab_stop(false)
 +                        .on_press(message.clone()),
 +                );
 +            }
@@ -426,7 +481,21 @@ index 556466f..35ebd91 100644
      /// Creates the widget for window controls.
      fn window_controls(&mut self, spacing: u16) -> Element<'a, Message> {
          macro_rules! icon {
-@@ -482,6 +559,35 @@ impl<'a, Message: Clone + 'static> HeaderBar<'a, Message> {
+             ($name:expr, $size:expr, $on_press:expr) => {{
+-                widget::icon::from_name($name)
+-                    .apply(widget::button::icon)
++                widget::icon(widget::icon::from_name($name).size($size).handle())
++                    .size($size)
++                    .apply(widget::button::custom)
+                     .padding(8)
+                     .class(theme::Button::HeaderBar)
+                     .selected(self.focused)
+-                    .icon_size($size)
++                    .tab_stop(false)
+                     .on_press($on_press)
+             }};
+         }
+@@ -482,6 +561,35 @@ impl<'a, Message: Clone + 'static> HeaderBar<'a, Message> {
      }
  }
  

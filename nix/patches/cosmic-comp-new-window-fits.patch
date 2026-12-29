@@ -1,8 +1,8 @@
 diff --git a/src/shell/layout/floating/mod.rs b/src/shell/layout/floating/mod.rs
-index da54445..5d720ee 100644
+index da54445..bf2746e 100644
 --- a/src/shell/layout/floating/mod.rs
 +++ b/src/shell/layout/floating/mod.rs
-@@ -291,6 +291,16 @@ impl TiledCorners {
+@@ -291,6 +291,24 @@ impl TiledCorners {
      }
  }
  
@@ -16,10 +16,35 @@ index da54445..5d720ee 100644
 +        .unwrap_or(drawn)
 +}
 +
++/// Iliada: where a new window starts from the left, so that all of it is on
++/// the screen. Each one goes a little to the right of the one before, and
++/// the last went over the edge.
++fn on_screen_x(x: i32, width: i32, zone: Rectangle<i32, Logical>) -> i32 {
++    const EDGE: i32 = 16;
++    x.min(zone.loc.x + zone.size.w - EDGE - width).max(zone.loc.x + EDGE)
++}
++
  impl FloatingLayout {
      pub fn new(
          theme: cosmic::Theme,
-@@ -1394,7 +1404,16 @@ impl FloatingLayout {
+@@ -616,13 +634,12 @@ impl FloatingLayout {
+                         }
+ 
+                         // check padding again
+-                        if geometry.loc.x < (output_geometry.loc.x + 16) as u32 {
+-                            geometry.loc.x = (output_geometry.loc.x + 16) as u32;
+-                        }
++                        geometry.loc.x =
++                            on_screen_x(geometry.loc.x as i32, win_geo.size.w, output_geometry)
++                                as u32;
+                         if geometry.loc.y < (output_geometry.loc.y + 16) as u32 {
+                             geometry.loc.y = (output_geometry.loc.y + 16) as u32;
+                         }
+-                        // if the width would be too high, we wouldn't be here
+                         if geometry.loc.y as i32 + win_geo.size.h
+                             > (output_geometry.loc.y + output_geometry.size.h - 16)
+                         {
+@@ -1394,7 +1411,16 @@ impl FloatingLayout {
              .into_iter()
          {
              mapped.set_bounds(geometry.size.as_logical());
@@ -37,7 +62,7 @@ index da54445..5d720ee 100644
  
              let window_geometry = if mapped.is_maximized(true) {
                  geometry
-@@ -1757,3 +1776,18 @@ impl FloatingLayout {
+@@ -1757,3 +1783,30 @@ impl FloatingLayout {
          (g.0 as i32, g.1 as i32)
      }
  }
@@ -45,6 +70,18 @@ index da54445..5d720ee 100644
 +#[cfg(test)]
 +mod tests {
 +    use super::*;
++
++    #[test]
++    fn a_new_window_does_not_go_over_the_edge() {
++        let zone = Rectangle::new((0, 32).into(), (1600, 880).into());
++        assert_eq!(on_screen_x(608, 1024, zone), 560);
++        assert_eq!(on_screen_x(300, 1024, zone), 300);
++        assert_eq!(on_screen_x(4, 1024, zone), 16);
++        // On the screen to the right of another.
++        let zone = Rectangle::new((1600, 0).into(), (1280, 800).into());
++        assert_eq!(on_screen_x(2400, 800, zone), 2064);
++        assert_eq!(on_screen_x(100, 800, zone), 1616);
++    }
 +
 +    #[test]
 +    fn a_window_told_to_fit_is_not_made_tall_again() {

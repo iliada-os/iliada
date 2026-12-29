@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- Search finds the people in Contacts, by name (in Greek or Latin letters),
+  number or email. Choosing one shows them in Contacts.
+- Homer answers "how much space is left?" and "find my letter" at once, also
+  without an API key.
+- The Tab key no longer stops at a window's own buttons. Tab and then Enter
+  closed the window, with nothing on the screen to say so.
+- What you type as Homer opens reaches him. On a busy computer his box did
+  not have the keyboard yet, and the words were lost.
+- A new window opens with all of it on the screen. With a few windows open,
+  the next one could go over the right edge.
+- "Open Files" and right after it "close Files" works: Homer waits for the
+  window instead of saying that Files is not open.
+- Search shows Welcome once while it is open, not twice.
 - Homer opens apps and pages of Settings by their name in either language:
   "open Files" on a Greek computer, "άνοιξε τις Ρυθμίσεις" on an English one.
 - "Make the accent colour blue" makes it blue. It was a turquoise.

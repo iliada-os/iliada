@@ -42,6 +42,7 @@ kind-web = Web
 kind-command = Terminal
 kind-clipboard = Clipboard
 kind-window = Window
+kind-person = Contact
 kind-extension = Extension
 extension-searching = Searching { $title }…
 extension-no-results = No results from { $title }

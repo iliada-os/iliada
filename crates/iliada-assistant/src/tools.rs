@@ -846,7 +846,11 @@ async fn open_by_name(name: &str) -> Result<Value> {
     }
     // By id, or by a name Search may not know yet (just installed).
     if let Ok(b) = find_installed(name.trim()) {
-        return open_bundle(&b).await;
+        let opened = open_bundle(&b).await;
+        if opened.is_ok() {
+            note_opening(&b.info.name);
+        }
+        return opened;
     }
     let mut hits = search_hits(name).await?;
     if called(&hits, name, &OPENS).is_none() {
@@ -874,7 +878,44 @@ async fn open_by_name(name: &str) -> Result<Value> {
     } else {
         bail!("{title} cannot be opened");
     }
+    if s(hit, "kind") == "App" {
+        note_opening(&title);
+    }
     Ok(json!({ "opened": title }))
+}
+
+/// The app opened last, and when: its window takes a moment to come.
+fn opening_file() -> Option<PathBuf> {
+    Some(PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR")?).join("iliada/opening"))
+}
+
+fn note_opening(title: &str) {
+    if let Some(file) = opening_file() {
+        let _ = file.parent().map(std::fs::create_dir_all);
+        let _ = std::fs::write(file, title);
+    }
+}
+
+/// Whether `title` was opened so lately that it may still be starting.
+fn is_opening(file: &std::path::Path, title: &str, now: std::time::SystemTime) -> bool {
+    let lately = std::fs::metadata(file)
+        .and_then(|m| m.modified())
+        .is_ok_and(|t| now.duration_since(t).unwrap_or_default() < std::time::Duration::from_secs(20));
+    lately && std::fs::read_to_string(file).is_ok_and(|t| t == title)
+}
+
+/// "Open Files" and then "close Files" at once: wait for the window, as it
+/// is not there yet. An app that was not just opened is not waited for.
+pub(crate) async fn wait_while_opening(title: &str, ids: &[String]) {
+    let Some(file) = opening_file() else { return };
+    while is_opening(&file, title, std::time::SystemTime::now()) {
+        if !windows_of(ids).await.is_empty() {
+            // Once: closed by hand after this, it is simply not open.
+            let _ = std::fs::remove_file(&file);
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    }
 }
 
 /// The ids the windows of the app called `name` go by; `key` is Search's
@@ -912,6 +953,7 @@ async fn windows_of(ids: &[String]) -> Vec<iliada_types::toplevel::Toplevel> {
 
 async fn close_app(name: &str) -> Result<Value> {
     let (title, ids) = names_of(name).await;
+    wait_while_opening(&title, &ids).await;
     let windows = windows_of(&ids).await;
     anyhow::ensure!(!windows.is_empty(), "{title} is not open");
     for w in &windows {
@@ -1430,6 +1472,18 @@ pub async fn run_command_in(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_app_opened_a_moment_ago_is_still_starting() {
+        let d = tempfile::tempdir().unwrap();
+        let file = d.path().join("opening");
+        let now = std::time::SystemTime::now();
+        assert!(!is_opening(&file, "Files", now));
+        std::fs::write(&file, "Files").unwrap();
+        assert!(is_opening(&file, "Files", now));
+        assert!(!is_opening(&file, "Terminal", now));
+        assert!(!is_opening(&file, "Files", now + std::time::Duration::from_secs(60)));
+    }
 
     #[test]
     fn a_path_opens_only_the_persons_own_things() {

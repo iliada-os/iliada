@@ -4,7 +4,7 @@
 //! clock and the style. Like the rest of `quick.rs` they work without a model
 //! and nothing leaves the computer.
 
-use anyhow::{Result, bail, ensure};
+use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Value, json};
 
 use crate::quick::{Quick, after, before, first, is};
@@ -16,9 +16,11 @@ const REMIND: &str = "set_reminder";
 const PLAY: &str = "play_file";
 const PLAYING: &str = "look_what_plays";
 const SETTING: &str = "change_setting";
+const SPACE: &str = "look_at_space";
+const FIND: &str = "find_file";
 
 pub fn is_one(tool: &str) -> bool {
-    [CLOCK, CALENDAR, CONTACT, REMIND, PLAY, PLAYING, SETTING].contains(&tool)
+    [CLOCK, CALENDAR, CONTACT, REMIND, PLAY, PLAYING, SETTING, SPACE, FIND].contains(&tool)
 }
 
 pub fn describe(tool: &str) -> Option<&'static str> {
@@ -30,6 +32,8 @@ pub fn describe(tool: &str) -> Option<&'static str> {
         PLAY => Some("Find it in the music and videos"),
         PLAYING => Some("Look what is playing"),
         SETTING => Some("Change it in Settings"),
+        SPACE => Some("Look how much space is left"),
+        FIND => Some("Look in your files"),
         _ => None,
     }
 }
@@ -278,6 +282,57 @@ fn to_play(text: &str) -> Option<&str> {
     (!other && plain && (1..=10).contains(&words)).then_some(what)
 }
 
+const SPACE_LEFT: [&str; 20] = [
+    "how much space is left",
+    "how much space is free",
+    "how much space do i have",
+    "how much space do i have left",
+    "how much free space do i have",
+    "how much disk space is left",
+    "how much disk space is free",
+    "how much disk space do i have",
+    "how much disk space do i have left",
+    "how much storage is left",
+    "how much storage do i have",
+    "how much storage do i have left",
+    "is my disk full",
+    "is the disk full",
+    "disk space",
+    "free space",
+    "πόσος χώρος μένει",
+    "πόσος χώρος έμεινε",
+    "πόσο χώρο έχω",
+    "πόσος ελεύθερος χώρος υπάρχει",
+];
+
+/// "find my letter", "where is the file budget": part of a file's name.
+/// Whether there is one shows when it is looked for.
+fn to_find(text: &str) -> Option<&str> {
+    let file = ["file called", "file named", "file", "files", "folder", "document", "αρχείο", "αρχεία", "φάκελο"];
+    let mine = ["my", "the", "το", "τα", "τον", "την"];
+    let (what, sure) = match first(text, &["find", "βρες μου", "βρες"]) {
+        Some(what) => (what, true),
+        // "where is my phone" is no file: it has to say so.
+        None => (first(text, &["where is", "where's", "where are", "πού είναι"])?, false),
+    };
+    let what = first(what, &mine).unwrap_or(what);
+    let named = first(what, &file).or_else(|| before(what, "file")).or_else(|| before(what, "folder"));
+    let what = named.or(sure.then_some(what))?;
+    let what = what.trim_matches(['"', '“', '”', '«', '»', ' ']);
+    // "a recipe", "out who won", "me a hotel": not a name.
+    let open = ["a", "an", "some", "any", "all", "me", "out", "someone", "something", "ένα", "μια", "κάτι", "όλα"];
+    let other = first(what, &open).is_some() || is(what, &["it", "this", "that", "them", "file", "files", "αυτό"]);
+    // "flights to Rome", "the best phone under 200" are for the web.
+    let asks = what.split_whitespace().any(|w| {
+        is(
+            w,
+            &["to", "in", "for", "from", "under", "near", "with", "about", "that", "best", "για", "στο", "στη", "στην"],
+        )
+    });
+    let words = what.split_whitespace().count();
+    (!other && !asks && !crate::quick::has_another_step(what) && (1..=4).contains(&words)).then_some(what)
+}
+
 /// The dock, the clock, the style and the accent colour: the words of
 /// `iliada-control settings`.
 fn setting(text: &str) -> Option<[&'static str; 2]> {
@@ -386,6 +441,12 @@ pub fn parse(text: &str) -> Option<Quick> {
     if let Some(what) = to_play(text) {
         return quick(PLAY, json!({ "what": what }));
     }
+    if is(text, &SPACE_LEFT) {
+        return quick(SPACE, json!({}));
+    }
+    if let Some(what) = to_find(text) {
+        return quick(FIND, json!({ "what": what }));
+    }
     let (who, what) = contact(text)?;
     quick(CONTACT, json!({ "who": who, "what": what }))
 }
@@ -403,6 +464,17 @@ pub async fn run(tool: &str, input: &Value) -> Result<String> {
         }
         PLAYING => Ok(crate::desktop::media_now().await.unwrap_or_default().to_string()),
         PLAY => Ok(json!(ask("com.system76.CosmicPlayer", &["library", "play", "--", &of("what")]).await?).to_string()),
+        SPACE => {
+            let home = std::path::PathBuf::from(std::env::var_os("HOME").context("HOME is not set")?);
+            Ok(tokio::task::spawn_blocking(move || crate::space::left(&home)).await??.to_string())
+        }
+        FIND => {
+            let what = of("what");
+            let said = ask("com.system76.CosmicFiles", &["files", "find", "--", &what]).await?;
+            let found = files(&said);
+            ensure!(!found.is_empty(), "no file or folder on this computer has {what} in its name");
+            Ok(json!(found).to_string())
+        }
         CONTACT => {
             let (who, what) = (of("who"), of("what"));
             let found: Value = serde_json::from_str(&ask("org.iliada.Contacts", &["contacts", "json", &who]).await?)?;
@@ -418,6 +490,7 @@ pub async fn run(tool: &str, input: &Value) -> Result<String> {
 async fn ask(app: &str, args: &[&str]) -> Result<String> {
     let name = match args[0] {
         "contacts" => "Contacts",
+        "files" => "Files",
         "library" => "Media Player",
         "settings" => "Settings",
         _ => "Calendar",
@@ -430,6 +503,39 @@ async fn ask(app: &str, args: &[&str]) -> Result<String> {
         .map_err(|_| anyhow::anyhow!("{name} took too long to answer"))??;
     ensure!(out.status.success(), "{}", crate::intents::said(&String::from_utf8_lossy(&out.stderr)));
     Ok(String::from_utf8_lossy(&out.stdout).trim().to_owned())
+}
+
+/// What `iliada-control files find` found, without what it says about it.
+fn files(said: &str) -> Vec<&str> {
+    said.lines().filter(|l| l.starts_with("~/")).collect()
+}
+
+/// The newest few: more than that is a list nobody reads.
+fn found(el: bool, all: &[Value]) -> String {
+    const SHOWN: usize = 8;
+    let names: Vec<&str> = all.iter().filter_map(Value::as_str).take(SHOWN).collect();
+    let more = all.len().saturating_sub(SHOWN);
+    let list = names.join("\n- ");
+    match (all.len(), more, el) {
+        (1, _, false) => format!("Here it is: {list}"),
+        (1, _, true) => format!("Το βρήκα: {list}"),
+        (_, 0, false) => format!("I found these, the newest first:\n- {list}"),
+        (_, 0, true) => format!("Βρήκα αυτά, τα πιο πρόσφατα πρώτα:\n- {list}"),
+        (_, _, false) => format!("I found these, the newest first:\n- {list}\nand {more} more."),
+        (_, _, true) => format!("Βρήκα αυτά, τα πιο πρόσφατα πρώτα:\n- {list}\nκαι άλλα {more}."),
+    }
+}
+
+fn space(el: bool, left: &Value) -> String {
+    let gb = |k: &str| left[k].as_f64().unwrap_or_default();
+    let (free, total) = (gb("free_gb"), gb("total_gb"));
+    // Tenths only matter when there is little.
+    let free = if free < 10.0 { format!("{free:.1}") } else { format!("{free:.0}") };
+    if el {
+        format!("Μένουν {} GB ελεύθερα από {total:.0} GB.", free.replace('.', ","))
+    } else {
+        format!("{free} GB of {total:.0} GB are free.")
+    }
 }
 
 /// Of the people found, what was asked: `[name, kind, value]` each.
@@ -580,6 +686,8 @@ pub fn answer(el: bool, q: &Quick, result: &Value) -> String {
         PLAYING => playing(el, result),
         SETTING if el => "Έγινε.".into(),
         SETTING => result.as_str().unwrap_or_default().into(),
+        SPACE => space(el, result),
+        FIND => found(el, list),
         CALENDAR => agenda(el, q.input["day"].as_str().unwrap_or_default(), list),
         _ => {
             let kind = |k: &str| match k {
@@ -724,6 +832,54 @@ mod tests {
             let want = (!who.is_empty()).then(|| (CONTACT, json!({ "who": who, "what": what })));
             assert_eq!(asked(said), want, "{said}");
         }
+    }
+
+    #[test]
+    fn questions_about_space_are_understood() {
+        for said in ["How much disk space is left?", "how much space do I have left", "πόσος χώρος μένει;"]
+        {
+            assert_eq!(asked(said), Some((SPACE, json!({}))), "{said}");
+        }
+        for said in ["how much space is left in the garage?", "what takes the most space?"] {
+            assert_eq!(asked(said), None, "{said}");
+        }
+        assert_eq!(space(false, &json!({ "free_gb": 113.4, "total_gb": 255.9 })), "113 GB of 256 GB are free.");
+        assert_eq!(space(true, &json!({ "free_gb": 2.4, "total_gb": 64.0 })), "Μένουν 2,4 GB ελεύθερα από 64 GB.");
+    }
+
+    #[test]
+    fn files_to_find_are_understood() {
+        for (said, what) in [
+            ("find letter", "letter"),
+            ("Homer, find my tax return please", "tax return"),
+            ("find the file called budget", "budget"),
+            ("find the budget file", "budget"),
+            ("where is the file “plan b”?", "plan b"),
+            ("βρες το τιμολόγιο", "τιμολόγιο"),
+            ("πού είναι το αρχείο άδεια;", "άδεια"),
+        ] {
+            assert_eq!(asked(said), Some((FIND, json!({ "what": what }))), "{said}");
+        }
+        for said in [
+            "find",
+            "find it",
+            "find a recipe",
+            "find me a hotel",
+            "find out who won",
+            "find flights to Rome",
+            "find the best phone",
+            "find my letter and send it to Bob",
+            "where is my phone?",
+            "where is Athens?",
+        ] {
+            assert_eq!(asked(said), None, "{said}");
+        }
+        let said = "~/Documents/letter.odt\n~/Letters/\n(70 in all, the newest shown: add a word)";
+        assert_eq!(files(said), ["~/Documents/letter.odt", "~/Letters/"]);
+        assert!(files("Nothing has a name like that.").is_empty());
+        assert_eq!(found(false, &[json!("~/a")]), "Here it is: ~/a");
+        let many = vec![json!("~/a"); 10];
+        assert!(found(false, &many).ends_with("- ~/a\nand 2 more."));
     }
 
     #[test]
