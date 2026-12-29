@@ -18,9 +18,10 @@ const PLAYING: &str = "look_what_plays";
 const SETTING: &str = "change_setting";
 const SPACE: &str = "look_at_space";
 const FIND: &str = "find_file";
+const BATTERY: &str = "look_at_battery";
 
 pub fn is_one(tool: &str) -> bool {
-    [CLOCK, CALENDAR, CONTACT, REMIND, PLAY, PLAYING, SETTING, SPACE, FIND].contains(&tool)
+    [CLOCK, CALENDAR, CONTACT, REMIND, PLAY, PLAYING, SETTING, SPACE, FIND, BATTERY].contains(&tool)
 }
 
 pub fn describe(tool: &str) -> Option<&'static str> {
@@ -34,6 +35,7 @@ pub fn describe(tool: &str) -> Option<&'static str> {
         SETTING => Some("Change it in Settings"),
         SPACE => Some("Look how much space is left"),
         FIND => Some("Look in your files"),
+        BATTERY => Some("Look at the battery"),
         _ => None,
     }
 }
@@ -340,6 +342,25 @@ const SPACE_LEFT: [&str; 20] = [
     "πόσος ελεύθερος χώρος υπάρχει",
 ];
 
+const BATTERY_LEFT: [&str; 16] = [
+    "battery",
+    "battery level",
+    "battery status",
+    "battery percentage",
+    "how much battery is left",
+    "how much battery do i have",
+    "how much battery do i have left",
+    "how is the battery",
+    "how's the battery",
+    "what's my battery",
+    "what's the battery level",
+    "is it charging",
+    "μπαταρία",
+    "πόση μπαταρία έχω",
+    "πόση μπαταρία μένει",
+    "πόση μπαταρία έμεινε",
+];
+
 /// "find my letter", "where is the file budget": part of a file's name.
 /// Whether there is one shows when it is looked for.
 fn to_find(text: &str) -> Option<&str> {
@@ -479,6 +500,9 @@ pub fn parse(text: &str) -> Option<Quick> {
     if is(text, &SPACE_LEFT) {
         return quick(SPACE, json!({}));
     }
+    if is(text, &BATTERY_LEFT) {
+        return quick(BATTERY, json!({}));
+    }
     if let Some(what) = to_find(text) {
         return quick(FIND, json!({ "what": what }));
     }
@@ -503,6 +527,7 @@ pub async fn run(tool: &str, input: &Value) -> Result<String> {
             let home = std::path::PathBuf::from(std::env::var_os("HOME").context("HOME is not set")?);
             Ok(tokio::task::spawn_blocking(move || crate::space::left(&home)).await??.to_string())
         }
+        BATTERY => Ok(crate::desktop::battery().await.unwrap_or_default().to_string()),
         FIND => {
             let what = of("what");
             let said = ask("com.system76.CosmicFiles", &["files", "find", "--", &what]).await?;
@@ -570,6 +595,18 @@ fn space(el: bool, left: &Value) -> String {
         format!("Μένουν {} GB ελεύθερα από {total:.0} GB.", free.replace('.', ","))
     } else {
         format!("{free} GB of {total:.0} GB are free.")
+    }
+}
+
+fn battery(el: bool, now: &Value) -> String {
+    let charging = now["charging"] == true;
+    match (now["percent"].as_u64(), el) {
+        (None, false) => "This computer has no battery.".into(),
+        (None, true) => "Αυτός ο υπολογιστής δεν έχει μπαταρία.".into(),
+        (Some(100), false) if charging => "The battery is full.".into(),
+        (Some(100), true) if charging => "Η μπαταρία είναι γεμάτη.".into(),
+        (Some(p), false) => format!("The battery is at {p}%{}.", if charging { " and charging" } else { "" }),
+        (Some(p), true) => format!("Η μπαταρία είναι στο {p}%{}.", if charging { " και φορτίζει" } else { "" }),
     }
 }
 
@@ -722,6 +759,7 @@ pub fn answer(el: bool, q: &Quick, result: &Value) -> String {
         SETTING if el => "Έγινε.".into(),
         SETTING => result.as_str().unwrap_or_default().into(),
         SPACE => space(el, result),
+        BATTERY => battery(el, result),
         FIND => found(el, list),
         CALENDAR => agenda(el, q.input["day"].as_str().unwrap_or_default(), list),
         _ => {
@@ -899,6 +937,19 @@ mod tests {
         }
         assert_eq!(space(false, &json!({ "free_gb": 113.4, "total_gb": 255.9 })), "113 GB of 256 GB are free.");
         assert_eq!(space(true, &json!({ "free_gb": 2.4, "total_gb": 64.0 })), "Μένουν 2,4 GB ελεύθερα από 64 GB.");
+    }
+
+    #[test]
+    fn questions_about_the_battery_are_understood() {
+        for said in ["How much battery is left?", "battery", "πόση μπαταρια μένει;"] {
+            assert_eq!(asked(said), Some((BATTERY, json!({}))), "{said}");
+        }
+        assert_eq!(asked("how much battery does the new phone have?"), None);
+        let at = |p: u64, charging: bool| json!({ "percent": p, "charging": charging });
+        assert_eq!(battery(false, &at(81, false)), "The battery is at 81%.");
+        assert_eq!(battery(true, &at(81, true)), "Η μπαταρία είναι στο 81% και φορτίζει.");
+        assert_eq!(battery(false, &at(100, true)), "The battery is full.");
+        assert_eq!(battery(false, &Value::Null), "This computer has no battery.");
     }
 
     #[test]

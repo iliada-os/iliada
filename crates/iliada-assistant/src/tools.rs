@@ -783,6 +783,8 @@ pub(crate) fn start(argv: &[String]) -> Result<()> {
 /// The app or Settings page among Search's results that is called exactly
 /// `name` ("bluetooth settings" is the page Bluetooth), apps first.
 fn called<'a>(hits: &'a Value, name: &str, kinds: &[&str]) -> Option<&'a Value> {
+    // "wifi" is Wi-Fi.
+    let plain = |t: &str| plain(t).replace('-', "");
     let wanted = plain(name.trim());
     let page = ["settings".to_owned(), plain("ρυθμίσεις")].iter().find_map(|w| {
         wanted
@@ -849,7 +851,11 @@ async fn open_by_name(name: &str) -> Result<Value> {
     if let Some(home) = std::env::var_os("HOME")
         && let Some(path) = by_path(name, std::path::Path::new(&home))
     {
-        start(&["xdg-open".into(), path?.display().to_string()])?;
+        let path = path?;
+        start(&["xdg-open".into(), path.display().to_string()])?;
+        if path.is_dir() {
+            note_opening(FILES);
+        }
         return Ok(json!({ "opened": name.trim() }));
     }
     // By id, or by a name Search may not know yet (just installed).
@@ -886,13 +892,21 @@ async fn open_by_name(name: &str) -> Result<Value> {
     } else {
         bail!("{title} cannot be opened");
     }
-    if s(hit, "kind") == "App" {
-        note_opening(&title);
+    match s(hit, "kind") {
+        "App" => note_opening(&title),
+        "Setting" => note_opening(SETTINGS),
+        "Folder" => note_opening(FILES),
+        _ => {}
     }
     Ok(json!({ "opened": title }))
 }
 
-/// The app opened last, and when: its window takes a moment to come.
+/// The apps that show folders and pages of Settings, by the ids of their windows.
+const FILES: &str = "com.system76.CosmicFiles";
+const SETTINGS: &str = "com.system76.CosmicSettings";
+
+/// The app opened last (its name, or its windows' id), and when: its window
+/// takes a moment to come.
 fn opening_file() -> Option<PathBuf> {
     Some(PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR")?).join("iliada/opening"))
 }
@@ -904,19 +918,20 @@ fn note_opening(title: &str) {
     }
 }
 
-/// Whether `title` was opened so lately that it may still be starting.
-fn is_opening(file: &std::path::Path, title: &str, now: std::time::SystemTime) -> bool {
+/// Whether the app called `title`, with windows of these ids, was opened so
+/// lately that it may still be starting.
+fn is_opening(file: &std::path::Path, title: &str, ids: &[String], now: std::time::SystemTime) -> bool {
     let lately = std::fs::metadata(file)
         .and_then(|m| m.modified())
         .is_ok_and(|t| now.duration_since(t).unwrap_or_default() < std::time::Duration::from_secs(20));
-    lately && std::fs::read_to_string(file).is_ok_and(|t| t == title)
+    lately && std::fs::read_to_string(file).is_ok_and(|t| t == title || ids.contains(&t))
 }
 
 /// "Open Files" and then "close Files" at once: wait for the window, as it
 /// is not there yet. An app that was not just opened is not waited for.
 pub(crate) async fn wait_while_opening(title: &str, ids: &[String]) {
     let Some(file) = opening_file() else { return };
-    while is_opening(&file, title, std::time::SystemTime::now()) {
+    while is_opening(&file, title, ids, std::time::SystemTime::now()) {
         if !windows_of(ids).await.is_empty() {
             // Once: closed by hand after this, it is simply not open.
             let _ = std::fs::remove_file(&file);
@@ -969,7 +984,7 @@ fn titled(windows: Vec<iliada_types::toplevel::Toplevel>, title: &str) -> Vec<il
         .filter(|t| !iliada_types::toplevel::is_protected(&t.app_id))
         .filter(|t| {
             let page = match t.app_id.as_str() {
-                "com.system76.CosmicSettings" => t.title.rsplit_once(" - ").map(|(page, _)| page),
+                SETTINGS => t.title.rsplit_once(" - ").map(|(page, _)| page),
                 _ => None,
             };
             !title.is_empty() && [Some(t.title.as_str()), page].into_iter().flatten().any(|n| plain(n.trim()) == title)
@@ -1508,11 +1523,15 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let file = d.path().join("opening");
         let now = std::time::SystemTime::now();
-        assert!(!is_opening(&file, "Files", now));
+        assert!(!is_opening(&file, "Files", &[], now));
         std::fs::write(&file, "Files").unwrap();
-        assert!(is_opening(&file, "Files", now));
-        assert!(!is_opening(&file, "Terminal", now));
-        assert!(!is_opening(&file, "Files", now + std::time::Duration::from_secs(60)));
+        assert!(is_opening(&file, "Files", &[], now));
+        assert!(!is_opening(&file, "Terminal", &[], now));
+        assert!(!is_opening(&file, "Files", &[], now + std::time::Duration::from_secs(60)));
+        // "Open Downloads" opens Files, whatever that is called here.
+        std::fs::write(&file, FILES).unwrap();
+        assert!(is_opening(&file, "Αρχεία", &["Αρχεία".into(), FILES.into()], now));
+        assert!(!is_opening(&file, "Terminal", &["com.system76.CosmicTerm".into()], now));
     }
 
     #[test]
@@ -1745,6 +1764,10 @@ mod tests {
         assert_eq!(called(&greek, "ρυθμισεις οθονες", &both).unwrap()["title"], "Οθόνες");
         // Close to a name is not that name: the model sorts it out.
         assert!(called(&hits, "text", &both).is_none());
+        let wifi = json!([{ "kind": "Setting", "title": "Wi-Fi" }]);
+        for said in ["wifi", "Wi-Fi", "wifi settings"] {
+            assert!(called(&wifi, said, &both).is_some(), "{said}");
+        }
         assert!(called(&hits, "bluetooth", &["App"]).is_none());
     }
 

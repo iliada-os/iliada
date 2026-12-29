@@ -57,6 +57,10 @@
   for files with that name.
 - "Close Welcome to Iliada": Homer also knows a window by its title, and
   Settings by the page it shows ("close printers").
+- "Battery", "how much battery is left" and "change my wallpaper" work at
+  once, also without an API key. "Open wifi" opens Wi-Fi.
+- "Open Downloads" and then "close Files" right away closes it. Homer said it
+  was not open.
 
 ## 0.2.21 (2026-12-28)
 

@@ -575,6 +575,15 @@ fn printers(text: &str) -> Option<Quick> {
         .flatten()
 }
 
+/// "change my wallpaper": Settings shows the pictures to choose from.
+fn wallpaper(text: &str) -> Option<Quick> {
+    let what = first(text, &["change", "choose", "set", "pick", "άλλαξε", "διάλεξε"])?;
+    let what = first(what, &["the", "my", "a new", "a", "την", "τη", "το", "μια νέα", "μια"]).unwrap_or(what);
+    is(what, &["wallpaper", "background", "desktop background", "ταπετσαρία", "φόντο"])
+        .then(|| quick("open", json!({ "what": "Wallpaper" })))
+        .flatten()
+}
+
 fn do_not_disturb(text: &str) -> Option<Quick> {
     const NAMES: [&str; 5] = ["do not disturb", "don't disturb", "dnd", "do not disturb mode", "μην ενοχλείτε"];
     let named = |t: &str| is(after(t, "το").unwrap_or(t), &NAMES);
@@ -803,6 +812,7 @@ pub fn parse(text: &str) -> Option<Quick> {
         .or_else(|| window(t))
         .or_else(|| search_engine(t))
         .or_else(|| web_search(t))
+        .or_else(|| wallpaper(t))
         .or_else(|| open(t))
         .or_else(|| close(t))
         .or_else(|| install(t))
@@ -930,6 +940,12 @@ mod tests {
         {
             assert_eq!(does(said), Some(("open", json!({ "what": "Printers" }))), "{said}");
         }
+        for said in ["change my wallpaper", "Change the wallpaper", "άλλαξε την ταπετσαρια", "choose a new background"]
+        {
+            assert_eq!(does(said), Some(("open", json!({ "what": "Wallpaper" }))), "{said}");
+        }
+        // Which picture is for Homer to find.
+        assert_eq!(does("change the wallpaper to a mountain"), None);
         assert_eq!(does("find the printer manual").map(|d| d.0), Some("find_file"));
         // A file is not a site.
         assert_eq!(does("open report.pdf"), Some(("open", json!({ "what": "report.pdf" }))));
