@@ -59,8 +59,8 @@ echo "built $system"
 missing="$work/missing"
 nix path-info -r "$system" | xargs -P 16 -n 1 sh -c '
   h=$(basename "$0" | cut -d- -f1)
-  [ "$(curl -s -o /dev/null -w "%{http_code}" "https://cache.nixos.org/$h.narinfo")" = 200 ] && exit 0
-  [ "$(curl -s -o /dev/null -w "%{http_code}" "https://cache.iliada-os.com/$h.narinfo")" = 200 ] && exit 0
+  [ "$(curl -s --retry 4 --retry-all-errors -o /dev/null -w "%{http_code}" "https://cache.nixos.org/$h.narinfo")" = 200 ] && exit 0
+  [ "$(curl -s --retry 4 --retry-all-errors -o /dev/null -w "%{http_code}" "https://cache.iliada-os.com/$h.narinfo")" = 200 ] && exit 0
   echo "$0"
 ' > "$missing"
 echo "$(wc -l < "$missing") paths to upload"

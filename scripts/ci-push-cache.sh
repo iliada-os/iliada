@@ -31,14 +31,16 @@ set +x
 
 missing=$work/missing
 : >"$missing"
+# No answer after a few tries counts as "not there": uploaded once too often
+# is better than a test that passed and shows as failed.
 nix path-info -r "$@" | while read -r p; do
   h=${p##*/}
   h=${h%%-*}
-  nixos=$(curl -s -o /dev/null -w "%{http_code}" "https://cache.nixos.org/$h.narinfo")
+  nixos=$(curl -s --retry 4 --retry-all-errors -o /dev/null -w "%{http_code}" "https://cache.nixos.org/$h.narinfo" || true)
   if [[ $nixos == 200 ]]; then
     continue
   fi
-  iliada=$(curl -s -o /dev/null -w "%{http_code}" "https://cache.iliada-os.com/$h.narinfo")
+  iliada=$(curl -s --retry 4 --retry-all-errors -o /dev/null -w "%{http_code}" "https://cache.iliada-os.com/$h.narinfo" || true)
   if [[ $iliada == 200 ]]; then
     continue
   fi
