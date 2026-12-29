@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <title>Document Reader</title>
+  <defs>
+    <linearGradient id="il-bronze" x1="58" y1="58" x2="188" y2="230" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#F6D38E"/>
+      <stop offset="0.45" stop-color="#DDA34E"/>
+      <stop offset="1" stop-color="#A5671F"/>
+    </linearGradient>
+    <linearGradient id="il-crest" x1="48" y1="34" x2="218" y2="184" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#EE5442"/>
+      <stop offset="0.55" stop-color="#CF3228"/>
+      <stop offset="1" stop-color="#9E1F18"/>
+    </linearGradient>
+    <filter id="il-drop" filterUnits="userSpaceOnUse" x="-20" y="-20" width="296" height="300">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="7" result="b1"/>
+      <feOffset in="b1" dy="8" result="o1"/>
+      <feComponentTransfer in="o1" result="s1"><feFuncA type="linear" slope="0.42"/></feComponentTransfer>
+      <feGaussianBlur in="SourceAlpha" stdDeviation="1.6" result="b2"/>
+      <feOffset in="b2" dy="2" result="o2"/>
+      <feComponentTransfer in="o2" result="s2"><feFuncA type="linear" slope="0.35"/></feComponentTransfer>
+      <feMerge><feMergeNode in="s1"/><feMergeNode in="s2"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <g filter="url(#il-drop)">
+    <g transform="translate(128 124) scale(1.2750) translate(-128.00 -132.00)">
+<rect x="72" y="70" width="112" height="124" fill="#F4E8CF"/>
+  <path fill="none" stroke="#8A5418" stroke-width="4" stroke-linecap="round" opacity="0.75" d=" M88 96 H168 M88 114 H168 M88 132 H168 M88 150 H168 M88 168 H140"/>
+  <rect x="58" y="58" width="140" height="18" rx="9" fill="url(#il-bronze)"/>
+  <rect x="58" y="188" width="140" height="18" rx="9" fill="url(#il-bronze)"/>
+  <circle cx="58" cy="67" r="10" fill="url(#il-crest)"/><circle cx="198" cy="67" r="10" fill="url(#il-crest)"/>
+  <circle cx="58" cy="197" r="10" fill="url(#il-crest)"/><circle cx="198" cy="197" r="10" fill="url(#il-crest)"/>
+
+    </g>
+  </g>
+</svg>

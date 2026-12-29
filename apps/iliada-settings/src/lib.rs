@@ -6,6 +6,7 @@ pub mod i18n;
 pub mod one_window;
 pub mod panel;
 pub mod phone;
+pub mod printers;
 pub mod progress;
 pub mod style;
 

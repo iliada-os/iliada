@@ -19,6 +19,7 @@ the same hand-authored helmet and crest paths, so they always match.
 | `png/` | Raster exports: icon at 16 to 1024 px, mark and mono mark at 512 px, lockups at 1600 px wide. PNG sizes for the icon theme are built at install (`rsvg-convert`). |
 | `tools/generate.py` | Regenerates all SVGs, PNGs and `logo.txt` (needs `cairosvg` and `pillow`). |
 | `cosmic-icons/`, `apps/*/res/` | The app icons, drawn by `tools/app_icons.py`. |
+| `iliada-icons/` | The Iliada style's own icons, bronze and red after the Greeks: an icon theme (`nix/modules/branding.nix`). Each app icon above needs one here too, or the build stops. |
 | `tools/app_icons.py` | Draws every app icon (needs nothing but Python). |
 
 The wordmark is drawn as geometric outlines, so no font is needed.
@@ -45,7 +46,7 @@ The wordmark is drawn as geometric outlines, so no font is needed.
 * Use `iliada.svg` wherever the OS logo appears on its own; use `iliada-icon.svg`
   where a launcher or agora expects a filled tile. The named `iliada` icon in
   the icon theme is the tile (About, the greeter, the launcher).
-* App icons (Files, Settings, agora, Homer and the rest) do not use the
+* In every style but Iliada, app icons (Files, Settings, agora, Homer and the rest) do not use the
   helmet, bronze or Greek motifs. Each is a rounded tile in one plain colour
   with one familiar picture, such as a gear or a folder, so anyone knows what
   it is. No blur, readable from 16 to 512 px on light and dark backgrounds.

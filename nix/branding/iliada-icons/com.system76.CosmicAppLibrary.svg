@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <title>Applications</title>
+  <defs>
+    <linearGradient id="il-bronze" x1="58" y1="58" x2="188" y2="230" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#F6D38E"/>
+      <stop offset="0.45" stop-color="#DDA34E"/>
+      <stop offset="1" stop-color="#A5671F"/>
+    </linearGradient>
+    <linearGradient id="il-crest" x1="48" y1="34" x2="218" y2="184" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#EE5442"/>
+      <stop offset="0.55" stop-color="#CF3228"/>
+      <stop offset="1" stop-color="#9E1F18"/>
+    </linearGradient>
+    <filter id="il-drop" filterUnits="userSpaceOnUse" x="-20" y="-20" width="296" height="300">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="7" result="b1"/>
+      <feOffset in="b1" dy="8" result="o1"/>
+      <feComponentTransfer in="o1" result="s1"><feFuncA type="linear" slope="0.42"/></feComponentTransfer>
+      <feGaussianBlur in="SourceAlpha" stdDeviation="1.6" result="b2"/>
+      <feOffset in="b2" dy="2" result="o2"/>
+      <feComponentTransfer in="o2" result="s2"><feFuncA type="linear" slope="0.35"/></feComponentTransfer>
+      <feMerge><feMergeNode in="s1"/><feMergeNode in="s2"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <g filter="url(#il-drop)">
+    <g transform="translate(128 124) scale(1.2355) translate(-128.00 -128.00)">
+<path fill="#2F5D9E" stroke="#2F5D9E" stroke-width="6" stroke-linejoin="round" d="M60.0 61.5 L96.0 60.5 L95.5 96.0 L60.5 94.0 Z"/><path fill="none" stroke="#5E8AC7" stroke-width="4" stroke-linecap="round" d="M63.0 65.5 L93.0 64.5"/>
+  <path fill="#C4522E" stroke="#C4522E" stroke-width="6" stroke-linejoin="round" d="M111.5 60.0 L144.5 61.5 L146.0 95.5 L110.0 96.0 Z"/><path fill="none" stroke="#E07A52" stroke-width="4" stroke-linecap="round" d="M114.5 64.0 L141.5 65.5"/>
+  <path fill="#2F5D9E" stroke="#2F5D9E" stroke-width="6" stroke-linejoin="round" d="M162.0 62.0 L194.0 60.5 L194.5 95.5 L161.5 94.0 Z"/><path fill="none" stroke="#5E8AC7" stroke-width="4" stroke-linecap="round" d="M165.0 66.0 L191.0 64.5"/>
+  <path fill="#C4522E" stroke="#C4522E" stroke-width="6" stroke-linejoin="round" d="M60.5 110.0 L95.5 112.0 L94.0 145.5 L62.0 144.5 Z"/><path fill="none" stroke="#E07A52" stroke-width="4" stroke-linecap="round" d="M63.5 114.0 L92.5 116.0"/>
+  <path fill="#E3A94C" stroke="#E3A94C" stroke-width="6" stroke-linejoin="round" d="M112.0 110.5 L144.5 110.0 L145.5 146.0 L110.0 145.5 Z"/><path fill="none" stroke="#F6D38E" stroke-width="4" stroke-linecap="round" d="M115.0 114.5 L141.5 114.0"/>
+  <path fill="#C4522E" stroke="#C4522E" stroke-width="6" stroke-linejoin="round" d="M160.0 112.0 L196.0 111.5 L194.5 144.0 L161.5 144.5 Z"/><path fill="none" stroke="#E07A52" stroke-width="4" stroke-linecap="round" d="M163.0 116.0 L193.0 115.5"/>
+  <path fill="#2F5D9E" stroke="#2F5D9E" stroke-width="6" stroke-linejoin="round" d="M61.5 161.5 L94.0 162.0 L96.0 194.5 L60.5 194.0 Z"/><path fill="none" stroke="#5E8AC7" stroke-width="4" stroke-linecap="round" d="M64.5 165.5 L91.0 166.0"/>
+  <path fill="#C4522E" stroke="#C4522E" stroke-width="6" stroke-linejoin="round" d="M110.5 162.0 L145.5 160.0 L144.0 194.5 L112.0 195.5 Z"/><path fill="none" stroke="#E07A52" stroke-width="4" stroke-linecap="round" d="M113.5 166.0 L142.5 164.0"/>
+  <path fill="#2F5D9E" stroke="#2F5D9E" stroke-width="6" stroke-linejoin="round" d="M162.0 160.0 L194.5 161.5 L195.5 196.0 L160.0 194.5 Z"/><path fill="none" stroke="#5E8AC7" stroke-width="4" stroke-linecap="round" d="M165.0 164.0 L191.5 165.5"/>
+    </g>
+  </g>
+</svg>

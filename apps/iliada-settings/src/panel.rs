@@ -7,6 +7,7 @@
 use crate::account::{self, Account};
 use crate::i18n::{LANGUAGE_NAMES, ago, describe, language_name, session_has_language};
 use crate::phone;
+use crate::printers::{self, Found, Printer};
 use crate::style::{self as looks, Style};
 use crate::{Progress, fl, open_url, run};
 use cosmic::Element;
@@ -19,6 +20,7 @@ use iliada_system::client;
 use iliada_system::protocol::{
     AssistantMode, AssistantSettings, Backup, Event, Provider, Request, ServiceInfo, Status, model_name,
 };
+use iliada_types::web::SearchEngine;
 
 /// Models offered in Settings (the first is the default). Claude models use
 /// an Anthropic key; "vendor/model" ones an OpenRouter key.
@@ -28,6 +30,9 @@ const MODELS: [&str; 5] =
 static MODEL_NAMES: std::sync::LazyLock<Vec<String>> =
     std::sync::LazyLock::new(|| MODELS.iter().map(|m| model_name(m)).collect());
 use iliada_assistant::email::{EmailAccount, Security};
+
+static WEB_SEARCH_NAMES: std::sync::LazyLock<Vec<String>> =
+    std::sync::LazyLock::new(|| SearchEngine::ALL.iter().map(|e| e.name().to_owned()).collect());
 
 static SECURITY_NAMES: std::sync::LazyLock<[String; 2]> =
     std::sync::LazyLock::new(|| [fl!("security-tls"), fl!("security-starttls")]);
@@ -62,6 +67,7 @@ pub enum Page {
     Style,
     Account,
     Phone,
+    Printers,
     Updates,
     Backup,
     Tools,
@@ -74,10 +80,11 @@ pub enum Page {
 }
 
 impl Page {
-    pub const ALL: [Page; 12] = [
+    pub const ALL: [Page; 13] = [
         Page::Style,
         Page::Account,
         Page::Phone,
+        Page::Printers,
         Page::Privacy,
         Page::Notifications,
         Page::Assistant,
@@ -96,6 +103,7 @@ impl Page {
             Page::Style => "style",
             Page::Account => "account",
             Page::Phone => "phone",
+            Page::Printers => "printers",
             Page::Updates => "updates",
             Page::Backup => "backup",
             Page::Tools => "tools",
@@ -117,6 +125,7 @@ impl Page {
             Page::Style => fl!("page-style"),
             Page::Account => fl!("page-account"),
             Page::Phone => fl!("page-phone"),
+            Page::Printers => fl!("page-printers"),
             Page::Updates => fl!("page-updates"),
             Page::Backup => fl!("page-backup"),
             Page::Tools => fl!("page-tools"),
@@ -134,6 +143,7 @@ impl Page {
             Page::Style => fl!("page-style-desc"),
             Page::Account => fl!("page-account-desc"),
             Page::Phone => fl!("page-phone-desc"),
+            Page::Printers => fl!("page-printers-desc"),
             Page::Updates => fl!("page-updates-desc"),
             Page::Backup => fl!("page-backup-desc"),
             Page::Tools => fl!("page-tools-desc"),
@@ -151,6 +161,7 @@ impl Page {
             Page::Style => "applications-graphics-symbolic",
             Page::Account => "avatar-default-symbolic",
             Page::Phone => "phone-symbolic",
+            Page::Printers => "printer-symbolic",
             Page::Updates => "software-update-available-symbolic",
             Page::Backup => "document-save-symbolic",
             Page::Tools => "utilities-terminal-symbolic",
@@ -352,6 +363,8 @@ pub enum Message {
     DndCritical(bool),
     /// Whether Homer may read notifications (an index into the choices).
     HomerNotifications(usize),
+    /// The site that searches the web, for Homer and for Search.
+    WebSearch(usize),
     NotifyApp(String, AppSwitch, bool),
     /// Log out (to see a new language).
     LogOut,
@@ -366,6 +379,13 @@ pub enum Message {
     PhonePoll(u64),
     PhoneAct(phone::Action),
     PhoneDone(Result<(), String>),
+    /// Settings → Printers: the printers (for one round of refreshing).
+    PrintersAre(u64, Result<Vec<Printer>, String>),
+    PrintersPoll(u64),
+    PrintersLook,
+    PrintersFound(Result<Vec<Found>, String>),
+    PrinterAct(printers::Action),
+    PrinterDone(Result<(), String>),
     Confirmed,
     Cancel,
     Dismiss,
@@ -429,10 +449,20 @@ pub struct Panel {
     /// A style is being applied; the last one picked meanwhile comes next.
     style_busy: bool,
     style_next: Option<Style>,
+    /// Settings → Homer: the site that searches the web.
+    web_search: SearchEngine,
     /// Settings → Phone: the phone link's status, and the current round of
     /// refreshing it (0 when the page is not showing).
     phone: Option<Result<phone::Status, String>>,
     phone_round: u64,
+    /// Settings → Printers: the printers, and the ones found near (nothing
+    /// yet while it looks).
+    printers: Option<Result<Vec<Printer>, String>>,
+    printers_round: u64,
+    printers_found: Option<Vec<Found>>,
+    printers_looking: bool,
+    /// The address of the printer being added.
+    printer_adding: Option<String>,
 }
 
 fn load_status() -> Task<Message> {
@@ -441,6 +471,10 @@ fn load_status() -> Task<Message> {
 
 /// How often Settings → Phone asks again (phones come and go, and ask to pair).
 const PHONE_REFRESH: std::time::Duration = std::time::Duration::from_secs(2);
+
+fn load_printers(round: u64) -> Task<Message> {
+    cosmic::task::future(async move { Message::PrintersAre(round, printers::printers().await) })
+}
 
 fn load_phone(round: u64) -> Task<Message> {
     cosmic::task::future(async move { Message::PhoneStatus(round, phone::status().await) })
@@ -983,6 +1017,13 @@ impl Panel {
         let main = settings::section().add(
             settings::item::builder(fl!("use-homer")).description(fl!("use-homer-desc")).toggler_maybe(a.enabled, on),
         );
+        let engine = SearchEngine::ALL.iter().position(|e| *e == self.web_search);
+        let main =
+            main.add(
+                settings::item::builder(fl!("web-search"))
+                    .description(fl!("web-search-desc"))
+                    .control(widget::dropdown(&WEB_SEARCH_NAMES[..], engine, Message::WebSearch)),
+            );
         let mut items: Vec<Element<_>> = vec![main.into()];
         if a.enabled {
             let mode_item = |mode: AssistantMode, title: String, desc: String| {
@@ -1315,6 +1356,107 @@ impl Panel {
             devices = devices.add(settings::item_row(vec![row.into()]));
         }
         widget::column::with_capacity(2).push(intro).push(devices).spacing(space.space_m).into()
+    }
+
+    fn look_for_printers(&mut self) -> Task<Message> {
+        if std::mem::replace(&mut self.printers_looking, true) {
+            return Task::none();
+        }
+        cosmic::task::future(async { Message::PrintersFound(printers::look().await) })
+    }
+
+    fn printers_page(&self) -> Element<'_, Message> {
+        use printers::{Action, State};
+        let space = cosmic::theme::spacing();
+        let row = |name: String, about: String, buttons: Vec<Element<'static, Message>>| {
+            let text = widget::column::with_capacity(2)
+                .push(widget::text::body(name))
+                .push(widget::text::caption(about))
+                .spacing(2)
+                .width(Length::Fill);
+            let head = widget::row::with_capacity(2)
+                .push(widget::icon::from_name("printer-symbolic").size(24).icon())
+                .push(text)
+                .spacing(space.space_s)
+                .align_y(Alignment::Center);
+            let mut all = widget::column::with_capacity(2).push(head).spacing(space.space_xs).width(Length::Fill);
+            if !buttons.is_empty() {
+                let mut line = widget::row::with_capacity(buttons.len()).spacing(space.space_xs);
+                for b in buttons {
+                    line = line.push(b);
+                }
+                all = all.push(widget::container(line).width(Length::Fill).align_x(Alignment::End));
+            }
+            settings::item_row(vec![all.into()])
+        };
+        let button = |label: String, action: Action| -> Element<'static, Message> {
+            widget::button::standard(label).on_press(Message::PrinterAct(action)).into()
+        };
+
+        let mut mine = settings::section().title(fl!("printers-mine"));
+        let have: &[Printer] = match &self.printers {
+            None => return widget::text::body(fl!("loading")).into(),
+            Some(Err(e)) => return settings::section().add(info(e.as_str(), None)).into(),
+            Some(Ok(p)) => p,
+        };
+        if have.is_empty() {
+            mine = mine.add(info(fl!("printers-none"), Some(fl!("printers-none-desc"))));
+        }
+        for p in have {
+            let state = match p.state {
+                State::Ready => fl!("printers-ready"),
+                State::Printing => fl!("printers-printing"),
+                State::Paused => fl!("printers-paused"),
+            };
+            let mut about = vec![state];
+            if p.default {
+                about.push(fl!("printers-default"));
+            }
+            if p.waiting > 0 {
+                about.push(fl!("printers-waiting", count = p.waiting));
+            }
+            let mut buttons = Vec::new();
+            if p.state == State::Paused {
+                buttons.push(button(fl!("printers-resume"), Action::Resume(p.id.clone())));
+            }
+            if p.waiting > 0 {
+                buttons.push(button(fl!("printers-cancel"), Action::Cancel(p.id.clone())));
+            }
+            if !p.default {
+                buttons.push(button(fl!("printers-make-default"), Action::Default(p.id.clone())));
+            }
+            if !p.automatic {
+                buttons.push(button(fl!("printers-remove"), Action::Remove(p.id.clone())));
+            }
+            mine = mine.add(row(p.name.clone(), about.join(" · "), buttons));
+        }
+
+        let mut near = settings::section().title(fl!("printers-near"));
+        let found = self.printers_found.as_deref().unwrap_or_default();
+        let new = printers::not_added(found, have);
+        for f in &new {
+            let (about, buttons) = if self.printer_adding.as_deref() == Some(f.uri.as_str()) {
+                (fl!("printers-adding"), vec![])
+            } else {
+                let mut add = widget::button::suggested(fl!("printers-add"));
+                if self.printer_adding.is_none() {
+                    add = add.on_press(Message::PrinterAct(Action::Add((*f).clone())));
+                }
+                (fl!("printers-not-added"), vec![add.into()])
+            };
+            near = near.add(row(f.name.clone(), about, buttons));
+        }
+        if self.printers_looking {
+            near = near.add(info(fl!("printers-looking"), None));
+        } else {
+            if new.is_empty() {
+                near = near.add(info(fl!("printers-near-none"), Some(fl!("printers-near-none-desc"))));
+            }
+            near = near.add(settings::item_row(vec![
+                widget::button::standard(fl!("printers-look-again")).on_press(Message::PrintersLook).into(),
+            ]));
+        }
+        widget::column::with_capacity(2).push(mine).push(near).spacing(space.space_m).into()
     }
 
     fn notifications(&self) -> Element<'_, Message> {
@@ -1826,8 +1968,14 @@ impl Panel {
             style_mac_behaviour: true,
             style_busy: false,
             style_next: None,
+            web_search: SearchEngine::chosen(),
             phone: None,
             phone_round: 0,
+            printers: None,
+            printers_round: 0,
+            printers_found: None,
+            printers_looking: false,
+            printer_adding: None,
         }
     }
 
@@ -1845,6 +1993,7 @@ impl Panel {
         self.notice = None;
         if self.page() == Page::Assistant {
             self.replacing_key = false;
+            self.web_search = SearchEngine::chosen();
             let model = self.status().map(|s| s.assistant.model.clone()).unwrap_or_default();
             return Task::batch([load_status(), self.check_key(&model)]);
         }
@@ -1856,6 +2005,10 @@ impl Panel {
         self.phone_round += 1;
         if self.page() == Page::Phone {
             return load_phone(self.phone_round);
+        }
+        self.printers_round += 1;
+        if self.page() == Page::Printers {
+            return Task::batch([load_printers(self.printers_round), self.look_for_printers()]);
         }
         if self.page() == Page::Style {
             let root = looks::user_config_root();
@@ -1881,6 +2034,7 @@ impl Panel {
     /// The person left the page: stop refreshing what it shows.
     pub fn leave(&mut self) {
         self.phone_round += 1;
+        self.printers_round += 1;
     }
 
     pub fn dialog(&self) -> Option<Element<'_, Message>> {
@@ -2306,6 +2460,14 @@ impl Panel {
                 }
             }
             Message::DndCritical(on) => self.change_notify(|s| s.do_not_disturb.allow_critical = on),
+            Message::WebSearch(i) => {
+                if let Some(e) = SearchEngine::ALL.get(i) {
+                    match e.choose() {
+                        Ok(()) => self.web_search = *e,
+                        Err(e) => self.error = Some(fl!("save-failed", error = e.to_string())),
+                    }
+                }
+            }
             Message::HomerNotifications(i) => {
                 let value = HOMER_NOTIFICATION_VALUES[i.min(HOMER_NOTIFICATION_VALUES.len() - 1)];
                 let programs = policy::installed_programs();
@@ -2388,6 +2550,41 @@ impl Panel {
                 self.phone_round += 1;
                 return load_phone(self.phone_round);
             }
+            Message::PrintersAre(round, printers) => {
+                if round != self.printers_round {
+                    return Task::none();
+                }
+                self.printers = Some(printers);
+                return cosmic::task::future(async move {
+                    tokio::time::sleep(PHONE_REFRESH).await;
+                    Message::PrintersPoll(round)
+                });
+            }
+            Message::PrintersPoll(round) => {
+                if round == self.printers_round {
+                    return load_printers(round);
+                }
+            }
+            Message::PrintersLook => return self.look_for_printers(),
+            Message::PrintersFound(found) => {
+                self.printers_looking = false;
+                // What is wrong with printing is said once, at the printers.
+                self.printers_found = Some(found.unwrap_or_default());
+            }
+            Message::PrinterAct(action) => {
+                self.error = None;
+                if let printers::Action::Add(f) = &action {
+                    self.printer_adding = Some(f.uri.clone());
+                }
+                return cosmic::task::future(async move { Message::PrinterDone(printers::act(action).await) });
+            }
+            Message::PrinterDone(result) => {
+                self.printer_adding = None;
+                self.error = result.err();
+                // Show the change now, not at the next refresh.
+                self.printers_round += 1;
+                return load_printers(self.printers_round);
+            }
             Message::EditVoice => match iliada_assistant::voice_path() {
                 Some(path) => {
                     if !path.exists() {
@@ -2432,6 +2629,14 @@ impl Panel {
             }
             return col.push(self.phone_page()).max_width(760).into();
         }
+        if self.page() == Page::Printers {
+            // CUPS has the printers, not Iliada's system service.
+            let mut col = widget::column::with_capacity(2).spacing(spacing.space_m);
+            if let Some(b) = self.banner() {
+                col = col.push(b);
+            }
+            return col.push(self.printers_page()).max_width(760).into();
+        }
         match &self.status {
             None => widget::text::body(fl!("loading")).into(),
             Some(Err(e)) => widget::column::with_capacity(3)
@@ -2457,6 +2662,7 @@ impl Panel {
                     Page::Style => self.style_page(),
                     Page::Account => self.account.view().map(Message::Account),
                     Page::Phone => self.phone_page(),
+                    Page::Printers => self.printers_page(),
                     Page::Updates => self.updates(s),
                     Page::Backup => self.backup(s),
                     Page::Tools => self.tools(s),

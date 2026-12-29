@@ -312,7 +312,11 @@ in
         # It also counted as open with nothing on the screen, and the next
         # click did nothing. Closed before it was quite open, it stayed.
         cosmic-workspaces-epoch = patchQuietExit (prev.cosmic-workspaces-epoch.overrideAttrs (old: {
-          patches = (old.patches or [ ]) ++ [ ../patches/cosmic-workspaces-old-frames.patch ];
+          patches = (old.patches or [ ]) ++ [
+            ../patches/cosmic-workspaces-old-frames.patch
+            # The icons of the style in use, also after it changed.
+            ../patches/cosmic-workspaces-style-icons.patch
+          ];
         }));
         cosmic-applets = patchQuietExit (patchHover (prev.cosmic-applets.overrideAttrs (old: {
           patches = (old.patches or [ ]) ++ [
@@ -502,6 +506,10 @@ in
             cp -r ${iliadaSource} iliada
             chmod -R u+w iliada
             cp ${../patches/cosmic-settings-iliada.Cargo.lock} Cargo.lock
+            # Words in the accent color keep it (they became black in light mode).
+            appearance=cosmic-settings/src/pages/desktop/appearance
+            sed -i 's/\bbuilder\.build()/iliada_settings::style::readable(builder.build())/' $appearance/mod.rs $appearance/theme_manager.rs
+            [ "$(cat $appearance/mod.rs $appearance/theme_manager.rs | grep -c 'style::readable(builder')" = 3 ]
             # The window title: Settings, not COSMIC Settings.
             sed -i 's/^app = COSMIC Settings/app = Settings/' i18n/en/cosmic_settings.ftl
             sed -i 's/^app = Ρυθμίσεις COSMIC/app = Ρυθμίσεις/' i18n/el/cosmic_settings.ftl
@@ -821,6 +829,9 @@ in
         ${lib.concatMapStrings ({ pkg, id, name, el, about, aboutEl }: ''
           rename ${pkg}/share/applications/${id}.desktop "${name}" "${el}" "${about}" "${aboutEl}"
         '') renamedApps}
+        # "Manage Printing" opens the web page of CUPS: Settings has a page
+        # for printers.
+        printf '[Desktop Entry]\nType=Application\nName=Manage Printing\nExec=true\nNoDisplay=true\n' > $apps/cups.desktop
         # Settings opens once (the dock then offers no New Window).
         settings=$apps/com.system76.CosmicSettings.desktop
         if [ -f "$settings" ] && ! grep -q '^SingleMainWindow=' "$settings"; then

@@ -48,7 +48,7 @@ index b77f643..59d72c7 100644
          }
      }
  
-@@ -214,10 +219,16 @@ impl cosmic::Application for SettingsApp {
+@@ -214,10 +219,17 @@ impl cosmic::Application for SettingsApp {
              context_title: None,
          };
  
@@ -62,10 +62,11 @@ index b77f643..59d72c7 100644
          #[cfg(feature = "page-bluetooth")]
          app.insert_page::<bluetooth::Page>();
 +        app.insert_page::<crate::pages::iliada::Phone>();
++        app.insert_page::<crate::pages::iliada::Printers>();
          #[cfg(feature = "page-accessibility")]
          app.insert_page::<accessibility::Page>();
          let desktop_id = app.insert_page::<desktop::Page>().id();
-@@ -230,8 +241,16 @@ impl cosmic::Application for SettingsApp {
+@@ -230,8 +242,16 @@ impl cosmic::Application for SettingsApp {
          #[cfg(feature = "page-input")]
          app.insert_page::<input::Page>();
          app.insert_page::<applications::Page>();
@@ -82,7 +83,7 @@ index b77f643..59d72c7 100644
  
          let active_id = match flags.sub_command {
              Some(p) => app.subtask_to_page(&p),
-@@ -401,6 +420,10 @@ impl cosmic::Application for SettingsApp {
+@@ -401,6 +421,10 @@ impl cosmic::Application for SettingsApp {
              }
  
              Message::PageMessage(message) => match message {
@@ -101,7 +102,7 @@ index faf1a8f..1b88c65 100644
      /// Workspaces settings page
      #[cfg(feature = "page-workspaces")]
      Workspaces,
-+    /// One of Iliada's pages: updates, privacy, homer, backup, account, phone,
++    /// One of Iliada's pages: updates, privacy, homer, backup, account, phone, printers,
 +    /// services, tools, about, language, style
 +    Iliada { page: String },
  }
@@ -139,7 +140,7 @@ new file mode 100644
 index 0000000..f9556c3
 --- /dev/null
 +++ b/cosmic-settings/src/pages/iliada.rs
-@@ -0,0 +1,110 @@
+@@ -0,0 +1,112 @@
 +// Iliada's settings pages (the Iliada account, phone, privacy, notifications, Homer, updates,
 +// backup, services, command-line tools, about, the language under Time &
 +// Language, and Style under Desktop) among COSMIC's own, so the computer has one Settings app. Each page shows Iliada's panel
@@ -214,6 +215,7 @@ index 0000000..f9556c3
 +
 +iliada_page!(Account, IliadaPage::Account);
 +iliada_page!(Phone, IliadaPage::Phone);
++iliada_page!(Printers, IliadaPage::Printers);
 +iliada_page!(Privacy, IliadaPage::Privacy);
 +iliada_page!(Notifications, IliadaPage::Notifications);
 +iliada_page!(Homer, IliadaPage::Assistant);
@@ -234,6 +236,7 @@ index 0000000..f9556c3
 +    let panel = match page {
 +        IliadaPage::Account => pages.page_mut::<Account>().map(|p| &mut p.panel),
 +        IliadaPage::Phone => pages.page_mut::<Phone>().map(|p| &mut p.panel),
++        IliadaPage::Printers => pages.page_mut::<Printers>().map(|p| &mut p.panel),
 +        IliadaPage::Privacy => pages.page_mut::<Privacy>().map(|p| &mut p.panel),
 +        IliadaPage::Notifications => pages.page_mut::<Notifications>().map(|p| &mut p.panel),
 +        IliadaPage::Assistant => pages.page_mut::<Homer>().map(|p| &mut p.panel),

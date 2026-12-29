@@ -67,6 +67,15 @@ organization secrets `ILIADA_CATALOG_KEY`, `ILIADA_CACHE_KEY`,
 * Builds the installer ISO and puts it and a `.sha256` in the same R2 bucket
   under `iso/`. The free tier is 10 GB; old files are never deleted.
 
+## Afterwards: the website
+
+When the ISO is there, change the download button on iliada-os.com
+(`index.html` in `iliada-os/website`): the version, the size and the checksum
+from `iso/iliada-<version>-x86_64-linux.iso.sha256`. Take new pictures
+(`img/shots/`) when the desktop looks different. Merging there publishes it.
+
+## When a run fails
+
 A failed run can be started again from the Actions tab (**Release**, **Run
 workflow**, the tag). `scripts/publish-release.sh` and
 `scripts/push-cache.sh` remain a local fallback; do not run them at the same

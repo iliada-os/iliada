@@ -319,8 +319,36 @@ pub fn prune_images(messages: &mut [Value], most: usize, keep: usize) {
     }
 }
 
+/// For a model that sees no pictures: words in place of each. Whether there
+/// were any.
+pub fn drop_images(messages: &mut [Value]) -> bool {
+    let mut any = false;
+    let blocks = messages.iter_mut().filter_map(|m| m.get_mut("content")?.as_array_mut()).flatten();
+    for part in blocks.filter_map(|b| b.get_mut("content")?.as_array_mut()).flatten() {
+        if part["type"] == "image" {
+            *part = json!({ "type": "text", "text": "(a screenshot, which you cannot see: go by the text, \
+                and say so if that is not enough)" });
+            any = true;
+        }
+    }
+    any
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_model_that_sees_no_pictures_gets_words() {
+        let shot = result_content("Settings", Some(&json!({ "media_type": "image/png", "data": "AAAA" })));
+        let mut m = [
+            json!({ "role": "user", "content": "hello" }),
+            json!({ "role": "user", "content": [{ "type": "tool_result", "tool_use_id": "1", "content": shot }] }),
+        ];
+        assert!(drop_images(&mut m));
+        assert!(!m[1].to_string().contains("AAAA"));
+        assert_eq!(m[1]["content"][0]["content"][0]["text"], "Settings");
+        assert!(!drop_images(&mut m));
+    }
+
     use super::*;
 
     #[test]

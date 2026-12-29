@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <title>Photos</title>
+  <defs>
+    <linearGradient id="il-bronze" x1="58" y1="58" x2="188" y2="230" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#F6D38E"/>
+      <stop offset="0.45" stop-color="#DDA34E"/>
+      <stop offset="1" stop-color="#A5671F"/>
+    </linearGradient>
+    <linearGradient id="il-crest" x1="48" y1="34" x2="218" y2="184" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#EE5442"/>
+      <stop offset="0.55" stop-color="#CF3228"/>
+      <stop offset="1" stop-color="#9E1F18"/>
+    </linearGradient>
+    <filter id="il-drop" filterUnits="userSpaceOnUse" x="-20" y="-20" width="296" height="300">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="7" result="b1"/>
+      <feOffset in="b1" dy="8" result="o1"/>
+      <feComponentTransfer in="o1" result="s1"><feFuncA type="linear" slope="0.42"/></feComponentTransfer>
+      <feGaussianBlur in="SourceAlpha" stdDeviation="1.6" result="b2"/>
+      <feOffset in="b2" dy="2" result="o2"/>
+      <feComponentTransfer in="o2" result="s2"><feFuncA type="linear" slope="0.35"/></feComponentTransfer>
+      <feMerge><feMergeNode in="s1"/><feMergeNode in="s2"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <g filter="url(#il-drop)">
+    <g transform="translate(128 124) scale(1.1444) translate(-128.00 -130.00)">
+<rect x="46" y="62" width="164" height="136" rx="8" fill="url(#il-bronze)"/>
+  <rect x="58" y="74" width="140" height="112" fill="#14254A"/>
+  <circle cx="160" cy="104" r="14" fill="#F6D38E"/>
+  <path fill="url(#il-crest)" d="M58 186 L102 128 L130 160 L150 140 L198 186 Z"/>
+  <path fill="#9E1F18" d="M58 186 L102 128 L116 146 L88 186 Z" opacity="0.6"/>
+
+    </g>
+  </g>
+</svg>

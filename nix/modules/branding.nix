@@ -20,6 +20,39 @@ let
     substitute ${../branding/fastfetch.jsonc} $out/share/iliada/fastfetch.jsonc \
       --replace-fail @logo@ $out/share/iliada/logo.txt
   '';
+  # The Iliada style's own icons, as an icon theme: bronze and red, after the
+  # Greeks. Every other style shows the plain ones. An app of ours without
+  # one here would be the only plain icon among them, so the build stops.
+  greekIcons = pkgs.runCommand "iliada-icons" {
+    nativeBuildInputs = [ pkgs.librsvg ];
+  } ''
+    icons=${../branding/iliada-icons}
+    for plain in ${../branding/cosmic-icons}/*.svg ${../../apps}/*/res/org.iliada.*.svg; do
+      name=$(basename "$plain")
+      [ -f "$icons/$name" ] || {
+        echo "nix/branding/iliada-icons has no $name" >&2
+        exit 1
+      }
+    done
+    theme=$out/share/icons/Iliada
+    install -Dm644 -t $theme/scalable/apps $icons/*.svg
+    ln -s org.iliada.Agora.svg $theme/scalable/apps/org.iliada.Store.svg
+    folders=scalable/apps
+    for sz in 16 24 32 48 64 128 256 512; do
+      folders=$folders,''${sz}x''${sz}/apps
+      mkdir -p $theme/''${sz}x''${sz}/apps
+      for svg in $theme/scalable/apps/*.svg; do
+        rsvg-convert -w $sz -h $sz "$svg" -o "$theme/''${sz}x''${sz}/apps/$(basename "$svg" .svg).png"
+      done
+    done
+    {
+      printf '[Icon Theme]\nName=Iliada\nComment=Icons after the Greeks\nInherits=Cosmic,Pop,hicolor\nDirectories=%s\n' $folders
+      printf '\n[scalable/apps]\nSize=128\nMinSize=8\nMaxSize=512\nContext=Applications\nType=Scalable\n'
+      for sz in 16 24 32 48 64 128 256 512; do
+        printf '\n[%s/apps]\nSize=%s\nContext=Applications\nType=Fixed\n' ''${sz}x''${sz} $sz
+      done
+    } > $theme/index.theme
+  '';
   # neofetch is no longer maintained; fastfetch is its successor.
   neofetch = pkgs.writeShellScriptBin "neofetch" ''exec ${pkgs.fastfetch}/bin/fastfetch "$@"'';
 in
@@ -34,6 +67,6 @@ in
     HOME_URL = "https://iliada-os.com";
     BUG_REPORT_URL = "https://github.com/iliada-os/iliada/issues";
   };
-  environment.systemPackages = [ branding pkgs.fastfetch neofetch ];
+  environment.systemPackages = [ branding greekIcons pkgs.fastfetch neofetch ];
   environment.etc."xdg/fastfetch/config.jsonc".source = "${branding}/share/iliada/fastfetch.jsonc";
 }

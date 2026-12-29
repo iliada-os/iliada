@@ -141,6 +141,8 @@ they belong; keep each one short enough to act on.
 - An app installed while Applications is open does not show up in it until
   it is opened again.
 
+- What Homer is doing ("Set the volume to 40%", tools::describe) is always
+  written in English, also when he is asked in Greek. His answers are not.
 - Homer's small panel has a doubled outline at its corners in the Mac-like
   style: his own rounded edge and the window's do not match.
 
@@ -292,9 +294,6 @@ they belong; keep each one short enough to act on.
 - Chrome's icon looks bigger than the others in the dock: it fills its
   whole square, the others have a margin.
 
-- Printers: "Manage Printing" in Applications opens the web page of CUPS in a
-  browser, which is not for everyone. Settings needs a page for them: the
-  printers found, the default one, and what is waiting to print.
 - Renaming the computer: COSMIC's own field did nothing on Iliada and is
   gone. Add one to Settings, About that changes Iliada's configuration.
 

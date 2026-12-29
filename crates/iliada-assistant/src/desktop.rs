@@ -3,6 +3,7 @@
 //! does its thing at once and answers with how things are now.
 
 use anyhow::{Context, Result, bail, ensure};
+use iliada_types::web::SearchEngine;
 use serde_json::{Value, json};
 
 use crate::tools::{Tool, ask_search, start};
@@ -43,6 +44,12 @@ pub fn tools() -> Vec<Tool> {
             "Play, pause or skip the music or video that is open.",
             json!({ "do": { "type": "string", "enum": ["play", "pause", "next", "previous"] } }),
             &["do"],
+        ),
+        tool(
+            "set_search_engine",
+            "Choose the site that web searches use from now on, for you and for Search.",
+            json!({ "engine": { "type": "string", "enum": SearchEngine::ALL.map(SearchEngine::id) } }),
+            &["engine"],
         ),
         tool(
             "change_window",
@@ -92,6 +99,10 @@ pub fn describe(name: &str, input: &Value) -> Option<String> {
             "previous" => "Go back to the previous one".into(),
             _ => "Play".into(),
         },
+        "set_search_engine" => {
+            let id = input["engine"].as_str().unwrap_or_default();
+            format!("Search the web with {}", SearchEngine::from_name(id).map_or(id, |e| e.name()))
+        }
         "change_window" => {
             let app = input["app"].as_str().filter(|a| !a.is_empty()).unwrap_or("the window in front");
             match what {
@@ -187,8 +198,14 @@ fn step_for(percent: i64, most: i64) -> i64 {
 }
 
 pub(crate) async fn media_now() -> Option<Value> {
-    let line = output("playerctl", &["metadata", "--format", "{{lc(status)}}\t{{title}}\t{{artist}}\t{{xesam:url}}"]);
-    media_from(&line.await.ok()?)
+    let format = "{{lc(status)}}\t{{title}}\t{{artist}}\t{{xesam:url}}";
+    media_from(heard(&output("playerctl", &["-a", "metadata", "--format", format]).await.ok()?))
+}
+
+/// Of the players that are open, a line each, the one that plays, not one
+/// that was paused earlier.
+fn heard(players: &str) -> &str {
+    players.lines().find(|l| l.starts_with("playing")).or_else(|| players.lines().next()).unwrap_or_default()
 }
 
 fn media_from(line: &str) -> Option<Value> {
@@ -320,6 +337,7 @@ pub async fn run(name: &str, input: &Value) -> Option<Result<Value>> {
         "set_brightness" => set_brightness(input).await,
         "set_power_mode" => set_power_mode(input).await,
         "media" => media(input).await,
+        "set_search_engine" => set_search_engine(input),
         "change_window" => change_window(input).await,
         "take_screenshot" => {
             let mut argv = vec!["iliada-screenshot".to_owned()];
@@ -379,9 +397,25 @@ async fn set_power_mode(input: &Value) -> Result<Value> {
 async fn media(input: &Value) -> Result<Value> {
     let what = input["do"].as_str().unwrap_or_default();
     ensure!(["play", "pause", "next", "previous"].contains(&what), "it can play, pause, next or previous");
-    ensure!(media_now().await.is_some(), "nothing is playing");
-    output("playerctl", &[what]).await?;
+    let players = output("playerctl", &["-a", "status", "--format", "{{lc(status)}}\t{{playerInstance}}"]).await;
+    let players = players.unwrap_or_default();
+    let player = heard(&players).split_once('\t').map(|(_, p)| p).context("nothing is playing")?;
+    match what {
+        // Quiet means all of them.
+        "pause" => output("playerctl", &["-a", "pause"]).await?,
+        _ => output("playerctl", &["-p", player, what]).await?,
+    };
     Ok(json!({ "media": what }))
+}
+
+fn set_search_engine(input: &Value) -> Result<Value> {
+    let name = input["engine"].as_str().unwrap_or_default();
+    let engine = SearchEngine::from_name(name).with_context(|| {
+        let known = SearchEngine::ALL.map(SearchEngine::name).join(", ");
+        format!("searches cannot use {name:?}, only {known}")
+    })?;
+    engine.choose()?;
+    Ok(json!({ "searches_with": engine.name() }))
 }
 
 async fn change_window(input: &Value) -> Result<Value> {
@@ -491,6 +525,9 @@ mod tests {
         let film = media_from("paused\t\t\tfile:///home/me/Videos/Heart%20of%20Stone.mkv").unwrap();
         assert_eq!(film, json!({ "state": "paused", "title": "Heart of Stone" }));
         assert_eq!(media_from(""), None);
+        // A song paused earlier and a film that plays.
+        assert_eq!(heard("paused\tone\nplaying\ttwo"), "playing\ttwo");
+        assert_eq!((heard("paused\tone\npaused\ttwo"), heard("")), ("paused\tone", ""));
     }
 
     #[test]
@@ -500,7 +537,7 @@ mod tests {
             let choices = props.values().find_map(|p| p["enum"].as_array()).cloned().unwrap_or(vec![json!("")]);
             let mut said: Vec<String> = choices
                 .iter()
-                .map(|c| describe(t.name, &json!({ "do": c, "mode": c, "on": true })).expect(t.name))
+                .map(|c| describe(t.name, &json!({ "do": c, "mode": c, "engine": c, "on": true })).expect(t.name))
                 .collect();
             said.dedup();
             assert_eq!(said.len(), choices.len(), "{}: {said:?}", t.name);

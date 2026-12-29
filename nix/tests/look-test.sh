@@ -54,6 +54,18 @@ n=$(wc -l < "$work/count")
 # half written: each is made elsewhere, then moved into place.
 ! grep '^cp ' "$work/count" | grep -v '/\.atomicwrite-iliada/$' || { echo "copied straight into place"; exit 1; }
 
+[ ! -e "$base/com.system76.CosmicTk/v1/icon_theme" ] || { echo "the Mac-like style got the Greek icons"; exit 1; }
+
+echo "someone with the Iliada style gets its icons, once"
+person greek
+mkdir -p "$base/org.iliada.Style/v1"; printf '"iliada"' > "$base/org.iliada.Style/v1/style"
+sign_in
+is com.system76.CosmicTk/v1/icon_theme '"Iliada"'
+rm "$base/com.system76.CosmicTk/v1/icon_theme"
+sign_in
+[ ! -e "$base/com.system76.CosmicTk/v1/icon_theme" ] || { echo "the icons came back after they were changed"; exit 1; }
+person new
+
 echo "the next sign-in writes nothing again"
 touch "$work/now"; sleep 0.1
 sign_in

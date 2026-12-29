@@ -659,3 +659,35 @@ developer-services = Show services for developers
 developer-services-desc = Web server, databases, Docker and remote login.
 setup-light = Light
 setup-dark = Dark
+page-printers = Printers
+page-printers-desc = Add a printer, and see what is waiting to print
+printers-mine = Your printers
+printers-none = No printers yet
+printers-none-desc = Many printers on your network are added by themselves. Others show up below.
+printers-ready = Ready
+printers-printing = Printing
+printers-paused = Paused
+printers-default = Used by default
+printers-waiting = { $count ->
+    [one] 1 document waiting
+   *[other] { $count } documents waiting
+}
+printers-resume = Resume
+printers-cancel = Cancel printing
+printers-make-default = Use by default
+printers-remove = Remove
+printers-near = Nearby
+printers-looking = Looking for printers…
+printers-near-none = No other printers found
+printers-near-none-desc = Turn the printer on, and connect it with a cable or to the same network as this computer.
+printers-look-again = Look again
+printers-not-added = Not added yet
+printers-add = Add
+printers-adding = Adding…
+printers-off = Printing is off. Turn it on in Services.
+printers-admin = Only an administrator of this computer can change its printers.
+printers-no-answer = The printer does not answer. Check that it is on, and try again.
+printers-no-driver = Iliada has no driver for { $name } yet.
+printers-failed = That did not work: { $error }
+web-search = Search the web with
+web-search-desc = For Homer and for Search. A browser's own address bar has its own setting.
