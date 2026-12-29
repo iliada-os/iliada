@@ -55,6 +55,7 @@
   quickly. Document Reader had the same fault.
 - "Find printers" and "add a printer" open Printers in Settings. Homer looked
   for files with that name.
+- "Close Welcome to Iliada": Homer also knows a window by its title.
 
 ## 0.2.21 (2026-12-28)
 

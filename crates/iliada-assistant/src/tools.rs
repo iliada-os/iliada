@@ -959,10 +959,24 @@ async fn windows_of(ids: &[String]) -> Vec<iliada_types::toplevel::Toplevel> {
         .collect()
 }
 
+/// The windows with exactly this title, however it is typed.
+fn titled(windows: Vec<iliada_types::toplevel::Toplevel>, title: &str) -> Vec<iliada_types::toplevel::Toplevel> {
+    let title = plain(title.trim());
+    windows
+        .into_iter()
+        .filter(|t| !iliada_types::toplevel::is_protected(&t.app_id))
+        .filter(|t| !title.is_empty() && plain(t.title.trim()) == title)
+        .collect()
+}
+
 async fn close_app(name: &str) -> Result<Value> {
     let (title, ids) = names_of(name).await;
     wait_while_opening(&title, &ids).await;
-    let windows = windows_of(&ids).await;
+    let mut windows = windows_of(&ids).await;
+    if windows.is_empty() {
+        // By what its title bar says: "Welcome to Iliada".
+        windows = titled(list_windows().await, name);
+    }
     anyhow::ensure!(!windows.is_empty(), "{title} is not open");
     for w in &windows {
         ask_search(json!({ "op": "close_window", "identifier": w.identifier })).await?;
@@ -1724,6 +1738,26 @@ mod tests {
         // Close to a name is not that name: the model sorts it out.
         assert!(called(&hits, "text", &both).is_none());
         assert!(called(&hits, "bluetooth", &["App"]).is_none());
+    }
+
+    #[test]
+    fn a_window_is_found_by_its_title() {
+        let window = |title: &str, id: &str| iliada_types::toplevel::Toplevel {
+            title: title.into(),
+            app_id: id.into(),
+            identifier: id.into(),
+        };
+        let open = vec![
+            window("Welcome to Iliada", "org.iliada.Setup"),
+            window("Cats - Firefox", "firefox"),
+            window("Αρχεία", "com.system76.CosmicFiles"),
+        ];
+        let found =
+            |said: &str| -> Vec<String> { titled(open.clone(), said).into_iter().map(|w| w.identifier).collect() };
+        assert_eq!(found("welcome to iliada"), ["org.iliada.Setup"]);
+        assert_eq!(found("αρχεια"), ["com.system76.CosmicFiles"]);
+        // Part of a title could be anything's.
+        assert!(found("Cats").is_empty() && found("").is_empty());
     }
 
     #[test]
