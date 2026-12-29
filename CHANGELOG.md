@@ -63,6 +63,7 @@
   for updates", "what version is this", "show my apps", "open trash" and
   "switch to Files". "Open Downloads" and "άνοιξε τις λήψεις" work whichever
   language the folders are named in.
+- An empty Trash says "Trash is empty". It said "Empty folder".
 - "Open Downloads" and then "close Files" right away closes it. Homer said it
   was not open.
 
