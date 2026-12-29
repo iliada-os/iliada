@@ -271,6 +271,12 @@ fn an_hour(text: &str) -> Option<NaiveTime> {
     ["%H:%M", "%H:%M:%S"].iter().find_map(|f| NaiveTime::parse_from_str(text, f).ok())
 }
 
+/// Homer sets timers as reminders called "Timer" or "Timer: the eggs".
+pub(crate) fn is_timer(title: &str) -> bool {
+    let named = |t: &str| title.strip_prefix(t).is_some_and(|rest| rest.is_empty() || rest.starts_with(": "));
+    named("Timer") || named("Χρονόμετρο")
+}
+
 impl Calendar {
     pub fn new(home: &Path, data: &Path, trash: &Path) -> Result<Self> {
         let shelf = Shelf { dir: data.join("iliada/calendar"), ending: "ics" };
@@ -332,9 +338,10 @@ impl Calendar {
                 Ok(serde_json::json!({ "title": title.trim(), "at": at }).to_string())
             }
             ["json-stop-timer"] => {
-                let (title, at) = self.stop_timer(now)?;
-                let at = at.format("%A %Y-%m-%d %H:%M").to_string();
-                Ok(serde_json::json!({ "title": title, "at": at }).to_string())
+                let stopped = self.stop_timer(now)?.map(|(title, at)| {
+                    serde_json::json!({ "title": title, "at": at.format("%A %Y-%m-%d %H:%M").to_string() })
+                });
+                Ok(serde_json::json!(stopped).to_string())
             }
             ["import", file] => self.import(file),
             ["remove", title] => self.remove(title, None, now),
@@ -557,31 +564,30 @@ impl Calendar {
         Ok(at)
     }
 
-    /// The timer that ends next goes to the Trash. Homer sets them as
-    /// reminders called "Timer" or "Timer: the eggs".
-    fn stop_timer(&self, now: NaiveDateTime) -> Result<(String, NaiveDateTime)> {
-        let is_timer = |title: &str| {
-            ["Timer", "Χρονόμετρο"]
-                .iter()
-                .any(|t| title.strip_prefix(t).is_some_and(|r| r.is_empty() || r.starts_with(": ")))
+    /// The timers, over or not: when, the file and the title.
+    fn timers(&self) -> Vec<(NaiveDateTime, PathBuf, String)> {
+        let one = |(path, events): (PathBuf, Vec<Event>)| {
+            let [event] = events.as_slice() else { return None };
+            let timer = is_timer(&event.title) && event.rule.is_none() && event.time(event.start).is_reminder();
+            timer.then(|| (here(&event.start), path, event.title.clone()))
         };
-        let all = self.all();
-        let next = all
-            .iter()
-            .filter_map(|(path, events)| {
-                let [event] = events.as_slice() else { return None };
-                let time = event.time(event.start);
-                let at = here(&event.start);
-                (is_timer(&event.title) && event.rule.is_none() && time.is_reminder() && at > now).then_some((
-                    at,
-                    path,
-                    &event.title,
-                ))
-            })
-            .min_by_key(|(at, ..)| *at);
-        let (at, path, title) = next.context("no timer is set")?;
-        self.shelf.trash(path, title, &self.trash)?;
-        Ok((title.clone(), at))
+        self.all().into_iter().filter_map(one).collect()
+    }
+
+    /// The timer that ends next is deleted, if there is one. Not to the
+    /// Trash: nobody wants an old timer back.
+    fn stop_timer(&self, now: NaiveDateTime) -> Result<Option<(String, NaiveDateTime)>> {
+        let next = self.timers().into_iter().filter(|(at, ..)| *at > now).min_by_key(|(at, ..)| *at);
+        let Some((at, path, title)) = next else { return Ok(None) };
+        std::fs::remove_file(path)?;
+        Ok(Some((title, at)))
+    }
+
+    /// Timers that rang do not stay in the calendar.
+    pub(crate) fn clear_timers(&self, now: NaiveDateTime) {
+        for (_, path, _) in self.timers().into_iter().filter(|(at, ..)| *at <= now) {
+            let _ = std::fs::remove_file(path);
+        }
     }
 
     fn import(&self, file: &str) -> Result<String> {
@@ -783,15 +789,30 @@ mod tests {
     #[test]
     fn the_timer_that_ends_next_is_stopped() {
         let h = home();
-        assert!(h.go(&["json-stop-timer"]).unwrap_err().to_string().contains("no timer"));
+        assert_eq!(h.go(&["json-stop-timer"]).unwrap(), "null");
         h.go(&["remind", "Timer: the eggs", "in 20 minutes"]).unwrap();
         h.go(&["remind", "Timer", "in 5 minutes"]).unwrap();
         h.go(&["remind", "Timers for the kitchen", "in 2 minutes"]).unwrap();
         h.go(&["add", "Timer", "2026-01-05 08:00"]).unwrap();
         assert!(h.go(&["json-stop-timer"]).unwrap().contains("10:05"));
         assert!(h.go(&["json-stop-timer"]).unwrap().contains("Timer: the eggs"));
-        assert!(h.go(&["json-stop-timer"]).is_err(), "what is left is no timer, or over");
+        assert_eq!(h.go(&["json-stop-timer"]).unwrap(), "null", "what is left is no timer, or over");
         assert_eq!(h.on("today", "1").len(), 3);
+        assert!(!h.0.path().join(".local/share/Trash").exists(), "a timer is no use in the Trash");
+    }
+
+    #[test]
+    fn a_timer_that_rang_leaves_the_calendar() {
+        let h = home();
+        for (title, when) in
+            [("Timer", "in 5 minutes"), ("Timer: the eggs", "in 20 minutes"), ("Bread", "in 5 minutes")]
+        {
+            h.go(&["remind", title, when]).unwrap();
+        }
+        let now = h.1.timers().iter().map(|(at, ..)| *at).min().unwrap();
+        h.1.clear_timers(now);
+        let left = h.on("today", "1").join("\n");
+        assert!(left.contains("the eggs") && left.contains("Bread") && !left.contains("10:05 Timer"), "{left}");
     }
 
     #[test]
