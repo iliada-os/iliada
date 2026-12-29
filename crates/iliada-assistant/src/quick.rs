@@ -529,7 +529,7 @@ fn appearance(text: &str) -> Option<Quick> {
     )
     .unwrap_or(text);
     let rest = after(rest, "the").unwrap_or(rest);
-    const DARK: [&str; 8] = [
+    const DARK: [&str; 11] = [
         "dark mode",
         "dark",
         "dark theme",
@@ -538,8 +538,11 @@ fn appearance(text: &str) -> Option<Quick> {
         "σκούρο θέμα",
         "σκοτεινό θέμα",
         "σκοτεινή λειτουργία",
+        "σκούρα λειτουργία",
+        "σκούρα εμφάνιση",
+        "σκοτεινή εμφάνιση",
     ];
-    const LIGHT: [&str; 7] = [
+    const LIGHT: [&str; 10] = [
         "light mode",
         "light",
         "light theme",
@@ -547,6 +550,9 @@ fn appearance(text: &str) -> Option<Quick> {
         "ανοιχτό θέμα",
         "φωτεινό θέμα",
         "φωτεινή λειτουργία",
+        "ανοιχτή λειτουργία",
+        "φωτεινή εμφάνιση",
+        "ανοιχτή εμφάνιση",
     ];
     if is(rest, &DARK) || is(text, &["turn off light mode", "disable light mode"]) {
         return quick("set_appearance", json!({ "dark": true }));
@@ -555,6 +561,18 @@ fn appearance(text: &str) -> Option<Quick> {
         return quick("set_appearance", json!({ "dark": false }));
     }
     None
+}
+
+/// "find printers" and "add a printer": Settings looks for them. It searched
+/// for files with that name.
+fn printers(text: &str) -> Option<Quick> {
+    let what =
+        first(text, &["find", "add", "set up", "connect", "look for", "βρες", "πρόσθεσε", "σύνδεσε", "ρύθμισε"])?;
+    let what =
+        first(what, &["a new", "a", "my", "the", "new", "έναν νέο", "έναν", "ένα", "τον", "τους"]).unwrap_or(what);
+    is(what, &["printer", "printers", "εκτυπωτή", "εκτυπωτές"])
+        .then(|| quick("open", json!({ "what": "Printers" })))
+        .flatten()
 }
 
 fn do_not_disturb(text: &str) -> Option<Quick> {
@@ -758,6 +776,9 @@ pub fn parse(text: &str) -> Option<Quick> {
         return None;
     }
     let t = without_politeness(text);
+    if let Some(q) = printers(t.trim_end_matches(['?', ';', ' '])) {
+        return Some(q);
+    }
     // These are questions, and the answer is on this computer.
     if let Some(q) = crate::lookups::parse(t.trim_end_matches(['?', ';', ' '])) {
         return Some(q);
@@ -905,6 +926,11 @@ mod tests {
         assert_eq!(does("Open Files"), Some(("open", json!({ "what": "Files" }))));
         assert_eq!(does("open the Calculator app"), Some(("open", json!({ "what": "Calculator" }))));
         assert_eq!(does("άνοιξε τα Αρχεία"), Some(("open", json!({ "what": "Αρχεία" }))));
+        for said in ["find printers", "Add a printer", "set up my printer", "βρες εκτυπωτες", "πρόσθεσε έναν εκτυπωτή"]
+        {
+            assert_eq!(does(said), Some(("open", json!({ "what": "Printers" }))), "{said}");
+        }
+        assert_eq!(does("find the printer manual").map(|d| d.0), Some("find_file"));
         // A file is not a site.
         assert_eq!(does("open report.pdf"), Some(("open", json!({ "what": "report.pdf" }))));
         assert_eq!(does("close Sudoku"), Some(("close_app", json!({ "app": "Sudoku" }))));
@@ -924,6 +950,8 @@ mod tests {
             ("switch to light mode", "set_appearance", json!({ "dark": false })),
             ("turn off dark mode", "set_appearance", json!({ "dark": false })),
             ("βάλε σκούρο θέμα", "set_appearance", json!({ "dark": true })),
+            ("φωτεινη εμφανιση", "set_appearance", json!({ "dark": false })),
+            ("βάλε σκούρα εμφάνιση", "set_appearance", json!({ "dark": true })),
             ("turn on do not disturb", "set_do_not_disturb", json!({ "on": true })),
             ("turn do not disturb off", "set_do_not_disturb", json!({ "on": false })),
             ("απενεργοποίησε το μην ενοχλείτε", "set_do_not_disturb", json!({ "on": false })),
