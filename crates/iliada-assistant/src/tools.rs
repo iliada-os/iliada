@@ -880,7 +880,7 @@ async fn open_by_name(name: &str) -> Result<Value> {
             if !id.is_empty() {
                 note_opening(id);
             }
-            return Ok(json!({ "opened": name.trim() }));
+            return Ok(json!({ "opened": capital(name.trim()) }));
         }
         if let Some(folder) = home_folder(name) {
             start(&["xdg-open".into(), folder.display().to_string()])?;
@@ -914,6 +914,12 @@ async fn open_by_name(name: &str) -> Result<Value> {
         _ => {}
     }
     Ok(json!({ "opened": title }))
+}
+
+/// "trash" is called Trash.
+fn capital(name: &str) -> String {
+    let mut letters = name.chars();
+    letters.next().map(|c| c.to_uppercase().chain(letters).collect()).unwrap_or_default()
 }
 
 /// What is neither an app, a page nor a folder: how it is started, and the
@@ -1609,6 +1615,10 @@ mod tests {
         assert_eq!(place("απορριμματα").unwrap().1, FILES);
         assert_eq!(place("applications").unwrap().0, ["cosmic-app-library"]);
         assert!(place("Trash Bandit").is_none());
+        assert_eq!(
+            (capital("trash"), capital("εφαρμογές"), capital("")),
+            ("Trash".into(), "Εφαρμογές".into(), String::new())
+        );
     }
 
     #[test]
