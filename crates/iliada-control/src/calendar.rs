@@ -331,6 +331,11 @@ impl Calendar {
                 let at = self.remind(title, when, now)?.format("%A %Y-%m-%d %H:%M").to_string();
                 Ok(serde_json::json!({ "title": title.trim(), "at": at }).to_string())
             }
+            ["json-stop-timer"] => {
+                let (title, at) = self.stop_timer(now)?;
+                let at = at.format("%A %Y-%m-%d %H:%M").to_string();
+                Ok(serde_json::json!({ "title": title, "at": at }).to_string())
+            }
             ["import", file] => self.import(file),
             ["remove", title] => self.remove(title, None, now),
             ["remove", title, day] => self.remove(title, Some(day), now),
@@ -552,6 +557,33 @@ impl Calendar {
         Ok(at)
     }
 
+    /// The timer that ends next goes to the Trash. Homer sets them as
+    /// reminders called "Timer" or "Timer: the eggs".
+    fn stop_timer(&self, now: NaiveDateTime) -> Result<(String, NaiveDateTime)> {
+        let is_timer = |title: &str| {
+            ["Timer", "Χρονόμετρο"]
+                .iter()
+                .any(|t| title.strip_prefix(t).is_some_and(|r| r.is_empty() || r.starts_with(": ")))
+        };
+        let all = self.all();
+        let next = all
+            .iter()
+            .filter_map(|(path, events)| {
+                let [event] = events.as_slice() else { return None };
+                let time = event.time(event.start);
+                let at = here(&event.start);
+                (is_timer(&event.title) && event.rule.is_none() && time.is_reminder() && at > now).then_some((
+                    at,
+                    path,
+                    &event.title,
+                ))
+            })
+            .min_by_key(|(at, ..)| *at);
+        let (at, path, title) = next.context("no timer is set")?;
+        self.shelf.trash(path, title, &self.trash)?;
+        Ok((title.clone(), at))
+    }
+
     fn import(&self, file: &str) -> Result<String> {
         let text = self.files.text(file)?;
         let mut events: BTreeMap<String, String> = BTreeMap::new();
@@ -746,6 +778,20 @@ mod tests {
         {
             assert!(h.go(&["remind", title, when]).is_err(), "{title} {when}");
         }
+    }
+
+    #[test]
+    fn the_timer_that_ends_next_is_stopped() {
+        let h = home();
+        assert!(h.go(&["json-stop-timer"]).unwrap_err().to_string().contains("no timer"));
+        h.go(&["remind", "Timer: the eggs", "in 20 minutes"]).unwrap();
+        h.go(&["remind", "Timer", "in 5 minutes"]).unwrap();
+        h.go(&["remind", "Timers for the kitchen", "in 2 minutes"]).unwrap();
+        h.go(&["add", "Timer", "2026-01-05 08:00"]).unwrap();
+        assert!(h.go(&["json-stop-timer"]).unwrap().contains("10:05"));
+        assert!(h.go(&["json-stop-timer"]).unwrap().contains("Timer: the eggs"));
+        assert!(h.go(&["json-stop-timer"]).is_err(), "what is left is no timer, or over");
+        assert_eq!(h.on("today", "1").len(), 3);
     }
 
     #[test]

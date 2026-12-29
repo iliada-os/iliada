@@ -20,9 +20,10 @@ const SPACE: &str = "look_at_space";
 const FIND: &str = "find_file";
 const BATTERY: &str = "look_at_battery";
 const SUM: &str = "work_out";
+const STOP_TIMER: &str = "stop_timer";
 
 pub fn is_one(tool: &str) -> bool {
-    [CLOCK, CALENDAR, CONTACT, REMIND, PLAY, PLAYING, SETTING, SPACE, FIND, BATTERY, SUM].contains(&tool)
+    [CLOCK, CALENDAR, CONTACT, REMIND, PLAY, PLAYING, SETTING, SPACE, FIND, BATTERY, SUM, STOP_TIMER].contains(&tool)
 }
 
 pub fn describe(tool: &str) -> Option<&'static str> {
@@ -38,6 +39,7 @@ pub fn describe(tool: &str) -> Option<&'static str> {
         FIND => Some("Look in your files"),
         BATTERY => Some("Look at the battery"),
         SUM => Some("Work it out"),
+        STOP_TIMER => Some("Stop the timer"),
         _ => None,
     }
 }
@@ -179,7 +181,16 @@ fn contact(text: &str) -> Option<(String, &'static str)> {
 /// "17:00", "5 pm", "9.30 am" → "17:00". A bare "5" could be either half of
 /// the day: that is for the model to ask.
 fn hour(text: &str) -> Option<String> {
-    let low = text.trim().to_lowercase().replace('.', ":");
+    // "9 in the morning"
+    let part = [
+        ("in the morning", " am"),
+        ("in the afternoon", " pm"),
+        ("in the evening", " pm"),
+        ("το πρωί", " am"),
+        ("το απόγευμα", " pm"),
+    ];
+    let said = part.iter().find_map(|(said, half)| Some(format!("{}{half}", before(text.trim(), said)?)));
+    let low = said.as_deref().unwrap_or(text).trim().to_lowercase().replace('.', ":");
     let half = [("am", 0), ("a:m", 0), ("π:μ", 0), ("πμ", 0), ("pm", 12), ("p:m", 12), ("μ:μ", 12), ("μμ", 12)]
         .iter()
         .find_map(|(e, more)| Some((low.trim_end_matches(':').strip_suffix(e)?.trim(), *more)));
@@ -196,6 +207,16 @@ fn hour(text: &str) -> Option<String> {
         more => h % 12 + more,
     };
     (h < 24 && m < 60).then(|| format!("{h:02}:{m:02}"))
+}
+
+/// "tomorrow at 9": nobody means 21:00, nor 2:00 with "on Friday at 2". At 6
+/// and 7 either is likely. The answer says which it was.
+fn likely_hour(text: &str) -> Option<String> {
+    match text.trim().parse::<u32>().ok()? {
+        h @ 8..=12 => Some(format!("{h:02}:00")),
+        h @ 1..=5 => Some(format!("{}:00", h + 12)),
+        _ => None,
+    }
 }
 
 /// When, as the calendar reads it: "in 20 minutes", "tomorrow at 9:00".
@@ -226,7 +247,9 @@ fn moment(text: &str) -> Option<String> {
     // "tomorrow at 9:00", "την Τρίτη στις 9:00"
     text.char_indices().filter(|(_, c)| *c == ' ').find_map(|(i, _)| {
         let day = day(&text[..i]).filter(|_| !is(&text[..i], &["on"]))?;
-        Some(format!("{day} {}", at(&text[i + 1..])?))
+        let time = &text[i + 1..];
+        let likely = || likely_hour(first(time, &["at", "στις", "στη"])?).filter(|_| day != "today");
+        Some(format!("{day} {}", at(time).or_else(likely)?))
     })
 }
 
@@ -557,6 +580,11 @@ pub fn parse(text: &str) -> Option<Quick> {
     if is(text, &BATTERY_LEFT) {
         return quick(BATTERY, json!({}));
     }
+    let timer = first(text, &["stop", "cancel", "end", "turn off", "σταμάτα", "σταμάτησε", "ακύρωσε"]);
+    if timer.is_some_and(|t| is(t, &["the timer", "timer", "my timer", "το χρονόμετρο", "χρονόμετρο"]))
+    {
+        return quick(STOP_TIMER, json!({}));
+    }
     if let Some(sum) = to_work_out(text) {
         return quick(SUM, json!({ "sum": sum }));
     }
@@ -584,6 +612,7 @@ pub async fn run(tool: &str, input: &Value) -> Result<String> {
             let home = std::path::PathBuf::from(std::env::var_os("HOME").context("HOME is not set")?);
             Ok(tokio::task::spawn_blocking(move || crate::space::left(&home)).await??.to_string())
         }
+        STOP_TIMER => ask("org.iliada.Calendar", &["calendar", "json-stop-timer"]).await,
         SUM => {
             let hits = crate::tools::search_hits(&of("sum")).await?;
             let answer = hits.as_array().into_iter().flatten().find(|h| h["kind"] == "Answer");
@@ -823,6 +852,11 @@ pub fn answer(el: bool, q: &Quick, result: &Value) -> String {
         SETTING => result.as_str().unwrap_or_default().into(),
         SPACE => space(el, result),
         BATTERY => battery(el, result),
+        STOP_TIMER => {
+            let of = |k: &str| result[k].as_str().unwrap_or_default();
+            let (title, hour) = (of("title"), of("at").rsplit(' ').next().unwrap_or_default());
+            if el { format!("Σταμάτησε: {title} ({hour}).") } else { format!("Stopped: {title} ({hour}).") }
+        }
         SUM if el => format!("Κάνει {}.", result.as_str().unwrap_or_default()),
         SUM => format!("That is {}.", result.as_str().unwrap_or_default()),
         FIND => found(el, list),
@@ -885,6 +919,10 @@ mod tests {
             ("remind me to pay the rent on friday", "Pay the rent", "friday"),
             ("remind me in an hour about the laundry", "The laundry", "in 1 hours"),
             ("remind me to be at the bank at 12 am", "Be at the bank", "00:00"),
+            ("remind me to call mum tomorrow at 9", "Call mum", "tomorrow 09:00"),
+            ("remind me on friday at 2 to see the dentist", "See the dentist", "friday 14:00"),
+            ("remind me to call mum tomorrow at 7 in the evening", "Call mum", "tomorrow 19:00"),
+            ("θύμισέ μου να πάρω ψωμί αύριο στις 9 το πρωι", "Πάρω ψωμί", "tomorrow 09:00"),
             ("θύμισέ μου σε 10 λεπτά να κλείσω το φούρνο", "Κλείσω το φούρνο", "in 10 minutes"),
             ("θύμισέ μου να πάρω τη Μαρία αύριο στις 18:00", "Πάρω τη Μαρία", "tomorrow 18:00"),
         ] {
@@ -913,9 +951,11 @@ mod tests {
         ] {
             assert_eq!(asked(said), Some((REMIND, json!({ "what": what, "when": when }))), "{said}");
         }
-        for said in ["set a timer", "set a timer for 5 seconds", "timer", "set a timer for 0 minutes", "stop the timer"]
-        {
+        for said in ["set a timer", "set a timer for 5 seconds", "timer", "set a timer for 0 minutes"] {
             assert!(asked(said).is_none(), "{said}");
+        }
+        for said in ["stop the timer", "Cancel my timer", "σταμάτα το χρονομετρο"] {
+            assert_eq!(asked(said), Some((STOP_TIMER, json!({}))), "{said}");
         }
     }
 

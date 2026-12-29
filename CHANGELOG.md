@@ -63,6 +63,8 @@
   for updates", "what version is this", "show my apps", "open trash" and
   "switch to Files". "Open Downloads" and "άνοιξε τις λήψεις" work whichever
   language the folders are named in.
+- "Remind me to call mum tomorrow at 9" and "9 in the morning" are understood
+  without an API key, and "cancel the timer" stops the one that ends next.
 - An empty Trash says "Trash is empty". It said "Empty folder".
 - "Open Downloads" and then "close Files" right away closes it. Homer said it
   was not open.
