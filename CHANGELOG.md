@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Reminders, Do Not Disturb and Homer's answers write the time as your clock
+  does: "5:00 PM" where it counts 12 hours. They always said "17:00".
+
 ## 0.2.22 (2026-12-29)
 
 - The Iliada style has its Greek icons back: the bronze gear, the temple of
@@ -67,8 +70,6 @@
   language the folders are named in.
 - "Remind me to call mum tomorrow at 9" and "9 in the morning" are understood
   without an API key, and "cancel the timer" stops the one that ends next.
-- Reminders, Do Not Disturb and Homer's answers write the time as your clock
-  does: "5:00 PM" where it counts 12 hours. They always said "17:00".
 - A timer rings with an alarm sound, and leaves the calendar when it is over.
 - An empty Trash says "Trash is empty". It said "Empty folder".
 - "Open Downloads" and then "close Files" right away closes it. Homer said it
