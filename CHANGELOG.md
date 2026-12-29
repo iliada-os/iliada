@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.22 (2026-12-29)
+
 - The Iliada style has its Greek icons back: the bronze gear, the temple of
   agora, the lyre, Homer's bust, and new ones for Contacts and Calendar. The
   other styles keep the plain icons.
