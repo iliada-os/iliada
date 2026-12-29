@@ -11,6 +11,7 @@
 use std::path::{Path, PathBuf};
 
 use cosmic::cosmic_config::{Config, CosmicConfigEntry};
+use cosmic::cosmic_theme::palette::color_difference::Wcag21RelativeContrast;
 use cosmic::cosmic_theme::palette::{Srgb, Srgba};
 use cosmic::cosmic_theme::{
     DARK_THEME_BUILDER_ID, DARK_THEME_ID, LIGHT_THEME_BUILDER_ID, LIGHT_THEME_ID, THEME_MODE_ID, Theme, ThemeBuilder,
@@ -238,6 +239,30 @@ fn write_key(root: &Path, id: &str, version: u64, key: &str, value: &str) -> Res
     Ok(iliada_types::cosmic::write_key(root, id, version, key, value)?)
 }
 
+/// `theme` with words in the accent color that keep the color. Where the
+/// color itself is too light to read, COSMIC gives up and makes them black
+/// (in a dark theme white): links and the page that is open did not look
+/// chosen. This is the nearest shade that can be read.
+pub fn readable(mut theme: Theme) -> Theme {
+    let gave_up = |c: Srgba| c.red == c.green && c.green == c.blue && (c.red == 0.0 || c.red == 1.0);
+    if !theme.accent_text.is_some_and(gave_up) {
+        return theme;
+    }
+    let (accent, end) = (theme.accent.base, if theme.is_dark { 1.0 } else { 0.0 });
+    let behind = [theme.bg_color(), theme.primary_container_color()];
+    let shade = (0..=100).map(|n| {
+        let mix = |c: f32| c + (end - c) * n as f32 / 100.0;
+        Srgba::new(mix(accent.red), mix(accent.green), mix(accent.blue), 1.0)
+    });
+    let reads = |c: &Srgba| behind.iter().all(|b| b.color.relative_contrast(c.color) >= 4.5);
+    if let Some(color) = shade.into_iter().find(reads) {
+        theme.accent_text = Some(color);
+        theme.link_button.on = color;
+        theme.text_button.on = color;
+    }
+    theme
+}
+
 /// Write these themes under `<root>/cosmic`. The theme on the screen
 /// comes first, so the change shows at once; the other mode's follows. They
 /// are made in a folder of their own, and only the keys that differ are
@@ -251,7 +276,11 @@ fn write_themes(dark: ThemeBuilder, light: ThemeBuilder, root: &Path) -> Result<
     let dark_now = read_key(&cosmic, THEME_MODE_ID, "is_dark").is_none_or(|v| v != "false");
     let written = (|| {
         for (builder, builder_id, theme_id) in if dark_now { [dark, light] } else { [light, dark] } {
-            builder.clone().build().write_entry(&Config::with_custom_path(theme_id, Theme::VERSION, made.clone())?)?;
+            readable(builder.clone().build()).write_entry(&Config::with_custom_path(
+                theme_id,
+                Theme::VERSION,
+                made.clone(),
+            )?)?;
             move_changed(&made.join("cosmic"), &cosmic, theme_id, Theme::VERSION)?;
             builder.write_entry(&Config::with_custom_path(builder_id, ThemeBuilder::VERSION, made.clone())?)?;
             move_changed(&made.join("cosmic"), &cosmic, builder_id, ThemeBuilder::VERSION)?;
@@ -630,6 +659,25 @@ mod tests {
         apply(Style::Mac, &root, false, false).unwrap();
         assert_eq!(hides().as_deref(), Some("Never"));
         let _ = std::fs::remove_dir_all(root.parent().unwrap());
+    }
+
+    #[test]
+    fn words_in_the_accent_color_keep_the_color() {
+        let black = Srgba::new(0.0, 0.0, 0.0, 1.0);
+        assert_eq!(Style::Mac.light().build().accent_text, Some(black), "COSMIC does it itself now");
+        for s in Style::ALL {
+            for t in [readable(s.light().build()), readable(s.dark().build())] {
+                let c = t.accent_text_color();
+                assert!(t.bg_color().color.relative_contrast(c.color) >= 4.0, "{s:?} cannot be read: {c:?}");
+                assert!(c.red != c.green || c.green != c.blue, "{s:?} lost its color: {c:?}");
+            }
+        }
+        let blue = readable(Style::Mac.light().build());
+        assert!(blue.accent_text_color().blue > 0.6 && blue.accent_text_color().red < 0.1);
+        assert_eq!(blue.link_button.on, blue.accent_text_color());
+        // One that COSMIC made well stays.
+        let dark = Style::Mac.dark().build();
+        assert_eq!(readable(dark.clone()).accent_text, dark.accent_text);
     }
 
     #[test]

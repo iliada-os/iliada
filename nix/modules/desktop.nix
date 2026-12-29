@@ -502,6 +502,10 @@ in
             cp -r ${iliadaSource} iliada
             chmod -R u+w iliada
             cp ${../patches/cosmic-settings-iliada.Cargo.lock} Cargo.lock
+            # Words in the accent color keep it (they became black in light mode).
+            appearance=cosmic-settings/src/pages/desktop/appearance
+            sed -i 's/\bbuilder\.build()/iliada_settings::style::readable(builder.build())/' $appearance/mod.rs $appearance/theme_manager.rs
+            [ "$(cat $appearance/mod.rs $appearance/theme_manager.rs | grep -c 'style::readable(builder')" = 3 ]
             # The window title: Settings, not COSMIC Settings.
             sed -i 's/^app = COSMIC Settings/app = Settings/' i18n/en/cosmic_settings.ftl
             sed -i 's/^app = Ρυθμίσεις COSMIC/app = Ρυθμίσεις/' i18n/el/cosmic_settings.ftl

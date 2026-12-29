@@ -5,6 +5,9 @@
 - Settings has a page for printers: add one that is near, pick the one used by
   default, and see or cancel what is waiting to print. Search finds it. It
   takes the place of "Manage Printing", which opened a technical web page.
+- In light mode, links and the chosen page in a list are in the accent colour.
+  They were black. A computer in use gets it when the style or the accent
+  colour is next changed.
 - Search finds the people in Contacts, by name (in Greek or Latin letters),
   number or email. Choosing one shows them in Contacts.
 - Homer answers "how much space is left?" and "find my letter" at once, also
