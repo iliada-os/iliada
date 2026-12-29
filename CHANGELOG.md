@@ -53,6 +53,22 @@
 - Calendar follows the 24 hour clock at once, without opening it again.
 - Workspaces no longer crashes now and then when it is opened and closed
   quickly. Document Reader had the same fault.
+- "Find printers" and "add a printer" open Printers in Settings. Homer looked
+  for files with that name.
+- "Close Welcome to Iliada": Homer also knows a window by its title, and
+  Settings by the page it shows ("close printers").
+- "Battery", "how much battery is left" and "change my wallpaper" work at
+  once, also without an API key. "Open wifi" opens Wi-Fi.
+- So do sums and conversions ("what is 15% of 80", "5 miles in km"), "check
+  for updates", "what version is this", "show my apps", "open trash" and
+  "switch to Files". "Open Downloads" and "άνοιξε τις λήψεις" work whichever
+  language the folders are named in.
+- "Remind me to call mum tomorrow at 9" and "9 in the morning" are understood
+  without an API key, and "cancel the timer" stops the one that ends next.
+- A timer rings with an alarm sound, and leaves the calendar when it is over.
+- An empty Trash says "Trash is empty". It said "Empty folder".
+- "Open Downloads" and then "close Files" right away closes it. Homer said it
+  was not open.
 
 ## 0.2.21 (2026-12-28)
 

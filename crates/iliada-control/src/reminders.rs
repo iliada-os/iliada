@@ -7,7 +7,7 @@ use std::time::{Duration, SystemTime};
 
 use chrono::{Local, NaiveDateTime, TimeDelta};
 
-use crate::calendar::{Calendar, Time};
+use crate::calendar::{Calendar, Time, is_timer};
 
 const BEFORE: TimeDelta = TimeDelta::minutes(10);
 /// Whole days begin at midnight; people do not.
@@ -103,6 +103,11 @@ impl Reminders {
     }
 }
 
+/// A timer rings like an alarm clock; the rest has the usual tone.
+fn tone(title: &str) -> Option<&'static str> {
+    is_timer(title).then_some("--hint=string:sound-name:alarm-clock-elapsed")
+}
+
 fn greek() -> bool {
     ["LC_ALL", "LC_MESSAGES", "LANG"]
         .iter()
@@ -129,14 +134,19 @@ pub fn run(calendar: Calendar, note: &std::path::Path) {
             let _ = std::fs::write(note, now.format(FORM).to_string());
             noted = Some(now);
         }
-        for (title, text) in all {
+        for (title, text) in &all {
             // Until it is closed ("0"): the person may be in another room.
             let shown = std::process::Command::new("notify-send")
-                .args(["--app-name=Calendar", "--icon=org.iliada.Calendar", "--expire-time", "0", "--", &title, &text])
+                .args(["--app-name=Calendar", "--icon=org.iliada.Calendar", "--expire-time", "0"])
+                .args(tone(title))
+                .args(["--", title, text])
                 .status();
             if !shown.is_ok_and(|s| s.success()) {
                 tracing::warn!("a reminder could not be shown");
             }
+        }
+        if all.iter().any(|(title, _)| is_timer(title)) {
+            reminders.calendar.clear_timers(now);
         }
         std::thread::sleep(LOOK);
     }
@@ -193,6 +203,14 @@ mod tests {
         assert_eq!(after("16:59:50", "17:00:05").as_deref(), Some("17:00"));
         assert_eq!(after("16:00:00", "19:30:00").as_deref(), Some("It was for 17:00"), "after a sleep");
         assert_eq!(after("17:00:00", "17:00:15"), None, "once");
+    }
+
+    #[test]
+    fn a_timer_rings_like_an_alarm() {
+        for title in ["Timer", "Timer: the eggs", "Χρονόμετρο"] {
+            assert!(tone(title).is_some_and(|t| t.ends_with(":alarm-clock-elapsed")), "{title}");
+        }
+        assert!(tone("Dentist").is_none() && tone("Timers for the kitchen").is_none());
     }
 
     #[test]

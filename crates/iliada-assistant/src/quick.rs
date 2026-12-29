@@ -408,7 +408,21 @@ fn web_search(text: &str) -> Option<Quick> {
 fn open(text: &str) -> Option<Quick> {
     let rest = first(
         text,
-        &["open up", "open", "launch", "start", "go to", "take me to", "άνοιξε μου", "άνοιξε", "πήγαινε στο", "ξεκίνα"],
+        &[
+            "open up",
+            "open",
+            "launch",
+            "start",
+            "go to",
+            "take me to",
+            "switch to",
+            "bring back",
+            "bring up",
+            "άνοιξε μου",
+            "άνοιξε",
+            "πήγαινε στο",
+            "ξεκίνα",
+        ],
     )?;
     let (what, browser) = with_browser(rest);
     let what = first(what, &["the", "my", "το", "τη", "την", "τον", "τα", "τις"]).unwrap_or(what);
@@ -426,7 +440,67 @@ fn open(text: &str) -> Option<Quick> {
     if browser.is_some() {
         return None;
     }
+    let what = if is(what, &["about", "about this pc", "σχετικά"]) {
+        "About This Computer"
+    } else if is(
+        what,
+        &["system settings", "preferences", "system preferences", "control panel", "ρυθμίσεις συστήματος"],
+    ) {
+        "Settings"
+    } else {
+        what
+    };
     quick("open", json!({ "what": what }))
+}
+
+/// What is asked for in other words than "open": the updates, which version
+/// this is, all the apps.
+fn page(text: &str) -> Option<Quick> {
+    const PAGES: [(&str, &[&str]); 3] = [
+        (
+            "Updates",
+            &[
+                "check for updates",
+                "check for an update",
+                "are there updates",
+                "are there any updates",
+                "any updates",
+                "update the computer",
+                "update my computer",
+                "έλεγξε για ενημερώσεις",
+                "υπάρχουν ενημερώσεις",
+                "ενημέρωσε τον υπολογιστή",
+            ],
+        ),
+        (
+            "About This Computer",
+            &[
+                "what version is this",
+                "which version is this",
+                "what version do i have",
+                "what version of iliada is this",
+                "which version of iliada is this",
+                "about this computer",
+                "τι έκδοση είναι αυτή",
+                "ποια έκδοση έχω",
+            ],
+        ),
+        (
+            "Applications",
+            &[
+                "show my apps",
+                "show me my apps",
+                "show all apps",
+                "show me all apps",
+                "show all my apps",
+                "show applications",
+                "δείξε τις εφαρμογές",
+                "δείξε μου τις εφαρμογές",
+            ],
+        ),
+    ];
+    let (page, _) = PAGES.iter().find(|(_, said)| is(text, said))?;
+    quick("open", json!({ "what": page }))
 }
 
 fn close(text: &str) -> Option<Quick> {
@@ -529,7 +603,7 @@ fn appearance(text: &str) -> Option<Quick> {
     )
     .unwrap_or(text);
     let rest = after(rest, "the").unwrap_or(rest);
-    const DARK: [&str; 8] = [
+    const DARK: [&str; 11] = [
         "dark mode",
         "dark",
         "dark theme",
@@ -538,8 +612,11 @@ fn appearance(text: &str) -> Option<Quick> {
         "σκούρο θέμα",
         "σκοτεινό θέμα",
         "σκοτεινή λειτουργία",
+        "σκούρα λειτουργία",
+        "σκούρα εμφάνιση",
+        "σκοτεινή εμφάνιση",
     ];
-    const LIGHT: [&str; 7] = [
+    const LIGHT: [&str; 10] = [
         "light mode",
         "light",
         "light theme",
@@ -547,6 +624,9 @@ fn appearance(text: &str) -> Option<Quick> {
         "ανοιχτό θέμα",
         "φωτεινό θέμα",
         "φωτεινή λειτουργία",
+        "ανοιχτή λειτουργία",
+        "φωτεινή εμφάνιση",
+        "ανοιχτή εμφάνιση",
     ];
     if is(rest, &DARK) || is(text, &["turn off light mode", "disable light mode"]) {
         return quick("set_appearance", json!({ "dark": true }));
@@ -555,6 +635,27 @@ fn appearance(text: &str) -> Option<Quick> {
         return quick("set_appearance", json!({ "dark": false }));
     }
     None
+}
+
+/// "find printers" and "add a printer": Settings looks for them. It searched
+/// for files with that name.
+fn printers(text: &str) -> Option<Quick> {
+    let what =
+        first(text, &["find", "add", "set up", "connect", "look for", "βρες", "πρόσθεσε", "σύνδεσε", "ρύθμισε"])?;
+    let what =
+        first(what, &["a new", "a", "my", "the", "new", "έναν νέο", "έναν", "ένα", "τον", "τους"]).unwrap_or(what);
+    is(what, &["printer", "printers", "εκτυπωτή", "εκτυπωτές"])
+        .then(|| quick("open", json!({ "what": "Printers" })))
+        .flatten()
+}
+
+/// "change my wallpaper": Settings shows the pictures to choose from.
+fn wallpaper(text: &str) -> Option<Quick> {
+    let what = first(text, &["change", "choose", "set", "pick", "άλλαξε", "διάλεξε"])?;
+    let what = first(what, &["the", "my", "a new", "a", "την", "τη", "το", "μια νέα", "μια"]).unwrap_or(what);
+    is(what, &["wallpaper", "background", "desktop background", "ταπετσαρία", "φόντο"])
+        .then(|| quick("open", json!({ "what": "Wallpaper" })))
+        .flatten()
 }
 
 fn do_not_disturb(text: &str) -> Option<Quick> {
@@ -758,6 +859,10 @@ pub fn parse(text: &str) -> Option<Quick> {
         return None;
     }
     let t = without_politeness(text);
+    let asked = t.trim_end_matches(['?', ';', ' ']);
+    if let Some(q) = printers(asked).or_else(|| page(asked)) {
+        return Some(q);
+    }
     // These are questions, and the answer is on this computer.
     if let Some(q) = crate::lookups::parse(t.trim_end_matches(['?', ';', ' '])) {
         return Some(q);
@@ -782,6 +887,7 @@ pub fn parse(text: &str) -> Option<Quick> {
         .or_else(|| window(t))
         .or_else(|| search_engine(t))
         .or_else(|| web_search(t))
+        .or_else(|| wallpaper(t))
         .or_else(|| open(t))
         .or_else(|| close(t))
         .or_else(|| install(t))
@@ -840,7 +946,7 @@ pub fn answer(asked: &str, q: &Quick, result: &Value) -> String {
             (_, Some(p)) => say(format!("The volume is at {p}%."), format!("Η ένταση είναι στο {p}%.")),
             _ => say("Done.".into(), "Έγινε.".into()),
         },
-        "set_appearance" if q.input["dark"] == true => say("Dark it is.".into(), "Σκούρη εμφάνιση.".into()),
+        "set_appearance" if q.input["dark"] == true => say("Dark it is.".into(), "Σκούρα εμφάνιση.".into()),
         "set_appearance" => say("Light it is.".into(), "Ανοιχτόχρωμη εμφάνιση.".into()),
         "set_do_not_disturb" if q.input["on"] == true => {
             say("Do Not Disturb is on.".into(), "Το «Μην ενοχλείτε» είναι ενεργό.".into())
@@ -905,6 +1011,30 @@ mod tests {
         assert_eq!(does("Open Files"), Some(("open", json!({ "what": "Files" }))));
         assert_eq!(does("open the Calculator app"), Some(("open", json!({ "what": "Calculator" }))));
         assert_eq!(does("άνοιξε τα Αρχεία"), Some(("open", json!({ "what": "Αρχεία" }))));
+        for said in ["find printers", "Add a printer", "set up my printer", "βρες εκτυπωτες", "πρόσθεσε έναν εκτυπωτή"]
+        {
+            assert_eq!(does(said), Some(("open", json!({ "what": "Printers" }))), "{said}");
+        }
+        for (said, what) in [
+            ("check for updates", "Updates"),
+            ("Are there any updates?", "Updates"),
+            ("what version is this?", "About This Computer"),
+            ("open about", "About This Computer"),
+            ("open system settings", "Settings"),
+            ("show my apps", "Applications"),
+            ("δείξε μου τις εφαρμογες", "Applications"),
+            ("switch to Files", "Files"),
+            ("bring back Files", "Files"),
+        ] {
+            assert_eq!(does(said), Some(("open", json!({ "what": what }))), "{said}");
+        }
+        for said in ["change my wallpaper", "Change the wallpaper", "άλλαξε την ταπετσαρια", "choose a new background"]
+        {
+            assert_eq!(does(said), Some(("open", json!({ "what": "Wallpaper" }))), "{said}");
+        }
+        // Which picture is for Homer to find.
+        assert_eq!(does("change the wallpaper to a mountain"), None);
+        assert_eq!(does("find the printer manual").map(|d| d.0), Some("find_file"));
         // A file is not a site.
         assert_eq!(does("open report.pdf"), Some(("open", json!({ "what": "report.pdf" }))));
         assert_eq!(does("close Sudoku"), Some(("close_app", json!({ "app": "Sudoku" }))));
@@ -924,6 +1054,8 @@ mod tests {
             ("switch to light mode", "set_appearance", json!({ "dark": false })),
             ("turn off dark mode", "set_appearance", json!({ "dark": false })),
             ("βάλε σκούρο θέμα", "set_appearance", json!({ "dark": true })),
+            ("φωτεινη εμφανιση", "set_appearance", json!({ "dark": false })),
+            ("βάλε σκούρα εμφάνιση", "set_appearance", json!({ "dark": true })),
             ("turn on do not disturb", "set_do_not_disturb", json!({ "on": true })),
             ("turn do not disturb off", "set_do_not_disturb", json!({ "on": false })),
             ("απενεργοποίησε το μην ενοχλείτε", "set_do_not_disturb", json!({ "on": false })),
@@ -1049,5 +1181,7 @@ mod tests {
         }
         let q = parse("mute").unwrap();
         assert_eq!(answer("mute", &q, &json!({ "muted": true, "volume_percent": 40 })), "The sound is off.");
+        let dark = "σκούρα εμφάνιση";
+        assert_eq!(answer(dark, &parse(dark).unwrap(), &json!({})), "Σκούρα εμφάνιση.");
     }
 }

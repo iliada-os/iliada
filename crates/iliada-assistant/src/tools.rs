@@ -783,6 +783,8 @@ pub(crate) fn start(argv: &[String]) -> Result<()> {
 /// The app or Settings page among Search's results that is called exactly
 /// `name` ("bluetooth settings" is the page Bluetooth), apps first.
 fn called<'a>(hits: &'a Value, name: &str, kinds: &[&str]) -> Option<&'a Value> {
+    // "wifi" is Wi-Fi.
+    let plain = |t: &str| plain(t).replace('-', "");
     let wanted = plain(name.trim());
     let page = ["settings".to_owned(), plain("ρυθμίσεις")].iter().find_map(|w| {
         wanted
@@ -805,7 +807,7 @@ fn called<'a>(hits: &'a Value, name: &str, kinds: &[&str]) -> Option<&'a Value> 
         .find_map(|k| find(k, &wanted).or_else(|| (*k == "Setting").then(|| page.and_then(|p| find(k, p))).flatten()))
 }
 
-async fn search_hits(name: &str) -> Result<Value> {
+pub(crate) async fn search_hits(name: &str) -> Result<Value> {
     let r = ask_search(json!({ "op": "search", "query": name, "homer": false, "limit": 30 })).await?;
     Ok(r["hits"].clone())
 }
@@ -849,7 +851,11 @@ async fn open_by_name(name: &str) -> Result<Value> {
     if let Some(home) = std::env::var_os("HOME")
         && let Some(path) = by_path(name, std::path::Path::new(&home))
     {
-        start(&["xdg-open".into(), path?.display().to_string()])?;
+        let path = path?;
+        start(&["xdg-open".into(), path.display().to_string()])?;
+        if path.is_dir() {
+            note_opening(FILES);
+        }
         return Ok(json!({ "opened": name.trim() }));
     }
     // By id, or by a name Search may not know yet (just installed).
@@ -866,6 +872,21 @@ async fn open_by_name(name: &str) -> Result<Value> {
         let page = plain(name).replace("settings", "").replace(&plain("ρυθμίσεις"), "");
         if !page.trim().is_empty() {
             hits = search_hits(page.trim()).await?;
+        }
+    }
+    if called(&hits, name, &OPENS).is_none() {
+        if let Some((program, id)) = place(name) {
+            start(&program.iter().map(|a| (*a).to_owned()).collect::<Vec<_>>())?;
+            if !id.is_empty() {
+                note_opening(id);
+            }
+            return Ok(json!({ "opened": capital(name.trim()) }));
+        }
+        if let Some(folder) = home_folder(name) {
+            start(&["xdg-open".into(), folder.display().to_string()])?;
+            note_opening(FILES);
+            let shown = folder.file_name().map(|n| n.to_string_lossy().into_owned());
+            return Ok(json!({ "opened": shown.unwrap_or_default() }));
         }
     }
     let hit = called(&hits, name, &OPENS)
@@ -886,13 +907,70 @@ async fn open_by_name(name: &str) -> Result<Value> {
     } else {
         bail!("{title} cannot be opened");
     }
-    if s(hit, "kind") == "App" {
-        note_opening(&title);
+    match s(hit, "kind") {
+        "App" => note_opening(&title),
+        "Setting" => note_opening(SETTINGS),
+        "Folder" => note_opening(FILES),
+        _ => {}
     }
     Ok(json!({ "opened": title }))
 }
 
-/// The app opened last, and when: its window takes a moment to come.
+/// "trash" is called Trash.
+fn capital(name: &str) -> String {
+    let mut letters = name.chars();
+    letters.next().map(|c| c.to_uppercase().chain(letters).collect()).unwrap_or_default()
+}
+
+/// What is neither an app, a page nor a folder: how it is started, and the
+/// id of its window.
+fn place(name: &str) -> Option<(&'static [&'static str], &'static str)> {
+    let any = |names: &[&str]| names.iter().any(|n| plain(n) == plain(name.trim()));
+    if any(&["trash", "bin", "trash bin", "recycle bin", "απορρίμματα", "κάδος", "κάδο", "κάδο απορριμμάτων"])
+    {
+        Some((&["cosmic-files", "--trash"], FILES))
+    } else if any(&["applications", "apps", "all apps", "all applications", "εφαρμογές", "όλες τις εφαρμογές"])
+    {
+        Some((&["cosmic-app-library"], ""))
+    } else {
+        None
+    }
+}
+
+/// A folder of the home folder by its English or Greek name, whatever it is
+/// called on this computer.
+fn home_folder(name: &str) -> Option<PathBuf> {
+    let home = PathBuf::from(std::env::var_os("HOME")?);
+    let config = std::env::var_os("XDG_CONFIG_HOME").map_or_else(|| home.join(".config"), PathBuf::from);
+    let dirs = std::fs::read_to_string(config.join("user-dirs.dirs")).ok()?;
+    folder_called(name, &dirs, &home).filter(|f| f.is_dir())
+}
+
+/// `dirs` is what `user-dirs.dirs` holds: `XDG_MUSIC_DIR="$HOME/Μουσική"`.
+fn folder_called(name: &str, dirs: &str, home: &std::path::Path) -> Option<PathBuf> {
+    const FOLDERS: [(&str, &[&str]); 6] = [
+        ("XDG_DESKTOP_DIR", &["desktop", "επιφάνεια εργασίας"]),
+        ("XDG_DOWNLOAD_DIR", &["downloads", "λήψεις"]),
+        ("XDG_DOCUMENTS_DIR", &["documents", "έγγραφα"]),
+        ("XDG_MUSIC_DIR", &["music", "μουσική"]),
+        ("XDG_PICTURES_DIR", &["pictures", "photos", "εικόνες", "φωτογραφίες"]),
+        ("XDG_VIDEOS_DIR", &["videos", "βίντεο"]),
+    ];
+    let wanted = plain(name.trim());
+    let wanted = wanted.strip_suffix(" folder").unwrap_or(&wanted);
+    let (key, _) = FOLDERS.iter().find(|(_, names)| names.iter().any(|n| plain(n) == wanted))?;
+    let value = dirs.lines().find_map(|l| l.trim().strip_prefix(key)?.strip_prefix('='))?;
+    let inside = value.trim().trim_matches('"').strip_prefix("$HOME/")?;
+    // Turned off, a folder is the home folder itself.
+    (!inside.is_empty()).then(|| home.join(inside))
+}
+
+/// The apps that show folders and pages of Settings, by the ids of their windows.
+const FILES: &str = "com.system76.CosmicFiles";
+const SETTINGS: &str = "com.system76.CosmicSettings";
+
+/// The app opened last (its name, or its windows' id), and when: its window
+/// takes a moment to come.
 fn opening_file() -> Option<PathBuf> {
     Some(PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR")?).join("iliada/opening"))
 }
@@ -904,19 +982,20 @@ fn note_opening(title: &str) {
     }
 }
 
-/// Whether `title` was opened so lately that it may still be starting.
-fn is_opening(file: &std::path::Path, title: &str, now: std::time::SystemTime) -> bool {
+/// Whether the app called `title`, with windows of these ids, was opened so
+/// lately that it may still be starting.
+fn is_opening(file: &std::path::Path, title: &str, ids: &[String], now: std::time::SystemTime) -> bool {
     let lately = std::fs::metadata(file)
         .and_then(|m| m.modified())
         .is_ok_and(|t| now.duration_since(t).unwrap_or_default() < std::time::Duration::from_secs(20));
-    lately && std::fs::read_to_string(file).is_ok_and(|t| t == title)
+    lately && std::fs::read_to_string(file).is_ok_and(|t| t == title || ids.contains(&t))
 }
 
 /// "Open Files" and then "close Files" at once: wait for the window, as it
 /// is not there yet. An app that was not just opened is not waited for.
 pub(crate) async fn wait_while_opening(title: &str, ids: &[String]) {
     let Some(file) = opening_file() else { return };
-    while is_opening(&file, title, std::time::SystemTime::now()) {
+    while is_opening(&file, title, ids, std::time::SystemTime::now()) {
         if !windows_of(ids).await.is_empty() {
             // Once: closed by hand after this, it is simply not open.
             let _ = std::fs::remove_file(&file);
@@ -959,10 +1038,32 @@ async fn windows_of(ids: &[String]) -> Vec<iliada_types::toplevel::Toplevel> {
         .collect()
 }
 
+/// The windows with exactly this title, however it is typed. A page of
+/// Settings counts too ("Printers - Settings"): it is all its window shows,
+/// where a browser's or an editor's title only names the tab in front.
+fn titled(windows: Vec<iliada_types::toplevel::Toplevel>, title: &str) -> Vec<iliada_types::toplevel::Toplevel> {
+    let title = plain(title.trim());
+    windows
+        .into_iter()
+        .filter(|t| !iliada_types::toplevel::is_protected(&t.app_id))
+        .filter(|t| {
+            let page = match t.app_id.as_str() {
+                SETTINGS => t.title.rsplit_once(" - ").map(|(page, _)| page),
+                _ => None,
+            };
+            !title.is_empty() && [Some(t.title.as_str()), page].into_iter().flatten().any(|n| plain(n.trim()) == title)
+        })
+        .collect()
+}
+
 async fn close_app(name: &str) -> Result<Value> {
     let (title, ids) = names_of(name).await;
     wait_while_opening(&title, &ids).await;
-    let windows = windows_of(&ids).await;
+    let mut windows = windows_of(&ids).await;
+    if windows.is_empty() {
+        // By what its title bar says: "Welcome to Iliada".
+        windows = titled(list_windows().await, name);
+    }
     anyhow::ensure!(!windows.is_empty(), "{title} is not open");
     for w in &windows {
         ask_search(json!({ "op": "close_window", "identifier": w.identifier })).await?;
@@ -1486,11 +1587,38 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let file = d.path().join("opening");
         let now = std::time::SystemTime::now();
-        assert!(!is_opening(&file, "Files", now));
+        assert!(!is_opening(&file, "Files", &[], now));
         std::fs::write(&file, "Files").unwrap();
-        assert!(is_opening(&file, "Files", now));
-        assert!(!is_opening(&file, "Terminal", now));
-        assert!(!is_opening(&file, "Files", now + std::time::Duration::from_secs(60)));
+        assert!(is_opening(&file, "Files", &[], now));
+        assert!(!is_opening(&file, "Terminal", &[], now));
+        assert!(!is_opening(&file, "Files", &[], now + std::time::Duration::from_secs(60)));
+        // "Open Downloads" opens Files, whatever that is called here.
+        std::fs::write(&file, FILES).unwrap();
+        assert!(is_opening(&file, "Αρχεία", &["Αρχεία".into(), FILES.into()], now));
+        assert!(!is_opening(&file, "Terminal", &["com.system76.CosmicTerm".into()], now));
+    }
+
+    #[test]
+    fn home_folders_go_by_both_names() {
+        let home = std::path::Path::new("/home/me");
+        let greek = "# made by xdg-user-dirs\nXDG_DOWNLOAD_DIR=\"$HOME/Λήψεις\"\nXDG_MUSIC_DIR=\"$HOME/\"\n";
+        for said in ["downloads", "Downloads folder", "ληψεις"] {
+            assert_eq!(folder_called(said, greek, home), Some(home.join("Λήψεις")), "{said}");
+        }
+        assert_eq!(folder_called("music", greek, home), None, "turned off");
+        assert_eq!(folder_called("garage", greek, home), None);
+    }
+
+    #[test]
+    fn trash_and_applications_are_places() {
+        assert_eq!(place("Trash").unwrap().0, ["cosmic-files", "--trash"]);
+        assert_eq!(place("απορριμματα").unwrap().1, FILES);
+        assert_eq!(place("applications").unwrap().0, ["cosmic-app-library"]);
+        assert!(place("Trash Bandit").is_none());
+        assert_eq!(
+            (capital("trash"), capital("εφαρμογές"), capital("")),
+            ("Trash".into(), "Εφαρμογές".into(), String::new())
+        );
     }
 
     #[test]
@@ -1723,7 +1851,33 @@ mod tests {
         assert_eq!(called(&greek, "ρυθμισεις οθονες", &both).unwrap()["title"], "Οθόνες");
         // Close to a name is not that name: the model sorts it out.
         assert!(called(&hits, "text", &both).is_none());
+        let wifi = json!([{ "kind": "Setting", "title": "Wi-Fi" }]);
+        for said in ["wifi", "Wi-Fi", "wifi settings"] {
+            assert!(called(&wifi, said, &both).is_some(), "{said}");
+        }
         assert!(called(&hits, "bluetooth", &["App"]).is_none());
+    }
+
+    #[test]
+    fn a_window_is_found_by_its_title() {
+        let window = |title: &str, id: &str| iliada_types::toplevel::Toplevel {
+            title: title.into(),
+            app_id: id.into(),
+            identifier: id.into(),
+        };
+        let open = vec![
+            window("Welcome to Iliada", "org.iliada.Setup"),
+            window("Cats - Firefox", "firefox"),
+            window("Αρχεία", "com.system76.CosmicFiles"),
+            window("Printers - Settings", "com.system76.CosmicSettings"),
+        ];
+        let found =
+            |said: &str| -> Vec<String> { titled(open.clone(), said).into_iter().map(|w| w.identifier).collect() };
+        assert_eq!(found("welcome to iliada"), ["org.iliada.Setup"]);
+        assert_eq!(found("αρχεια"), ["com.system76.CosmicFiles"]);
+        assert_eq!(found("printers"), ["com.system76.CosmicSettings"]);
+        // Part of another title is only the tab in front: the rest would close with it.
+        assert!(found("Cats").is_empty() && found("").is_empty());
     }
 
     #[test]

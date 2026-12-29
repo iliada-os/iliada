@@ -225,7 +225,7 @@ fn media_from(line: &str) -> Option<Value> {
     Some(v)
 }
 
-async fn battery() -> Option<Value> {
+pub(crate) async fn battery() -> Option<Value> {
     let read = |p: std::path::PathBuf| std::fs::read_to_string(p).map(|s| s.trim().to_owned()).unwrap_or_default();
     battery_from(std::fs::read_dir("/sys/class/power_supply").ok()?.flatten().map(|d| {
         let d = d.path();

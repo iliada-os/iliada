@@ -1,0 +1,51 @@
+diff --git a/i18n/el/cosmic_files.ftl b/i18n/el/cosmic_files.ftl
+index 7bfd244..ffe406b 100644
+--- a/i18n/el/cosmic_files.ftl
++++ b/i18n/el/cosmic_files.ftl
+@@ -1,6 +1,7 @@
+ empty-folder = Άδειος φάκελος
+ no-results = Δεν βρέθηκαν αποτελέσματα
+ trash = Απορρίμματα
++trash-is-empty = Τα Απορρίμματα είναι άδεια
+ recents = Πρόσφατα
+ cosmic-files = Αρχεία COSMIC
+ empty-folder-hidden = Άδειος φάκελος (περιέχει κρυφά στοιχεία)
+diff --git a/i18n/en/cosmic_files.ftl b/i18n/en/cosmic_files.ftl
+index fbf2e50..4e837c1 100644
+--- a/i18n/en/cosmic_files.ftl
++++ b/i18n/en/cosmic_files.ftl
+@@ -9,6 +9,7 @@ home = Home
+ networks = Networks
+ notification-in-progress = File operations are in progress
+ trash = Trash
++trash-is-empty = Trash is empty
+ recents = Recents
+ undo = Undo
+ today = Today
+diff --git a/src/tab.rs b/src/tab.rs
+index ccc1aed..2cc1ed8 100644
+--- a/src/tab.rs
++++ b/src/tab.rs
+@@ -5710,11 +5710,17 @@ impl Tab {
+         mouse_area::MouseArea::new(widget::column::with_children([widget::container(
+             match self.mode {
+                 Mode::App | Mode::Dialog(_) => widget::column::with_children([
+-                    widget::icon::from_name("folder-symbolic")
+-                        .size(64)
+-                        .icon()
+-                        .into(),
+-                    widget::text::body(if has_hidden {
++                    widget::icon::from_name(if matches!(self.location, Location::Trash) {
++                        "user-trash-symbolic"
++                    } else {
++                        "folder-symbolic"
++                    })
++                    .size(64)
++                    .icon()
++                    .into(),
++                    widget::text::body(if matches!(self.location, Location::Trash) {
++                        fl!("trash-is-empty")
++                    } else if has_hidden {
+                         fl!("empty-folder-hidden")
+                     } else if matches!(self.location, Location::Search(..)) {
+                         fl!("no-results")

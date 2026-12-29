@@ -18,9 +18,12 @@ const PLAYING: &str = "look_what_plays";
 const SETTING: &str = "change_setting";
 const SPACE: &str = "look_at_space";
 const FIND: &str = "find_file";
+const BATTERY: &str = "look_at_battery";
+const SUM: &str = "work_out";
+const STOP_TIMER: &str = "stop_timer";
 
 pub fn is_one(tool: &str) -> bool {
-    [CLOCK, CALENDAR, CONTACT, REMIND, PLAY, PLAYING, SETTING, SPACE, FIND].contains(&tool)
+    [CLOCK, CALENDAR, CONTACT, REMIND, PLAY, PLAYING, SETTING, SPACE, FIND, BATTERY, SUM, STOP_TIMER].contains(&tool)
 }
 
 pub fn describe(tool: &str) -> Option<&'static str> {
@@ -34,6 +37,9 @@ pub fn describe(tool: &str) -> Option<&'static str> {
         SETTING => Some("Change it in Settings"),
         SPACE => Some("Look how much space is left"),
         FIND => Some("Look in your files"),
+        BATTERY => Some("Look at the battery"),
+        SUM => Some("Work it out"),
+        STOP_TIMER => Some("Stop the timer"),
         _ => None,
     }
 }
@@ -175,7 +181,16 @@ fn contact(text: &str) -> Option<(String, &'static str)> {
 /// "17:00", "5 pm", "9.30 am" → "17:00". A bare "5" could be either half of
 /// the day: that is for the model to ask.
 fn hour(text: &str) -> Option<String> {
-    let low = text.trim().to_lowercase().replace('.', ":");
+    // "9 in the morning"
+    let part = [
+        ("in the morning", " am"),
+        ("in the afternoon", " pm"),
+        ("in the evening", " pm"),
+        ("το πρωί", " am"),
+        ("το απόγευμα", " pm"),
+    ];
+    let said = part.iter().find_map(|(said, half)| Some(format!("{}{half}", before(text.trim(), said)?)));
+    let low = said.as_deref().unwrap_or(text).trim().to_lowercase().replace('.', ":");
     let half = [("am", 0), ("a:m", 0), ("π:μ", 0), ("πμ", 0), ("pm", 12), ("p:m", 12), ("μ:μ", 12), ("μμ", 12)]
         .iter()
         .find_map(|(e, more)| Some((low.trim_end_matches(':').strip_suffix(e)?.trim(), *more)));
@@ -192,6 +207,16 @@ fn hour(text: &str) -> Option<String> {
         more => h % 12 + more,
     };
     (h < 24 && m < 60).then(|| format!("{h:02}:{m:02}"))
+}
+
+/// "tomorrow at 9": nobody means 21:00, nor 2:00 with "on Friday at 2". At 6
+/// and 7 either is likely. The answer says which it was.
+fn likely_hour(text: &str) -> Option<String> {
+    match text.trim().parse::<u32>().ok()? {
+        h @ 8..=12 => Some(format!("{h:02}:00")),
+        h @ 1..=5 => Some(format!("{}:00", h + 12)),
+        _ => None,
+    }
 }
 
 /// When, as the calendar reads it: "in 20 minutes", "tomorrow at 9:00".
@@ -222,7 +247,9 @@ fn moment(text: &str) -> Option<String> {
     // "tomorrow at 9:00", "την Τρίτη στις 9:00"
     text.char_indices().filter(|(_, c)| *c == ' ').find_map(|(i, _)| {
         let day = day(&text[..i]).filter(|_| !is(&text[..i], &["on"]))?;
-        Some(format!("{day} {}", at(&text[i + 1..])?))
+        let time = &text[i + 1..];
+        let likely = || likely_hour(first(time, &["at", "στις", "στη"])?).filter(|_| day != "today");
+        Some(format!("{day} {}", at(time).or_else(likely)?))
     })
 }
 
@@ -338,6 +365,77 @@ const SPACE_LEFT: [&str; 20] = [
     "πόσος χώρος έμεινε",
     "πόσο χώρο έχω",
     "πόσος ελεύθερος χώρος υπάρχει",
+];
+
+/// "what is 15 percent of 80", "5 miles in km", "12 * 3", as the calculator
+/// in Search takes them.
+fn to_work_out(text: &str) -> Option<String> {
+    const ASKS: [&str; 10] = [
+        "calculate",
+        "work out",
+        "what is",
+        "what's",
+        "how much is",
+        "convert",
+        "υπολόγισε",
+        "πόσο κάνει",
+        "πόσο είναι",
+        "μετάτρεψε",
+    ];
+    const WORDS: [(&str, &str); 17] = [
+        (" percent of ", "% of "),
+        (" τοις εκατό του ", "% of "),
+        ("% του ", "% of "),
+        (" multiplied by ", " * "),
+        (" times ", " * "),
+        (" επί ", " * "),
+        (" x ", " * "),
+        ("×", "*"),
+        (" divided by ", " / "),
+        (" διά ", " / "),
+        ("÷", "/"),
+        (" plus ", " + "),
+        (" συν ", " + "),
+        (" minus ", " - "),
+        (" μείον ", " - "),
+        (" σε ", " in "),
+        ("−", "-"),
+    ];
+    let mut sum = first(text, &ASKS).unwrap_or(text).trim().to_lowercase();
+    for (said, sign) in WORDS {
+        sum = sum.replace(said, sign);
+    }
+    if !sum.starts_with(|c: char| c.is_ascii_digit() || matches!(c, '(' | '-' | '.')) {
+        return None;
+    }
+    let bare = sum.replace("% of ", "*");
+    let sums = bare.chars().all(|c| c.is_ascii_digit() || " .,+-*/^()%".contains(c))
+        && (bare.contains(['+', '*', '/', '^']) || bare.contains(" - "));
+    // A number, its unit, "in" or "to", and the other unit.
+    let words: Vec<&str> = sum.split_whitespace().collect();
+    let number = words[0].chars().all(|c| c.is_ascii_digit() || matches!(c, '.' | ','));
+    let to = words.iter().position(|w| matches!(*w, "in" | "to"));
+    let converts = number && to.is_some_and(|i| (2..=3).contains(&i) && (1..=2).contains(&(words.len() - i - 1)));
+    (sums || converts).then_some(sum)
+}
+
+const BATTERY_LEFT: [&str; 16] = [
+    "battery",
+    "battery level",
+    "battery status",
+    "battery percentage",
+    "how much battery is left",
+    "how much battery do i have",
+    "how much battery do i have left",
+    "how is the battery",
+    "how's the battery",
+    "what's my battery",
+    "what's the battery level",
+    "is it charging",
+    "μπαταρία",
+    "πόση μπαταρία έχω",
+    "πόση μπαταρία μένει",
+    "πόση μπαταρία έμεινε",
 ];
 
 /// "find my letter", "where is the file budget": part of a file's name.
@@ -479,6 +577,17 @@ pub fn parse(text: &str) -> Option<Quick> {
     if is(text, &SPACE_LEFT) {
         return quick(SPACE, json!({}));
     }
+    if is(text, &BATTERY_LEFT) {
+        return quick(BATTERY, json!({}));
+    }
+    let timer = first(text, &["stop", "cancel", "end", "turn off", "σταμάτα", "σταμάτησε", "ακύρωσε"]);
+    if timer.is_some_and(|t| is(t, &["the timer", "timer", "my timer", "το χρονόμετρο", "χρονόμετρο"]))
+    {
+        return quick(STOP_TIMER, json!({}));
+    }
+    if let Some(sum) = to_work_out(text) {
+        return quick(SUM, json!({ "sum": sum }));
+    }
     if let Some(what) = to_find(text) {
         return quick(FIND, json!({ "what": what }));
     }
@@ -503,6 +612,14 @@ pub async fn run(tool: &str, input: &Value) -> Result<String> {
             let home = std::path::PathBuf::from(std::env::var_os("HOME").context("HOME is not set")?);
             Ok(tokio::task::spawn_blocking(move || crate::space::left(&home)).await??.to_string())
         }
+        STOP_TIMER => ask("org.iliada.Calendar", &["calendar", "json-stop-timer"]).await,
+        SUM => {
+            let hits = crate::tools::search_hits(&of("sum")).await?;
+            let answer = hits.as_array().into_iter().flatten().find(|h| h["kind"] == "Answer");
+            let answer = answer.and_then(|h| h["title"].as_str()).context("that is not something to work out")?;
+            Ok(json!(answer.trim_start_matches("= ")).to_string())
+        }
+        BATTERY => Ok(crate::desktop::battery().await.unwrap_or_default().to_string()),
         FIND => {
             let what = of("what");
             let said = ask("com.system76.CosmicFiles", &["files", "find", "--", &what]).await?;
@@ -573,6 +690,18 @@ fn space(el: bool, left: &Value) -> String {
     }
 }
 
+fn battery(el: bool, now: &Value) -> String {
+    let charging = now["charging"] == true;
+    match (now["percent"].as_u64(), el) {
+        (None, false) => "This computer has no battery.".into(),
+        (None, true) => "Αυτός ο υπολογιστής δεν έχει μπαταρία.".into(),
+        (Some(100), false) if charging => "The battery is full.".into(),
+        (Some(100), true) if charging => "Η μπαταρία είναι γεμάτη.".into(),
+        (Some(p), false) => format!("The battery is at {p}%{}.", if charging { " and charging" } else { "" }),
+        (Some(p), true) => format!("Η μπαταρία είναι στο {p}%{}.", if charging { " και φορτίζει" } else { "" }),
+    }
+}
+
 /// Of the people found, what was asked: `[name, kind, value]` each.
 fn known(found: &Value, what: &str) -> Vec<Value> {
     let mut out = Vec::new();
@@ -629,7 +758,33 @@ fn clock(el: bool, now: &str) -> Option<String> {
     Some(if el { format!("Είναι {time}, {date}.") } else { format!("It is {time} on {date}.") })
 }
 
+/// "Timer: the eggs" → "the eggs", "Timer" → "".
+fn timer_for(title: &str) -> Option<&str> {
+    let rest = ["Timer", "Χρονόμετρο"].iter().find_map(|t| title.strip_prefix(t))?;
+    if rest.is_empty() { Some(rest) } else { rest.strip_prefix(": ") }
+}
+
+fn timer_stopped(el: bool, stopped: &Value) -> String {
+    let of = |k: &str| stopped[k].as_str().unwrap_or_default();
+    let what = timer_for(of("title")).filter(|w| !w.is_empty()).map(|w| format!(" ({w})")).unwrap_or_default();
+    let hour = of("at").rsplit(' ').next().unwrap_or_default();
+    match (stopped.is_null(), el) {
+        (true, false) => "No timer is set.".into(),
+        (true, true) => "Δεν υπάρχει χρονόμετρο.".into(),
+        (_, false) => format!("The timer for {hour}{what} is stopped."),
+        (_, true) => format!("Το χρονόμετρο για τις {hour}{what} σταμάτησε."),
+    }
+}
+
 fn will_remind(el: bool, title: &str, at: &str) -> String {
+    if let (Some(what), Some((time, _))) = (timer_for(title), in_words(el, at)) {
+        let what = if what.is_empty() { String::new() } else { format!(" ({what})") };
+        return if el {
+            format!("Το χρονόμετρο{what} θα χτυπήσει στις {time}.")
+        } else {
+            format!("The timer{what} rings at {time}.")
+        };
+    }
     match in_words(el, at) {
         Some((time, date)) if el => format!("Θα σας το θυμίσω στις {time}, {date}: {title}."),
         Some((time, date)) => format!("I will remind you at {time} on {date}: {title}."),
@@ -722,6 +877,10 @@ pub fn answer(el: bool, q: &Quick, result: &Value) -> String {
         SETTING if el => "Έγινε.".into(),
         SETTING => result.as_str().unwrap_or_default().into(),
         SPACE => space(el, result),
+        BATTERY => battery(el, result),
+        STOP_TIMER => timer_stopped(el, result),
+        SUM if el => format!("Κάνει {}.", result.as_str().unwrap_or_default()),
+        SUM => format!("That is {}.", result.as_str().unwrap_or_default()),
         FIND => found(el, list),
         CALENDAR => agenda(el, q.input["day"].as_str().unwrap_or_default(), list),
         _ => {
@@ -782,6 +941,10 @@ mod tests {
             ("remind me to pay the rent on friday", "Pay the rent", "friday"),
             ("remind me in an hour about the laundry", "The laundry", "in 1 hours"),
             ("remind me to be at the bank at 12 am", "Be at the bank", "00:00"),
+            ("remind me to call mum tomorrow at 9", "Call mum", "tomorrow 09:00"),
+            ("remind me on friday at 2 to see the dentist", "See the dentist", "friday 14:00"),
+            ("remind me to call mum tomorrow at 7 in the evening", "Call mum", "tomorrow 19:00"),
+            ("θύμισέ μου να πάρω ψωμί αύριο στις 9 το πρωι", "Πάρω ψωμί", "tomorrow 09:00"),
             ("θύμισέ μου σε 10 λεπτά να κλείσω το φούρνο", "Κλείσω το φούρνο", "in 10 minutes"),
             ("θύμισέ μου να πάρω τη Μαρία αύριο στις 18:00", "Πάρω τη Μαρία", "tomorrow 18:00"),
         ] {
@@ -810,10 +973,20 @@ mod tests {
         ] {
             assert_eq!(asked(said), Some((REMIND, json!({ "what": what, "when": when }))), "{said}");
         }
-        for said in ["set a timer", "set a timer for 5 seconds", "timer", "set a timer for 0 minutes", "stop the timer"]
-        {
+        for said in ["set a timer", "set a timer for 5 seconds", "timer", "set a timer for 0 minutes"] {
             assert!(asked(said).is_none(), "{said}");
         }
+        for said in ["stop the timer", "Cancel my timer", "σταμάτα το χρονομετρο"] {
+            assert_eq!(asked(said), Some((STOP_TIMER, json!({}))), "{said}");
+        }
+        let at = "Monday 2026-12-28 17:00";
+        assert_eq!(will_remind(false, "Timer", at), "The timer rings at 17:00.");
+        assert_eq!(will_remind(false, "Timer: the eggs", at), "The timer (the eggs) rings at 17:00.");
+        assert_eq!(will_remind(true, "Χρονόμετρο", at), "Το χρονόμετρο θα χτυπήσει στις 17:00.");
+        assert_eq!(timer_stopped(false, &Value::Null), "No timer is set.");
+        assert_eq!(timer_stopped(true, &Value::Null), "Δεν υπάρχει χρονόμετρο.");
+        let eggs = json!({ "title": "Timer: the eggs", "at": at });
+        assert_eq!(timer_stopped(false, &eggs), "The timer for 17:00 (the eggs) is stopped.");
     }
 
     #[test]
@@ -899,6 +1072,44 @@ mod tests {
         }
         assert_eq!(space(false, &json!({ "free_gb": 113.4, "total_gb": 255.9 })), "113 GB of 256 GB are free.");
         assert_eq!(space(true, &json!({ "free_gb": 2.4, "total_gb": 64.0 })), "Μένουν 2,4 GB ελεύθερα από 64 GB.");
+    }
+
+    #[test]
+    fn sums_are_understood() {
+        for (said, sum) in [
+            ("What is 15 percent of 80?", "15% of 80"),
+            ("calculate 15 * 3", "15 * 3"),
+            ("12 times 3", "12 * 3"),
+            ("πόσο κάνει 12 επί 3;", "12 * 3"),
+            ("(2+3)*4", "(2+3)*4"),
+            ("convert 5 miles to km", "5 miles to km"),
+            ("what's 100 usd in eur?", "100 usd in eur"),
+        ] {
+            assert_eq!(asked(said), Some((SUM, json!({ "sum": sum }))), "{said}");
+        }
+        for said in [
+            "what is 42",
+            "what is 5 in roman numerals",
+            "210-1234567",
+            "40%",
+            "what is love",
+            "3 ways to learn to cook rice",
+        ] {
+            assert_eq!(asked(said), None, "{said}");
+        }
+    }
+
+    #[test]
+    fn questions_about_the_battery_are_understood() {
+        for said in ["How much battery is left?", "battery", "πόση μπαταρια μένει;"] {
+            assert_eq!(asked(said), Some((BATTERY, json!({}))), "{said}");
+        }
+        assert_eq!(asked("how much battery does the new phone have?"), None);
+        let at = |p: u64, charging: bool| json!({ "percent": p, "charging": charging });
+        assert_eq!(battery(false, &at(81, false)), "The battery is at 81%.");
+        assert_eq!(battery(true, &at(81, true)), "Η μπαταρία είναι στο 81% και φορτίζει.");
+        assert_eq!(battery(false, &at(100, true)), "The battery is full.");
+        assert_eq!(battery(false, &Value::Null), "This computer has no battery.");
     }
 
     #[test]
