@@ -778,8 +778,14 @@ mod tests {
     #[test]
     fn everyday_words_find_what_the_computer_does() {
         let e = engine();
-        for (typed, first) in [("trash", "Trash"), ("recycle", "Trash"), ("print", "Services"), ("printer", "Services")]
-        {
+        for (typed, first) in [
+            ("trash", "Trash"),
+            ("recycle", "Trash"),
+            ("print", "Printers"),
+            ("printer", "Printers"),
+            ("printers", "Printers"),
+            ("εκτυπωτής", "Printers"),
+        ] {
             assert_eq!(titles(&e, typed, false)[0], first, "{typed}");
         }
         assert_eq!(titles(&e, "screenshot", false)[0], "Take a Screenshot");

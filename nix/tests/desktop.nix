@@ -142,6 +142,19 @@
         assert running("^(/[^ ]*/)?iliada-contacts") == 1, "Tab and Enter closed Contacts"
         stop("^(/[^ ]*/)?iliada-contacts")
 
+    with subtest("printers are in Settings, and the person can change them"):
+        machine.succeed("grep -qx NoDisplay=true /run/current-system/sw/share/applications/cups.desktop")
+        # What the page runs, without a password.
+        session("lpadmin -p Test_Printer -D 'Test Printer' -v file:/dev/null -E </dev/null")
+        session("lpadmin -d Test_Printer </dev/null")
+        session("LC_ALL=C.UTF-8 lpstat -l -p | grep -q 'Description: Test Printer'")
+        session("setsid cosmic-settings iliada printers >/tmp/printers.log 2>&1 &")
+        wait_running("^(/[^ ]*/)?cosmic-settings iliada printers", 120)
+        machine.sleep(10)
+        assert running("^(/[^ ]*/)?cosmic-settings iliada printers") == 1, "the Printers page closed"
+        stop("^(/[^ ]*/)?cosmic-settings iliada printers")
+        session("lpadmin -x Test_Printer </dev/null")
+
     with subtest("what is typed as Homer opens reaches him"):
         dark = "/home/iliada/.config/cosmic/com.system76.CosmicTheme.Mode/v1/is_dark"
         session("setsid iliada-assistant-app >/tmp/homer.log 2>&1 &")

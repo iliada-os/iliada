@@ -659,3 +659,33 @@ developer-services = Εμφάνιση υπηρεσιών για προγραμμ
 developer-services-desc = Διακομιστής ιστού, βάσεις δεδομένων, Docker και απομακρυσμένη σύνδεση.
 setup-light = Φωτεινό
 setup-dark = Σκούρο
+page-printers = Εκτυπωτές
+page-printers-desc = Προσθέστε εκτυπωτή και δείτε τι περιμένει να εκτυπωθεί
+printers-mine = Οι εκτυπωτές σας
+printers-none = Κανένας εκτυπωτής ακόμη
+printers-none-desc = Πολλοί εκτυπωτές του δικτύου σας προστίθενται μόνοι τους. Οι υπόλοιποι εμφανίζονται παρακάτω.
+printers-ready = Έτοιμος
+printers-printing = Εκτυπώνει
+printers-paused = Σε παύση
+printers-default = Προεπιλεγμένος
+printers-waiting = { $count ->
+    [one] 1 έγγραφο σε αναμονή
+   *[other] { $count } έγγραφα σε αναμονή
+}
+printers-resume = Συνέχεια
+printers-cancel = Ακύρωση εκτύπωσης
+printers-make-default = Ορισμός ως προεπιλογή
+printers-remove = Αφαίρεση
+printers-near = Κοντά
+printers-looking = Αναζήτηση εκτυπωτών…
+printers-near-none = Δεν βρέθηκαν άλλοι εκτυπωτές
+printers-near-none-desc = Ανοίξτε τον εκτυπωτή και συνδέστε τον με καλώδιο ή στο ίδιο δίκτυο με αυτόν τον υπολογιστή.
+printers-look-again = Νέα αναζήτηση
+printers-not-added = Δεν έχει προστεθεί
+printers-add = Προσθήκη
+printers-adding = Προσθήκη…
+printers-off = Η εκτύπωση είναι απενεργοποιημένη. Ενεργοποιήστε την στις Υπηρεσίες.
+printers-admin = Μόνο ένας διαχειριστής αυτού του υπολογιστή μπορεί να αλλάξει τους εκτυπωτές.
+printers-no-answer = Ο εκτυπωτής δεν απαντά. Δείτε αν είναι ανοιχτός και δοκιμάστε ξανά.
+printers-no-driver = Το Iliada δεν έχει ακόμη πρόγραμμα οδήγησης για το { $name }.
+printers-failed = Δεν έγινε: { $error }

@@ -821,6 +821,9 @@ in
         ${lib.concatMapStrings ({ pkg, id, name, el, about, aboutEl }: ''
           rename ${pkg}/share/applications/${id}.desktop "${name}" "${el}" "${about}" "${aboutEl}"
         '') renamedApps}
+        # "Manage Printing" opens the web page of CUPS: Settings has a page
+        # for printers.
+        printf '[Desktop Entry]\nType=Application\nName=Manage Printing\nExec=true\nNoDisplay=true\n' > $apps/cups.desktop
         # Settings opens once (the dock then offers no New Window).
         settings=$apps/com.system76.CosmicSettings.desktop
         if [ -f "$settings" ] && ! grep -q '^SingleMainWindow=' "$settings"; then

@@ -292,9 +292,6 @@ they belong; keep each one short enough to act on.
 - Chrome's icon looks bigger than the others in the dock: it fills its
   whole square, the others have a margin.
 
-- Printers: "Manage Printing" in Applications opens the web page of CUPS in a
-  browser, which is not for everyone. Settings needs a page for them: the
-  printers found, the default one, and what is waiting to print.
 - Renaming the computer: COSMIC's own field did nothing on Iliada and is
   gone. Add one to Settings, About that changes Iliada's configuration.
 

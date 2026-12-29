@@ -143,6 +143,12 @@ pub const PAGES: &[Page] = &[
         args: &["iliada", "phone"],
     },
     Page {
+        title: "Printers",
+        words: "printer printers printing print cups",
+        icon: "printer-symbolic",
+        args: &["iliada", "printers"],
+    },
+    Page {
         title: "Notifications",
         words: "notifications do not disturb banners alerts",
         icon: "preferences-system-notifications-symbolic",
@@ -440,6 +446,7 @@ fn greek_page(title: &str) -> (&'static str, &'static str) {
         "Startup Apps" => ("Εφαρμογές εκκίνησης", "εκκίνηση σύνδεση αυτόματη"),
         "Accessibility" => ("Προσβασιμότητα", "προσβασιμότητα μεγέθυνση ανάγνωση αντίθεση"),
         "Style" => ("Στυλ", "στυλ εμφάνιση mac κλασικό dock"),
+        "Printers" => ("Εκτυπωτές", "εκτυπωτής εκτυπωτές εκτύπωση εκτυπώσεις"),
         "Phone" => ("Τηλέφωνο", "τηλέφωνο android iphone σύζευξη πρόχειρο"),
         "Notifications" => ("Ειδοποιήσεις", "ειδοποιήσεις μην ενοχλείτε"),
         "Language" => ("Γλώσσα", "γλώσσα ελληνικά αγγλικά μετάφραση"),
