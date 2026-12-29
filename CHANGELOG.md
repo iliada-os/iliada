@@ -51,6 +51,8 @@
 - Two things asked of one app at the same moment are done one after the
   other. One of them failed.
 - Calendar follows the 24 hour clock at once, without opening it again.
+- Workspaces no longer crashes now and then when it is opened and closed
+  quickly. Document Reader had the same fault.
 
 ## 0.2.21 (2026-12-28)
 
