@@ -6,6 +6,7 @@ name = "Media Player"
 [[intent]]
 name = "play"
 title = "Play music or a video"
+title_el = "Αναπαραγωγή μουσικής ή βίντεο"
 description = "Finds a song or a video of the person's own by its name, singer or album, and starts it. For what is not on this computer, use the web."
 run = ["iliada-control", "library", "play", "--", "{what}"]
 wait = true

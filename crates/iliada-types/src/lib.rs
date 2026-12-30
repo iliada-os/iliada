@@ -10,6 +10,7 @@ mod app_id;
 mod capability;
 pub mod cosmic;
 pub mod hours;
+pub mod lang;
 pub mod text;
 pub mod toplevel;
 pub mod web;

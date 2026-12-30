@@ -7,6 +7,8 @@
 //! with a one-time token.
 
 use anyhow::{Context, Result};
+use iliada_types::lang::either;
+use iliada_types::say;
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
@@ -175,23 +177,33 @@ fn s<'a>(v: &'a Value, k: &str) -> &'a str {
 /// How a control action reads in Activity and in progress lines.
 pub fn describe(name: &str, input: &Value) -> String {
     let own = |k: &str| s(input, k).contains(':') || !["", "homer"].contains(&s(input, "browser"));
-    let place = if name.starts_with("browser_") && own("tab") { "your browser" } else { "Homer's Chrome" };
+    let place = if name.starts_with("browser_") && own("tab") {
+        either("your browser", "πρόγραμμα περιήγησής σας")
+    } else {
+        either("Homer's Chrome", "Chrome του Ομήρου")
+    };
     match name {
         "act_ui" => match s(input, "action") {
-            "set_text" => format!("Type into an app: {}", s(input, "text")),
-            a => format!("{} an element of an app ({})", capitalise(a), s(input, "id")),
+            "set_text" => say!("Type into an app: {}", "Πληκτρολόγηση σε εφαρμογή: {}", s(input, "text")),
+            "press" => say!("Press an element of an app ({})", "Πάτημα στοιχείου εφαρμογής ({})", s(input, "id")),
+            "select" => say!("Select an element of an app ({})", "Επιλογή στοιχείου εφαρμογής ({})", s(input, "id")),
+            a => say!("{} an element of an app ({})", "{}: στοιχείο εφαρμογής ({})", capitalise(a), s(input, "id")),
         },
-        "click" => format!("Click {}", s(input, "target")),
-        "type_text" => format!("Type: {}", s(input, "text")),
-        "key_combo" => format!("Press {}", s(input, "keys")),
-        "scroll" => "Scroll".into(),
-        "browser_open" => format!("Open {} in {place}", s(input, "url")),
-        "browser_navigate" => format!("Go to {} in {place}", s(input, "url")),
-        "browser_click" => format!("Click on a page in {place} (element {})", s(input, "element")),
-        "browser_fill" => format!("Fill in a field in {place}: {}", s(input, "text")),
-        "browser_type" => format!("Type in {place}: {}", s(input, "text")),
-        "browser_key" => format!("Press {} in {place}", s(input, "keys")),
-        "browser_close" => format!("Close a tab in {place}"),
+        "click" => say!("Click {}", "Κλικ: {}", s(input, "target")),
+        "type_text" => say!("Type: {}", "Πληκτρολόγηση: {}", s(input, "text")),
+        "key_combo" => say!("Press {}", "Πάτημα: {}", s(input, "keys")),
+        "scroll" => either("Scroll", "Κύλιση").into(),
+        "browser_open" => say!("Open {} in {place}", "Άνοιγμα {} στο {place}", s(input, "url")),
+        "browser_navigate" => say!("Go to {} in {place}", "Μετάβαση στο {} στο {place}", s(input, "url")),
+        "browser_click" => say!(
+            "Click on a page in {place} (element {})",
+            "Κλικ σε σελίδα στο {place} (στοιχείο {})",
+            s(input, "element")
+        ),
+        "browser_fill" => say!("Fill in a field in {place}: {}", "Συμπλήρωση πεδίου στο {place}: {}", s(input, "text")),
+        "browser_type" => say!("Type in {place}: {}", "Πληκτρολόγηση στο {place}: {}", s(input, "text")),
+        "browser_key" => say!("Press {} in {place}", "Πάτημα {} στο {place}", s(input, "keys")),
+        "browser_close" => say!("Close a tab in {place}", "Κλείσιμο καρτέλας στο {place}"),
         other => other.to_owned(),
     }
 }

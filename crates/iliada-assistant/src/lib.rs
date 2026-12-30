@@ -30,6 +30,8 @@ use anyhow::{Context, Result};
 use async_trait::async_trait;
 use iliada_store::{Store, StoreConfig};
 use iliada_system::protocol::{AssistantMode, AssistantSettings};
+use iliada_types::lang::either;
+use iliada_types::say;
 use serde_json::{Value, json};
 
 /// Tool calls per request before the assistant stops and reports.
@@ -721,12 +723,19 @@ impl Assistant {
             results.extend(self.language.map(|l| note(&json!({ "language": l }))));
             self.messages.push(json!({ "role": "user", "content": results }));
             if stopped {
-                let answer = "Stopped. I've let go of your apps; tell me if you want me to carry on.";
+                let answer = either(
+                    "Stopped. I've let go of your apps; tell me if you want me to carry on.",
+                    "Σταμάτησα. Άφησα τις εφαρμογές σας· πείτε μου αν θέλετε να συνεχίσω.",
+                );
                 self.messages.push(json!({ "role": "assistant", "content": [{ "type": "text", "text": answer }] }));
                 return Ok(answer.into());
             }
         }
-        Ok("I stopped because this was taking too many steps. Tell me what to do next.".into())
+        Ok(either(
+            "I stopped because this was taking too many steps. Tell me what to do next.",
+            "Σταμάτησα γιατί χρειάζονταν πάρα πολλά βήματα. Πείτε μου τι να κάνω στη συνέχεια.",
+        )
+        .into())
     }
     fn audit(&self, name: &str, input: &Value, outcome: &str) {
         audit(self.log.as_deref(), &self.api.model, self.mode, self.conversation.as_deref(), name, input, outcome);
@@ -794,7 +803,7 @@ impl Assistant {
                 }
                 control::Answer::Stopped => {
                     self.audit(name, &input, "stopped");
-                    ui.progress("Homer stopped");
+                    ui.progress(either("Homer stopped", "Ο Όμηρος σταμάτησε"));
                     return (json!("stopped by the person"), false, true);
                 }
                 control::Answer::Failed(e) => {
@@ -971,7 +980,10 @@ pub async fn undo(a: &Activity) -> Result<String> {
         && let Ok(mut c) = history::Conversation::load(id)
     {
         let what = a.action.lines().next().unwrap_or("").to_owned();
-        c.lines.push(history::Line::new(history::LineKind::Note, format!("You undid this from Activity: {what}")));
+        c.lines.push(history::Line::new(
+            history::LineKind::Note,
+            say!("You undid this from Activity: {what}", "Το αναιρέσατε από τη Δραστηριότητα: {what}"),
+        ));
         c.pending.push(format!("I undid \"{what}\" from the Activity page"));
         let _ = c.save();
     }

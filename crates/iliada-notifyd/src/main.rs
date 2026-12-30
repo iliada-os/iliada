@@ -299,7 +299,7 @@ impl Service {
                 Some(b) => {
                     match b
                         .notify(
-                            &app_name,
+                            iliada_notify::lang::app_name(&app_name),
                             replaces_banner,
                             &app_icon,
                             &summary,

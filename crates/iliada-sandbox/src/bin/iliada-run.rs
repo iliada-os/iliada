@@ -117,7 +117,7 @@ fn wants(key: Key) -> String {
         Key::Sound => "play sound".into(),
         // The same words as the capability, which the prompt translates.
         Key::Developer => Capability::Developer.to_string(),
-        other => format!("use your {}", other.label().to_lowercase()),
+        other => iliada_types::lang::with(false, || format!("use your {}", other.label().to_lowercase())),
     }
 }
 
@@ -211,8 +211,9 @@ fn notice(bundle: &Bundle, problems: &[policy::Problem]) {
     if wayland_socket().is_none() {
         return;
     }
-    let text = format!(
+    let text = iliada_types::say!(
         "Your permissions file has a mistake, so {} opens without your folders, camera, microphone, sound or internet until it is fixed. {first} Settings > Privacy can reset it.",
+        "Το αρχείο αδειών σας έχει λάθος, οπότε η εφαρμογή {} ανοίγει χωρίς φακέλους, κάμερα, μικρόφωνο, ήχο ή διαδίκτυο μέχρι να διορθωθεί. {first} Μπορείτε να το επαναφέρετε από τις Ρυθμίσεις > Απόρρητο.",
         bundle.info.name
     );
     let mut cmd = std::process::Command::new("iliada-prompt");

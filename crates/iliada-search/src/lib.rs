@@ -29,6 +29,8 @@
 //! sends a [`Request`] per keystroke over a Unix socket and draws the
 //! [`Hit`]s ([`proto`]).
 
+pub use iliada_types::{lang, say};
+
 pub mod actions;
 pub mod agora;
 pub mod apps;
@@ -235,18 +237,7 @@ pub fn text(en: &'static str, el: &'static str) -> &'static str {
 /// Whether this session is in Greek. Search matches Greek names either way;
 /// it shows them when the language is Greek.
 pub fn greek() -> bool {
-    for key in ["LC_ALL", "LC_MESSAGES", "LANG"] {
-        if let Ok(v) = std::env::var(key) {
-            let v = v.trim();
-            if !v.is_empty() && v != "C" && v != "POSIX" {
-                return v.starts_with("el");
-            }
-        }
-    }
-    std::fs::read_to_string("/etc/locale.conf")
-        .ok()
-        .and_then(|t| t.lines().find_map(|l| l.strip_prefix("LANG=").map(|s| s.trim_matches('"').to_owned())))
-        .is_some_and(|l| l.starts_with("el"))
+    lang::in_greek()
 }
 
 /// `$XDG_RUNTIME_DIR`, where the sockets live.

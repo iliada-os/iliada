@@ -11,6 +11,8 @@ use iliada_bundle::policy::{self, AppFacts, Key, Policy, Rule, SCHEMA, Value as 
 use iliada_store::{Store, StoreConfig};
 use iliada_system::client;
 use iliada_system::protocol::{AssistantMode, Request, Status};
+use iliada_types::lang::{app_name, either};
+use iliada_types::say;
 use iliada_types::text::plain;
 use iliada_types::web::SearchEngine;
 use serde_json::{Value, json};
@@ -367,7 +369,7 @@ pub const MESSAGES: &str = "messages";
 
 /// The kinds of important actions, with what Settings calls them. New
 /// ones (posting, paying, deleting) go here.
-pub const KINDS: [(&str, &str); 1] = [(MESSAGES, "Send messages and emails")];
+pub const KINDS: [(&str, &str, &str); 1] = [(MESSAGES, "Send messages and emails", "Αποστολή μηνυμάτων και email")];
 
 /// An important action: done in the person's name, so shown to them first
 /// even in Auto mode, unless they let it do this kind on its own.
@@ -491,76 +493,107 @@ pub fn describe(name: &str, input: &Value) -> String {
         return text;
     }
     match name {
-        "install_app" => format!("Install {}", s(input, "app")),
-        "remove_app" => format!("Remove {}", s(input, "app")),
+        "install_app" => say!("Install {}", "Εγκατάσταση: {}", app_name(s(input, "app"))),
+        "remove_app" => say!("Remove {}", "Αφαίρεση: {}", app_name(s(input, "app"))),
         // Before 0.2.21 apps had their own "open": still in old conversations.
-        "open_app" => format!("Open {}", s(input, "app")),
-        "open" => format!("Open {}", s(input, "what")),
-        "close_app" => format!("Close {}", s(input, "app")),
-        "web_search" => format!("Search the web for {}", s(input, "query")),
-        "update_apps" => "Update all apps".into(),
-        "add_tools" => format!("Install the command-line tools {}", list(input, "packages").join(", ")),
-        "remove_tools" => format!("Uninstall the command-line tools {}", list(input, "packages").join(", ")),
-        "set_service" => format!(
+        "open_app" => say!("Open {}", "Άνοιγμα: {}", app_name(s(input, "app"))),
+        "open" => say!("Open {}", "Άνοιγμα: {}", app_name(s(input, "what"))),
+        "close_app" => say!("Close {}", "Κλείσιμο: {}", app_name(s(input, "app"))),
+        "web_search" => say!("Search the web for {}", "Αναζήτηση στο διαδίκτυο: {}", s(input, "query")),
+        "update_apps" => either("Update all apps", "Ενημέρωση όλων των εφαρμογών").into(),
+        "add_tools" => say!(
+            "Install the command-line tools {}",
+            "Εγκατάσταση εργαλείων γραμμής εντολών: {}",
+            list(input, "packages").join(", ")
+        ),
+        "remove_tools" => say!(
+            "Uninstall the command-line tools {}",
+            "Αφαίρεση εργαλείων γραμμής εντολών: {}",
+            list(input, "packages").join(", ")
+        ),
+        "set_service" => say!(
             "Turn {} {}",
-            if input["on"].as_bool() == Some(true) { "on" } else { "off" },
+            "{}: {}",
+            if input["on"].as_bool() == Some(true) {
+                either("on", "Ενεργοποίηση")
+            } else {
+                either("off", "Απενεργοποίηση")
+            },
             iliada_system::software::find(s(input, "name")).map(|i| i.name).unwrap_or(s(input, "name"))
         ),
-        "update_iliada" => "Update Iliada".into(),
+        "update_iliada" => either("Update Iliada", "Ενημέρωση της Ιλιάδας").into(),
         "set_appearance" => {
-            format!("Switch to {} appearance", if input["dark"].as_bool() == Some(true) { "dark" } else { "light" })
+            if input["dark"].as_bool() == Some(true) {
+                either("Switch to dark appearance", "Αλλαγή σε σκούρο θέμα").into()
+            } else {
+                either("Switch to light appearance", "Αλλαγή σε ανοιχτό θέμα").into()
+            }
         }
         "set_volume" if input["change"].as_i64().is_some_and(|c| c != 0) => {
             if input["change"].as_i64() > Some(0) {
-                "Turn the volume up".into()
+                either("Turn the volume up", "Αύξηση της έντασης").into()
             } else {
-                "Turn the volume down".into()
+                either("Turn the volume down", "Μείωση της έντασης").into()
             }
         }
         "set_volume" => match (input["percent"].as_u64(), input["muted"].as_bool()) {
-            (Some(p), Some(true)) => format!("Set the volume to {p}% and mute it"),
-            (Some(p), _) => format!("Set the volume to {p}%"),
-            (None, Some(true)) => "Mute the sound".into(),
-            (None, _) => "Unmute the sound".into(),
+            (Some(p), Some(true)) => say!("Set the volume to {p}% and mute it", "Ένταση στο {p}% και σίγαση"),
+            (Some(p), _) => say!("Set the volume to {p}%", "Ένταση στο {p}%"),
+            (None, Some(true)) => either("Mute the sound", "Σίγαση ήχου").into(),
+            (None, _) => either("Unmute the sound", "Επαναφορά ήχου").into(),
         },
-        "open_link" => format!("Open {}", s(input, "url")),
-        "run_command" => format!("Run the command: {}", s(input, "command")),
+        "open_link" => say!("Open {}", "Άνοιγμα: {}", s(input, "url")),
+        "run_command" => say!("Run the command: {}", "Εκτέλεση εντολής: {}", s(input, "command")),
         "allow_on_its_own" => {
-            let what = KINDS.iter().find(|k| k.0 == s(input, "kind")).map_or("Do this", |k| k.1);
+            let what = KINDS
+                .iter()
+                .find(|k| k.0 == s(input, "kind"))
+                .map_or(either("Do this", "Αυτό"), |k| either(k.1, k.2));
             if input["allow"].as_bool() == Some(false) {
-                format!("Ask you first again before: {}", what.to_lowercase())
+                say!("Ask you first again before: {}", "Να ρωτά ξανά πρώτα πριν από: {}", what.to_lowercase())
             } else {
-                format!("{what} without asking you first")
+                say!("{what} without asking you first", "{what} χωρίς να σας ρωτά πρώτα")
             }
         }
         "send_email" => {
             let cc = list(input, "cc");
-            format!(
+            say!(
                 "Send this email to {}{}\nSubject: {}\n\n{}",
+                "Αποστολή αυτού του email προς {}{}\nΘέμα: {}\n\n{}",
                 list(input, "to").join(", "),
-                if cc.is_empty() { String::new() } else { format!(" (copy to {})", cc.join(", ")) },
+                if cc.is_empty() {
+                    String::new()
+                } else {
+                    say!(" (copy to {})", " (κοινοποίηση: {})", cc.join(", "))
+                },
                 s(input, "subject"),
                 s(input, "body")
             )
         }
-        "back_up_now" => "Back up now".into(),
+        "back_up_now" => either("Back up now", "Αντίγραφο ασφαλείας τώρα").into(),
         "set_permission" => describe_permission(input),
         "read_notifications" => match s(input, "app") {
-            "" => "Read your recent notifications".into(),
-            app => format!("Read your recent notifications from {app}"),
+            "" => either("Read your recent notifications", "Ανάγνωση των πρόσφατων ειδοποιήσεων").into(),
+            app => say!("Read your recent notifications from {app}", "Ανάγνωση των πρόσφατων ειδοποιήσεων από: {app}"),
         },
         "clear_notifications" => match s(input, "app") {
-            "" => "Clear all your notifications".into(),
-            app => format!("Clear your notifications from {app}"),
+            "" => either("Clear all your notifications", "Εκκαθάριση όλων των ειδοποιήσεων").into(),
+            app => say!("Clear your notifications from {app}", "Εκκαθάριση ειδοποιήσεων από: {app}"),
         },
         "set_do_not_disturb" => match (input["on"].as_bool(), input["minutes"].as_u64(), s(input, "until")) {
-            (Some(true), _, until) if !until.is_empty() => format!("Turn on Do Not Disturb until {until}"),
-            (Some(true), Some(m), _) if m % 60 == 0 && m >= 60 => {
-                format!("Turn on Do Not Disturb for {} hour{}", m / 60, if m == 60 { "" } else { "s" })
+            (Some(true), _, until) if !until.is_empty() => {
+                say!("Turn on Do Not Disturb until {until}", "Μην ενοχλείτε μέχρι τις {until}")
             }
-            (Some(true), Some(m), _) => format!("Turn on Do Not Disturb for {m} minutes"),
-            (Some(true), None, _) => "Turn on Do Not Disturb".into(),
-            _ => "Turn off Do Not Disturb".into(),
+            (Some(true), Some(m), _) if m % 60 == 0 && m >= 60 => {
+                let hours = match m / 60 {
+                    1 => either("hour", "ώρα"),
+                    _ => either("hours", "ώρες"),
+                };
+                say!("Turn on Do Not Disturb for {} {hours}", "Μην ενοχλείτε για {} {hours}", m / 60)
+            }
+            (Some(true), Some(m), _) => say!("Turn on Do Not Disturb for {m} minutes", "Μην ενοχλείτε για {m} λεπτά"),
+            (Some(true), None, _) => either("Turn on Do Not Disturb", "Ενεργοποίηση του «Μην ενοχλείτε»").into(),
+            _ => either("Turn off Do Not Disturb", "Απενεργοποίηση του «Μην ενοχλείτε»").into(),
         },
         n if crate::control::is_control(n) => crate::control::describe(n, input),
         n if crate::mcp::is_one(n) => crate::mcp::logged(input),
@@ -598,25 +631,63 @@ pub fn prepare(name: &str, input: &Value) -> Value {
 /// "Let GIMP read and change your Pictures folder (now: it can only read it)."
 fn describe_permission(input: &Value) -> String {
     let Ok((a, key, value)) = permission_change(input) else {
-        return format!("Change what {} may use: {} {}", s(input, "app"), s(input, "capability"), s(input, "value"));
+        return say!(
+            "Change what {} may use: {} {}",
+            "Αλλαγή αδειών για {}: {} {}",
+            s(input, "app"),
+            s(input, "capability"),
+            s(input, "value")
+        );
     };
     let p = Policy::load();
     let now = p.report(&a);
     let what = match (key.folder(), value) {
         (Some(d), Access::ReadWrite) => {
-            format!("Let {} read, change and delete everything in your {} folder", a.name, d.name())
+            say!(
+                "Let {} read, change and delete everything in your {} folder",
+                "Να μπορεί η εφαρμογή {} να διαβάζει, να αλλάζει και να διαγράφει τα πάντα στον φάκελο «{}»",
+                a.name,
+                d.shown()
+            )
         }
-        (Some(d), Access::ReadOnly) => format!("Let {} read your {} folder, but not change it", a.name, d.name()),
-        (_, Access::Deny) => format!("Stop {} from using {}", a.name, key.label().to_lowercase()),
-        (_, Access::Ask) => format!("Have {} ask again before using {}", a.name, key.label().to_lowercase()),
-        _ => format!("Let {} use {}", a.name, key.label().to_lowercase()),
+        (Some(d), Access::ReadOnly) => say!(
+            "Let {} read your {} folder, but not change it",
+            "Να μπορεί η εφαρμογή {} να διαβάζει τον φάκελο «{}», αλλά όχι να τον αλλάζει",
+            a.name,
+            d.shown()
+        ),
+        (_, Access::Deny) => {
+            say!("Stop {} from using {}", "Να μην επιτρέπεται στην εφαρμογή {}: {}", a.name, key.phrase())
+        }
+        (_, Access::Ask) => {
+            say!("Have {} ask again before using {}", "Να ξαναρωτά η εφαρμογή {} πριν από: {}", a.name, key.phrase())
+        }
+        _ => say!("Let {} use {}", "Να επιτρέπεται στην εφαρμογή {}: {}", a.name, key.phrase()),
     };
     let mut after = p.clone();
     let worst = match after.set(&a, key, value) {
         Ok(()) => after.report(&a).worst_case,
-        Err(e) => format!("(This will not work: {e}.)"),
+        Err(e) => say!("(This will not work: {e}.)", "(Αυτό δεν θα πετύχει: {e}.)"),
     };
-    format!("{what} (now: {}). Worst case afterwards: {worst}", now.get(key).value)
+    let now = now.get(key).value;
+    say!(
+        "{what} (now: {}). Worst case afterwards: {worst}",
+        "{what} (τώρα: {}). Στη χειρότερη περίπτωση: {worst}",
+        value_shown(now)
+    )
+}
+
+fn value_shown(v: Access) -> &'static str {
+    let el = match v {
+        Access::Allow => "επιτρέπεται",
+        Access::Deny => "δεν επιτρέπεται",
+        Access::Ask => "ρωτά",
+        Access::ReadWrite => "ανάγνωση και αλλαγή",
+        Access::ReadOnly => "μόνο ανάγνωση",
+        Access::NotRequested => "δεν το ζητά",
+        Access::Unrestricted => "χωρίς περιορισμό",
+    };
+    either(v.name(), el)
 }
 
 /// Installed bundles (id, name, path, bundle).
@@ -755,7 +826,8 @@ pub(crate) async fn ask_search(request: Value) -> Result<Value> {
     let socket = std::env::var_os("XDG_RUNTIME_DIR").map(|d| PathBuf::from(d).join("iliada-searchd.sock"));
     let socket = socket.context("no session")?;
     tokio::task::spawn_blocking(move || {
-        let mut stream = std::os::unix::net::UnixStream::connect(socket).context("Search is not running")?;
+        let mut stream = std::os::unix::net::UnixStream::connect(socket)
+            .context(either("Search is not running", "η Αναζήτηση δεν τρέχει"))?;
         stream.set_read_timeout(Some(std::time::Duration::from_secs(3)))?;
         writeln!(stream, "{request}")?;
         let mut line = String::new();
@@ -860,9 +932,18 @@ fn by_path(name: &str, home: &std::path::Path) -> Option<Result<std::path::PathB
         let (real, home) = (path.canonicalize().ok(), home.canonicalize().ok());
         let real = real.with_context(|| format!("{name} is not there"))?;
         let inside = home.and_then(|h| real.strip_prefix(h).map(std::path::Path::to_path_buf).ok());
-        let inside = inside.context("only what is in the home folder can be opened like that")?;
+        let inside = inside.context(either(
+            "only what is in the home folder can be opened like that",
+            "έτσι ανοίγει μόνο ό,τι βρίσκεται στον προσωπικό σας φάκελο",
+        ))?;
         let hidden = inside.components().any(|c| c.as_os_str().to_string_lossy().starts_with('.'));
-        anyhow::ensure!(!hidden, "hidden files are settings and keys: they are left alone");
+        anyhow::ensure!(
+            !hidden,
+            either(
+                "hidden files are settings and keys: they are left alone",
+                "τα κρυφά αρχεία είναι ρυθμίσεις και κλειδιά: μένουν όπως είναι"
+            )
+        );
         Ok(real)
     };
     Some(mine())
@@ -928,7 +1009,7 @@ async fn open_by_name(name: &str) -> Result<Value> {
         let program = if path.ends_with(".app") { "iliada-run" } else { "xdg-open" };
         start(&[program.into(), path.to_owned()])?;
     } else {
-        bail!("{title} cannot be opened");
+        bail!(say!("{title} cannot be opened", "δεν ανοίγει: {title}"));
     }
     match s(hit, "kind") {
         "App" => note_opening(&title),
@@ -1087,7 +1168,7 @@ async fn close_app(name: &str) -> Result<Value> {
         // By what its title bar says: "Welcome to Iliada".
         windows = titled(list_windows().await, name);
     }
-    anyhow::ensure!(!windows.is_empty(), "{title} is not open");
+    anyhow::ensure!(!windows.is_empty(), say!("{title} is not open", "δεν είναι ανοιχτή η εφαρμογή {title}"));
     for w in &windows {
         ask_search(json!({ "op": "close_window", "identifier": w.identifier })).await?;
     }
@@ -1216,7 +1297,7 @@ pub async fn run_in(store: &Store, name: &str, input: &Value, cwd: Option<&std::
         "close_app" => close_app(s(input, "app")).await?,
         "web_search" => {
             let query = s(input, "query").trim();
-            anyhow::ensure!(!query.is_empty(), "nothing to search for");
+            anyhow::ensure!(!query.is_empty(), either("nothing to search for", "δεν δόθηκε κάτι για αναζήτηση"));
             let url = SearchEngine::from_name(s(input, "engine")).unwrap_or_else(SearchEngine::chosen).address(query);
             // Handed over and done: the browser takes it from here.
             start(&match s(input, "browser").trim() {
@@ -1355,7 +1436,9 @@ pub async fn run_in(store: &Store, name: &str, input: &Value, cwd: Option<&std::
         "set_volume" => {
             let (mut percent, muted) = (input["percent"].as_u64(), input["muted"].as_bool());
             if let Some(by) = input["change"].as_i64() {
-                let now = desktop_state().await["volume_percent"].as_i64().context("this computer has no sound")?;
+                let now = desktop_state().await["volume_percent"]
+                    .as_i64()
+                    .context(either("this computer has no sound", "αυτός ο υπολογιστής δεν έχει ήχο"))?;
                 percent = Some((now + by).clamp(0, 100) as u64);
             }
             anyhow::ensure!(percent.is_some() || muted.is_some(), "give a percent, or muted true/false");
@@ -1385,7 +1468,10 @@ pub async fn run_in(store: &Store, name: &str, input: &Value, cwd: Option<&std::
                     .status()
                     .await
                     .context("opening the mail link")?;
-                anyhow::ensure!(st.success(), "the mail app did not open the link");
+                anyhow::ensure!(
+                    st.success(),
+                    either("the mail app did not open the link", "η εφαρμογή email δεν άνοιξε τον σύνδεσμο")
+                );
                 json!({ "opened": url })
             } else {
                 if !browser.is_empty() {
@@ -1408,13 +1494,25 @@ pub async fn run_in(store: &Store, name: &str, input: &Value, cwd: Option<&std::
                         .status()
                         .await
                         .context("opening the link")?;
-                    anyhow::ensure!(st.success(), "the default browser did not open the link");
+                    anyhow::ensure!(
+                        st.success(),
+                        either(
+                            "the default browser did not open the link",
+                            "το πρόγραμμα περιήγησης δεν άνοιξε τον σύνδεσμο"
+                        )
+                    );
                     if !has_browser() {
                         return Ok(json!({ "no_browser": NO_BROWSER }).to_string());
                     }
                 }
                 let window = wait_for_browser(browser).await;
-                anyhow::ensure!(window.is_some(), "the link was handed over, but no browser window appeared");
+                anyhow::ensure!(
+                    window.is_some(),
+                    either(
+                        "the link was handed over, but no browser window appeared",
+                        "ο σύνδεσμος στάλθηκε, αλλά δεν εμφανίστηκε παράθυρο του προγράμματος περιήγησης"
+                    )
+                );
                 let w = window.unwrap();
                 json!({ "opened": url, "browser": w.app_id, "window": w.title })
             }
@@ -1535,7 +1633,7 @@ fn config_home() -> Result<PathBuf> {
 async fn wpctl(args: &[&str]) -> Result<()> {
     // Its own words ("Translate ID error") would only puzzle people.
     let out = tokio::process::Command::new("wpctl").args(args).output().await.context("changing the volume")?;
-    anyhow::ensure!(out.status.success(), "this computer has no sound");
+    anyhow::ensure!(out.status.success(), either("this computer has no sound", "αυτός ο υπολογιστής δεν έχει ήχο"));
     Ok(())
 }
 
@@ -1604,6 +1702,20 @@ pub async fn run_command_in(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn steps_are_told_in_greek_on_a_greek_computer() {
+        let anything = json!({ "app": "Calendar", "what": "x", "query": "x", "packages": ["x"], "name": "x", "url": "x",
+            "command": "x", "to": ["x"], "subject": "x", "body": "x", "until": "17:00", "on": true, "dark": true,
+            "percent": 40, "kind": "messages", "do": "pause", "mode": "balanced", "engine": "google", "text": "x" });
+        iliada_types::lang::with(true, || {
+            for tool in all().iter().filter(|t| acts(t.name) && !crate::mcp::is_one(t.name)) {
+                let said = describe(tool.name, &anything);
+                assert!(said.chars().next().is_some_and(|c| !c.is_ascii()), "{}: {said}", tool.name);
+            }
+            assert_eq!(describe("close_app", &anything), "Κλείσιμο: Ημερολόγιο");
+        });
+    }
 
     #[test]
     fn an_app_opened_a_moment_ago_is_still_starting() {

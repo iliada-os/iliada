@@ -6,6 +6,7 @@ name = "Photos"
 [[intent]]
 name = "find"
 title = "Find photos"
+title_el = "Εύρεση φωτογραφιών"
 description = "Photos and other pictures on this computer, the newest first, each with its day. By words of the name or folder, by days, or both. It does not know what is in a picture."
 run = ["iliada-control", "library", "photos", "--", "{words}", "from={from}", "until={until}"]
 wait = true
@@ -20,6 +21,7 @@ description = "The last day, like 2025-12-31"
 [[intent]]
 name = "show"
 title = "Show a photo"
+title_el = "Προβολή φωτογραφίας"
 description = "Opens it in the person's app for pictures."
 run = ["iliada-control", "library", "show", "--", "{photo}"]
 wait = true
@@ -30,6 +32,7 @@ required = true
 [[intent]]
 name = "set_wallpaper"
 title = "Make a photo the wallpaper"
+title_el = "Φωτογραφία ως ταπετσαρία"
 description = "On every screen, at once."
 run = ["iliada-control", "library", "wallpaper", "--", "{photo}"]
 wait = true

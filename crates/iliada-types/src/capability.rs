@@ -70,6 +70,18 @@ impl KnownDir {
             KnownDir::Videos => "Videos",
         }
     }
+
+    /// The folder's name as people see it, in the session's language.
+    pub fn shown(self) -> &'static str {
+        let el = match self {
+            KnownDir::Documents => "Έγγραφα",
+            KnownDir::Downloads => "Λήψεις",
+            KnownDir::Music => "Μουσική",
+            KnownDir::Pictures => "Εικόνες",
+            KnownDir::Videos => "Βίντεο",
+        };
+        crate::lang::either(self.name(), el)
+    }
 }
 
 impl Capability {

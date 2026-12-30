@@ -22,6 +22,13 @@ pub struct IntentsFile {
     pub intents: Vec<IntentDef>,
 }
 
+impl IntentDef {
+    /// The title in the session's language.
+    pub fn shown(&self) -> &str {
+        iliada_types::lang::either(&self.title, self.title_el.as_ref().unwrap_or(&self.title))
+    }
+}
+
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct IntentDef {
@@ -29,6 +36,9 @@ pub struct IntentDef {
     pub name: String,
     /// How it reads to the person: "Open a folder".
     pub title: String,
+    /// The same in Greek.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title_el: Option<String>,
     #[serde(default)]
     pub description: String,
     /// `send`, `submit`, `delete`, `purchase` or `post`: always shown to the

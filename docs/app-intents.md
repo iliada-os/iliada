@@ -15,6 +15,7 @@ An app from agora brings `Contents/Intents.toml`, written from the
 [[intent]]
 name = "add_task"                  # lower case letters, digits and _
 title = "Add a task"               # how the person reads it
+title_el = "Προσθήκη εργασίας"     # the same in Greek (may be left out)
 description = "Adds it to the list for today."
 run = ["add", "--", "{text}"]      # the app's arguments
 wait = true                        # Homer waits for the answer

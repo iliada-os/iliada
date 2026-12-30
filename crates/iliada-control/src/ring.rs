@@ -100,7 +100,8 @@ pub(crate) fn ring(title: &str, text: &str, el: bool, file: &Path) -> std::io::R
     // Shown whatever Do Not Disturb and the Calendar's switches say.
     banner.arg("--hint=boolean:x-iliada-alarm:true");
     // COSMIC's banners show no buttons: "default" is a click anywhere on it.
-    banner.args(["--action=default=Stop", "--", title, &how_to_stop(text, el)]);
+    banner.arg(if el { "--action=default=Διακοπή" } else { "--action=default=Stop" });
+    banner.args(["--", title, &how_to_stop(text, el)]);
     let mut sound = Command::new("pw-play");
     sound.args(alarm_sound());
     until_closed(&mut banner, &mut sound, &|| !file.exists(), LONGEST)

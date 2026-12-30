@@ -6,6 +6,7 @@ name = "agora"
 [[intent]]
 name = "search"
 title = "Search agora"
+title_el = "Αναζήτηση στην Αγορά"
 description = "Opens agora showing what it has for some words (apps, software, services)."
 run = ["iliada-store-gui", "--search", "{words}"]
 [intent.params.words]

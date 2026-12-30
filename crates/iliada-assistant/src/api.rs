@@ -13,6 +13,8 @@ use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
 pub use iliada_system::protocol::Provider;
+use iliada_types::lang::either;
+use iliada_types::say;
 use serde_json::{Value, json};
 
 /// The model's service could not be reached (its name): most often there is
@@ -119,8 +121,8 @@ pub async fn check_key(p: Provider, key: &str) -> Result<String> {
     let r = req.send().await.map_err(|_| CantConnect(p.name()))?;
     match r.status().as_u16() {
         200..=299 => {}
-        401 | 403 => bail!("{} did not accept this key", p.name()),
-        s => bail!("{} answered with an error ({s})", p.name()),
+        401 | 403 => bail!(say!("{} did not accept this key", "{}: δεν δέχτηκε αυτό το κλειδί", p.name())),
+        s => bail!(say!("{} answered with an error ({s})", "{}: απάντησε με σφάλμα ({s})", p.name())),
     }
     if p != Provider::OpenRouter {
         return Ok("The key works.".into());
@@ -144,8 +146,10 @@ pub fn find_key(text: &str) -> Option<&str> {
 pub fn save_key(key: &str) -> Result<Provider> {
     use std::io::Write;
     use std::os::unix::fs::OpenOptionsExt;
-    let p = provider_of_key(key)
-        .context("that doesn't look like an API key (Anthropic keys start sk-ant-, OpenRouter keys sk-or-)")?;
+    let p = provider_of_key(key).context(either(
+        "that doesn't look like an API key (Anthropic keys start sk-ant-, OpenRouter keys sk-or-)",
+        "αυτό δεν μοιάζει με κλειδί API (της Anthropic αρχίζουν με sk-ant-, του OpenRouter με sk-or-)",
+    ))?;
     let path = key_path(p).context("HOME is not set")?;
     std::fs::create_dir_all(path.parent().expect("has a parent"))?;
     let mut f = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&path)?;
@@ -260,10 +264,19 @@ impl Api {
         if !status.is_success() {
             let msg = v["error"]["message"].as_str().unwrap_or("unknown error").to_owned();
             match status.as_u16() {
-                401 => bail!("the {who} API key was not accepted (Settings → Homer)"),
-                402 => bail!("the {who} account is out of credit ({msg})"),
-                429 => bail!("{who} is busy or the account's limit was reached; try again shortly ({msg})"),
-                _ => bail!("{who} returned an error ({status}): {msg}"),
+                401 => bail!(say!(
+                    "the {who} API key was not accepted (Settings → Homer)",
+                    "Το κλειδί API για {who} δεν έγινε δεκτό (Ρυθμίσεις → Όμηρος)"
+                )),
+                402 => bail!(say!(
+                    "the {who} account is out of credit ({msg})",
+                    "Ο λογαριασμός {who} δεν έχει άλλο υπόλοιπο ({msg})"
+                )),
+                429 => bail!(say!(
+                    "{who} is busy or the account's limit was reached; try again shortly ({msg})",
+                    "{who}: είναι απασχολημένο ή φτάσατε το όριο του λογαριασμού· δοκιμάστε σε λίγο ({msg})"
+                )),
+                _ => bail!(say!("{who} returned an error ({status}): {msg}", "Σφάλμα από: {who} ({status}): {msg}")),
             }
         }
         match self.provider {
@@ -271,7 +284,7 @@ impl Api {
             Provider::OpenRouter => {
                 // OpenRouter can report a provider's failure inside a 200.
                 if let Some(msg) = v["error"]["message"].as_str() {
-                    bail!("{who} returned an error: {msg}");
+                    bail!(say!("{who} returned an error: {msg}", "Σφάλμα από: {who}: {msg}"));
                 }
                 from_chat(&v)
             }
@@ -300,7 +313,7 @@ impl Api {
                 }
                 let Ok(v) = serde_json::from_str::<Value>(data) else { continue };
                 if let Some(msg) = v["error"]["message"].as_str() {
-                    bail!("{who} returned an error: {msg}");
+                    bail!(say!("{who} returned an error: {msg}", "Σφάλμα από: {who}: {msg}"));
                 }
                 match &mut acc {
                     Stream::Messages(m) => m.event(&v, on_text),
@@ -396,7 +409,9 @@ impl MessagesStream {
 
     fn finish(self) -> Result<Value> {
         let content: Vec<Value> = self.content.into_iter().filter(|b| !b.is_null()).collect();
-        let stop = self.stop_reason.context("the answer was cut off before it finished")?;
+        let stop = self
+            .stop_reason
+            .context(either("the answer was cut off before it finished", "η απάντηση κόπηκε πριν τελειώσει"))?;
         Ok(json!({ "content": content, "stop_reason": stop, "usage": self.usage }))
     }
 }
@@ -600,7 +615,7 @@ fn to_chat(system: &str, tools: &Value, messages: &[Value]) -> Value {
 
 /// A chat completion as a Messages API response.
 fn from_chat(v: &Value) -> Result<Value> {
-    let choice = v["choices"].get(0).context("the model sent no answer")?;
+    let choice = v["choices"].get(0).context(either("the model sent no answer", "το μοντέλο δεν έστειλε απάντηση"))?;
     let m = &choice["message"];
     let mut content = Vec::new();
     if let Some(d) = m.get("reasoning_details").filter(|d| d.as_array().is_some_and(|a| !a.is_empty())) {

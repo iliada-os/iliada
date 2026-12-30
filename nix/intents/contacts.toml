@@ -6,6 +6,7 @@ name = "Contacts"
 [[intent]]
 name = "find"
 title = "Find a contact"
+title_el = "Εύρεση επαφής"
 description = "Phone numbers, emails, addresses and birthdays of the people the person knows, by any part of a name, number or email. Use it whenever a person is meant only by name."
 run = ["iliada-control", "contacts", "find", "--", "{words}"]
 wait = true
@@ -17,6 +18,7 @@ required = true
 [[intent]]
 name = "add"
 title = "Save a contact"
+title_el = "Αποθήκευση επαφής"
 description = "Adds a person, or more about one who is there with the same name. Nothing is written over."
 run = ["iliada-control", "contacts", "add", "--", "{name}", "phone={phone}", "email={email}", "birthday={birthday}", "address={address}", "company={company}", "nickname={nickname}", "note={note}"]
 wait = true
@@ -35,6 +37,7 @@ description = "Like 1990-05-03, or --05-03 without the year"
 [[intent]]
 name = "import"
 title = "Bring in contacts from a file"
+title_el = "Εισαγωγή επαφών από αρχείο"
 description = "From a .vcf file that a phone or an email account exported. Doing it again updates them."
 run = ["iliada-control", "contacts", "import", "--", "{file}"]
 wait = true
@@ -46,6 +49,7 @@ required = true
 [[intent]]
 name = "remove"
 title = "Remove a contact"
+title_el = "Αφαίρεση επαφής"
 description = "Moves one contact to the Trash."
 run = ["iliada-control", "contacts", "remove", "--", "{name}"]
 wait = true

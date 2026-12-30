@@ -14,6 +14,8 @@
 //! * `$XDG_RUNTIME_DIR/iliada-notifyd.sock`: the service, for clearing and
 //!   opening notifications ([`proto`]).
 
+pub use iliada_types::{lang, say};
+
 pub mod dnd;
 pub mod history;
 pub mod proto;

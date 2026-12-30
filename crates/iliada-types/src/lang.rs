@@ -1,0 +1,112 @@
+//! The language of this session, for the few words that are not in a
+//! window's own translations: notifications, permissions, Homer's steps.
+
+use std::cell::Cell;
+use std::sync::OnceLock;
+
+thread_local! {
+    static CHOSEN: Cell<Option<bool>> = const { Cell::new(None) };
+}
+
+static SESSION: OnceLock<bool> = OnceLock::new();
+
+/// For a command whose own words are only in English: all of it is, then,
+/// not half. Before anything is said.
+pub fn keep_to_english() {
+    let _ = SESSION.set(false);
+}
+
+/// Whether to say things in Greek: `LC_ALL`, `LC_MESSAGES`, `LANG`, and for
+/// a service without any of them the computer's own language.
+pub fn in_greek() -> bool {
+    CHOSEN.get().unwrap_or_else(|| {
+        *SESSION.get_or_init(|| {
+            // C is no choice of a language: a service may have only that.
+            let set = |v: &str| std::env::var(v).ok().filter(|l| !["", "C", "C.UTF-8", "POSIX"].contains(&l.trim()));
+            greek(["LC_ALL", "LC_MESSAGES", "LANG"].into_iter().find_map(set), || {
+                std::fs::read_to_string("/etc/locale.conf").ok()
+            })
+        })
+    })
+}
+
+fn greek(session: Option<String>, computer: impl Fn() -> Option<String>) -> bool {
+    let of_the_computer =
+        || computer()?.lines().find_map(|l| l.strip_prefix("LANG=").map(|l| l.trim_matches('"').to_owned()));
+    session.or_else(of_the_computer).is_some_and(|l| l.starts_with("el"))
+}
+
+/// Runs `f` in Greek or in English, whatever the session's language (the
+/// language chosen here holds for this thread only).
+pub fn with<T>(greek: bool, f: impl FnOnce() -> T) -> T {
+    struct Back(Option<bool>);
+    impl Drop for Back {
+        fn drop(&mut self) {
+            CHOSEN.set(self.0);
+        }
+    }
+    let _back = Back(CHOSEN.replace(Some(greek)));
+    f()
+}
+
+/// The words in the session's language.
+pub fn either<T>(en: T, el: T) -> T {
+    if in_greek() { el } else { en }
+}
+
+/// `format!` in the session's language: `say!("Open {app}", "Άνοιγμα: {app}")`.
+#[macro_export]
+macro_rules! say {
+    ($en:literal, $el:literal $(, $arg:expr)* $(,)?) => {
+        if $crate::lang::in_greek() { format!($el $(, $arg)*) } else { format!($en $(, $arg)*) }
+    };
+}
+
+/// An Iliada app's name as people see it. Programs give their English name
+/// with a notification: it is also the key of the person's rules for it.
+pub fn app_name(name: &str) -> &str {
+    let el = match name {
+        "Calendar" => "Ημερολόγιο",
+        "Contacts" => "Επαφές",
+        "Settings" => "Ρυθμίσεις",
+        "Homer" => "Όμηρος",
+        "Search" => "Αναζήτηση",
+        "agora" => "Αγορά",
+        "Permission" => "Άδεια",
+        "Photos" => "Φωτογραφίες",
+        "Media Player" => "Αναπαραγωγή πολυμέσων",
+        "Files" => "Αρχεία",
+        "Terminal" => "Τερματικό",
+        "Text Editor" => "Επεξεργασία κειμένου",
+        "Screenshot" => "Στιγμιότυπο οθόνης",
+        _ => return name,
+    };
+    either(name, el)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_session_decides_then_the_computer() {
+        let conf = |l: &'static str| move || Some(l.to_owned());
+        assert!(greek(Some("el_GR.UTF-8".into()), conf("LANG=en_US.UTF-8")));
+        assert!(!greek(Some("en_US.UTF-8".into()), conf("LANG=el_GR.UTF-8")));
+        // A service that was started without a language.
+        assert!(greek(None, conf("LC_TIME=en_US.UTF-8\nLANG=\"el_GR.UTF-8\"\n")));
+        assert!(!greek(None, || None));
+    }
+
+    #[test]
+    fn words_come_in_the_chosen_language() {
+        let app = "Firefox";
+        assert_eq!(with(false, || say!("Open {app}", "Άνοιγμα: {app}")), "Open Firefox");
+        assert_eq!(with(true, || say!("Open {}", "Άνοιγμα: {}", app)), "Άνοιγμα: Firefox");
+        assert_eq!(with(true, || app_name("Calendar")), "Ημερολόγιο");
+        assert_eq!(with(true, || app_name("Firefox")), "Firefox");
+        assert_eq!(with(false, || app_name("Calendar")), "Calendar");
+        // Inside another choice, and back again.
+        assert!(with(true, || !with(false, in_greek) && in_greek()));
+    }
+}

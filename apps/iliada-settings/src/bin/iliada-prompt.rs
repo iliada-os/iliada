@@ -85,6 +85,7 @@ fn translate(english: &str) -> Option<String> {
         "show notifications" => "wants-notifications",
         "record your screen" => "wants-screen",
         "play sound" => "wants-sound",
+        "use the internet" => "wants-internet",
         "use your Projects folder and this computer's developer tools" => "wants-developer",
         _ => {
             let folder = english.strip_prefix("access your ")?.strip_suffix(" folder")?;

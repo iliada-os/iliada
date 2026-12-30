@@ -6,6 +6,8 @@
 
 use anyhow::{Context, Result, bail, ensure};
 use iliada_types::hours::Hours;
+use iliada_types::lang::either;
+use iliada_types::say;
 use serde_json::{Value, json};
 
 use crate::quick::{Quick, after, before, first, is};
@@ -38,31 +40,32 @@ pub fn is_one(tool: &str) -> bool {
 
 pub fn describe(tool: &str, input: &Value) -> Option<&'static str> {
     let what = input["what"].as_str().unwrap_or_default();
-    match tool {
-        REMIND if is_alarm(what) => Some("Set an alarm"),
-        REMIND if timer_for(what).is_some() => Some("Set a timer"),
-        ADD => Some("Put it in the calendar"),
-        COMPUTER if what == "help" => Some("Look what Homer can do"),
-        CLOCK => Some("Look at the clock"),
-        CALENDAR => Some("Look in the calendar"),
-        CONTACT => Some("Look in the contacts"),
-        REMIND => Some("Set a reminder"),
-        PLAY => Some("Find it in the music and videos"),
-        PLAYING => Some("Look what is playing"),
-        SETTING => Some("Change it in Settings"),
-        SPACE => Some("Look how much space is left"),
-        FIND => Some("Look in your files"),
-        BATTERY => Some("Look at the battery"),
-        SUM => Some("Work it out"),
-        STOP_TIMER => Some("Turn it off"),
-        RINGING => Some("Look what will ring"),
-        COMPUTER => Some("Look at this computer"),
-        EVERYDAY if what == "coin" => Some("Flip a coin"),
-        EVERYDAY if what == "dice" => Some("Roll a dice"),
-        EVERYDAY if what == "hour" => Some("Look at the clock"),
-        EVERYDAY => Some("Look at the days of the year"),
-        _ => None,
-    }
+    let (en, el) = match tool {
+        REMIND if is_alarm(what) => ("Set an alarm", "Ρύθμιση ξυπνητηριού"),
+        REMIND if timer_for(what).is_some() => ("Set a timer", "Ρύθμιση χρονομέτρου"),
+        ADD => ("Put it in the calendar", "Προσθήκη στο ημερολόγιο"),
+        COMPUTER if what == "help" => ("Look what Homer can do", "Τι μπορεί να κάνει ο Όμηρος"),
+        CLOCK => ("Look at the clock", "Ματιά στο ρολόι"),
+        CALENDAR => ("Look in the calendar", "Ματιά στο ημερολόγιο"),
+        CONTACT => ("Look in the contacts", "Ματιά στις επαφές"),
+        REMIND => ("Set a reminder", "Ρύθμιση υπενθύμισης"),
+        PLAY => ("Find it in the music and videos", "Αναζήτηση στη μουσική και στα βίντεο"),
+        PLAYING => ("Look what is playing", "Τι παίζει τώρα"),
+        SETTING => ("Change it in Settings", "Αλλαγή στις Ρυθμίσεις"),
+        SPACE => ("Look how much space is left", "Πόσος χώρος μένει"),
+        FIND => ("Look in your files", "Αναζήτηση στα αρχεία σας"),
+        BATTERY => ("Look at the battery", "Ματιά στην μπαταρία"),
+        SUM => ("Work it out", "Υπολογισμός"),
+        STOP_TIMER => ("Turn it off", "Διακοπή"),
+        RINGING => ("Look what will ring", "Τι θα χτυπήσει"),
+        COMPUTER => ("Look at this computer", "Ματιά στον υπολογιστή"),
+        EVERYDAY if what == "coin" => ("Flip a coin", "Κορώνα ή γράμματα"),
+        EVERYDAY if what == "dice" => ("Roll a dice", "Ρίξιμο ζαριού"),
+        EVERYDAY if what == "hour" => ("Look at the clock", "Ματιά στο ρολόι"),
+        EVERYDAY => ("Look at the days of the year", "Ματιά στις μέρες του χρόνου"),
+        _ => return None,
+    };
+    Some(either(en, el))
 }
 
 const TIME: [&str; 16] = [
@@ -860,7 +863,9 @@ pub async fn run(tool: &str, input: &Value) -> Result<String> {
         SUM => {
             let hits = crate::tools::search_hits(&of("sum")).await?;
             let answer = hits.as_array().into_iter().flatten().find(|h| h["kind"] == "Answer");
-            let answer = answer.and_then(|h| h["title"].as_str()).context("that is not something to work out")?;
+            let answer = answer
+                .and_then(|h| h["title"].as_str())
+                .context(either("that is not something to work out", "αυτό δεν είναι κάτι που υπολογίζεται"))?;
             Ok(json!(answer.trim_start_matches("= ")).to_string())
         }
         COMPUTER => Ok(about::look(&of("what")).await?.to_string()),
@@ -870,7 +875,13 @@ pub async fn run(tool: &str, input: &Value) -> Result<String> {
             let what = of("what");
             let said = ask("com.system76.CosmicFiles", &["files", "find", "--", &what]).await?;
             let found = files(&said);
-            ensure!(!found.is_empty(), "no file or folder on this computer has {what} in its name");
+            ensure!(
+                !found.is_empty(),
+                say!(
+                    "no file or folder on this computer has {what} in its name",
+                    "κανένα αρχείο ή φάκελος δεν έχει το {what} στο όνομά του"
+                )
+            );
             Ok(json!(found).to_string())
         }
         CONTACT => {
@@ -878,7 +889,13 @@ pub async fn run(tool: &str, input: &Value) -> Result<String> {
             let found: Value = serde_json::from_str(&ask("org.iliada.Contacts", &["contacts", "json", &who]).await?)?;
             let known = known(&found, &what);
             // Nothing about this one: the model may know where else to look.
-            ensure!(!known.is_empty(), "the contacts on this computer have no {what} for {who}");
+            ensure!(
+                !known.is_empty(),
+                say!(
+                    "the contacts on this computer have no {what} for {who}",
+                    "οι επαφές σε αυτόν τον υπολογιστή δεν έχουν {what} για: {who}"
+                )
+            );
             Ok(Value::from(known).to_string())
         }
         _ => bail!("{tool} looks at nothing"),

@@ -41,7 +41,7 @@ async fn main() -> Result<()> {
 
 /// "Pixel wants to pair": a notification whose button opens Settings → Phone.
 fn notify_pair_request(name: String, code: String) {
-    let greek = std::env::var("LANG").is_ok_and(|l| l.starts_with("el"));
+    let greek = iliada_search::greek();
     let (button, title, body) = if greek {
         (
             "Άνοιγμα Ρυθμίσεων",

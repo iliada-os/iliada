@@ -8,6 +8,7 @@ name = "Settings"
 [[intent]]
 name = "open_page"
 title = "Open a page of Settings"
+title_el = "Άνοιγμα σελίδας των Ρυθμίσεων"
 run = ["cosmic-settings", "{page}"]
 [intent.params.page]
 type = "enum"
@@ -23,6 +24,7 @@ values = [
 [[intent]]
 name = "open_iliada_page"
 title = "Open a page of Iliada's settings"
+title_el = "Άνοιγμα σελίδας των ρυθμίσεων της Ιλιάδας"
 description = "Style, Printers, Phone, Notifications, Updates, Backup, Privacy (what each app may use), Homer, language, command-line tools, services, the Iliada account."
 run = ["iliada-settings", "{page}"]
 [intent.params.page]
@@ -37,6 +39,7 @@ values = [
 [[intent]]
 name = "set_style"
 title = "Change the style of the desktop"
+title_el = "Αλλαγή στυλ της επιφάνειας εργασίας"
 description = "mac: a bar on top and a dock. classic: a taskbar, like Windows. cosmic: COSMIC's own look. iliada: Iliada's bronze."
 run = ["iliada-control", "settings", "style", "{style}"]
 wait = true
@@ -48,6 +51,7 @@ values = ["mac", "classic", "cosmic", "iliada"]
 [[intent]]
 name = "set_accent_colour"
 title = "Change the accent colour"
+title_el = "Αλλαγή χρώματος έμφασης"
 description = "The colour of buttons and of what is chosen. default: the style's own."
 run = ["iliada-control", "settings", "accent", "{colour}"]
 wait = true
@@ -59,6 +63,7 @@ values = ["blue", "indigo", "purple", "pink", "red", "orange", "yellow", "green"
 [[intent]]
 name = "change_dock"
 title = "Change the dock"
+title_el = "Αλλαγή του Dock"
 description = "Its size, or whether it hides when a window needs the room. The taskbar, in the classic style."
 run = ["iliada-control", "settings", "dock", "{how}"]
 wait = true
@@ -70,6 +75,7 @@ values = ["hide", "show", "small", "medium", "large", "bigger", "smaller"]
 [[intent]]
 name = "change_clock"
 title = "Change the clock"
+title_el = "Αλλαγή του ρολογιού"
 description = "24 hours or AM and PM, with or without seconds."
 run = ["iliada-control", "settings", "clock", "{how}"]
 wait = true
@@ -81,6 +87,7 @@ values = ["24", "12", "seconds", "no-seconds"]
 [[intent]]
 name = "list_browsers"
 title = "Look which browsers there are"
+title_el = "Ποια προγράμματα περιήγησης υπάρχουν"
 run = ["iliada-control", "settings", "browsers"]
 wait = true
 looks = true
@@ -88,6 +95,7 @@ looks = true
 [[intent]]
 name = "set_default_browser"
 title = "Choose the browser that opens links"
+title_el = "Επιλογή προγράμματος περιήγησης για συνδέσμους"
 run = ["iliada-control", "settings", "browser", "--", "{name}"]
 wait = true
 [intent.params.name]
@@ -97,6 +105,7 @@ required = true
 [[intent]]
 name = "list_sound_outputs"
 title = "Look where sound can come from"
+title_el = "Από πού μπορεί να βγει ο ήχος"
 run = ["iliada-control", "settings", "sounds"]
 wait = true
 looks = true
@@ -104,6 +113,7 @@ looks = true
 [[intent]]
 name = "set_sound_output"
 title = "Choose where sound comes from"
+title_el = "Επιλογή εξόδου ήχου"
 description = "Speakers, headphones or a screen, from list_sound_outputs."
 run = ["iliada-control", "settings", "sound", "--", "{name}"]
 wait = true

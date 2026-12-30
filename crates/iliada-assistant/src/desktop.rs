@@ -3,6 +3,8 @@
 //! does its thing at once and answers with how things are now.
 
 use anyhow::{Context, Result, bail, ensure};
+use iliada_types::lang::either;
+use iliada_types::say;
 use iliada_types::web::SearchEngine;
 use serde_json::{Value, json};
 
@@ -79,46 +81,56 @@ pub fn tools() -> Vec<Tool> {
 /// How one of these reads in an approval prompt.
 pub fn describe(name: &str, input: &Value) -> Option<String> {
     let what = input["do"].as_str().unwrap_or("");
-    let turn = |x: &str| format!("Turn {x} {}", if input["on"] == true { "on" } else { "off" });
+    let turn = |x: &str| match input["on"] == true {
+        true => say!("Turn {x} on", "Ενεργοποίηση: {x}"),
+        false => say!("Turn {x} off", "Απενεργοποίηση: {x}"),
+    };
     Some(match name {
         "set_wifi" => turn("Wi-Fi"),
         "set_bluetooth" => turn("Bluetooth"),
         "set_brightness" => match (input["percent"].as_i64(), input["change"].as_i64()) {
-            (Some(p), _) => format!("Set the brightness to {p}%"),
-            (_, Some(c)) if c < 0 => "Make the screen darker".into(),
-            _ => "Make the screen brighter".into(),
+            (Some(p), _) => say!("Set the brightness to {p}%", "Φωτεινότητα στο {p}%"),
+            (_, Some(c)) if c < 0 => either("Make the screen darker", "Πιο σκούρα οθόνη").into(),
+            _ => either("Make the screen brighter", "Πιο φωτεινή οθόνη").into(),
         },
         "set_power_mode" => match input["mode"].as_str() {
-            Some("power-saver") => "Save battery".into(),
-            Some("performance") => "Use full speed".into(),
-            _ => "Balance speed and battery".into(),
+            Some("power-saver") => either("Save battery", "Εξοικονόμηση μπαταρίας").into(),
+            Some("performance") => either("Use full speed", "Πλήρης ταχύτητα").into(),
+            _ => either("Balance speed and battery", "Ισορροπία ταχύτητας και μπαταρίας").into(),
         },
         "media" => match what {
-            "pause" => "Pause what is playing".into(),
-            "next" => "Skip to the next one".into(),
-            "previous" => "Go back to the previous one".into(),
-            _ => "Play".into(),
+            "pause" => either("Pause what is playing", "Παύση αναπαραγωγής").into(),
+            "next" => either("Skip to the next one", "Επόμενο κομμάτι").into(),
+            "previous" => either("Go back to the previous one", "Προηγούμενο κομμάτι").into(),
+            _ => either("Play", "Αναπαραγωγή").into(),
         },
         "set_search_engine" => {
             let id = input["engine"].as_str().unwrap_or_default();
-            format!("Search the web with {}", SearchEngine::from_name(id).map_or(id, |e| e.name()))
+            say!(
+                "Search the web with {}",
+                "Αναζήτηση στο διαδίκτυο με: {}",
+                SearchEngine::from_name(id).map_or(id, |e| e.name())
+            )
         }
         "change_window" => {
-            let app = input["app"].as_str().filter(|a| !a.is_empty()).unwrap_or("the window in front");
+            let app = input["app"]
+                .as_str()
+                .filter(|a| !a.is_empty())
+                .unwrap_or(either("the window in front", "το μπροστινό παράθυρο"));
             match what {
-                "minimize" => format!("Minimize {app}"),
-                "maximize" => format!("Maximize {app}"),
-                "full_screen" => format!("Make {app} fill the screen"),
-                _ => format!("Restore {app} to an ordinary window"),
+                "minimize" => say!("Minimize {app}", "Ελαχιστοποίηση: {app}"),
+                "maximize" => say!("Maximize {app}", "Μεγιστοποίηση: {app}"),
+                "full_screen" => say!("Make {app} fill the screen", "Πλήρης οθόνη: {app}"),
+                _ => say!("Restore {app} to an ordinary window", "Επαναφορά σε κανονικό παράθυρο: {app}"),
             }
         }
-        "take_screenshot" => "Take a screenshot".into(),
+        "take_screenshot" => either("Take a screenshot", "Στιγμιότυπο οθόνης").into(),
         "session" => match what {
-            "lock" => "Lock the screen".into(),
-            "sleep" => "Put the computer to sleep".into(),
-            "restart" => "Restart the computer".into(),
-            "shut_down" => "Shut down the computer".into(),
-            _ => "Log out".into(),
+            "lock" => either("Lock the screen", "Κλείδωμα οθόνης").into(),
+            "sleep" => either("Put the computer to sleep", "Αναστολή λειτουργίας του υπολογιστή").into(),
+            "restart" => either("Restart the computer", "Επανεκκίνηση του υπολογιστή").into(),
+            "shut_down" => either("Shut down the computer", "Τερματισμός του υπολογιστή").into(),
+            _ => either("Log out", "Αποσύνδεση").into(),
         },
         _ => return None,
     })
@@ -355,14 +367,14 @@ fn wanted(input: &Value) -> Result<bool> {
 
 async fn set_wifi(input: &Value) -> Result<Value> {
     let on = wanted(input)?;
-    ensure!(wifi().await.is_some(), "this computer has no Wi-Fi");
+    ensure!(wifi().await.is_some(), either("this computer has no Wi-Fi", "αυτός ο υπολογιστής δεν έχει Wi-Fi"));
     output("nmcli", &["radio", "wifi", if on { "on" } else { "off" }]).await?;
     Ok(json!({ "wifi": if on { "on" } else { "off" } }))
 }
 
 async fn set_bluetooth(input: &Value) -> Result<Value> {
     let on = wanted(input)?;
-    ensure!(has_bluetooth(), "this computer has no Bluetooth");
+    ensure!(has_bluetooth(), either("this computer has no Bluetooth", "αυτός ο υπολογιστής δεν έχει Bluetooth"));
     if on {
         // Switched off by a key or another program: it must be let first.
         let _ = output("rfkill", &["unblock", "bluetooth"]).await;
@@ -372,7 +384,10 @@ async fn set_bluetooth(input: &Value) -> Result<Value> {
 }
 
 async fn set_brightness(input: &Value) -> Result<Value> {
-    let steps = brightness_steps().await.context("this screen's brightness can't be changed from the computer")?;
+    let steps = brightness_steps().await.context(either(
+        "this screen's brightness can't be changed from the computer",
+        "η φωτεινότητα αυτής της οθόνης δεν αλλάζει από τον υπολογιστή",
+    ))?;
     let percent = match (input["percent"].as_i64(), input["change"].as_i64()) {
         (Some(p), _) => p,
         (None, Some(by)) => percent_of(steps) + by,
@@ -389,7 +404,10 @@ async fn set_power_mode(input: &Value) -> Result<Value> {
     let mode = input["mode"].as_str().unwrap_or_default();
     ensure!(["power-saver", "balanced", "performance"].contains(&mode), "there is no power mode called {mode:?}");
     let there = output("powerprofilesctl", &["list"]).await?;
-    ensure!(there.contains(&format!("{mode}:")), "this computer has no such power mode");
+    ensure!(
+        there.contains(&format!("{mode}:")),
+        either("this computer has no such power mode", "αυτός ο υπολογιστής δεν έχει τέτοια λειτουργία ενέργειας")
+    );
     output("powerprofilesctl", &["set", mode]).await?;
     Ok(json!({ "power_mode": mode }))
 }
@@ -399,7 +417,8 @@ async fn media(input: &Value) -> Result<Value> {
     ensure!(["play", "pause", "next", "previous"].contains(&what), "it can play, pause, next or previous");
     let players = output("playerctl", &["-a", "status", "--format", "{{lc(status)}}\t{{playerInstance}}"]).await;
     let players = players.unwrap_or_default();
-    let player = heard(&players).split_once('\t').map(|(_, p)| p).context("nothing is playing")?;
+    let player =
+        heard(&players).split_once('\t').map(|(_, p)| p).context(either("nothing is playing", "δεν παίζει τίποτα"))?;
     match what {
         // Quiet means all of them.
         "pause" => output("playerctl", &["-a", "pause"]).await?,
@@ -428,8 +447,8 @@ async fn change_window(input: &Value) -> Result<Value> {
     let open = windows().await;
     let picked = chosen(&open, &ids, change == "minimize");
     match picked.first() {
-        None if ids.is_empty() => bail!("no window is open"),
-        None => bail!("{title} is not open"),
+        None if ids.is_empty() => bail!(either("no window is open", "δεν υπάρχει ανοιχτό παράθυρο")),
+        None => bail!(say!("{title} is not open", "δεν είναι ανοιχτή η εφαρμογή {title}")),
         _ => {}
     }
     for w in &picked {

@@ -1051,7 +1051,7 @@ impl Panel {
                 .add(mode_item(AssistantMode::Ask, fl!("ask-me-first"), fl!("ask-me-first-desc")))
                 .add(mode_item(AssistantMode::Auto, fl!("act-on-its-own"), fl!("act-on-its-own-desc")));
             if a.mode == AssistantMode::Auto {
-                for (kind, what) in iliada_assistant::tools::KINDS {
+                for (kind, what, _) in iliada_assistant::tools::KINDS {
                     let allowed = a.on_its_own.iter().any(|k| k == kind);
                     let set = {
                         let a = a.clone();
@@ -1538,7 +1538,7 @@ impl Panel {
                 move |on| Message::NotifyApp(id.clone(), s, on)
             };
             let mut app = settings::section()
-                .title(name)
+                .title(iliada_notify::lang::app_name(&name).to_owned())
                 .add(settings::item::builder(fl!("notify-allow")).toggler(rule.allow, switch(AppSwitch::Allow)));
             if rule.allow {
                 app = app

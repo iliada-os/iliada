@@ -41,7 +41,7 @@ let
       path=$(cosmic-screenshot --interactive="$interactive" --notify=false --save-dir "$dir") || exit 0
       # Nothing saved: cancelled, or copied to the clipboard instead.
       if [ -z "$path" ] || [ ! -e "$path" ]; then exit 0; fi
-      case "''${LANG:-}" in
+      case "''${LC_ALL:-''${LC_MESSAGES:-''${LANG:-}}}" in
         el*) app="Στιγμιότυπο οθόνης"; saved="Αποθηκεύτηκε στις Εικόνες"; open="Άνοιγμα" ;;
         *) app="Screenshot"; saved="Saved in Pictures"; open="Open" ;;
       esac

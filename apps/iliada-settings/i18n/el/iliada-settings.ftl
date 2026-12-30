@@ -592,6 +592,7 @@ wants-folder = έχει πρόσβαση στον φάκελο «{ $folder }»
 wants-notifications = εμφανίζει ειδοποιήσεις
 wants-screen = καταγράφει την οθόνη σας
 wants-sound = αναπαράγει ήχο
+wants-internet = χρησιμοποιεί το διαδίκτυο
 wants-developer = χρησιμοποιεί τον φάκελο Projects και τα εργαλεία προγραμματισμού του υπολογιστή
 purpose-folder = Για να ανοίγει και να αποθηκεύει αρχεία στον φάκελο «{ $folder }».
 purpose-inferred = Δεν είπε γιατί το χρειάζεται.

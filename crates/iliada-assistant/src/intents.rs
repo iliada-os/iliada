@@ -18,6 +18,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
 use iliada_bundle::intents::{IntentDef, IntentsFile, Param, Part, check, parts};
+use iliada_types::lang::{app_name, in_greek};
 use serde_json::{Value, json};
 
 /// One intent, ready to offer.
@@ -182,17 +183,21 @@ pub fn find<'a>(intents: &'a [Intent], tool: &str) -> Option<&'a Intent> {
 
 /// How an intent reads to the person: "Files: Open a folder (path: ~/Music)".
 pub fn describe(i: &Intent, input: &Value) -> String {
+    let el = in_greek();
     let args: Vec<String> = i
         .def
         .params
         .keys()
         .filter_map(|k| match &input[k] {
             Value::Null => None,
+            // The names of the parameters are English: the values say enough.
+            Value::String(s) if el => Some(s.clone()),
+            v if el => Some(v.to_string()),
             Value::String(s) => Some(format!("{k}: {s}")),
             v => Some(format!("{k}: {v}")),
         })
         .collect();
-    let mut s = format!("{}: {}", i.app_name, i.def.title);
+    let mut s = format!("{}: {}", app_name(&i.app_name), i.def.shown());
     if !args.is_empty() {
         s.push_str(&format!(" ({})", args.join(", ")));
     }
@@ -460,6 +465,21 @@ pub(crate) fn said(stderr: &str) -> &str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_intent_of_the_system_has_a_greek_title() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../nix/intents");
+        let mut seen = 0;
+        for file in std::fs::read_dir(dir).unwrap() {
+            let f: IntentsFile = toml::from_str(&std::fs::read_to_string(file.unwrap().path()).unwrap()).unwrap();
+            for i in &f.intents {
+                let shown = iliada_types::lang::with(true, || i.shown().to_owned());
+                assert!(shown.chars().any(|c| !c.is_ascii()), "{}: {shown}", i.name);
+                seen += 1;
+            }
+        }
+        assert!(seen > 30);
+    }
 
     #[test]
     fn a_failure_says_error_once() {
