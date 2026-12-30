@@ -645,6 +645,10 @@ fn find_installed(app: &str) -> Result<iliada_bundle::Bundle> {
         .with_context(|| format!("{app:?} is not installed"))
 }
 
+pub(crate) fn has_app(said: &str) -> bool {
+    find_installed(said).is_ok()
+}
+
 const NO_BROWSER: &str = "no browser is installed yet: agora opened with those there are, to pick one";
 
 /// Without a browser, a link opens agora (`iliada_search::links`).

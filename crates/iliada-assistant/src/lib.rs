@@ -17,6 +17,7 @@ pub mod api;
 pub mod control;
 pub mod desktop;
 pub mod email;
+mod everyday;
 pub mod history;
 pub mod intents;
 pub mod lookups;

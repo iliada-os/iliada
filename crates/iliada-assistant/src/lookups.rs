@@ -8,8 +8,8 @@ use anyhow::{Context, Result, bail, ensure};
 use iliada_types::hours::Hours;
 use serde_json::{Value, json};
 
-use crate::about;
 use crate::quick::{Quick, after, before, first, is};
+use crate::{about, everyday};
 
 const CLOCK: &str = "look_at_clock";
 const CALENDAR: &str = "look_at_calendar";
@@ -26,11 +26,12 @@ const SUM: &str = "work_out";
 const STOP_TIMER: &str = "stop_timer";
 const RINGING: &str = "look_at_alarms";
 const COMPUTER: &str = "look_at_computer";
+const EVERYDAY: &str = "answer_at_once";
 
 pub fn is_one(tool: &str) -> bool {
     [
         CLOCK, CALENDAR, CONTACT, REMIND, ADD, PLAY, PLAYING, SETTING, SPACE, FIND, BATTERY, SUM, STOP_TIMER, RINGING,
-        COMPUTER,
+        COMPUTER, EVERYDAY,
     ]
     .contains(&tool)
 }
@@ -56,6 +57,10 @@ pub fn describe(tool: &str, input: &Value) -> Option<&'static str> {
         STOP_TIMER => Some("Turn it off"),
         RINGING => Some("Look what will ring"),
         COMPUTER => Some("Look at this computer"),
+        EVERYDAY if what == "coin" => Some("Flip a coin"),
+        EVERYDAY if what == "dice" => Some("Roll a dice"),
+        EVERYDAY if what == "hour" => Some("Look at the clock"),
+        EVERYDAY => Some("Look at the days of the year"),
         _ => None,
     }
 }
@@ -385,9 +390,8 @@ fn timer(text: &str) -> Option<(String, String)> {
     timed(name, &rest[..end], &rest[end..])
 }
 
-/// "wake me up at 7", "set an alarm for 7:30 tomorrow". At 1 to 11 alone,
-/// the morning is meant; the answer says so.
-fn alarm(text: &str) -> Option<(String, String)> {
+/// What it is called ("Alarm") and the words after it.
+fn alarm_words(text: &str) -> Option<(&'static str, &str)> {
     let wake = ["wake me up", "wake me", "ξύπνησέ με", "ξύπνα με", "να με ξυπνήσεις"];
     let set = ["set", "put", "add", "βάλε"];
     let (name, rest) = if let Some(rest) = first(text, &wake) {
@@ -401,7 +405,13 @@ fn alarm(text: &str) -> Option<(String, String)> {
             _ => return None,
         }
     };
-    let rest = first(rest, &["for", "για τις", "για τη", "για"]).unwrap_or(rest).trim();
+    Some((name, first(rest, &["for", "για τις", "για τη", "για"]).unwrap_or(rest).trim()))
+}
+
+/// "wake me up at 7", "set an alarm for 7:30 tomorrow". At 1 to 11 alone,
+/// the morning is meant; the answer says so.
+fn alarm(text: &str) -> Option<(String, String)> {
+    let (name, rest) = alarm_words(text)?;
     // "7 tomorrow", "tomorrow morning at 7"
     let tomorrow = ["tomorrow morning", "tomorrow", "αύριο το πρωί", "αύριο"];
     let when = match (first(rest, &tomorrow), tomorrow.iter().find_map(|t| before(rest, t))) {
@@ -751,6 +761,12 @@ pub fn parse(text: &str) -> Option<Quick> {
     if let Some((what, when)) = reminder(text).or_else(|| timer(text)).or_else(|| alarm(text)) {
         return quick(REMIND, json!({ "what": what, "when": when }));
     }
+    if let Some(said) = alarm_words(text).and_then(|(_, rest)| everyday::no_such_hour(rest)) {
+        return quick(EVERYDAY, json!({ "what": "hour", "said": said }));
+    }
+    if let Some(input) = everyday::parse(text) {
+        return quick(EVERYDAY, input);
+    }
     if let Some((what, when)) = event(text) {
         return quick(ADD, json!({ "what": what, "when": when }));
     }
@@ -848,6 +864,7 @@ pub async fn run(tool: &str, input: &Value) -> Result<String> {
             Ok(json!(answer.trim_start_matches("= ")).to_string())
         }
         COMPUTER => Ok(about::look(&of("what")).await?.to_string()),
+        EVERYDAY => Ok(everyday::look(input).to_string()),
         BATTERY => Ok(crate::desktop::battery().await.unwrap_or_default().to_string()),
         FIND => {
             let what = of("what");
@@ -945,7 +962,7 @@ fn known(found: &Value, what: &str) -> Vec<Value> {
     out
 }
 
-const WEEKDAYS: [(&str, &str); 7] = [
+pub(crate) const WEEKDAYS: [(&str, &str); 7] = [
     ("Monday", "Δευτέρα"),
     ("Tuesday", "Τρίτη"),
     ("Wednesday", "Τετάρτη"),
@@ -955,7 +972,7 @@ const WEEKDAYS: [(&str, &str); 7] = [
     ("Sunday", "Κυριακή"),
 ];
 
-const MONTHS: [(&str, &str); 12] = [
+pub(crate) const MONTHS: [(&str, &str); 12] = [
     ("January", "Ιανουαρίου"),
     ("February", "Φεβρουαρίου"),
     ("March", "Μαρτίου"),
@@ -1208,6 +1225,7 @@ pub fn answer(el: bool, q: &Quick, result: &Value) -> String {
         SETTING => result.as_str().unwrap_or_default().into(),
         SPACE => space(el, result),
         BATTERY => battery(el, result),
+        EVERYDAY => everyday::answer(el, &q.input, result),
         COMPUTER => about::answer(el, q.input["what"].as_str().unwrap_or_default(), result),
         RINGING => will_ring(Hours::chosen(el), q.input["alarm"] == true, list),
         STOP_TIMER if q.input["all"] == true => all_stopped(Hours::chosen(el), q.input["alarm"] == true, list),

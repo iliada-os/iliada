@@ -406,6 +406,12 @@ fn web_search(text: &str) -> Option<Quick> {
 }
 
 fn open(text: &str) -> Option<Quick> {
+    open_from(text, &crate::tools::has_app)
+}
+
+/// `has_app`: whether an app of that name is installed. It goes before a
+/// site called the same (ChatGPT is both).
+fn open_from(text: &str, has_app: &dyn Fn(&str) -> bool) -> Option<Quick> {
     let rest = first(
         text,
         &[
@@ -430,7 +436,8 @@ fn open(text: &str) -> Option<Quick> {
     if points_elsewhere(what) || what.split_whitespace().count() > 5 {
         return None;
     }
-    if let Some(url) = address(what).or_else(|| site(what).map(str::to_owned)) {
+    let by_name = || site(what).filter(|_| browser.is_some() || !has_app(what)).map(str::to_owned);
+    if let Some(url) = address(what).or_else(by_name) {
         let mut input = json!({ "url": url });
         if let Some(b) = browser {
             input["browser"] = json!(b);
@@ -1013,6 +1020,15 @@ mod tests {
 
     fn does(text: &str) -> Option<(&'static str, Value)> {
         parse(text).map(|q| (q.tool, q.input))
+    }
+
+    #[test]
+    fn an_app_goes_before_the_site_of_the_same_name() {
+        let opened = |said: &str, has: bool| open_from(said, &|_| has).map(|q| (q.tool, q.input));
+        assert_eq!(opened("open ChatGPT", true), Some(("open", json!({ "what": "ChatGPT" }))));
+        for (said, has) in [("open ChatGPT", false), ("open chatgpt.com", true), ("open chatgpt in firefox", true)] {
+            assert_eq!(opened(said, has).map(|q| q.0), Some("open_link"), "{said}");
+        }
     }
 
     #[test]
