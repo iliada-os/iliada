@@ -4,7 +4,8 @@
 
 - "Wake me up at 7" and "set an alarm for 7:30" work at once, also without an
   API key. An alarm rings until you click it or say "stop the alarm", for ten
-  minutes at most, and wakes the computer when it sleeps.
+  minutes at most, and wakes the computer when it sleeps. "What alarms do I
+  have", "how long is left on the timer" and "cancel all alarms" work too.
 - A timer rings until it is stopped too. It rang once. It takes seconds, "half
   an hour" and "1 hour and 30 minutes", and is no longer up to five seconds
   late.

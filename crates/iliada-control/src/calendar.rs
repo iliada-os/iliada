@@ -354,6 +354,17 @@ impl Calendar {
                 });
                 Ok(serde_json::json!(stopped).to_string())
             }
+            // The timers and alarms to come; "left" is in seconds.
+            ["json-ringing"] => {
+                let mut all = self.ringing();
+                all.retain(|(at, ..)| *at > now);
+                all.sort_by_key(|(at, ..)| *at);
+                let one = |(at, _, title): &(NaiveDateTime, PathBuf, String)| {
+                    let left = (*at - now).num_seconds();
+                    serde_json::json!({ "title": title, "at": at.format("%A %Y-%m-%d %H:%M").to_string(), "left": left })
+                };
+                Ok(serde_json::json!(all.iter().map(one).collect::<Vec<_>>()).to_string())
+            }
             ["import", file] => self.import(file),
             ["remove", title] => self.remove(title, None, now),
             ["remove", title, day] => self.remove(title, Some(day), now),
@@ -824,6 +835,11 @@ mod tests {
         h.go(&["remind", "Alarm", "in 20 minutes"]).unwrap();
         assert!(h.go(&["json-stop-alarm"]).unwrap().contains("\"Alarm\""), "not the timer, which is sooner");
         assert_eq!(h.go(&["json-stop-alarm"]).unwrap(), "null");
+        let ringing = h.go(&["json-ringing"]).unwrap();
+        assert!(
+            ringing.contains("\"left\":300") && ringing.contains("10:05") && !ringing.contains("Alarm"),
+            "{ringing}"
+        );
         let at = h.1.ringing()[0].0;
         let (title, _) = h.1.stop(&ALARM, at).unwrap().unwrap();
         assert_eq!(title, "Timer", "it rings: \"stop the alarm\" means it");
