@@ -313,7 +313,16 @@ async fn screen_note() -> String {
     // A desktop that does not answer in time still has a clock.
     let mut see = see.await.unwrap_or_else(|_| json!({}));
     see["day_and_time"] = json!(iliada_bundle::day_and_time());
+    say_the_clock(&mut see, iliada_types::hours::Hours::of_the_computer());
     note_from(&see, !control::definitions().is_empty())
+}
+
+/// The time above counts 24 hours, and so did his answers, next to a clock
+/// that said 5:00 PM.
+fn say_the_clock(see: &mut Value, hours: iliada_types::hours::Hours) {
+    if !hours.hours_24 {
+        see["clock"] = json!(format!("counts 12 hours; write times like {}", hours.write("17:00")));
+    }
 }
 
 /// Window titles say what someone is reading or writing: only when Homer may
@@ -1144,6 +1153,16 @@ mod tests {
             false
         }
         fn progress(&self, _: &str) {}
+    }
+
+    #[test]
+    fn times_are_written_as_the_clock_does() {
+        use iliada_types::hours::Hours;
+        let (mut twelve, mut other) = (json!({}), json!({}));
+        say_the_clock(&mut twelve, Hours { hours_24: false, el: false });
+        say_the_clock(&mut other, Hours { hours_24: true, el: false });
+        assert!(twelve["clock"].as_str().unwrap().contains("5:00 PM"), "{twelve}");
+        assert_eq!(other, json!({}));
     }
 
     #[test]
