@@ -9,10 +9,6 @@ use crate::fl;
 
 const CONFIG: &str = "com.system76.CosmicAppletTime";
 
-/// Places that write the time with AM and PM. Settings starts from the
-/// same rule until someone chooses.
-const TWELVE_HOUR: &[&str] = &["US", "CA", "AU", "NZ", "IN", "PH", "PK", "BD", "EG", "SA", "CO", "MY"];
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Clock {
     pub hours_24: bool,
@@ -27,7 +23,7 @@ impl Clock {
         let config = Config::new(CONFIG, 1).ok();
         let get = |key: &str, default: bool| config.as_ref().and_then(|c| c.get(key).ok()).unwrap_or(default);
         Clock {
-            hours_24: get("military_time", hours_24_in(&locale())),
+            hours_24: get("military_time", iliada_notify::hours::by_place()),
             seconds: get("show_seconds", false),
             weekday: get("show_weekday", false),
             date: get("show_date_in_top_panel", true),
@@ -67,18 +63,6 @@ impl Clock {
     }
 }
 
-fn locale() -> String {
-    ["LC_ALL", "LC_TIME", "LANG"]
-        .iter()
-        .find_map(|v| std::env::var(v).ok().filter(|l| !l.is_empty()))
-        .unwrap_or_default()
-}
-
-fn hours_24_in(locale: &str) -> bool {
-    let place = locale.split('.').next().and_then(|l| l.split_once('_')).map_or("", |(_, place)| place);
-    !TWELVE_HOUR.contains(&place)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -96,14 +80,6 @@ mod tests {
         assert!(half.time(at(22, 5)).starts_with("10:05 "));
         assert!(half.time(at(0, 5)).starts_with("12:05 "), "midnight is 12, not 0");
         assert_ne!(half.time(at(0, 5)), half.time(at(12, 5)));
-    }
-
-    #[test]
-    fn the_place_decides_until_someone_chooses() {
-        assert!(!hours_24_in("en_US.UTF-8"));
-        assert!(hours_24_in("el_GR.UTF-8"));
-        assert!(hours_24_in("en_GB.UTF-8"));
-        assert!(hours_24_in("C.UTF-8") && hours_24_in(""));
     }
 
     #[test]

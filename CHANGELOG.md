@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Reminders, Do Not Disturb and Homer's answers write the time as your clock
+  does: "5:00 PM" where it counts 12 hours. They always said "17:00".
+
 ## 0.2.22 (2026-12-29)
 
 - The Iliada style has its Greek icons back: the bronze gear, the temple of

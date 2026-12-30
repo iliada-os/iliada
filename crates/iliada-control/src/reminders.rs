@@ -7,6 +7,8 @@ use std::time::{Duration, SystemTime};
 
 use chrono::{Local, NaiveDateTime, TimeDelta};
 
+use iliada_types::hours::Hours;
+
 use crate::calendar::{Calendar, Time, is_timer};
 
 const BEFORE: TimeDelta = TimeDelta::minutes(10);
@@ -33,15 +35,14 @@ fn due(times: &[Time], last: NaiveDateTime, now: NaiveDateTime) -> Vec<&Time> {
 }
 
 /// "In 10 minutes, at 14:00", and the place.
-fn said(t: &Time, now: NaiveDateTime, el: bool) -> String {
+fn said(t: &Time, now: NaiveDateTime, hours: Hours) -> String {
     // A minute that has begun counts.
     let minutes = ((t.start - now).num_seconds() + 59).div_euclid(60);
-    let at = t.start.format("%H:%M");
-    let when = match (t.days, el, minutes) {
+    let at = hours.write(&t.start.format("%H:%M").to_string());
+    let when = match (t.days, hours.el, minutes) {
         (true, false, _) => "Today".to_owned(),
         (true, true, _) => "Σήμερα".to_owned(),
-        (_, false, 0..) if t.is_reminder() => at.to_string(),
-        (_, true, 0..) if t.is_reminder() => at.to_string(),
+        (_, _, 0..) if t.is_reminder() => at,
         (_, false, _) if t.is_reminder() => format!("It was for {at}"),
         (_, true, _) if t.is_reminder() => format!("Ήταν για τις {at}"),
         (_, false, 2..) => format!("In {minutes} minutes, at {at}"),
@@ -74,7 +75,7 @@ impl Reminders {
     }
 
     /// What to show now: title and text.
-    pub fn look(&mut self, now: NaiveDateTime, el: bool) -> Vec<(String, String)> {
+    pub fn look(&mut self, now: NaiveDateTime, hours: Hours) -> Vec<(String, String)> {
         // The calendar is read again when it changed, and every hour.
         let changed = self.calendar.changed();
         let fresh = |r: &(NaiveDateTime, Option<SystemTime>, Vec<Time>)| {
@@ -95,7 +96,7 @@ impl Reminders {
         for t in all {
             let one = (t.start, t.title.clone());
             if !self.told.contains(&one) {
-                out.push((t.title.clone(), said(t, now, el)));
+                out.push((t.title.clone(), said(t, now, hours)));
                 self.told.push(one);
             }
         }
@@ -108,14 +109,6 @@ fn tone(title: &str) -> Option<&'static str> {
     is_timer(title).then_some("--hint=string:sound-name:alarm-clock-elapsed")
 }
 
-fn greek() -> bool {
-    ["LC_ALL", "LC_MESSAGES", "LANG"]
-        .iter()
-        .filter_map(|v| std::env::var(v).ok())
-        .find(|v| !v.is_empty())
-        .is_some_and(|l| l.starts_with("el"))
-}
-
 const FORM: &str = "%Y-%m-%dT%H:%M:%S";
 
 /// Until the session ends.
@@ -126,7 +119,7 @@ pub fn run(calendar: Calendar, note: &std::path::Path) {
     let mut noted: Option<NaiveDateTime> = None;
     loop {
         let now = Local::now().naive_local();
-        let all = reminders.look(now, greek());
+        let all = reminders.look(now, Hours::of_the_computer());
         // Before they are shown: rather once too few than again and again.
         // Otherwise seldom, as this is on the disk.
         if !all.is_empty() || noted.is_none_or(|n| now < n || now - n > TimeDelta::minutes(5)) {
@@ -156,6 +149,9 @@ pub fn run(calendar: Calendar, note: &std::path::Path) {
 mod tests {
     use super::*;
 
+    const EN: Hours = Hours { hours_24: true, el: false };
+    const EL: Hours = Hours { hours_24: true, el: true };
+
     fn at(text: &str) -> NaiveDateTime {
         NaiveDateTime::parse_from_str(&format!("2026-01-05T{text}"), FORM).unwrap()
     }
@@ -174,8 +170,8 @@ mod tests {
             let found = due(&times, now, next);
             if !found.is_empty() {
                 n += 1;
-                assert_eq!(said(found[0], next, false), "In 10 minutes, at 14:00");
-                assert_eq!(said(found[0], next, true), "Σε 10 λεπτά, στις 14:00");
+                assert_eq!(said(found[0], next, EN), "In 10 minutes, at 14:00");
+                assert_eq!(said(found[0], next, EL), "Σε 10 λεπτά, στις 14:00");
             }
             now = next;
         }
@@ -185,24 +181,26 @@ mod tests {
     #[test]
     fn what_was_slept_through_is_said_if_it_is_still_on() {
         let times = [time("14:00:00", "15:00:00")];
-        let after = |now| due(&times, at("09:00:00"), at(now)).first().map(|t| said(t, at(now), false));
+        let after = |now| due(&times, at("09:00:00"), at(now)).first().map(|t| said(t, at(now), EN));
         assert_eq!(after("13:55:00").as_deref(), Some("In 5 minutes, at 14:00"));
         assert_eq!(after("14:00:00").as_deref(), Some("Now, at 14:00"));
         assert_eq!(after("14:20:00").as_deref(), Some("Started at 14:00"));
         assert_eq!(after("15:00:00"), None);
         let day = Time { days: true, ..time("00:00:00", "23:59:59") };
         assert!(due(std::slice::from_ref(&day), at("08:00:00"), at("08:59:59")).is_empty());
-        assert_eq!(said(due(&[day], at("08:59:59"), at("09:00:00"))[0], at("09:00:00"), false), "Today");
+        assert_eq!(said(due(&[day], at("08:59:59"), at("09:00:00"))[0], at("09:00:00"), EN), "Today");
     }
 
     #[test]
     fn a_reminder_comes_exactly_then_or_late_but_comes() {
         let one = [time("17:00:00", "17:00:00")];
-        let after = |last, now| due(&one, at(last), at(now)).first().map(|t| said(t, at(now), false));
+        let after = |last, now| due(&one, at(last), at(now)).first().map(|t| said(t, at(now), EN));
         assert_eq!(after("16:40:00", "16:59:59"), None);
         assert_eq!(after("16:59:50", "17:00:05").as_deref(), Some("17:00"));
         assert_eq!(after("16:00:00", "19:30:00").as_deref(), Some("It was for 17:00"), "after a sleep");
         assert_eq!(after("17:00:00", "17:00:15"), None, "once");
+        let half = Hours { hours_24: false, ..EN };
+        assert_eq!(said(&one[0], at("17:00:00"), half), "5:00 PM", "as the clock in the top bar");
     }
 
     #[test]
@@ -219,23 +217,23 @@ mod tests {
         let calendar = || Calendar::new(t.path(), t.path(), &t.path().join("Trash")).unwrap();
         let now = Local::now().naive_local();
         let mut r = Reminders::new(calendar(), None, now);
-        assert!(r.look(now, false).is_empty());
+        assert!(r.look(now, EN).is_empty());
         let when = (now + TimeDelta::minutes(8)).format("%Y-%m-%d %H:%M").to_string();
         let add = ["add", "Call", &when, "place=<b>A&B</b>"].map(str::to_owned);
         calendar().run(&add).unwrap();
         // Too late for ten minutes before: as it starts.
-        assert!(r.look(now + TimeDelta::seconds(15), false).is_empty());
+        assert!(r.look(now + TimeDelta::seconds(15), EN).is_empty());
         let now = now + TimeDelta::minutes(8);
-        let said = r.look(now, false);
+        let said = r.look(now, EN);
         assert_eq!(said.len(), 1, "{said:?}");
         assert_eq!(said[0].0, "Call");
         assert!(said[0].1.ends_with("\n&lt;b&gt;A&amp;B&lt;/b&gt;"), "{said:?}");
-        assert!(r.look(now + TimeDelta::seconds(15), false).is_empty(), "once");
+        assert!(r.look(now + TimeDelta::seconds(15), EN).is_empty(), "once");
         // The service starts again: not a second time.
-        assert!(Reminders::new(calendar(), Some(now), now).look(now + TimeDelta::seconds(5), false).is_empty());
+        assert!(Reminders::new(calendar(), Some(now), now).look(now + TimeDelta::seconds(5), EN).is_empty());
         // Ten minutes before was enough: not again as it starts.
         let mut r = Reminders::new(calendar(), Some(now - TimeDelta::minutes(20)), now - TimeDelta::minutes(20));
         let looks = (0..100).map(|i| now - TimeDelta::minutes(20) + TimeDelta::seconds(15 * i));
-        assert_eq!(looks.map(|at| r.look(at, false).len()).sum::<usize>(), 1);
+        assert_eq!(looks.map(|at| r.look(at, EN).len()).sum::<usize>(), 1);
     }
 }
