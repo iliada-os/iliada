@@ -12,6 +12,7 @@ name = "iliada-store"
 path = "src/main.rs"
 
 [dependencies]
+iliada-types.workspace = true
 iliada-catalog.workspace = true
 iliada-bundle.workspace = true
 iliada-ingest.workspace = true
@@ -31,7 +32,6 @@ tempfile.workspace = true
 ruzstd = "0.8"
 
 [dev-dependencies]
-iliada-types.workspace = true
 ed25519-dalek = "2"
 tar = "0.4"
 zstd = "0.13"

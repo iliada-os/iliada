@@ -4534,6 +4534,7 @@ dependencies = [
  "iliada-bundle",
  "iliada-catalog",
  "iliada-ingest",
+ "iliada-types",
  "reqwest",
  "ruzstd",
  "serde",

@@ -152,7 +152,12 @@ impl Store {
                 Err(e) => return Err(e),
             }
         }
-        self.fetch_catalog(url).await?.with_context(|| format!("could not download the catalog {url}"))
+        self.fetch_catalog(url).await?.with_context(|| {
+            iliada_types::say!(
+                "agora's list of apps could not be downloaded. Check the internet connection. ({url})",
+                "Η λίστα εφαρμογών της Αγοράς δεν κατέβηκε. Ελέγξτε τη σύνδεση στο διαδίκτυο. ({url})"
+            )
+        })
     }
 
     /// `None`: not there (or unreachable). A catalog that is there but does
@@ -194,8 +199,9 @@ impl Store {
     /// Install (or update) one app. `progress(done, total)` reports the download.
     pub async fn install(&self, app: &AppEntry, progress: &(dyn Fn(u64, u64) + Sync)) -> Result<PathBuf> {
         let archive_entry = app.local_archive().with_context(|| {
-            format!(
+            iliada_types::say!(
                 "{} is not available for this computer's processor ({})",
+                "Η εφαρμογή {} δεν υπάρχει για τον επεξεργαστή αυτού του υπολογιστή ({})",
                 app.name,
                 processor_name(std::env::consts::ARCH)
             )
@@ -209,7 +215,11 @@ impl Store {
         let mut hasher = Sha256::new();
         let mut done = 0u64;
         if archive_entry.url.starts_with("https://") || archive_entry.url.starts_with("http://") {
-            let resp = self.client.get(&archive_entry.url).send().await?.error_for_status()?;
+            let resp = self.client.get(&archive_entry.url).send().await.context(iliada_types::lang::either(
+                "The download did not start. Check the internet connection",
+                "Η λήψη δεν ξεκίνησε. Ελέγξτε τη σύνδεση στο διαδίκτυο",
+            ))?;
+            let resp = resp.error_for_status()?;
             let mut stream = resp.bytes_stream();
             while let Some(chunk) = stream.next().await {
                 let chunk = chunk?;
