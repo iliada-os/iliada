@@ -539,8 +539,22 @@ fn page(text: &str) -> Option<Quick> {
             ],
         ),
     ];
-    let (page, _) = PAGES.iter().find(|(_, said)| is(text, said))?;
-    quick("open", json!({ "what": page }))
+    if let Some((page, _)) = PAGES.iter().find(|(_, said)| is(text, said)) {
+        return quick("open", json!({ "what": page }));
+    }
+    quick("open", json!({ "what": settings_page(text)? }))
+}
+
+/// "sound settings", "show me the battery settings", "ρυθμίσεις ήχου".
+fn settings_page(text: &str) -> Option<&str> {
+    let text = first(text, &["show me", "show", "δείξε μου", "δείξε"]).unwrap_or(text);
+    let text = first(text, &["the", "τις"]).unwrap_or(text);
+    let page = before(text, "settings").or_else(|| after(text, "ρυθμίσεις"))?;
+    // "change my settings", "what settings": something else is meant.
+    let other =
+        ["change", "reset", "restore", "my", "all", "what", "which", "your", "these", "those", "delete", "find"];
+    let words = page.split_whitespace().count();
+    ((1..=2).contains(&words) && !page.split_whitespace().any(|w| is(w, &other))).then_some(text)
 }
 
 fn close(text: &str) -> Option<Quick> {
@@ -1020,6 +1034,21 @@ mod tests {
 
     fn does(text: &str) -> Option<(&'static str, Value)> {
         parse(text).map(|q| (q.tool, q.input))
+    }
+
+    #[test]
+    fn a_settings_page_needs_no_verb() {
+        for (said, page) in [
+            ("sound settings", "sound settings"),
+            ("Show me the battery settings please", "battery settings"),
+            ("ρυθμίσεις ήχου", "ρυθμίσεις ήχου"),
+        ] {
+            let q = parse(said).unwrap();
+            assert_eq!((q.tool, q.input), ("open", json!({ "what": page })), "{said}");
+        }
+        for said in ["change my settings", "what settings are there", "reset sound settings"] {
+            assert!(parse(said).is_none_or(|q| q.tool != "open"), "{said}");
+        }
     }
 
     #[test]

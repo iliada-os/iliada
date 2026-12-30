@@ -12,7 +12,8 @@
   next time. Enter closes a message. Neither did anything before.
 - Homer answers "what day is Christmas", "how many days until 25 March", "flip a
   coin" and "roll a dice" at once, and says so when no clock shows the hour you
-  asked an alarm for. "Open ChatGPT" opens the app when you have it.
+  asked an alarm for. "Open ChatGPT" opens the app when you have it. "Battery
+  settings" and "open notification settings" open the page.
 - agora shows that Chrome, or another app from its maker, is on its way, also
   when you closed agora meanwhile or asked Homer for it.
 - A web link in an app, such as "Sign in", opens in your browser.

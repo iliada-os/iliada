@@ -795,6 +795,8 @@ fn called<'a>(hits: &'a Value, name: &str, kinds: &[&str]) -> Option<&'a Value> 
             .strip_suffix(w.as_str())
             .or_else(|| wanted.strip_prefix(w.as_str()))
             .map(str::trim)
+            // "settings for sound"
+            .map(|p| ["for ", "of ", &plain("για ")].iter().find_map(|f| p.strip_prefix(*f)).unwrap_or(p))
             .filter(|p| !p.is_empty())
     });
     let hits = hits.as_array()?;
@@ -806,9 +808,24 @@ fn called<'a>(hits: &'a Value, name: &str, kinds: &[&str]) -> Option<&'a Value> 
         let of = || hits.iter().filter(|h| s(h, "kind") == kind);
         of().find(|h| plain(s(h, "title")) == title).or_else(|| of().find(|h| also(h, title)))
     };
-    kinds
-        .iter()
-        .find_map(|k| find(k, &wanted).or_else(|| (*k == "Setting").then(|| page.and_then(|p| find(k, p))).flatten()))
+    // Who says "settings" means a page: "battery settings" is Power & Battery.
+    let nearly = |page: &str| {
+        hits.iter().filter(|h| s(h, "kind") == "Setting").find(|h| {
+            let also = h["also"].as_array().into_iter().flatten().filter_map(Value::as_str);
+            std::iter::once(s(h, "title")).chain(also).any(|title| {
+                let title = plain(title);
+                page.split_whitespace().all(|word| title.split_whitespace().any(|t| same_word(word, t)))
+            })
+        })
+    };
+    let a_page = |p: &str| find("Setting", p).or_else(|| nearly(p));
+    kinds.iter().find_map(|k| find(k, &wanted).or_else(|| page.filter(|_| *k == "Setting").and_then(a_page)))
+}
+
+/// "notification" and "notifications", "ήχου" and "ήχος".
+fn same_word(a: &str, b: &str) -> bool {
+    let same = a.chars().zip(b.chars()).take_while(|(a, b)| a == b).count();
+    a == b || same >= 3 && a.chars().count().max(b.chars().count()) - same <= 2
 }
 
 pub(crate) async fn search_hits(name: &str) -> Result<Value> {
@@ -874,8 +891,10 @@ async fn open_by_name(name: &str) -> Result<Value> {
     if called(&hits, name, &OPENS).is_none() {
         // "bluetooth settings": Search knows the page as Bluetooth.
         let page = plain(name).replace("settings", "").replace(&plain("ρυθμίσεις"), "");
-        if !page.trim().is_empty() {
-            hits = search_hits(page.trim()).await?;
+        let page = page.trim();
+        let page = ["for ", "of ", &plain("για ")].iter().find_map(|f| page.strip_prefix(*f)).unwrap_or(page);
+        if !page.is_empty() {
+            hits = search_hits(page).await?;
         }
     }
     if called(&hits, name, &OPENS).is_none() {
@@ -1860,6 +1879,24 @@ mod tests {
             assert!(called(&wifi, said, &both).is_some(), "{said}");
         }
         assert!(called(&hits, "bluetooth", &["App"]).is_none());
+        // Who says "settings" need not know the page's exact name.
+        let pages = json!([
+            { "kind": "Setting", "title": "Notifications", "also": ["Ειδοποιήσεις"] },
+            { "kind": "Setting", "title": "Power & Battery" },
+            { "kind": "Setting", "title": "Displays" },
+            { "kind": "Setting", "title": "Sound", "also": ["Ήχος"] },
+        ]);
+        for (said, page) in [
+            ("notification settings", "Notifications"),
+            ("battery settings", "Power & Battery"),
+            ("display settings", "Displays"),
+            ("settings for sound", "Sound"),
+            ("ρυθμίσεις ήχου", "Sound"),
+        ] {
+            assert_eq!(called(&pages, said, &both).map(|h| s(h, "title")), Some(page), "{said}");
+        }
+        assert!(called(&pages, "battery", &both).is_none(), "without the word it may be anything");
+        assert!(called(&pages, "printer settings", &both).is_none());
     }
 
     #[test]
