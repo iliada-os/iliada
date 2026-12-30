@@ -168,22 +168,7 @@ fn try_again_if_failed(app_list: &Path, key: &str) -> Result<()> {
         .with_context(|| format!("asking again in {}", app_list.display()))
 }
 
-/// An app Iliada builds on this computer from its maker's own download,
-/// because its licence doesn't let agora hand out copies. The app list
-/// keeps it updated from the same address.
-#[derive(Debug)]
-pub struct FromMaker {
-    pub name: &'static str,
-    /// What people type for it.
-    pub names: &'static [&'static str],
-    pub url: &'static str,
-}
-
-pub const FROM_MAKER: &[FromMaker] = &[FromMaker {
-    name: "Google Chrome",
-    names: &["chrome", "google-chrome", "google chrome", "google-chrome-stable"],
-    url: "https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb",
-}];
+pub use iliada_ingest::maker::{FROM_MAKER, FromMaker, Kind};
 
 /// Those whose makers have one for this computer's processor.
 pub fn makers() -> impl Iterator<Item = &'static FromMaker> {
@@ -193,7 +178,12 @@ pub fn makers() -> impl Iterator<Item = &'static FromMaker> {
 /// Whether someone looking for `query` (in small letters) means this app.
 pub fn is_looked_for(app: &FromMaker, query: &str) -> bool {
     let q = query.trim();
-    !q.is_empty() && (app.name.to_lowercase().contains(q) || app.names.iter().any(|n| n.contains(q)) || q == "browser")
+    let kind: &[&str] = match app.kind {
+        Kind::Browser => &["browser"],
+        Kind::Developer => &["code", "coding", "programming", "developer", "ide", "editor"],
+    };
+    !q.is_empty()
+        && (app.name.to_lowercase().contains(q) || app.names.iter().any(|n| n.contains(q)) || kind.contains(&q))
 }
 
 pub fn from_maker(typed: &str) -> Option<&'static FromMaker> {
@@ -401,6 +391,22 @@ mod tests {
         let chrome = &FROM_MAKER[0];
         assert!(["chrome", "google chrome", "goog", "browser"].iter().all(|q| is_looked_for(chrome, q)));
         assert!(["", "chromium", "calculator"].iter().all(|q| !is_looked_for(chrome, q)));
+    }
+
+    #[test]
+    fn apps_for_writing_code_are_found() {
+        for (typed, name) in [
+            ("VS Code", "Visual Studio Code"),
+            ("vscode", "Visual Studio Code"),
+            ("cursor", "Cursor"),
+            ("Codex", "ChatGPT"),
+            ("chatgpt", "ChatGPT"),
+        ] {
+            assert_eq!(from_maker(typed).map(|m| m.name), Some(name), "{typed}");
+        }
+        let found = |q: &str| FROM_MAKER.iter().filter(|m| is_looked_for(m, q)).count();
+        assert_eq!(found("programming"), 3);
+        assert_eq!(found("browser"), 1);
     }
 
     #[test]

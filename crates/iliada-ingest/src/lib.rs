@@ -34,6 +34,7 @@ pub mod fetch;
 pub mod index;
 pub mod infer;
 pub mod launcher;
+pub mod maker;
 pub mod pipeline;
 pub mod resolvers;
 pub mod runtime;

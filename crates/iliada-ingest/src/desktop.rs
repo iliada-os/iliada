@@ -9,6 +9,9 @@ pub struct DesktopEntry {
     pub name: Option<String>,
     /// Basename of the program in `Exec=`, field codes stripped.
     pub exec: Option<String>,
+    /// The program itself when `Exec=` says where it is
+    /// (`/usr/share/code/code`), relative to the app's tree.
+    pub program: Option<PathBuf>,
     pub icon: Option<String>,
     pub categories: Vec<String>,
     pub mime_types: Vec<String>,
@@ -18,18 +21,25 @@ pub struct DesktopEntry {
 /// Find the most relevant desktop entry under `<root>/usr/share/applications`.
 pub fn find(root: &Path, package: &str) -> Option<DesktopEntry> {
     let dir = root.join("usr/share/applications");
-    let mut entries: Vec<DesktopEntry> = fs::read_dir(&dir)
+    let (mut entries, hidden): (Vec<DesktopEntry>, Vec<DesktopEntry>) = fs::read_dir(&dir)
         .ok()?
         .flatten()
         .filter(|e| e.path().extension().is_some_and(|x| x == "desktop"))
         .filter_map(|e| parse(&e.path()))
-        .filter(|d| !d.no_display)
-        .collect();
+        .partition(|d| !d.no_display);
     entries.sort_by_key(|d| {
         let stem = d.file.file_stem().map(|s| s.to_string_lossy().to_lowercase()).unwrap_or_default();
         (!stem.contains(package), d.file.clone())
     });
-    entries.into_iter().next()
+    let mut entry = entries.into_iter().next()?;
+    // The links an app opens can be in a hidden launcher of their own
+    // (`vscode:`, which is how a sign-in page leads back to VS Code).
+    for link in hidden.into_iter().filter(|h| h.exec == entry.exec).flat_map(|h| h.mime_types) {
+        if link.starts_with("x-scheme-handler/") && !entry.mime_types.contains(&link) {
+            entry.mime_types.push(link);
+        }
+    }
+    Some(entry)
 }
 
 pub fn parse(path: &Path) -> Option<DesktopEntry> {
@@ -50,10 +60,12 @@ pub fn parse(path: &Path) -> Option<DesktopEntry> {
         match k {
             "Name" => d.name = Some(v.to_owned()),
             "Exec" => {
-                d.exec = v
+                let program = v
                     .split_whitespace()
                     .find(|t| !t.starts_with('%') && *t != "env" && !t.contains('='))
-                    .map(|t| t.trim_matches('"').rsplit('/').next().unwrap_or(t).to_owned())
+                    .map(|t| t.trim_matches('"'));
+                d.exec = program.map(|t| t.rsplit('/').next().unwrap_or(t).to_owned());
+                d.program = program.and_then(|t| t.strip_prefix('/')).map(PathBuf::from);
             }
             "Icon" => d.icon = Some(v.to_owned()),
             "Categories" => d.categories = split_list(v),
@@ -139,6 +151,7 @@ mod tests {
             file: PathBuf::new(),
             name: None,
             exec: None,
+            program: None,
             icon: None,
             categories: categories.iter().map(|s| s.to_string()).collect(),
             mime_types: mime.iter().map(|s| s.to_string()).collect(),
@@ -149,6 +162,23 @@ mod tests {
         assert!(internet_app(&entry(&["Office", "Email"], &[])));
         // A calculator stays offline.
         assert!(!internet_app(&entry(&["GNOME", "Utility", "Calculator"], &[])));
+    }
+
+    #[test]
+    fn links_of_a_hidden_launcher_count_for_the_app() {
+        let dir = tempfile::tempdir().unwrap();
+        let apps = dir.path().join("usr/share/applications");
+        fs::create_dir_all(&apps).unwrap();
+        let write = |name: &str, text: &str| fs::write(apps.join(name), format!("[Desktop Entry]\n{text}")).unwrap();
+        write("a.code.desktop", "Name=Code\nExec=/usr/share/code/code %F\nMimeType=text/plain;\n");
+        write(
+            "a.code.links.desktop",
+            "Name=Links\nNoDisplay=true\nExec=/usr/share/code/code --open-url %U\nMimeType=x-scheme-handler/vscode;text/x-no;\n",
+        );
+        write("other.desktop", "Name=Other\nNoDisplay=true\nExec=other\nMimeType=x-scheme-handler/other;\n");
+        let d = find(dir.path(), "code").unwrap();
+        assert_eq!(d.name.as_deref(), Some("Code"));
+        assert_eq!(d.mime_types, ["text/plain", "x-scheme-handler/vscode"]);
     }
 
     #[test]
@@ -163,6 +193,7 @@ mod tests {
         let d = parse(&p).unwrap();
         assert_eq!(d.name.as_deref(), Some("Gimp"));
         assert_eq!(d.exec.as_deref(), Some("gimp-2.10"));
+        assert_eq!(d.program.as_deref(), Some(Path::new("usr/bin/gimp-2.10")));
         assert_eq!(d.categories, ["Graphics", "2DGraphics"]);
         assert_eq!(d.mime_types, ["image/png"]);
     }

@@ -203,6 +203,13 @@ From the terminal: `iliada ask "turn on ssh"`, or set the key with
 `iliada assistant key` (it reads the key from the keyboard, or from a file:
 `iliada assistant key < key.txt`).
 
+**Writing code**: agora has Visual Studio Code, Cursor and ChatGPT (with Codex)
+under Coding. The first time one opens, it asks to use your Projects folder and
+this computer's developer tools. Say yes, and keep your projects in
+**Projects**: the app sees nothing else of yours. Git is there from the start;
+add more with `iliada tool add nodejs`. Tools you run in the app stay in its
+sandbox too, so your git name and keys are set there, once per app.
+
 **Homer in your browser**: Homer has a Chrome window of his own. For what
 needs your accounts ("what did the bank write me?", "sum up this page"), he
 asks to use the browser you use, once. Say yes, and Chrome gets his

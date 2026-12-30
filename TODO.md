@@ -106,6 +106,15 @@ they belong; keep each one short enough to act on.
     Reading and opening is done at once. Sending, paying, deleting and
     sharing ask first, as a web page or an email may try to give orders.
 
+17. **Antigravity, from its maker.** Google gives no address that always leads
+    to the newest Linux version, so the app could not be kept updated. Read
+    the version from its download page, or wait for such an address. The same
+    for VS Code and Codex on ARM computers, which their makers have.
+
+18. **Programs downloaded in an editor's terminal.** Tools added with `iliada
+    tool add` work there. A compiler that downloads itself (rustup, nvm) may
+    not find the usual system libraries.
+
 ## To check
 
 - A file outside the folders an app may use opens in a second copy of the

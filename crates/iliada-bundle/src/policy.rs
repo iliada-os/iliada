@@ -47,6 +47,8 @@ pub const SYSTEM_PATH: &str = "/etc/iliada/permissions.toml";
 pub enum Key {
     Network,
     Folder(KnownDir),
+    /// `~/Projects` and this computer's programs, for apps that write code.
+    Developer,
     Camera,
     Microphone,
     Sound,
@@ -78,13 +80,14 @@ pub enum Rule {
 }
 
 impl Key {
-    pub const ALL: [Key; 21] = [
+    pub const ALL: [Key; 22] = [
         Key::Network,
         Key::Folder(KnownDir::Documents),
         Key::Folder(KnownDir::Downloads),
         Key::Folder(KnownDir::Music),
         Key::Folder(KnownDir::Pictures),
         Key::Folder(KnownDir::Videos),
+        Key::Developer,
         Key::Camera,
         Key::Microphone,
         Key::Sound,
@@ -111,6 +114,7 @@ impl Key {
             Key::Folder(KnownDir::Music) => "files.music",
             Key::Folder(KnownDir::Pictures) => "files.pictures",
             Key::Folder(KnownDir::Videos) => "files.videos",
+            Key::Developer => "developer",
             Key::Camera => "camera",
             Key::Microphone => "microphone",
             Key::Sound => "sound",
@@ -137,7 +141,7 @@ impl Key {
     /// The label inside a sentence ("the camera", "Bluetooth", "USB devices").
     pub fn phrase(self) -> String {
         let l = self.label();
-        if matches!(self, Key::Usb | Key::Bluetooth | Key::Folder(_) | Key::ControlledByHomer) {
+        if matches!(self, Key::Usb | Key::Bluetooth | Key::Folder(_) | Key::Developer | Key::ControlledByHomer) {
             l
         } else {
             l.to_lowercase()
@@ -148,6 +152,7 @@ impl Key {
         match self {
             Key::Network => "Internet".into(),
             Key::Folder(d) => format!("{} folder", d.name()),
+            Key::Developer => "Projects folder and developer tools".into(),
             Key::Camera => "Camera".into(),
             Key::Microphone => "Microphone".into(),
             Key::Sound => "Sound".into(),
@@ -178,6 +183,7 @@ impl Key {
             Capability::Camera => Key::Camera,
             Capability::Microphone => Key::Microphone,
             Capability::Sound => Key::Sound,
+            Capability::Developer => Key::Developer,
             Capability::Files(FileScope::KnownDir(d)) => Key::Folder(*d),
             Capability::Files(FileScope::UserPicked) => return None,
             Capability::ScreenCapture => Key::ScreenCapture,
@@ -200,7 +206,7 @@ impl Key {
     pub fn rule(self) -> Rule {
         match self {
             Key::Network | Key::Sound => Rule::Decided { default: Value::Allow },
-            Key::Folder(_) | Key::Camera | Key::Microphone => Rule::Decided { default: Value::Ask },
+            Key::Folder(_) | Key::Developer | Key::Camera | Key::Microphone => Rule::Decided { default: Value::Ask },
             Key::ScreenCapture => Rule::NotRestrictedYet {
                 why: "the desktop does not yet tell sandboxed windows apart, so any app with a window could capture the screen",
             },
@@ -1559,6 +1565,13 @@ fn describe(r: &mut AppReport) {
         summary.push(format!("{d} (read-only)"));
         risk.push(format!("Can read everything in your {d} folder, but not change it."));
     }
+    if v(Key::Developer) == Value::Allow {
+        rw.push("Projects");
+        summary.push("Projects (read-write)".into());
+        summary.push("Developer tools".into());
+        risk.push("Can read, change and delete everything in your Projects folder.".into());
+        risk.push("Can run this computer's programs, such as git, but only inside its own sandbox.".into());
+    }
     let net = v(Key::Network) == Value::Allow;
     if net {
         summary.push("Internet".into());
@@ -1588,7 +1601,7 @@ fn describe(r: &mut AppReport) {
     if v(Key::Sound).grants() {
         summary.push("Sound".into());
     }
-    for k in [Key::Camera, Key::Microphone, Key::Network] {
+    for k in [Key::Developer, Key::Camera, Key::Microphone, Key::Network] {
         if v(k) == Value::Ask {
             asks.push(format!("the {}", k.phrase()));
         }
@@ -1832,6 +1845,22 @@ mod tests {
             std::fs::write(&s, t).unwrap();
         }
         Policy::load_from(Some(u), s, None, Some(dir.join("home")), Some(dir.join("home/.config")))
+    }
+
+    #[test]
+    fn an_app_that_writes_code_asks_for_projects_once() {
+        let mut app = gimp();
+        app.declared = BTreeMap::from([(Key::Developer, crate::DEVELOPER_PURPOSE.to_owned())]);
+        let mut p = Policy::preview(&app);
+        assert!(p.summary.iter().any(|s| s == "Projects (read-write)"), "{:?}", p.summary);
+        assert!(p.worst_case.contains("your Projects folder"), "{}", p.worst_case);
+        // Not given anything until the person says so.
+        let dir = tempfile::tempdir().unwrap();
+        p = policy(dir.path(), None, None).report(&app);
+        assert_eq!(p.get(Key::Developer).value, Value::Ask);
+        assert_eq!(p.asks, [Key::Developer]);
+        // Apps that don't write code can't have it.
+        assert_eq!(policy(dir.path(), None, None).report(&gimp()).get(Key::Developer).value, Value::NotRequested);
     }
 
     #[test]

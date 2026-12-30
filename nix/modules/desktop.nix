@@ -905,6 +905,10 @@ in
           rsvg-convert -w $sz -h $sz "$chrome" \
             -o $out/share/icons/hicolor/''${sz}x''${sz}/apps/google-chrome.png
         done
+        # The same for the other apps that come from their makers.
+        for icon in ${../branding/makers}/*.png; do
+          install -Dm644 "$icon" $out/share/icons/hicolor/256x256/apps/$(basename "$icon")
+        done
         # The screenshot permission dialog asks for applets-screenshooter-symbolic.
         # COSMIC's icon lookup does not follow Pop on to Adwaita, where that
         # camera lives, so it falls back to Pop's filled frame and paints it

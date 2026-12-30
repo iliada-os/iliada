@@ -592,11 +592,13 @@ wants-folder = access your { $folder } folder
 wants-notifications = show notifications
 wants-screen = record your screen
 wants-sound = play sound
+wants-developer = use your Projects folder and this computer’s developer tools
 purpose-folder = To open and save files in your { $folder } folder.
 purpose-inferred = It didn't say why it needs this.
 purpose-play-sound = To play sound.
 purpose-record-sound = To record sound.
 purpose-video-calls = To make video calls.
+purpose-developer = To work on your code. Your other files stay closed to it.
 
 # Settings > Notifications
 page-notifications = Notifications

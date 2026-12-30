@@ -592,11 +592,13 @@ wants-folder = έχει πρόσβαση στον φάκελο «{ $folder }»
 wants-notifications = εμφανίζει ειδοποιήσεις
 wants-screen = καταγράφει την οθόνη σας
 wants-sound = αναπαράγει ήχο
+wants-developer = χρησιμοποιεί τον φάκελο Projects και τα εργαλεία προγραμματισμού του υπολογιστή
 purpose-folder = Για να ανοίγει και να αποθηκεύει αρχεία στον φάκελο «{ $folder }».
 purpose-inferred = Δεν είπε γιατί το χρειάζεται.
 purpose-play-sound = Για να παίζει ήχο.
 purpose-record-sound = Για να ηχογραφεί.
 purpose-video-calls = Για βιντεοκλήσεις.
+purpose-developer = Για να δουλεύετε στον κώδικά σας. Τα άλλα αρχεία σας μένουν κλειστά για αυτήν.
 
 # Ρυθμίσεις > Ειδοποιήσεις
 page-notifications = Ειδοποιήσεις

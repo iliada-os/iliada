@@ -30,7 +30,7 @@ use iliada_types::text::plain;
 /// Room on the right of a scrolled list, so its scrollbar covers no text.
 const SCROLLBAR_ROOM: u16 = 16;
 
-const CATEGORIES: [&str; 6] = ["Internet", "Office", "Graphics", "Media", "Utilities", "Games"];
+const CATEGORIES: [&str; 7] = ["Internet", "Office", "Graphics", "Media", "Development", "Utilities", "Games"];
 
 /// The search box, to put the person in it.
 static SEARCH_BOX: std::sync::LazyLock<widget::Id> = std::sync::LazyLock::new(widget::Id::unique);
@@ -64,6 +64,7 @@ fn category_icon(category: &str) -> &'static str {
         "Office" => "x-office-document-symbolic",
         "Graphics" => "applications-graphics-symbolic",
         "Media" => "applications-multimedia-symbolic",
+        "Development" => "applications-engineering-symbolic",
         "Games" => "applications-games-symbolic",
         _ => "applications-utilities-symbolic",
     }
@@ -391,10 +392,10 @@ impl App {
     fn maker_row<'a>(&'a self, m: &'static translate::FromMaker) -> Element<'a, Message> {
         let spacing = cosmic::theme::spacing();
         let installed = self.installed.values().find(|i| i.name == m.name);
-        // Its own icon once it is on this computer; until then, Chrome's.
+        // Its own icon once it is on this computer; until then, Iliada's copy.
         let icon: Element<_> = match installed.and_then(|i| bundle_icon(&i.path)) {
             Some(path) => widget::icon::icon(widget::icon::from_path(path)).size(56).into(),
-            None => widget::icon::from_name("google-chrome").size(56).icon().into(),
+            None => widget::icon::from_name(m.icon).size(56).icon().into(),
         };
         let installed = installed.map(|i| i.id.clone());
         let open_failed = installed.as_ref().and_then(|id| self.status.get(id));
@@ -410,7 +411,10 @@ impl App {
         };
         let text = widget::column::with_capacity(3)
             .push(widget::text::title4(m.name))
-            .push(widget::text::body(fl!("browse-the-web")))
+            .push(widget::text::body(match m.kind {
+                translate::Kind::Browser => fl!("browse-the-web"),
+                translate::Kind::Developer => fl!("write-code"),
+            }))
             .push(widget::text::caption(format!("{}  ·  {}", fl!("from-maker"), fl!("uses-internet"))))
             .spacing(spacing.space_xxxs)
             .width(Length::Fill);
@@ -564,7 +568,8 @@ impl App {
         for m in translate::makers().filter(|m| {
             plain(m.name).contains(&needle)
                 || m.names.iter().any(|n| plain(n).contains(&needle))
-                || words::called("google-chrome", &needle)
+                || translate::is_looked_for(m, &needle)
+                || (m.kind == translate::Kind::Browser && words::called("google-chrome", &needle))
         }) {
             list = list.push(self.maker_row(m));
             found = true;
@@ -697,7 +702,9 @@ impl cosmic::Application for App {
             .icon(widget::icon::from_name("starred-symbolic"))
             .data(Page::Discover)
             .activate();
-        for c in CATEGORIES {
+        // Apps for coding come from their makers, who have none for some computers.
+        let coding = translate::makers().any(|m| m.kind == translate::Kind::Developer);
+        for c in CATEGORIES.into_iter().filter(|c| coding || *c != "Development") {
             nav.insert()
                 .text(i18n::category(c))
                 .icon(widget::icon::from_name(category_icon(c)))
@@ -1011,7 +1018,12 @@ impl cosmic::Application for App {
                 let from_makers: Vec<_> = translate::makers()
                     .filter(|m| match &page {
                         Page::Discover => true,
-                        Page::Category(c) => *c == "Internet",
+                        Page::Category(c) => {
+                            *c == match m.kind {
+                                translate::Kind::Browser => "Internet",
+                                translate::Kind::Developer => "Development",
+                            }
+                        }
                         Page::Installed => self.installed.values().any(|i| i.name == m.name),
                         Page::System(_) => false,
                     })

@@ -81,10 +81,10 @@ impl Drop for Together {
     }
 }
 
-/// What a copy may use, to compare. Not the proxy to the accessibility bus:
-/// every start has its own.
+/// What a copy may use, to compare. Not the proxy to the accessibility bus
+/// and the pipe for links: every start has its own.
 pub fn rights(grants: &Grants, network: NetworkPolicy) -> String {
-    format!("{network:?} {:?}", Grants { a11y: None, ..grants.clone() })
+    format!("{network:?} {:?}", Grants { a11y: None, links: None, ..grants.clone() })
 }
 
 /// Wait for another start of `app` that is asking the person something, so

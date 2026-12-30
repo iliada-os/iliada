@@ -34,7 +34,7 @@ pub mod trash;
 pub use error::BundleError;
 pub use info::{Info, IsolationTier};
 pub use layout::{Bundle, BundleLayout};
-pub use permissions::{INFERRED_PURPOSE, PermissionRequest, Permissions};
+pub use permissions::{DEVELOPER_PURPOSE, INFERRED_PURPOSE, PermissionRequest, Permissions};
 pub use provenance::{LibraryRecord, PackageRecord, PackageRole, Provenance, ResolutionStatus, SourceRecord};
 
 /// "Monday 2026-12-28 14:05": without the day, "on Friday" means nothing.

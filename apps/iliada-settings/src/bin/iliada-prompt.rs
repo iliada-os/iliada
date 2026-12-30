@@ -84,6 +84,7 @@ fn translate(english: &str) -> Option<String> {
         "show notifications" => "wants-notifications",
         "record your screen" => "wants-screen",
         "play sound" => "wants-sound",
+        "use your Projects folder and this computer's developer tools" => "wants-developer",
         _ => {
             let folder = english.strip_prefix("access your ")?.strip_suffix(" folder")?;
             let name = lookup(&format!("folder-{}", folder.to_lowercase()))?;
@@ -109,6 +110,7 @@ fn translate_purpose(english: &str) -> Option<String> {
         "To play sound." => Some("purpose-play-sound"),
         "To record sound." => Some("purpose-record-sound"),
         "To make video calls." => Some("purpose-video-calls"),
+        iliada_bundle::DEVELOPER_PURPOSE => Some("purpose-developer"),
         _ => None,
     };
     if let Some(key) = key {
@@ -295,6 +297,7 @@ mod tests {
             Capability::Notifications,
             Capability::ScreenCapture,
             Capability::Sound,
+            Capability::Developer,
         ];
         for d in [KnownDir::Documents, KnownDir::Downloads, KnownDir::Music, KnownDir::Pictures, KnownDir::Videos] {
             caps.push(Capability::Files(FileScope::KnownDir(d)));
@@ -309,7 +312,8 @@ mod tests {
             assert!(translate_purpose(&english).is_some(), "no words for {english:?}");
         }
         assert!(translate_purpose(iliada_bundle::INFERRED_PURPOSE).is_some());
-        for english in ["To play sound.", "To record sound.", "To make video calls."] {
+        for english in ["To play sound.", "To record sound.", "To make video calls.", iliada_bundle::DEVELOPER_PURPOSE]
+        {
             assert!(translate_purpose(english).is_some(), "no words for {english:?}");
         }
         assert_eq!(purpose("To show your maps."), "To show your maps.");

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Visual Studio Code, Cursor and ChatGPT (with Codex) are in agora, under
+  Coding. This computer downloads each from its maker and keeps it up to date.
+  The first time one opens, it asks for your Projects folder and for tools such
+  as git. They run inside the app's sandbox, and your other files stay closed.
+- A web link in an app, such as "Sign in", opens in your browser.
+- Apps that use the computer's list of trusted web sites reach them. The list
+  was missing in every app.
 - "Wake me up at 7" and "set an alarm for 7:30" work at once, also without an
   API key. An alarm rings until you click it or say "stop the alarm", for ten
   minutes at most, and wakes the computer when it sleeps. "What alarms do I

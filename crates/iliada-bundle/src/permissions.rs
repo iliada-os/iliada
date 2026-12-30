@@ -68,6 +68,9 @@ pub struct PermissionRequest {
 /// built with, rather than one its maker wrote.
 pub const INFERRED_PURPOSE: &str = "The app is able to use this but didn't say why.";
 
+/// The reason Iliada gives for the apps people write programs with.
+pub const DEVELOPER_PURPOSE: &str = "To work on your code. Your other files stay closed to it.";
+
 impl PermissionRequest {
     /// The reason as it should be shown to people. Apps packaged before
     /// 0.2.1 carry a technical note ("Inferred: the app links …") instead.
