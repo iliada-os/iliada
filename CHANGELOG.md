@@ -13,6 +13,8 @@
   API key. An alarm rings until you click it or say "stop the alarm", for ten
   minutes at most, and wakes the computer when it sleeps. "What alarms do I
   have", "how long is left on the timer" and "cancel all alarms" work too.
+- An alarm or a timer you set rings during Do Not Disturb too, and when the
+  Calendar's notifications are off.
 - A timer rings until it is stopped too. It rang once. It takes seconds, "half
   an hour" and "1 hour and 30 minutes", and is no longer up to five seconds
   late.
@@ -21,6 +23,8 @@
 - Homer answers "help", "how much memory do I have", "what's my IP" and "am I
   online" at once, also when he is off. "What's the weather" searches the web
   for it, and "take a note" opens Text Editor.
+- "Add dentist tomorrow at 9" and "put lunch with Maria in my calendar for
+  Friday at 13:00" work at once, also without an API key.
 - Reminders, Do Not Disturb and Homer's answers write the time as your clock
   does: "5:00 PM" where it counts 12 hours. They always said "17:00".
 

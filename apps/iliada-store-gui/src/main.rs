@@ -415,7 +415,12 @@ impl App {
                 translate::Kind::Browser => fl!("browse-the-web"),
                 translate::Kind::Developer => fl!("write-code"),
             }))
-            .push(widget::text::caption(format!("{}  ·  {}", fl!("from-maker"), fl!("uses-internet"))))
+            .push(widget::text::caption(format!(
+                "{}  ·  {}",
+                fl!("maker-size", download = m.download, room = format!("{:.1}", f64::from(m.room) / 1000.0)),
+                fl!("uses-internet")
+            )))
+            .push(widget::text::caption(fl!("from-maker")))
             .spacing(spacing.space_xxxs)
             .width(Length::Fill);
         let mut col = widget::column::with_capacity(2).push(

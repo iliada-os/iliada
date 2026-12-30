@@ -247,8 +247,11 @@ impl Service {
         };
         let urgency =
             hints.get("urgency").and_then(|v| u8::try_from(v).ok()).map(Urgency::from_byte).unwrap_or_default();
-        let flags =
-            Hints { transient: hint_bool(&hints, "transient"), suppress_sound: hint_bool(&hints, "suppress-sound") };
+        let flags = Hints {
+            transient: hint_bool(&hints, "transient"),
+            suppress_sound: hint_bool(&hints, "suppress-sound"),
+            alarm: hint_bool(&hints, "x-iliada-alarm"),
+        };
 
         let (id, decision, replaces_banner, n) = {
             let mut st = self.state.lock().await;

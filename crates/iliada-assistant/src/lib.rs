@@ -384,7 +384,8 @@ impl Errands {
     /// `None`: not a plain request, or one the model may know more about.
     pub async fn run(&self, text: &str) -> Option<Errand> {
         let q = quick::parse(words_of(text))?;
-        let doing = lookups::describe(q.tool).map_or_else(|| tools::describe(q.tool, &q.input), str::to_owned);
+        let doing =
+            lookups::describe(q.tool, &q.input).map_or_else(|| tools::describe(q.tool, &q.input), str::to_owned);
         let result = if lookups::is_one(q.tool) {
             lookups::run(q.tool, &q.input).await
         } else {

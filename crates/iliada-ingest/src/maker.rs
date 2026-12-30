@@ -30,6 +30,9 @@ pub struct FromMaker {
     pub kind: Kind,
     /// Its icon before it is installed, in Iliada's icon theme.
     pub icon: &'static str,
+    /// About how much it is to download, and how much room it takes, in MB.
+    pub download: u32,
+    pub room: u32,
     /// Made from VS Code's own code: started the same way.
     vscode: bool,
 }
@@ -43,6 +46,8 @@ pub const FROM_MAKER: &[FromMaker] = &[
         vendor: "org.debian",
         kind: Kind::Browser,
         icon: "google-chrome",
+        download: 152,
+        room: 600,
         vscode: false,
     },
     FromMaker {
@@ -52,6 +57,8 @@ pub const FROM_MAKER: &[FromMaker] = &[
         vendor: "com.microsoft",
         kind: Kind::Developer,
         icon: "vscode",
+        download: 263,
+        room: 1600,
         vscode: true,
     },
     FromMaker {
@@ -61,6 +68,8 @@ pub const FROM_MAKER: &[FromMaker] = &[
         vendor: "co.anysphere",
         kind: Kind::Developer,
         icon: "cursor-editor",
+        download: 193,
+        room: 900,
         vscode: true,
     },
     FromMaker {
@@ -70,6 +79,8 @@ pub const FROM_MAKER: &[FromMaker] = &[
         vendor: "com.openai",
         kind: Kind::Developer,
         icon: "chatgpt",
+        download: 541,
+        room: 1800,
         vscode: false,
     },
 ];
@@ -130,6 +141,7 @@ mod tests {
             assert_eq!(by_url(m.url).unwrap().name, m.name, "each has its own address");
             let cfg = m.settings(&IngestConfig::default());
             assert!(cfg.network);
+            assert!(m.download > 0 && m.room > m.download, "{} says what it needs", m.name);
             assert_eq!(cfg.display_name.as_deref(), Some(m.name));
             let asks = cfg.permissions.iter().any(|p| p.capability == Capability::Developer);
             assert_eq!(asks, m.kind == Kind::Developer, "{}", m.name);

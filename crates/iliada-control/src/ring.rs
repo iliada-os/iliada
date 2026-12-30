@@ -21,7 +21,7 @@ const UNIT: &str = "iliada-alarm";
 pub(crate) enum Ended {
     /// The banner was clicked or closed.
     Closed,
-    /// Do Not Disturb or the app's switches keep it off the screen.
+    /// Something keeps it off the screen.
     NotShown,
     /// Stopped from elsewhere.
     Stopped,
@@ -97,6 +97,8 @@ pub(crate) fn ring(title: &str, text: &str, el: bool, file: &Path) -> std::io::R
     banner.args(["--app-name=Calendar", "--icon=org.iliada.Calendar", "--expire-time", "0", "--wait"]);
     // Transient: once stopped, it is nothing to read later.
     banner.args(["--transient", "--urgency=critical", "--hint=boolean:suppress-sound:true"]);
+    // Shown whatever Do Not Disturb and the Calendar's switches say.
+    banner.arg("--hint=boolean:x-iliada-alarm:true");
     // COSMIC's banners show no buttons: "default" is a click anywhere on it.
     banner.args(["--action=default=Stop", "--", title, &how_to_stop(text, el)]);
     let mut sound = Command::new("pw-play");

@@ -15,6 +15,7 @@ const CLOCK: &str = "look_at_clock";
 const CALENDAR: &str = "look_at_calendar";
 const CONTACT: &str = "look_up_contact";
 const REMIND: &str = "set_reminder";
+const ADD: &str = "add_to_calendar";
 const PLAY: &str = "play_file";
 const PLAYING: &str = "look_what_plays";
 const SETTING: &str = "change_setting";
@@ -27,12 +28,20 @@ const RINGING: &str = "look_at_alarms";
 const COMPUTER: &str = "look_at_computer";
 
 pub fn is_one(tool: &str) -> bool {
-    [CLOCK, CALENDAR, CONTACT, REMIND, PLAY, PLAYING, SETTING, SPACE, FIND, BATTERY, SUM, STOP_TIMER, RINGING, COMPUTER]
-        .contains(&tool)
+    [
+        CLOCK, CALENDAR, CONTACT, REMIND, ADD, PLAY, PLAYING, SETTING, SPACE, FIND, BATTERY, SUM, STOP_TIMER, RINGING,
+        COMPUTER,
+    ]
+    .contains(&tool)
 }
 
-pub fn describe(tool: &str) -> Option<&'static str> {
+pub fn describe(tool: &str, input: &Value) -> Option<&'static str> {
+    let what = input["what"].as_str().unwrap_or_default();
     match tool {
+        REMIND if is_alarm(what) => Some("Set an alarm"),
+        REMIND if timer_for(what).is_some() => Some("Set a timer"),
+        ADD => Some("Put it in the calendar"),
+        COMPUTER if what == "help" => Some("Look what Homer can do"),
         CLOCK => Some("Look at the clock"),
         CALENDAR => Some("Look in the calendar"),
         CONTACT => Some("Look in the contacts"),
@@ -107,7 +116,14 @@ const ON: [&str; 10] = [
 ];
 
 /// These name the calendar: without a day, today is meant.
-const MY_CALENDAR: [&str; 9] = [
+const MY_CALENDAR: [&str; 16] = [
+    "show me my calendar",
+    "show me the calendar",
+    "show me my schedule",
+    "show my schedule",
+    "what's my schedule",
+    "what is my schedule",
+    "my schedule",
     "what's in my calendar",
     "what is in my calendar",
     "what's on my calendar",
@@ -373,7 +389,7 @@ fn timer(text: &str) -> Option<(String, String)> {
 /// the morning is meant; the answer says so.
 fn alarm(text: &str) -> Option<(String, String)> {
     let wake = ["wake me up", "wake me", "ξύπνησέ με", "ξύπνα με", "να με ξυπνήσεις"];
-    let set = ["set", "put", "βάλε"];
+    let set = ["set", "put", "add", "βάλε"];
     let (name, rest) = if let Some(rest) = first(text, &wake) {
         (if text.is_ascii() { "Alarm" } else { "Ξυπνητήρι" }, rest)
     } else {
@@ -398,6 +414,44 @@ fn alarm(text: &str) -> Option<(String, String)> {
     let when = moment(&if morning { format!("{when}:00") } else { when })?;
     // A day alone says no hour.
     (when.contains(':') || when.starts_with("in ") && !when.ends_with("days")).then(|| (name.to_owned(), when))
+}
+
+/// "add dentist tomorrow at 9", "put lunch with Maria in my calendar for
+/// Friday at 13:00". Without the word calendar it takes a day and an hour:
+/// "add milk tomorrow" may be for a shopping list.
+fn event(text: &str) -> Option<(String, String)> {
+    const MINE: [&str; 9] = [
+        "to my calendar",
+        "in my calendar",
+        "on my calendar",
+        "to the calendar",
+        "in the calendar",
+        "on the calendar",
+        "στο ημερολόγιό μου",
+        "στο ημερολόγιο",
+        "to calendar",
+    ];
+    let planned = first(text, &["schedule", "προγραμμάτισε"]);
+    let t = planned.or_else(|| first(text, &["add", "put", "πρόσθεσε", "βάλε"]))?;
+    let spaces = |t: &str| t.char_indices().filter(|(_, c)| *c == ' ').map(|(i, _)| i).collect::<Vec<_>>();
+    // The words around the calendar's name.
+    let named = spaces(t).into_iter().find_map(|i| Some(format!("{} {}", &t[..i], first(&t[i + 1..], &MINE)?)));
+    let calendar = planned.is_some() || named.is_some();
+    let t = named.as_deref().unwrap_or(t).trim();
+    let (i, when) = spaces(t).into_iter().find_map(|i| Some((i, moment(&t[i + 1..])?)))?;
+    let on_a_day = !when.starts_with("in ") && !when.starts_with(|c: char| c.is_ascii_digit());
+    if !calendar && !(on_a_day && when.contains(':')) {
+        return None;
+    }
+    let what = t[..i].trim().trim_end_matches(',');
+    let what = first(what, &["a", "an", "the", "ένα", "μια", "μία"]).unwrap_or(what);
+    // These are something else, or only the conversation knows what.
+    let other = ["alarm", "timer", "reminder", "ξυπνητήρι", "χρονόμετρο", "υπενθύμιση", "it", "this", "that", "αυτό"];
+    if first(what, &other).is_some() {
+        return None;
+    }
+    let mut c = what.chars();
+    Some((c.next()?.to_uppercase().chain(c).collect(), when))
 }
 
 fn timed(name: &str, long: &str, what: &str) -> Option<(String, String)> {
@@ -697,6 +751,9 @@ pub fn parse(text: &str) -> Option<Quick> {
     if let Some((what, when)) = reminder(text).or_else(|| timer(text)).or_else(|| alarm(text)) {
         return quick(REMIND, json!({ "what": what, "when": when }));
     }
+    if let Some((what, when)) = event(text) {
+        return quick(ADD, json!({ "what": what, "when": when }));
+    }
     if let Some(day) = calendar(text) {
         return quick(CALENDAR, json!({ "day": day }));
     }
@@ -758,6 +815,7 @@ pub async fn run(tool: &str, input: &Value) -> Result<String> {
         CLOCK => Ok(json!(iliada_bundle::day_and_time()).to_string()),
         CALENDAR => ask("org.iliada.Calendar", &["calendar", "json", &of("day")]).await,
         REMIND => ask("org.iliada.Calendar", &["calendar", "json-remind", "--", &of("what"), &of("when")]).await,
+        ADD => ask("org.iliada.Calendar", &["calendar", "json-add", "--", &of("what"), &of("when")]).await,
         SETTING => {
             let done = ask("com.system76.CosmicSettings", &["settings", &of("what"), &of("how")]).await?;
             Ok(json!(done).to_string())
@@ -1049,6 +1107,17 @@ fn will_remind(hours: Hours, title: &str, at: &str) -> String {
     }
 }
 
+fn added(hours: Hours, event: &Value) -> String {
+    let title = event["title"].as_str().unwrap_or_default();
+    let Some((time, date)) = in_words(hours, event["at"].as_str().unwrap_or_default()) else { return title.into() };
+    match (event["whole_day"] == true, hours.el) {
+        (true, false) => format!("{title} is in your calendar for {date}."),
+        (true, true) => format!("Στο ημερολόγιό σας, {date}: {title}."),
+        (false, false) => format!("{title} is in your calendar for {date} at {time}."),
+        (false, true) => format!("Στο ημερολόγιό σας, {date} στις {time}: {title}."),
+    }
+}
+
 fn day_said(el: bool, day: &str) -> String {
     match (day, el) {
         ("today", false) => "Today".into(),
@@ -1132,6 +1201,7 @@ pub fn answer(el: bool, q: &Quick, result: &Value) -> String {
             let when = q.input["when"].as_str().unwrap_or_default();
             soon(el, text("title"), when).unwrap_or_else(|| will_remind(Hours::chosen(el), text("title"), text("at")))
         }
+        ADD => added(Hours::chosen(el), result),
         PLAY => plays(el, result.as_str().unwrap_or_default()),
         PLAYING => playing(el, result),
         SETTING if el => "Έγινε.".into(),
@@ -1189,6 +1259,8 @@ mod tests {
             ("what's on tomorrow?", "tomorrow"),
             ("What do I have on Friday?", "friday"),
             ("my calendar", "today"),
+            ("show me my calendar", "today"),
+            ("what's my schedule for tomorrow?", "tomorrow"),
             ("show my calendar for monday", "monday"),
             ("τι έχω αύριο;", "tomorrow"),
             ("Τι έχω να κάνω την Τρίτη", "tuesday"),
@@ -1505,6 +1577,52 @@ mod tests {
         assert_eq!(found(false, &[json!("~/a")]), "Here it is: ~/a");
         let many = vec![json!("~/a"); 10];
         assert!(found(false, &many).ends_with("- ~/a\nand 2 more."));
+    }
+
+    #[test]
+    fn events_are_put_in_the_calendar() {
+        for (said, what, when) in [
+            ("add dentist tomorrow at 9", "Dentist", "tomorrow 09:00"),
+            ("Add a meeting with Nikos on Friday at 14:30", "Meeting with Nikos", "friday 14:30"),
+            ("add dentist to my calendar tomorrow at 9 am", "Dentist", "tomorrow 09:00"),
+            ("put lunch with Maria in my calendar for Friday at 13:00", "Lunch with Maria", "friday 13:00"),
+            ("add holiday on Monday to my calendar", "Holiday", "monday"),
+            ("schedule yoga on Tuesday", "Yoga", "tuesday"),
+            ("πρόσθεσε οδοντίατρος αύριο στις 9:00", "Οδοντίατρος", "tomorrow 09:00"),
+            ("βάλε γιόγκα στο ημερολόγιο την Τρίτη στις 18:00", "Γιόγκα", "tuesday 18:00"),
+        ] {
+            assert_eq!(asked(said), Some((ADD, json!({ "what": what, "when": when }))), "{said}");
+        }
+        for said in [
+            "add milk tomorrow",
+            "add milk to my shopping list",
+            "add it to my calendar tomorrow",
+            "add dentist to my calendar",
+            "add 5 and 7",
+            "put the computer to sleep at 22:00",
+            "add a reminder for tomorrow at 9:00",
+            "add Maria to my contacts",
+        ] {
+            assert_ne!(asked(said).map(|a| a.0), Some(ADD), "{said}");
+        }
+        assert_eq!(asked("add an alarm for 7:30").unwrap().0, REMIND);
+        let event = json!({ "title": "Dentist", "at": "Friday 2027-01-01 09:00", "whole_day": false });
+        assert_eq!(added(EN, &event), "Dentist is in your calendar for Friday 1 January at 09:00.");
+        assert_eq!(added(EL, &event), "Στο ημερολόγιό σας, Παρασκευή 1 Ιανουαρίου στις 09:00: Dentist.");
+        let day = json!({ "title": "Holiday", "at": "Friday 2027-01-01 00:00", "whole_day": true });
+        assert_eq!(added(EN, &day), "Holiday is in your calendar for Friday 1 January.");
+    }
+
+    #[test]
+    fn steps_are_called_what_they_are() {
+        let step = |said: &str| {
+            let q = quick::parse(said).unwrap();
+            describe(q.tool, &q.input)
+        };
+        assert_eq!(step("wake me up at 7"), Some("Set an alarm"));
+        assert_eq!(step("set a timer for 10 minutes for the eggs"), Some("Set a timer"));
+        assert_eq!(step("remind me at 17:00 to call mum"), Some("Set a reminder"));
+        assert_eq!(step("help"), Some("Look what Homer can do"));
     }
 
     #[test]

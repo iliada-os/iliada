@@ -80,6 +80,7 @@ change-failed = Could not change it: { $error }
 browse-the-web = Browse the web
 write-code = Write code, with help from AI
 from-maker = Downloaded from its maker and set up on this computer
+maker-size = About { $download } MB to download, { $room } GB on disk
 from-debian = From Debian · built on this computer · package { $package }
 not-in-agora = Not in agora yet
 not-in-agora-body = Iliada can build these from Debian's packages on this computer. They become apps like any other, though a few may not work.

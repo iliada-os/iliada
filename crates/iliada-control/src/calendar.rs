@@ -347,6 +347,12 @@ impl Calendar {
                 let at = self.remind(title, when, now)?.format("%A %Y-%m-%d %H:%M").to_string();
                 Ok(serde_json::json!({ "title": title.trim(), "at": at }).to_string())
             }
+            ["json-add", title, when] => {
+                self.add(title, when, &[], now)?;
+                let (day, hour) = a_time(when, now)?;
+                let at = day.and_time(hour.unwrap_or(NaiveTime::MIN)).format("%A %Y-%m-%d %H:%M").to_string();
+                Ok(serde_json::json!({ "title": title.trim(), "at": at, "whole_day": hour.is_none() }).to_string())
+            }
             ["json-stop-timer"] | ["json-stop-alarm"] => {
                 let names = if words[0] == "json-stop-alarm" { ALARM } else { TIMER };
                 let stopped = self.stop(&names, now)?.map(|(title, at)| {
@@ -811,6 +817,19 @@ mod tests {
         {
             assert!(h.go(&["remind", title, when]).is_err(), "{title} {when}");
         }
+    }
+
+    #[test]
+    fn an_event_is_added_for_programs() {
+        let h = home();
+        let said: serde_json::Value =
+            serde_json::from_str(&h.go(&["json-add", "Dentist", "tomorrow 09:00"]).unwrap()).unwrap();
+        assert_eq!(said["title"], "Dentist");
+        assert!(said["at"].as_str().unwrap().ends_with(" 09:00"), "{said}");
+        assert_eq!(said["whole_day"], false);
+        assert!(h.go(&["json-add", "Holiday", "friday"]).unwrap().contains("\"whole_day\":true"));
+        assert!(h.go(&["json", "tomorrow"]).unwrap().contains("Dentist"));
+        assert!(h.go(&["json-add", "Dentist", "some day"]).is_err());
     }
 
     #[test]

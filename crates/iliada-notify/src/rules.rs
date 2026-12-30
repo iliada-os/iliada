@@ -1,6 +1,7 @@
 //! What happens to a notification that arrives: whether it pops up as a
 //! banner, plays a sound, and is kept in the Notification Center.
 //!
+//! * An alarm or a timer the person set: always shown.
 //! * An app that is not allowed: nothing (dropped).
 //! * Banners and sound follow the app's switches, and Do Not Disturb holds
 //!   both back, except for critical notifications when that is allowed.
@@ -24,6 +25,8 @@ pub struct Hints {
     pub transient: bool,
     /// `suppress-sound`.
     pub suppress_sound: bool,
+    /// `x-iliada-alarm`: an alarm or a timer the person set, which rings.
+    pub alarm: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -46,6 +49,12 @@ pub fn private(settings: &Settings, n: &Notification) -> bool {
 }
 
 pub fn decide(settings: &Settings, clock: &Clock, n: &Notification, hints: Hints) -> Decision {
+    // The person asked for it, at this moment: as on a phone, neither Do Not
+    // Disturb nor the switches for the Calendar's messages hold it back.
+    // (Sandboxed apps can't send notifications, so none can pretend.)
+    if hints.alarm {
+        return Decision { allowed: true, banner: true, sound: !hints.suppress_sound, keep: false };
+    }
     let rule = settings.rule(n.app_key());
     if !rule.allow {
         return Decision::DROPPED;
@@ -108,6 +117,19 @@ mod tests {
         // Transient ones, from any app.
         let transient = Hints { transient: true, ..Hints::default() };
         assert!(!decide(&s, &noon(), &sample(1, "mail", 0), transient).keep);
+    }
+
+    #[test]
+    fn an_alarm_is_always_shown() {
+        let mut s = Settings::default();
+        dnd::turn_on(&mut s.do_not_disturb, None);
+        s.do_not_disturb.allow_critical = false;
+        s.apps.insert("Calendar".into(), AppRule { allow: false, banners: false, ..AppRule::default() });
+        let alarm = Hints { alarm: true, suppress_sound: true, transient: true };
+        let d = decide(&s, &noon(), &sample(1, "Calendar", 0), alarm);
+        assert_eq!(d, Decision { allowed: true, banner: true, sound: false, keep: false });
+        // Other messages of the Calendar are still held back.
+        assert_eq!(decide(&s, &noon(), &sample(2, "Calendar", 0), Hints::default()), Decision::DROPPED);
     }
 
     #[test]
