@@ -152,8 +152,6 @@ they belong; keep each one short enough to act on.
 - An app installed while Applications is open does not show up in it until
   it is opened again.
 
-- What Homer is doing ("Set the volume to 40%", tools::describe) is always
-  written in English, also when he is asked in Greek. His answers are not.
 - Homer's small panel has a doubled outline at its corners in the Mac-like
   style: his own rounded edge and the window's do not match.
 
@@ -197,8 +195,10 @@ they belong; keep each one short enough to act on.
   waits for it; the initrd takes 13 s. See what both wait for.
 
 - Files in Greek: the standard folders keep English names (Desktop,
-  Documents, Downloads) and "0 items" is not translated; a Mac shows
-  them in the system's language.
+  Documents, Downloads); a Mac shows them in the system's language.
+- Greek: the keyboard layouts in Settings, Keyboard have English names
+  ("English (US)"). They come from the system's own list, which has Greek
+  translations.
 
 - Firefox from agora stays in English on a Greek system: Mozilla's build
   has only en-US. Add the person's language pack when building it.

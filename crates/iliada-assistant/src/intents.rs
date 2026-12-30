@@ -474,7 +474,7 @@ mod tests {
             let f: IntentsFile = toml::from_str(&std::fs::read_to_string(file.unwrap().path()).unwrap()).unwrap();
             for i in &f.intents {
                 let shown = iliada_types::lang::with(true, || i.shown().to_owned());
-                assert!(shown.chars().any(|c| !c.is_ascii()), "{}: {shown}", i.name);
+                assert!(!shown.is_ascii(), "{}: {shown}", i.name);
                 seen += 1;
             }
         }

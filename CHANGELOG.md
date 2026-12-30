@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- On a Greek computer, notifications, what apps may use, Homer's steps and
+  questions, the administrator password window and most messages about
+  installing, updating and backups are in Greek. They were in English.
+- Files counts items and names its Applications folder in Greek, app names in
+  Applications are no longer cut short, and Privacy lists apps by their Greek
+  names.
 - Visual Studio Code, Cursor and ChatGPT (with Codex) are in agora, under
   Coding. This computer downloads each from its maker and keeps it up to date.
   The first time one opens, it asks for your Projects folder and for tools such

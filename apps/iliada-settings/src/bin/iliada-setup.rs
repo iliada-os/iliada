@@ -279,7 +279,7 @@ impl App {
     ) -> Element<'a, Message> {
         let spacing = cosmic::theme::spacing();
         let mut col = widget::column::with_capacity(content.len() + 3)
-            .push(widget::text::title2(title.into()))
+            .push(widget::text::title2(title.into()).align_x(Alignment::Center))
             .push(widget::text::body(body.into()))
             .spacing(spacing.space_m)
             .align_x(Alignment::Center)

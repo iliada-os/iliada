@@ -18,6 +18,7 @@ use iliada_catalog::AppEntry;
 pub use iliada_ingest::appstream::DebianApp;
 use iliada_ingest::serve::key_of_debian;
 pub use iliada_ingest::serve::{BuildState, BuildStatus};
+use iliada_types::lang::either;
 
 /// The translator's cache folder (its app list and statuses are readable by
 /// everyone). `ILIADA_INGEST_CACHE` overrides it (development).
@@ -342,13 +343,16 @@ async fn wait_key(key: &str, again: bool, limit: Duration, on_state: &(dyn Fn(Bu
             match s.state {
                 BuildState::Installed => return Ok(()),
                 BuildState::Failed => {
-                    bail!("{}", explain(s.error.as_deref().unwrap_or("it could not be built")))
+                    bail!("{}", explain(s.error.as_deref().unwrap_or("")))
                 }
                 _ => {}
             }
         }
         if start.elapsed() > limit {
-            bail!("it is taking long; it keeps building in the background and appears in Applications when ready");
+            bail!(either(
+                "it is taking long; it keeps building in the background and appears in Applications when ready",
+                "αργεί· συνεχίζεται στο παρασκήνιο και θα εμφανιστεί στις Εφαρμογές μόλις είναι έτοιμη"
+            ));
         }
         tokio::time::sleep(Duration::from_secs(2)).await;
     }
@@ -362,12 +366,16 @@ fn answers(s: &BuildStatus, asked: u64, again: bool) -> bool {
 /// The translator's error, in words a person can use.
 pub fn explain(error: &str) -> String {
     if error.contains("not in index") {
-        return "Debian has no package by that name".into();
+        return either("Debian has no package by that name", "το Debian δεν έχει πακέτο με αυτό το όνομα").into();
     }
     if error.contains("fetching") || error.contains("dns") || error.contains("connect") {
-        return "Debian's servers could not be reached; check the internet connection".into();
+        return either(
+            "Debian's servers could not be reached; check the internet connection",
+            "οι διακομιστές του Debian δεν απαντούν· ελέγξτε τη σύνδεση στο διαδίκτυο",
+        )
+        .into();
     }
-    format!("it could not be made into an app ({error})")
+    iliada_types::say!("it could not be made into an app ({error})", "δεν ήταν δυνατό να γίνει εφαρμογή ({error})")
 }
 
 #[cfg(test)]
@@ -565,5 +573,9 @@ mod tests {
     fn errors_read_plainly() {
         assert_eq!(explain("krita not in index"), "Debian has no package by that name");
         assert!(explain("odd").contains("could not be made into an app"));
+        iliada_types::lang::with(true, || {
+            assert_eq!(explain("krita not in index"), "το Debian δεν έχει πακέτο με αυτό το όνομα");
+            assert!(explain("dns").starts_with("οι διακομιστές"));
+        });
     }
 }

@@ -224,6 +224,8 @@ in
             ../patches/cosmic-files-not-in-its-own-list.patch
             # An empty Trash says so, not "Empty folder".
             ../patches/cosmic-files-empty-trash.patch
+            # "3 items" and Applications in Greek too.
+            ../patches/cosmic-files-greek.patch
           ];
         })));
         # A new document is offered a name to save it under, and Esc cancels
@@ -387,7 +389,11 @@ in
         })));
         # Applications in the order of the alphabet: "agora" first, not last.
         cosmic-app-library = patchQuietExit (patchHover (prev.cosmic-app-library.overrideAttrs (old: {
-          patches = (old.patches or [ ]) ++ [ ../patches/cosmic-app-library-alphabet.patch ];
+          patches = (old.patches or [ ]) ++ [
+            ../patches/cosmic-app-library-alphabet.patch
+            # A name is as long as its letters: Greek ones were cut early.
+            ../patches/cosmic-app-library-whole-names.patch
+          ];
         })));
         cosmic-launcher = patchQuietExit prev.cosmic-launcher;
         cosmic-osk = patchQuietExit prev.cosmic-osk;
@@ -534,6 +540,8 @@ in
             sed -i 's/^    \.launcher = Άνοιγμα γραμμής εκκίνησης$/    .launcher = Άνοιγμα αναζήτησης/' i18n/el/cosmic_settings.ftl
             # The Greek sidebar kept the English name.
             sed -i 's/^bluetooth = Bluetooth$/bluetooth = Μπλουτούθ/' i18n/el/cosmic_settings.ftl
+            # Too long for the list on the left once it is chosen (bold).
+            sed -i 's/^network-and-wireless = .*/network-and-wireless = Δίκτυο και Wi-Fi/' i18n/el/cosmic_settings.ftl
             # The key by the name that is on it.
             sed -i 's/^super-key = Super key action$/super-key = Windows or ⌘ key/; s/^xdg-entry-window-management-comment = .*/xdg-entry-window-management-comment = What the Windows or ⌘ key opens, window buttons and tiling/' i18n/en/cosmic_settings.ftl
             sed -i 's/^super-key = .*/super-key = Πλήκτρο Windows ή ⌘/' i18n/el/cosmic_settings.ftl

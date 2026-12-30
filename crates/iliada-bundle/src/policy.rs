@@ -146,7 +146,7 @@ impl Key {
             // "Συσκευές USB" in the middle of a sentence: only the first letter.
             let mut rest = l.chars();
             let first = rest.next().into_iter().flat_map(char::to_lowercase);
-            if self == Key::ControlledByHomer { l } else { first.chain(rest).collect() }
+            if matches!(self, Key::ControlledByHomer | Key::Bluetooth) { l } else { first.chain(rest).collect() }
         } else if matches!(self, Key::Usb | Key::Bluetooth | Key::Folder(_) | Key::Developer | Key::ControlledByHomer) {
             l
         } else {
@@ -2083,6 +2083,29 @@ pub fn installed_programs() -> Vec<AppFacts> {
     apps
 }
 
+/// The names of `apps` as this session's language has them, where that is
+/// not the name they go by in the permissions file: id → name.
+pub fn shown_names(apps: &[AppFacts]) -> BTreeMap<String, String> {
+    if !in_greek() {
+        return BTreeMap::new();
+    }
+    let own = std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share"));
+    let dirs: Vec<PathBuf> = own.into_iter().chain(["/run/current-system/sw/share".into()]).collect();
+    names_in(apps, &dirs, "Name[el]=")
+}
+
+fn names_in(apps: &[AppFacts], dirs: &[PathBuf], field: &str) -> BTreeMap<String, String> {
+    let name = |app: &AppFacts| {
+        let entries = [crate::desktop_entry_id(&app.id), app.id.clone()];
+        let files = dirs.iter().flat_map(|d| entries.iter().map(move |e| d.join(format!("applications/{e}.desktop"))));
+        files.filter_map(|f| std::fs::read_to_string(f).ok()).find_map(|text| {
+            let main = text.lines().take_while(|l| !l.starts_with("[Desktop Action"));
+            main.filter_map(|l| l.strip_prefix(field)).next().map(|n| n.trim().to_owned())
+        })
+    };
+    apps.iter().filter_map(|a| Some((a.id.clone(), name(a).filter(|n| !n.is_empty())?))).collect()
+}
+
 /// Find a program by id or name (any case).
 pub fn find<'a>(apps: &'a [AppFacts], name: &str) -> Option<&'a AppFacts> {
     let n = name.trim().to_lowercase();
@@ -2192,6 +2215,19 @@ mod tests {
                 }
             }
         });
+    }
+
+    #[test]
+    fn an_app_is_shown_by_its_greek_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let entries = dir.path().join("applications");
+        std::fs::create_dir(&entries).unwrap();
+        let write = |file: &str, text: &str| std::fs::write(entries.join(file), text).unwrap();
+        write("iliada-org.x.Calc.desktop", "[Desktop Entry]\nName=Calculator\nName[el]=Αριθμομηχανή\n");
+        write("files.desktop", "[Desktop Entry]\nName=Files\n[Desktop Action new]\nName[el]=Νέο παράθυρο\n");
+        let apps = ["org.x.Calc", "files", "gone"].map(|id| AppFacts::unsandboxed(id, id, Source::BuiltIn));
+        let names = names_in(&apps, &[dir.path().to_owned()], "Name[el]=");
+        assert_eq!(names, BTreeMap::from([("org.x.Calc".to_owned(), "Αριθμομηχανή".to_owned())]));
     }
 
     #[test]

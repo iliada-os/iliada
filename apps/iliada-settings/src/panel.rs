@@ -414,6 +414,8 @@ pub struct Panel {
     confirm: Option<Confirm>,
     /// Every program the permissions file describes, and the file itself.
     programs: Vec<AppFacts>,
+    /// Their names in this language, by id.
+    names: std::collections::BTreeMap<String, String>,
     policy: Policy,
     privacy_by: PrivacyBy,
     extra_isolation: Vec<String>,
@@ -496,8 +498,8 @@ fn developer_service_on(services: &[ServiceInfo]) -> bool {
 }
 
 /// Apps as people look for them: in alphabetical order, whatever the case.
-fn by_name(programs: &mut [AppFacts]) {
-    programs.sort_by_cached_key(|app| (app.name.to_lowercase(), app.id.clone()));
+fn by_name(programs: &mut [AppFacts], names: &std::collections::BTreeMap<String, String>) {
+    programs.sort_by_cached_key(|app| (names.get(&app.id).unwrap_or(&app.name).to_lowercase(), app.id.clone()));
 }
 
 /// What to tell the user when a request succeeds.
@@ -871,7 +873,8 @@ impl Panel {
             let programs = self.programs.clone();
             let _ = self.policy.edit(&programs, |_| Ok(()));
         }
-        by_name(&mut self.programs);
+        self.names = policy::shown_names(&self.programs);
+        by_name(&mut self.programs, &self.names);
     }
 
     fn privacy(&self) -> Element<'_, Message> {
@@ -914,7 +917,7 @@ impl Panel {
             PrivacyBy::App => {
                 for app in &sandboxed {
                     let r = self.policy.report(app);
-                    let mut section = settings::section().title(app.name.clone());
+                    let mut section = settings::section().title(self.name_of(app));
                     section = section.add(info(fl!("can-touch"), Some(r.summary.join(", "))));
                     section = section.add(info(fl!("worst-case"), Some(r.worst_case.clone())));
                     for key in Key::ALL {
@@ -929,7 +932,7 @@ impl Panel {
                         let id = own.id.clone();
                         section = section.add(
                             settings::item::builder(fl!("homer-own-browsing"))
-                                .description(fl!("homer-own-browsing-desc", name = app.name.clone()))
+                                .description(fl!("homer-own-browsing-desc", name = self.name_of(app)))
                                 .toggler(e.setting == Value::Allow, move |on| {
                                     let v = if on { Value::Allow } else { Value::Deny };
                                     Message::Permission(id.clone(), Key::ControlledByHomer, v)
@@ -966,7 +969,11 @@ impl Panel {
                                 let e = r.get(key);
                                 if e.changeable {
                                     any = true;
-                                    section = section.add(permission_control(&r.id, e, r.name.clone()));
+                                    section = section.add(permission_control(
+                                        &r.id,
+                                        e,
+                                        self.names.get(&r.id).unwrap_or(&r.name).clone(),
+                                    ));
                                 }
                             }
                             if any {
@@ -988,7 +995,7 @@ impl Panel {
         }
         let open: Vec<&AppFacts> = self.programs.iter().filter(|a| !a.source.sandboxed()).collect();
         if !open.is_empty() {
-            let names: Vec<&str> = open.iter().map(|a| a.name.as_str()).collect();
+            let names: Vec<String> = open.iter().map(|a| self.name_of(a)).collect();
             let mut section = settings::section().title(fl!("not-sandboxed"));
             section = section.add(info(fl!("not-sandboxed"), Some(fl!("not-sandboxed-list", list = names.join(", ")))));
             section = section.add(info(fl!("not-sandboxed-homer"), None));
@@ -996,7 +1003,7 @@ impl Panel {
                 let r = self.policy.report(app);
                 let e = r.get(Key::ControlledByHomer);
                 if e.changeable {
-                    section = section.add(permission_control(&app.id, e, app.name.clone()));
+                    section = section.add(permission_control(&app.id, e, self.name_of(app)));
                 }
             }
             items.push(section.into());
@@ -1176,7 +1183,7 @@ impl Panel {
         for app in self.programs.iter().filter(|a| a.source != policy::Source::Package) {
             let id = app.id.clone();
             let on = self.clip_exclude.iter().any(|e| clip_excludes(e, &app.id));
-            let mut item = settings::item::builder(app.name.clone());
+            let mut item = settings::item::builder(self.name_of(app));
             // The app's id only to tell apart two apps with the same name.
             if self.programs.iter().filter(|p| p.name == app.name).count() > 1 {
                 item = item.description(app.id.clone());
@@ -1184,6 +1191,11 @@ impl Panel {
             section = section.add(item.toggler(on, move |v| Message::ClipExclude(id.clone(), v)));
         }
         section.into()
+    }
+
+    /// The app's name in this language.
+    fn name_of(&self, app: &AppFacts) -> String {
+        self.names.get(&app.id).unwrap_or(&app.name).clone()
     }
 
     fn search_section(&self) -> Element<'_, Message> {
@@ -1953,6 +1965,7 @@ impl Panel {
             backups: None,
             confirm: None,
             programs: Vec::new(),
+            names: Default::default(),
             policy: Policy::load(),
             privacy_by: PrivacyBy::default(),
             extra_isolation: Vec::new(),
@@ -2835,9 +2848,12 @@ mod tests {
         let mut apps: Vec<AppFacts> = ["Terminal", "agora", "Files", "Calculator"]
             .map(|name| AppFacts::unsandboxed(name, name, policy::Source::BuiltIn))
             .into();
-        by_name(&mut apps);
-        let names: Vec<&str> = apps.iter().map(|a| a.name.as_str()).collect();
-        assert_eq!(names, ["agora", "Calculator", "Files", "Terminal"]);
+        let ids = |apps: &[AppFacts]| apps.iter().map(|a| a.id.clone()).collect::<Vec<_>>();
+        by_name(&mut apps, &Default::default());
+        assert_eq!(ids(&apps), ["agora", "Calculator", "Files", "Terminal"]);
+        // By the name that is shown: Files is "Αρχεία" in Greek.
+        by_name(&mut apps, &[("Files".to_owned(), "Αρχεία".to_owned())].into());
+        assert_eq!(ids(&apps), ["agora", "Calculator", "Terminal", "Files"]);
     }
 
     #[test]

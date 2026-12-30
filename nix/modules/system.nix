@@ -9,10 +9,12 @@ let
   # password window shows. Remembered for a few minutes (auth_admin_keep).
   polkitActions = pkgs.writeTextDir "share/polkit-1/actions/org.iliada.system.policy" (
         let
-          action = id: message: ''
+          action = id: message: el: ''
             <action id="org.iliada.system.${id}">
               <description>${message}</description>
               <message>${message}</message>
+              <description xml:lang="el">${el}</description>
+              <message xml:lang="el">${el}</message>
               <defaults>
                 <allow_any>auth_admin</allow_any>
                 <allow_inactive>auth_admin</allow_inactive>
@@ -27,10 +29,10 @@ let
             "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
           <policyconfig>
             <vendor>Iliada</vendor>
-            ${action "tools" "Install or remove command-line tools on this computer"}
-            ${action "services" "Turn a service such as printing on or off"}
-            ${action "update" "Change how Iliada updates, or update it"}
-            ${action "configure" "Change this computer's configuration"}
+            ${action "tools" "Install or remove command-line tools on this computer" "Εγκατάσταση ή αφαίρεση εργαλείων γραμμής εντολών σε αυτόν τον υπολογιστή"}
+            ${action "services" "Turn a service such as printing on or off" "Ενεργοποίηση ή απενεργοποίηση μιας υπηρεσίας, όπως οι εκτυπώσεις"}
+            ${action "update" "Change how Iliada updates, or update it" "Αλλαγή του τρόπου ενημέρωσης της Ιλιάδας, ή ενημέρωσή της"}
+            ${action "configure" "Change this computer's configuration" "Αλλαγή των ρυθμίσεων αυτού του υπολογιστή"}
           </policyconfig>
         ''
   );

@@ -109,6 +109,28 @@ impl Request {
     }
 }
 
+/// What the service is doing ([`Request::activity`]), in its language.
+pub fn in_this_language(activity: &'static str) -> &'static str {
+    let el = match activity {
+        "Installing tools" => "Εγκατάσταση εργαλείων",
+        "Removing tools" => "Αφαίρεση εργαλείων",
+        "Applying settings" => "Εφαρμογή ρυθμίσεων",
+        "Saving assistant settings" => "Αποθήκευση ρυθμίσεων του Ομήρου",
+        "Changing the language" => "Αλλαγή γλώσσας",
+        "Updating apps" => "Ενημέρωση εφαρμογών",
+        "Updating Iliada" => "Ενημέρωση της Ιλιάδας",
+        "Changing how Iliada updates" => "Αλλαγή του τρόπου ενημέρωσης",
+        "Signing in to GitHub" => "Σύνδεση στο GitHub",
+        "Backing up" => "Αντίγραφο ασφαλείας",
+        "Restoring a backup" => "Επαναφορά αντιγράφου",
+        "Signing out" => "Αποσύνδεση",
+        "Bringing back your apps and tools" => "Επιστροφή εφαρμογών και εργαλείων",
+        "Changing what apps may use" => "Αλλαγή αδειών εφαρμογών",
+        _ => return iliada_types::lang::either("working", "άλλη εργασία"),
+    };
+    iliada_types::lang::either(activity, el)
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "event", rename_all = "snake_case")]
 pub enum Event {
@@ -318,6 +340,22 @@ mod tests {
         assert_eq!(model_name("claude-fable-5-1"), "Claude Fable 5.1");
         assert_eq!(model_name("deepseek/deepseek-v4-flash"), "DeepSeek V4 Flash");
         assert_eq!(model_name("openai/gpt-5.1-mini"), "GPT 5.1 Mini");
+    }
+
+    #[test]
+    fn every_job_has_a_greek_name() {
+        // Every name `activity` gives, read from the code itself.
+        let code = include_str!("protocol.rs");
+        let body = code.split("pub fn activity").nth(1).unwrap().split("\n    }\n").next().unwrap();
+        let names: Vec<&str> = body.split('"').skip(1).step_by(2).filter(|n| !n.is_empty()).collect();
+        assert!(names.len() > 10, "{names:?}");
+        iliada_types::lang::with(true, || {
+            for name in names {
+                let shown = in_this_language(name);
+                assert!(shown != "άλλη εργασία" && !shown.starts_with(name), "{name}: {shown}");
+            }
+        });
+        iliada_types::lang::with(false, || assert_eq!(in_this_language("Backing up"), "Backing up"));
     }
 
     #[test]
