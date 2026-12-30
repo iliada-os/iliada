@@ -246,6 +246,7 @@ fn a_time(text: &str, now: NaiveDateTime) -> Result<(NaiveDate, Option<NaiveTime
         let (n, unit) = ahead.trim().split_once(' ').context("in how many minutes, hours or days?")?;
         let n: i64 = n.parse().ok().with_context(|| format!("in how many {unit}? {n:?} is no number"))?;
         let each = match unit.trim().trim_end_matches('s') {
+            "second" | "sec" => TimeDelta::seconds(1),
             "minute" | "min" => TimeDelta::minutes(1),
             "hour" => TimeDelta::hours(1),
             "day" => TimeDelta::days(1),
@@ -786,6 +787,9 @@ mod tests {
         let h = home();
         let said = h.go(&["remind", "Call mum, please", "in 20 minutes"]).unwrap();
         assert_eq!(said, "Reminder: Monday 5 January 2026 (2026-01-05), 10:20: Call mum, please.");
+        let now = NaiveDate::from_ymd_opt(2026, 1, 5).unwrap().and_hms_opt(10, 0, 7).unwrap();
+        let soon = home().1.remind("Tea", "in 40 seconds", now).unwrap();
+        assert_eq!(soon, now + TimeDelta::seconds(40), "to the second");
         assert!(h.go(&["remind", "Milk", "09:30"]).unwrap().contains("6 January"), "half past nine has been");
         assert!(h.go(&["remind", "Bread", "11:00"]).unwrap().contains("5 January"));
         assert!(h.go(&["json-remind", "Rent", "friday"]).unwrap().contains("Friday 2026-01-09 09:00"));

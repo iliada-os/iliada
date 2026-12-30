@@ -224,23 +224,72 @@ fn likely_hour(text: &str) -> Option<String> {
     }
 }
 
+/// How long: "20 minutes", "half an hour", "1 hour and 30 minutes", "an hour
+/// and a half". As the calendar reads it: "in 90 minutes".
+fn span(text: &str) -> Option<String> {
+    const DAY: u32 = 24 * 60 * 60;
+    let units = [
+        (1, &["second", "seconds", "sec", "secs", "δευτερόλεπτο", "δευτερόλεπτα"][..]),
+        (60, &["minute", "minutes", "min", "mins", "λεπτό", "λεπτά"][..]),
+        (60 * 60, &["hour", "hours", "ώρα", "ώρες"][..]),
+        (DAY, &["day", "days", "μέρα", "μέρες"][..]),
+    ];
+    let unit = |said: &str| units.iter().find(|(_, names)| is(said, names)).map(|(long, _)| *long);
+    let words: Vec<&str> = text.split_whitespace().collect();
+    let mut left = words.as_slice();
+    // Each part is of a smaller unit than the one before.
+    let (mut all, mut last) = (0u32, u32::MAX);
+    while !left.is_empty() {
+        let half = |w: &str| is(w, &["half", "μισή", "μισό"]);
+        let (long, rest) = match left {
+            // "an hour and a half"
+            ["and", "a", h, rest @ ..] | ["and" | "και", h, rest @ ..] if last < DAY && last > 1 && half(h) => {
+                all += last / 2;
+                last = 1;
+                left = rest;
+                continue;
+            }
+            ["and" | "και", rest @ ..] if last < u32::MAX && !rest.is_empty() => {
+                left = rest;
+                continue;
+            }
+            [h, "an" | "a", said, rest @ ..] | [h, said, rest @ ..] if half(h) => {
+                let long = unit(said).filter(|long| (60..DAY).contains(long))?;
+                (long / 2, rest)
+            }
+            [n, said, rest @ ..] => {
+                let long = unit(said)?;
+                let n = match *n {
+                    n if is(n, &["a", "an", "one", "μία", "ένα"]) => 1,
+                    n => n.parse::<u32>().ok().filter(|n| (1..=1000).contains(n))?,
+                };
+                if long >= last {
+                    return None;
+                }
+                last = long;
+                (n * long, rest)
+            }
+            _ => return None,
+        };
+        all += long;
+        left = rest;
+    }
+    let days = words.last().and_then(|w| unit(w)) == Some(DAY);
+    let (n, unit) = match all {
+        0 => return None,
+        s if days => (s / DAY, "days"),
+        s if s % 3600 == 0 => (s / 3600, "hours"),
+        s if s % 60 == 0 => (s / 60, "minutes"),
+        s => (s, "seconds"),
+    };
+    (n <= 1000).then(|| format!("in {n} {unit}"))
+}
+
 /// When, as the calendar reads it: "in 20 minutes", "tomorrow at 9:00".
 fn moment(text: &str) -> Option<String> {
     let text = text.trim();
     if let Some(rest) = first(text, &["in", "σε"]) {
-        let (n, unit) = rest.split_once(' ')?;
-        let n = match n.to_lowercase().as_str() {
-            "a" | "an" | "one" | "μία" | "μια" | "ένα" => 1,
-            n => n.parse::<u32>().ok().filter(|n| (1..=1000).contains(n))?,
-        };
-        let unit = [
-            ("minutes", &["minute", "minutes", "min", "λεπτό", "λεπτά"][..]),
-            ("hours", &["hour", "hours", "ώρα", "ώρες"][..]),
-            ("days", &["day", "days", "μέρα", "μέρες"][..]),
-        ]
-        .iter()
-        .find_map(|(en, said)| is(unit.trim(), said).then_some(*en))?;
-        return Some(format!("in {n} {unit}"));
+        return span(rest);
     }
     let at = |t: &str| hour(first(t, &["at", "στις", "στη"]).unwrap_or(t));
     if let Some(hour) = at(text) {
@@ -287,7 +336,7 @@ fn reminder(text: &str) -> Option<(String, String)> {
 }
 
 /// "set a timer for 10 minutes", "start a 10 minute timer for the eggs": a
-/// reminder that many minutes or hours ahead. Seconds are not for a calendar.
+/// reminder that far ahead.
 fn timer(text: &str) -> Option<(String, String)> {
     let start = ["set", "start", "put", "βάλε", "ξεκίνα"];
     let t = first(text, &start).unwrap_or(text);
@@ -305,9 +354,9 @@ fn timer(text: &str) -> Option<(String, String)> {
     };
     let name = if is(name.trim(), &["χρονόμετρο"]) { "Χρονόμετρο" } else { "Timer" };
     let rest = first(rest, &["for", "of", "για"]).unwrap_or(rest);
-    // "10 minutes for the eggs"
-    let mut spaces = rest.char_indices().filter(|(_, c)| *c == ' ').map(|(i, _)| i);
-    let end = spaces.nth(1).unwrap_or(rest.len());
+    // "10 minutes for the eggs": the longest start that says how long
+    let ends = rest.char_indices().filter(|(_, c)| *c == ' ').map(|(i, _)| i).chain([rest.len()]);
+    let end = ends.filter(|i| span(&rest[..*i]).is_some()).next_back()?;
     timed(name, &rest[..end], &rest[end..])
 }
 
@@ -343,7 +392,7 @@ fn alarm(text: &str) -> Option<(String, String)> {
 }
 
 fn timed(name: &str, long: &str, what: &str) -> Option<(String, String)> {
-    let when = moment(&format!("in {}", long.trim())).filter(|w| !w.ends_with("days"))?;
+    let when = span(long).filter(|w| !w.ends_with("days"))?;
     let what = what.trim();
     if what.is_empty() {
         return Some((name.to_owned(), when));
@@ -844,6 +893,19 @@ fn timer_stopped(hours: Hours, stopped: &Value) -> String {
     }
 }
 
+/// For a timer of some seconds the hour and minute say nothing.
+fn soon(el: bool, title: &str, when: &str) -> Option<String> {
+    let n: u32 = when.strip_prefix("in ")?.strip_suffix(" seconds")?.parse().ok()?;
+    let what = timer_for(title)?;
+    let what = if what.is_empty() { String::new() } else { format!(" ({what})") };
+    let s = if n == 1 { "" } else { "s" };
+    Some(match el {
+        true if n == 1 => format!("Το χρονόμετρο{what} θα χτυπήσει σε 1 δευτερόλεπτο."),
+        true => format!("Το χρονόμετρο{what} θα χτυπήσει σε {n} δευτερόλεπτα."),
+        false => format!("The timer{what} rings in {n} second{s}."),
+    })
+}
+
 fn will_remind(hours: Hours, title: &str, at: &str) -> String {
     let el = hours.el;
     if let (Some(what), Some((time, _))) = (timer_for(title), in_words(hours, at)) {
@@ -943,7 +1005,8 @@ pub fn answer(el: bool, q: &Quick, result: &Value) -> String {
         }
         REMIND => {
             let text = |k: &str| result[k].as_str().unwrap_or_default();
-            will_remind(Hours::chosen(el), text("title"), text("at"))
+            let when = q.input["when"].as_str().unwrap_or_default();
+            soon(el, text("title"), when).unwrap_or_else(|| will_remind(Hours::chosen(el), text("title"), text("at")))
         }
         PLAY => plays(el, result.as_str().unwrap_or_default()),
         PLAYING => playing(el, result),
@@ -1086,10 +1149,27 @@ mod tests {
             ("set a 10-minute timer for the eggs", "Timer: the eggs", "in 10 minutes"),
             ("set a timer for 3 minutes for the tea", "Timer: the tea", "in 3 minutes"),
             ("βάλε χρονόμετρο για 10 λεπτά", "Χρονόμετρο", "in 10 minutes"),
+            ("set a timer for 40 seconds", "Timer", "in 40 seconds"),
+            ("90 second timer", "Timer", "in 90 seconds"),
+            ("set a timer for half an hour", "Timer", "in 30 minutes"),
+            ("set a timer for an hour and a half for the bread", "Timer: the bread", "in 90 minutes"),
+            ("set a timer for 1 hour and 30 minutes", "Timer", "in 90 minutes"),
+            ("set a 1 hour 5 minute timer", "Timer", "in 65 minutes"),
+            ("βάλε χρονόμετρο για 45 δευτερόλεπτα", "Χρονόμετρο", "in 45 seconds"),
+            ("βάλε χρονόμετρο για μισή ώρα", "Χρονόμετρο", "in 30 minutes"),
+            ("βάλε χρονόμετρο για μία ώρα και μισή", "Χρονόμετρο", "in 90 minutes"),
         ] {
             assert_eq!(asked(said), Some((REMIND, json!({ "what": what, "when": when }))), "{said}");
         }
-        for said in ["set a timer", "set a timer for 5 seconds", "timer", "set a timer for 0 minutes"] {
+        for said in [
+            "set a timer",
+            "timer",
+            "set a timer for 0 minutes",
+            "set a timer for 5 moons",
+            "set a timer for 5 minutes and",
+            "set a timer for 5 minutes 2 hours",
+            "set a timer for 2 days",
+        ] {
             assert!(asked(said).is_none(), "{said}");
         }
         for said in ["stop the timer", "Cancel my timer", "σταμάτα το χρονομετρο"] {
@@ -1098,6 +1178,12 @@ mod tests {
         let at = "Monday 2026-12-28 17:00";
         assert_eq!(will_remind(EN, "Timer", at), "The timer rings at 17:00.");
         assert_eq!(will_remind(EN, "Timer: the eggs", at), "The timer (the eggs) rings at 17:00.");
+        assert_eq!(
+            soon(false, "Timer: the eggs", "in 40 seconds").unwrap(),
+            "The timer (the eggs) rings in 40 seconds."
+        );
+        assert_eq!(soon(true, "Χρονόμετρο", "in 40 seconds").unwrap(), "Το χρονόμετρο θα χτυπήσει σε 40 δευτερόλεπτα.");
+        assert!(soon(false, "Timer", "in 2 minutes").is_none() && soon(false, "Bread", "in 40 seconds").is_none());
         assert_eq!(will_remind(EL, "Χρονόμετρο", at), "Το χρονόμετρο θα χτυπήσει στις 17:00.");
         assert_eq!(timer_stopped(EN, &Value::Null), "No timer is set.");
         assert_eq!(timer_stopped(EL, &Value::Null), "Δεν υπάρχει χρονόμετρο.");

@@ -56,7 +56,7 @@ wait = true
 description = "What to remind of, like \"Call mum\""
 required = true
 [intent.params.when]
-description = "\"in 20 minutes\", 17:00, \"tomorrow 9:00\", or a day (then at 9:00)"
+description = "\"in 20 minutes\", \"in 40 seconds\", 17:00, \"tomorrow 9:00\", or a day (then at 9:00)"
 required = true
 
 [[intent]]

@@ -127,6 +127,14 @@ fn to_ring(all: Vec<(NaiveDateTime, PathBuf, String)>, now: NaiveDateTime) -> [V
 
 const FORM: &str = "%Y-%m-%dT%H:%M:%S";
 
+/// How long to wait before the next look: until something rings, if that is
+/// sooner. A timer that ends a few seconds late is wrong.
+fn wait(next: Option<NaiveDateTime>, now: NaiveDateTime) -> Duration {
+    // A little more, as a look just before it finds nothing.
+    let left = next.and_then(|at| (at - now + TimeDelta::milliseconds(20)).to_std().ok());
+    left.map_or(LOOK, |left| left.min(LOOK))
+}
+
 /// Until the session ends.
 pub fn run(calendar: Calendar, note: &std::path::Path) {
     let last = std::fs::read_to_string(note).ok();
@@ -171,14 +179,16 @@ pub fn run(calendar: Calendar, note: &std::path::Path) {
             });
         }
         let changed = reminders.calendar.changed();
-        if waking.is_none_or(|(seen, _)| seen != changed) {
+        // Also when one rings: another may come before it is stopped.
+        if waking.is_none_or(|(seen, next)| seen != changed || next.is_some_and(|at| at <= now)) {
             let next = reminders.calendar.ringing().into_iter().map(|(at, ..)| at).filter(|at| *at > now).min();
             if waking.map(|(_, set)| set) != Some(next) {
                 ring::wake_at(next);
             }
             waking = Some((changed, next));
         }
-        std::thread::sleep(LOOK);
+        let next = waking.and_then(|(_, next)| next);
+        std::thread::sleep(wait(next, Local::now().naive_local()));
     }
 }
 
@@ -195,6 +205,15 @@ mod tests {
 
     fn time(from: &str, to: &str) -> Time {
         Time { start: at(from), end: at(to), days: false, title: "Dentist".into(), place: String::new() }
+    }
+
+    #[test]
+    fn what_rings_is_on_time() {
+        let now = at("14:00:00");
+        assert_eq!(wait(None, now), LOOK);
+        assert_eq!(wait(Some(at("15:00:00")), now), LOOK);
+        assert_eq!(wait(Some(at("14:00:02")), now), Duration::from_millis(2020));
+        assert_eq!(wait(Some(at("13:59:00")), now), LOOK, "it rang");
     }
 
     #[test]

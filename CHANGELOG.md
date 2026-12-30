@@ -5,7 +5,11 @@
 - "Wake me up at 7" and "set an alarm for 7:30" work at once, also without an
   API key. An alarm rings until you click it or say "stop the alarm", for ten
   minutes at most, and wakes the computer when it sleeps.
-- A timer rings until it is stopped too. It rang once.
+- A timer rings until it is stopped too. It rang once. It takes seconds, "half
+  an hour" and "1 hour and 30 minutes", and is no longer up to five seconds
+  late.
+- A click on a message in the corner stays there. It also counted for what was
+  behind it, and the window in use lost the keyboard.
 - Homer answers "help", "how much memory do I have", "what's my IP" and "am I
   online" at once, also when he is off. "What's the weather" searches the web
   for it, and "take a note" opens Text Editor.
