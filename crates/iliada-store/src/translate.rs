@@ -25,6 +25,22 @@ pub fn cache_dir() -> PathBuf {
     std::env::var_os("ILIADA_INGEST_CACHE").map(PathBuf::from).unwrap_or_else(|| "/var/cache/iliada-ingest".into())
 }
 
+/// Changes whenever a build does.
+pub fn status_file() -> PathBuf {
+    cache_dir().join(iliada_ingest::serve::STATUS_FILE)
+}
+
+/// Those from their makers that are being downloaded and set up, whoever
+/// asked: agora before it was closed, Homer or `iliada install`.
+pub fn makers_on_the_way() -> Vec<&'static str> {
+    on_the_way(&iliada_ingest::serve::read_status(&cache_dir()))
+}
+
+fn on_the_way(all: &iliada_ingest::serve::Statuses) -> Vec<&'static str> {
+    let busy = |url: &str| all.get(url).is_some_and(|s| matches!(s.state, BuildState::Queued | BuildState::Building));
+    FROM_MAKER.iter().map(|m| m.url).filter(|url| busy(url)).collect()
+}
+
 /// Desktop apps Debian has (empty until the translator has fetched the list),
 /// without those named like an app this computer already has: GNOME's Text
 /// Editor is not offered next to Iliada's own Text Editor.
@@ -426,6 +442,15 @@ mod tests {
         assert!(in_agora(&agora, &app("aisleriot", "Aisleriot Solitaire")));
         assert!(in_agora(&agora, &app("vlc", "vlc")));
         assert!(!in_agora(&agora, &app("pegsolitaire", "Peg Solitaire")));
+    }
+
+    #[test]
+    fn an_app_on_its_way_is_known_whoever_asked() {
+        let st = |state| BuildStatus { state, error: None, time: 1 };
+        let states = [BuildState::Building, BuildState::Installed, BuildState::Queued, BuildState::Failed];
+        let all = FROM_MAKER.iter().zip(states).map(|(m, s)| (m.url.to_owned(), st(s))).collect();
+        assert_eq!(on_the_way(&all), [FROM_MAKER[0].url, FROM_MAKER[2].url]);
+        assert!(on_the_way(&Default::default()).is_empty());
     }
 
     #[test]

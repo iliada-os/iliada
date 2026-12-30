@@ -187,6 +187,8 @@ struct App {
     system: Option<Result<SystemStatus, String>>,
     /// Desktop apps Debian has (search offers to build those not in agora).
     debian: Vec<DebianApp>,
+    /// Makers' apps being set up, also when it was not asked for here.
+    on_the_way: Vec<&'static str>,
     /// The app last moved to the Trash, said at the top of Installed.
     trashed: Option<String>,
 }
@@ -194,10 +196,11 @@ struct App {
 /// Says when something is added to, removed from or renamed in a folder
 /// (and once at the start). Quiet otherwise, so agora is not redrawn.
 fn watch(dir: &Path) -> impl Stream<Item = Message> + use<> {
-    let seen: Option<Option<SystemTime>> = None;
+    let seen: Option<[Option<SystemTime>; 2]> = None;
     futures_util::stream::unfold((dir.to_owned(), seen), |(dir, seen)| async move {
         loop {
-            let now = tokio::fs::metadata(&dir).await.and_then(|m| m.modified()).ok();
+            let changed = async |p: &Path| tokio::fs::metadata(p).await.and_then(|m| m.modified()).ok();
+            let now = [changed(&dir).await, changed(&translate::status_file()).await];
             if seen != Some(now) {
                 return Some((Message::LookAgain, (dir, Some(now))));
             }
@@ -395,10 +398,15 @@ impl App {
         };
         let installed = installed.map(|i| i.id.clone());
         let open_failed = installed.as_ref().and_then(|id| self.status.get(id));
-        let action: Element<_> = match (self.status.get(m.url), installed) {
-            (Some(Status::Working(what)), _) => widget::row::with_capacity(2)
+        let working = match self.status.get(m.url) {
+            Some(Status::Working(what)) => Some(what.clone()),
+            _ if installed.is_none() && self.on_the_way.contains(&m.url) => Some(fl!("installing")),
+            _ => None,
+        };
+        let action: Element<_> = match (working, installed) {
+            (Some(what), _) => widget::row::with_capacity(2)
                 .push(widget::progress_bar::circular::Circular::new().size(20.0))
-                .push(widget::text::body(what.as_str()))
+                .push(widget::text::body(what))
                 .spacing(spacing.space_xs)
                 .align_y(Alignment::Center)
                 .into(),
@@ -733,6 +741,7 @@ impl cosmic::Application for App {
             installed: store.installed(),
             apps_dir,
             debian: translate::debian_apps(),
+            on_the_way: translate::makers_on_the_way(),
             store,
             catalog: None,
             icons: BTreeMap::new(),
@@ -921,7 +930,10 @@ impl cosmic::Application for App {
                     self.status.insert(id, Status::TrashFailed(format!("{e:#}")));
                 }
             },
-            Message::LookAgain => self.installed = self.store.installed(),
+            Message::LookAgain => {
+                self.installed = self.store.installed();
+                self.on_the_way = translate::makers_on_the_way();
+            }
             Message::Refresh => {
                 self.installed = self.store.installed();
                 self.debian = translate::debian_apps();
