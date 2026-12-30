@@ -14,6 +14,8 @@
   coin" and "roll a dice" at once, and says so when no clock shows the hour you
   asked an alarm for. "Open ChatGPT" opens the app when you have it. "Battery
   settings" and "open notification settings" open the page.
+- The hours of Do Not Disturb are written as your clock writes them, and you can
+  type "11 PM" or "23:00".
 - agora shows that Chrome, or another app from its maker, is on its way, also
   when you closed agora meanwhile or asked Homer for it.
 - A web link in an app, such as "Sign in", opens in your browser.

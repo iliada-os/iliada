@@ -1273,8 +1273,8 @@ impl Panel {
 
     fn load_notify(&mut self) {
         self.notify = iliada_notify::settings::Settings::load_user();
-        self.dnd_from = self.notify.do_not_disturb.from.clone();
-        self.dnd_to = self.notify.do_not_disturb.to.clone();
+        self.dnd_from = clock_hour(&self.notify.do_not_disturb.from);
+        self.dnd_to = clock_hour(&self.notify.do_not_disturb.to);
     }
 
     /// Change Settings → Notifications and save it (the notification
@@ -1480,17 +1480,26 @@ impl Panel {
             )
             .add(
                 settings::item::builder(fl!("dnd-schedule"))
-                    .description(fl!("dnd-schedule-desc", from = d.from.as_str(), to = d.to.as_str()))
+                    .description(fl!("dnd-schedule-desc", from = clock_hour(&d.from), to = clock_hour(&d.to)))
                     .toggler(d.scheduled, Message::DndSchedule),
             );
         if d.scheduled {
-            let valid = dnd::parse_time(&self.dnd_from).is_some() && dnd::parse_time(&self.dnd_to).is_some();
-            let changed = self.dnd_from.trim() != d.from || self.dnd_to.trim() != d.to;
+            let typed = (dnd::parse_time(&self.dnd_from), dnd::parse_time(&self.dnd_to));
+            let valid = typed.0.is_some() && typed.1.is_some();
+            let changed = typed != (dnd::parse_time(&d.from), dnd::parse_time(&d.to));
             let row = widget::row::with_capacity(5)
                 .push(widget::text::body(fl!("dnd-from")))
-                .push(widget::text_input("23:00", &self.dnd_from).on_input(Message::DndFrom).width(Length::Fixed(90.0)))
+                .push(
+                    widget::text_input(clock_hour("23:00"), &self.dnd_from)
+                        .on_input(Message::DndFrom)
+                        .width(Length::Fixed(120.0)),
+                )
                 .push(widget::text::body(fl!("dnd-to")))
-                .push(widget::text_input("07:00", &self.dnd_to).on_input(Message::DndTo).width(Length::Fixed(90.0)))
+                .push(
+                    widget::text_input(clock_hour("07:00"), &self.dnd_to)
+                        .on_input(Message::DndTo)
+                        .width(Length::Fixed(120.0)),
+                )
                 .push(
                     widget::button::standard(fl!("dnd-save-times"))
                         .on_press_maybe((valid && changed).then_some(Message::DndSaveTimes)),
@@ -2452,6 +2461,9 @@ impl Panel {
                 if let (Some(f), Some(t)) = (iliada_notify::dnd::parse_time(&from), iliada_notify::dnd::parse_time(&to))
                 {
                     let (from, to) = (hhmm(f), hhmm(t));
+                    // "11 pm" is shown as the clock writes it from now on.
+                    self.dnd_from = clock_hour(&from);
+                    self.dnd_to = clock_hour(&to);
                     self.change_notify(|s| {
                         s.do_not_disturb.from = from;
                         s.do_not_disturb.to = to;
@@ -2677,6 +2689,11 @@ impl Panel {
             }
         }
     }
+}
+
+/// "23:00" as this computer's clock writes it.
+fn clock_hour(time: &str) -> String {
+    iliada_types::hours::Hours::chosen(crate::i18n::is_greek()).write(time)
 }
 
 /// Minutes since midnight as "HH:MM".

@@ -54,10 +54,23 @@ impl Why {
     }
 }
 
-/// "23:00" → minutes since midnight.
+/// "23:00", "11:00 PM", "11 μ.μ." → minutes since midnight.
 pub fn parse_time(s: &str) -> Option<u32> {
-    let (h, m) = s.trim().split_once(':')?;
+    let s = s.trim().to_lowercase();
+    let half = [("a.m.", 0), ("am", 0), ("π.μ.", 0), ("πμ", 0), ("p.m.", 12), ("pm", 12), ("μ.μ.", 12), ("μμ", 12)]
+        .iter()
+        .find_map(|(end, more)| Some((s.strip_suffix(end)?.trim(), *more)));
+    // An hour alone says too little without the half of the day.
+    let (h, m) = match half {
+        Some((time, _)) => time.split_once(':').unwrap_or((time, "0")),
+        None => s.split_once(':')?,
+    };
     let (h, m): (u32, u32) = (h.trim().parse().ok()?, m.trim().parse().ok()?);
+    let h = match half {
+        Some(_) if !(1..=12).contains(&h) => return None,
+        Some((_, more)) => h % 12 + more,
+        None => h,
+    };
     (h < 24 && m < 60).then_some(h * 60 + m)
 }
 
@@ -218,6 +231,32 @@ mod tests {
 
     fn scheduled(from: &str, to: &str) -> DndSettings {
         DndSettings { scheduled: true, from: from.into(), to: to.into(), ..DndSettings::default() }
+    }
+
+    #[test]
+    fn hours_are_read_as_every_clock_writes_them() {
+        for (said, minutes) in [
+            ("23:00", 1380),
+            ("7:05", 425),
+            ("11:00 PM", 1380),
+            ("11 pm", 1380),
+            ("12:30 AM", 30),
+            ("12 PM", 720),
+            ("11:00 μ.μ.", 1380),
+            ("7 π.μ.", 420),
+        ] {
+            assert_eq!(parse_time(said), Some(minutes), "{said}");
+        }
+        for wrong in ["", "7", "24:00", "13 PM", "0 AM", "7:60", "PM"] {
+            assert_eq!(parse_time(wrong), None, "{wrong}");
+        }
+        // What the page writes, it reads again.
+        for hours_24 in [true, false] {
+            for el in [true, false] {
+                let written = crate::hours::Hours { hours_24, el }.write("23:15");
+                assert_eq!(parse_time(&written), Some(1395), "{written}");
+            }
+        }
     }
 
     #[test]
