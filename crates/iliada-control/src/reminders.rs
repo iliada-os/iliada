@@ -3,13 +3,15 @@
 //! reminder (an event without a length). Runs in Homer's
 //! service, which is there as long as the desktop is.
 
+use std::path::PathBuf;
 use std::time::{Duration, SystemTime};
 
 use chrono::{Local, NaiveDateTime, TimeDelta};
 
 use iliada_types::hours::Hours;
 
-use crate::calendar::{Calendar, Time, is_timer};
+use crate::calendar::{Calendar, Time, rings};
+use crate::ring::{self, Ended};
 
 const BEFORE: TimeDelta = TimeDelta::minutes(10);
 /// Whole days begin at midnight; people do not.
@@ -104,9 +106,23 @@ impl Reminders {
     }
 }
 
-/// A timer rings like an alarm clock; the rest has the usual tone.
-fn tone(title: &str) -> Option<&'static str> {
-    is_timer(title).then_some("--hint=string:sound-name:alarm-clock-elapsed")
+/// Until it is closed ("0"): the person may be in another room.
+fn show(title: &str, text: &str) {
+    let shown = std::process::Command::new("notify-send")
+        .args(["--app-name=Calendar", "--icon=org.iliada.Calendar", "--expire-time", "0", "--", title, text])
+        .status();
+    if !shown.is_ok_and(|s| s.success()) {
+        tracing::warn!("a reminder could not be shown");
+    }
+}
+
+/// Those that ring now, and those that rang while the computer was off or
+/// asleep: too late to make a noise.
+fn to_ring(all: Vec<(NaiveDateTime, PathBuf, String)>, now: NaiveDateTime) -> [Vec<(PathBuf, String)>; 2] {
+    let longest = TimeDelta::from_std(ring::LONGEST).unwrap_or_default();
+    let over = all.into_iter().filter(|(at, ..)| *at <= now);
+    let (now_on, late): (Vec<_>, Vec<_>) = over.partition(|(at, ..)| now - *at < longest);
+    [now_on, late].map(|l| l.into_iter().map(|(_, path, title)| (path, title)).collect())
 }
 
 const FORM: &str = "%Y-%m-%dT%H:%M:%S";
@@ -117,6 +133,10 @@ pub fn run(calendar: Calendar, note: &std::path::Path) {
     let last = last.and_then(|t| NaiveDateTime::parse_from_str(t.trim(), FORM).ok());
     let mut reminders = Reminders::new(calendar, last, Local::now().naive_local());
     let mut noted: Option<NaiveDateTime> = None;
+    // Those that rang when the service ended.
+    reminders.calendar.clear_rung(reminders.last);
+    // When the calendar last changed, and what the computer wakes up for.
+    let mut waking: Option<(Option<SystemTime>, Option<NaiveDateTime>)> = None;
     loop {
         let now = Local::now().naive_local();
         let all = reminders.look(now, Hours::of_the_computer());
@@ -127,19 +147,36 @@ pub fn run(calendar: Calendar, note: &std::path::Path) {
             let _ = std::fs::write(note, now.format(FORM).to_string());
             noted = Some(now);
         }
-        for (title, text) in &all {
-            // Until it is closed ("0"): the person may be in another room.
-            let shown = std::process::Command::new("notify-send")
-                .args(["--app-name=Calendar", "--icon=org.iliada.Calendar", "--expire-time", "0"])
-                .args(tone(title))
-                .args(["--", title, text])
-                .status();
-            if !shown.is_ok_and(|s| s.success()) {
-                tracing::warn!("a reminder could not be shown");
-            }
+        let hours = Hours::of_the_computer();
+        let mut loud = Vec::new();
+        if all.iter().any(|(title, _)| rings(title)) {
+            let [now_on, late] = to_ring(reminders.calendar.ringing(), now);
+            late.iter().for_each(|(path, _)| drop(std::fs::remove_file(path)));
+            loud = now_on;
         }
-        if all.iter().any(|(title, _)| is_timer(title)) {
-            reminders.calendar.clear_timers(now);
+        for (title, text) in all {
+            let Some(i) = loud.iter().position(|(_, t)| *t == title) else {
+                show(&title, &text);
+                continue;
+            };
+            let (path, _) = loud.remove(i);
+            // The next one may come while this one rings.
+            std::thread::spawn(move || {
+                match ring::ring(&title, &text, hours.el, &path) {
+                    Ok(Ended::Closed | Ended::Stopped | Ended::TooLong) => {}
+                    // It is in the Notification Center at least.
+                    Ok(Ended::NotShown) | Err(_) => show(&title, &text),
+                }
+                let _ = std::fs::remove_file(&path);
+            });
+        }
+        let changed = reminders.calendar.changed();
+        if waking.is_none_or(|(seen, _)| seen != changed) {
+            let next = reminders.calendar.ringing().into_iter().map(|(at, ..)| at).filter(|at| *at > now).min();
+            if waking.map(|(_, set)| set) != Some(next) {
+                ring::wake_at(next);
+            }
+            waking = Some((changed, next));
         }
         std::thread::sleep(LOOK);
     }
@@ -204,11 +241,12 @@ mod tests {
     }
 
     #[test]
-    fn a_timer_rings_like_an_alarm() {
-        for title in ["Timer", "Timer: the eggs", "Χρονόμετρο"] {
-            assert!(tone(title).is_some_and(|t| t.ends_with(":alarm-clock-elapsed")), "{title}");
-        }
-        assert!(tone("Dentist").is_none() && tone("Timers for the kitchen").is_none());
+    fn what_rang_hours_ago_makes_no_noise() {
+        let one = |time, title: &str| (at(time), PathBuf::from(title), title.to_owned());
+        let all = vec![one("07:00:00", "Alarm"), one("09:55:00", "Timer"), one("10:30:00", "Timer: tea")];
+        let [now_on, late] = to_ring(all, at("10:00:00"));
+        let titles = |l: Vec<(PathBuf, String)>| l.into_iter().map(|(_, t)| t).collect::<Vec<_>>();
+        assert_eq!((titles(now_on), titles(late)), (vec!["Timer".to_owned()], vec!["Alarm".to_owned()]));
     }
 
     #[test]

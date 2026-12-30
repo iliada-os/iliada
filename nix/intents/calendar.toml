@@ -49,7 +49,7 @@ values = ["daily", "weekly", "monthly", "yearly"]
 [[intent]]
 name = "remind"
 title = "Set a reminder"
-description = "Tells the person something at a moment, with a notification."
+description = "Tells the person something at a moment, with a notification. Called \"Alarm\" or \"Timer\", it rings until it is stopped and wakes a sleeping computer."
 run = ["iliada-control", "calendar", "remind", "--", "{what}", "{when}"]
 wait = true
 [intent.params.what]

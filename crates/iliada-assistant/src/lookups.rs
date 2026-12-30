@@ -307,6 +307,37 @@ fn timer(text: &str) -> Option<(String, String)> {
     timed(name, &rest[..end], &rest[end..])
 }
 
+/// "wake me up at 7", "set an alarm for 7:30 tomorrow". At 1 to 11 alone,
+/// the morning is meant; the answer says so.
+fn alarm(text: &str) -> Option<(String, String)> {
+    let wake = ["wake me up", "wake me", "ξύπνησέ με", "ξύπνα με", "να με ξυπνήσεις"];
+    let set = ["set", "put", "βάλε"];
+    let (name, rest) = if let Some(rest) = first(text, &wake) {
+        (if text.is_ascii() { "Alarm" } else { "Ξυπνητήρι" }, rest)
+    } else {
+        let t = first(text, &set).unwrap_or(text);
+        let t = first(t, &["an", "the", "my", "a", "ένα", "το"]).unwrap_or(t);
+        match (first(t, &["alarm"]), first(t, &["ξυπνητήρι"])) {
+            (Some(rest), _) => ("Alarm", rest),
+            (_, Some(rest)) => ("Ξυπνητήρι", rest),
+            _ => return None,
+        }
+    };
+    let rest = first(rest, &["for", "για τις", "για τη", "για"]).unwrap_or(rest).trim();
+    // "7 tomorrow", "tomorrow morning at 7"
+    let tomorrow = ["tomorrow morning", "tomorrow", "αύριο το πρωί", "αύριο"];
+    let when = match (first(rest, &tomorrow), tomorrow.iter().find_map(|t| before(rest, t))) {
+        (Some(time), _) if !time.is_empty() => format!("tomorrow {time}"),
+        (_, Some(time)) if !time.is_empty() => format!("tomorrow {time}"),
+        _ => rest.to_owned(),
+    };
+    let last = when.rsplit(' ').next().unwrap_or_default();
+    let morning = last.parse::<u32>().is_ok_and(|h| (1..=11).contains(&h));
+    let when = moment(&if morning { format!("{when}:00") } else { when })?;
+    // A day alone says no hour.
+    (when.contains(':') || when.starts_with("in ") && !when.ends_with("days")).then(|| (name.to_owned(), when))
+}
+
 fn timed(name: &str, long: &str, what: &str) -> Option<(String, String)> {
     let when = moment(&format!("in {}", long.trim())).filter(|w| !w.ends_with("days"))?;
     let what = what.trim();
@@ -560,7 +591,7 @@ pub fn parse(text: &str) -> Option<Quick> {
     if is(text, &TIME) {
         return quick(CLOCK, json!({}));
     }
-    if let Some((what, when)) = reminder(text).or_else(|| timer(text)) {
+    if let Some((what, when)) = reminder(text).or_else(|| timer(text)).or_else(|| alarm(text)) {
         return quick(REMIND, json!({ "what": what, "when": when }));
     }
     if let Some(day) = calendar(text) {
@@ -585,6 +616,10 @@ pub fn parse(text: &str) -> Option<Quick> {
     if timer.is_some_and(|t| is(t, &["the timer", "timer", "my timer", "το χρονόμετρο", "χρονόμετρο"]))
     {
         return quick(STOP_TIMER, json!({}));
+    }
+    let alarms = ["the alarm", "alarm", "my alarm", "το ξυπνητήρι", "ξυπνητήρι"];
+    if timer.is_some_and(|t| is(t, &alarms)) {
+        return quick(STOP_TIMER, json!({ "alarm": true }));
     }
     if let Some(sum) = to_work_out(text) {
         return quick(SUM, json!({ "sum": sum }));
@@ -613,7 +648,10 @@ pub async fn run(tool: &str, input: &Value) -> Result<String> {
             let home = std::path::PathBuf::from(std::env::var_os("HOME").context("HOME is not set")?);
             Ok(tokio::task::spawn_blocking(move || crate::space::left(&home)).await??.to_string())
         }
-        STOP_TIMER => ask("org.iliada.Calendar", &["calendar", "json-stop-timer"]).await,
+        STOP_TIMER => {
+            let which = if input["alarm"] == true { "json-stop-alarm" } else { "json-stop-timer" };
+            ask("org.iliada.Calendar", &["calendar", which]).await
+        }
         SUM => {
             let hits = crate::tools::search_hits(&of("sum")).await?;
             let answer = hits.as_array().into_iter().flatten().find(|h| h["kind"] == "Answer");
@@ -765,7 +803,28 @@ fn timer_for(title: &str) -> Option<&str> {
     if rest.is_empty() { Some(rest) } else { rest.strip_prefix(": ") }
 }
 
+fn is_alarm(title: &str) -> bool {
+    ["Alarm", "Ξυπνητήρι"].contains(&title)
+}
+
+fn alarm_stopped(hours: Hours, stopped: &Value) -> String {
+    if !stopped.is_null() && !is_alarm(stopped["title"].as_str().unwrap_or_default()) {
+        // A timer was ringing.
+        return timer_stopped(hours, stopped);
+    }
+    let hour = hours.write(stopped["at"].as_str().unwrap_or_default().rsplit(' ').next().unwrap_or_default());
+    match (stopped.is_null(), hours.el) {
+        (true, false) => "No alarm is set.".into(),
+        (true, true) => "Δεν υπάρχει ξυπνητήρι.".into(),
+        (_, false) => format!("The alarm for {hour} is off."),
+        (_, true) => format!("Το ξυπνητήρι για τις {hour} έκλεισε."),
+    }
+}
+
 fn timer_stopped(hours: Hours, stopped: &Value) -> String {
+    if is_alarm(stopped["title"].as_str().unwrap_or_default()) {
+        return alarm_stopped(hours, stopped);
+    }
     let of = |k: &str| stopped[k].as_str().unwrap_or_default();
     let what = timer_for(of("title")).filter(|w| !w.is_empty()).map(|w| format!(" ({w})")).unwrap_or_default();
     let hour = hours.write(of("at").rsplit(' ').next().unwrap_or_default());
@@ -788,6 +847,8 @@ fn will_remind(hours: Hours, title: &str, at: &str) -> String {
         };
     }
     match in_words(hours, at) {
+        Some((time, date)) if is_alarm(title) && el => format!("Το ξυπνητήρι θα χτυπήσει στις {time}, {date}."),
+        Some((time, date)) if is_alarm(title) => format!("The alarm rings at {time} on {date}."),
         Some((time, date)) if el => format!("Θα σας το θυμίσω στις {time}, {date}: {title}."),
         Some((time, date)) => format!("I will remind you at {time} on {date}: {title}."),
         None => title.to_owned(),
@@ -882,6 +943,7 @@ pub fn answer(el: bool, q: &Quick, result: &Value) -> String {
         SETTING => result.as_str().unwrap_or_default().into(),
         SPACE => space(el, result),
         BATTERY => battery(el, result),
+        STOP_TIMER if q.input["alarm"] == true => alarm_stopped(Hours::chosen(el), result),
         STOP_TIMER => timer_stopped(Hours::chosen(el), result),
         SUM if el => format!("Κάνει {}.", result.as_str().unwrap_or_default()),
         SUM => format!("That is {}.", result.as_str().unwrap_or_default()),
@@ -965,6 +1027,44 @@ mod tests {
             will_remind(EL, "Γάλα", "Monday 2026-12-28 17:00"),
             "Θα σας το θυμίσω στις 17:00, Δευτέρα 28 Δεκεμβρίου: Γάλα."
         );
+    }
+
+    #[test]
+    fn alarms_are_understood() {
+        for (said, what, when) in [
+            ("wake me up at 7", "Alarm", "07:00"),
+            ("Homer, wake me at 6:30 please", "Alarm", "06:30"),
+            ("wake me up tomorrow at 5", "Alarm", "tomorrow 05:00"),
+            ("wake me up at 7 tomorrow", "Alarm", "tomorrow 07:00"),
+            ("wake me up tomorrow morning at 7:15", "Alarm", "tomorrow 07:15"),
+            ("wake me up in 20 minutes", "Alarm", "in 20 minutes"),
+            ("set an alarm for 7", "Alarm", "07:00"),
+            ("set an alarm for 6 pm", "Alarm", "18:00"),
+            ("set an alarm for 7 in the evening", "Alarm", "19:00"),
+            ("set an alarm for friday at 8", "Alarm", "friday 08:00"),
+            ("ξύπνησέ με στις 7", "Ξυπνητήρι", "07:00"),
+            ("βάλε ξυπνητήρι για τις 7:30", "Ξυπνητήρι", "07:30"),
+            ("βάλε ξυπνητήρι αύριο στις 7", "Ξυπνητήρι", "tomorrow 07:00"),
+        ] {
+            assert_eq!(asked(said), Some((REMIND, json!({ "what": what, "when": when }))), "{said}");
+        }
+        for said in
+            ["wake me up", "wake me up tomorrow", "set an alarm", "wake me up at 12", "wake me up at 7 every day"]
+        {
+            assert_eq!(asked(said), None, "{said}");
+        }
+        for said in ["stop the alarm", "turn off my alarm", "σταμάτα το ξυπνητήρι"] {
+            assert_eq!(asked(said), Some((STOP_TIMER, json!({ "alarm": true }))), "{said}");
+        }
+        let at = "Monday 2026-12-28 07:00";
+        assert_eq!(will_remind(EN, "Alarm", at), "The alarm rings at 07:00 on Monday 28 December.");
+        assert_eq!(will_remind(EL, "Ξυπνητήρι", at), "Το ξυπνητήρι θα χτυπήσει στις 07:00, Δευτέρα 28 Δεκεμβρίου.");
+        let set = json!({ "title": "Alarm", "at": at });
+        assert_eq!(alarm_stopped(EN, &set), "The alarm for 07:00 is off.");
+        assert_eq!(timer_stopped(EN, &set), "The alarm for 07:00 is off.", "it was ringing");
+        assert_eq!(alarm_stopped(EL, &Value::Null), "Δεν υπάρχει ξυπνητήρι.");
+        let timer = json!({ "title": "Timer", "at": at });
+        assert_eq!(alarm_stopped(EN, &timer), "The timer for 07:00 is stopped.");
     }
 
     #[test]

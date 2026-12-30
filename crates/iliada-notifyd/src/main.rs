@@ -277,6 +277,7 @@ impl Service {
             }
             let decision = rules::decide(&st.settings, &Clock::now(), &n, flags);
             if !decision.allowed {
+                self.gone_already(id);
                 return id;
             }
             if decision.keep {
@@ -326,12 +327,20 @@ impl Service {
         }
         if !decision.keep && !decision.banner {
             // Nothing shows it and nothing keeps it: it is gone already.
-            if let Some(e) = self.emitter() {
-                let _ = Service::notification_closed(&e, id, DISMISSED).await;
-            }
+            self.gone_already(id);
         }
         tracing::debug!(id, app = n.app_key(), ?decision, "notification");
         id
+    }
+
+    /// Said after the answer to `Notify`: before it, the app does not know
+    /// this id yet, and would wait for ever.
+    fn gone_already(&self, id: u32) {
+        let Some(e) = self.emitter() else { return };
+        tokio::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+            let _ = Service::notification_closed(&e, id, DISMISSED).await;
+        });
     }
 
     /// Take notifications out of the Notification Center (and off the

@@ -105,9 +105,6 @@ they belong; keep each one short enough to act on.
       it is removed and added again).
     Reading and opening is done at once. Sending, paying, deleting and
     sharing ask first, as a web page or an email may try to give orders.
-- Alarms ("wake me up at 7"): a timer rings once, an alarm must go on until it
-  is stopped, and wake a computer that sleeps. Until then Homer does not offer
-  them.
 
 ## To check
 

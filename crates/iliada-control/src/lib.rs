@@ -33,6 +33,7 @@ pub mod input;
 pub mod library;
 pub mod note;
 pub mod reminders;
+mod ring;
 pub mod risk;
 pub mod screen;
 pub mod server;

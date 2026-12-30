@@ -271,10 +271,19 @@ fn an_hour(text: &str) -> Option<NaiveTime> {
     ["%H:%M", "%H:%M:%S"].iter().find_map(|f| NaiveTime::parse_from_str(text, f).ok())
 }
 
-/// Homer sets timers as reminders called "Timer" or "Timer: the eggs".
-pub(crate) fn is_timer(title: &str) -> bool {
-    let named = |t: &str| title.strip_prefix(t).is_some_and(|rest| rest.is_empty() || rest.starts_with(": "));
-    named("Timer") || named("Χρονόμετρο")
+/// Homer sets timers and alarms as reminders called "Timer", "Timer: the
+/// eggs" or "Alarm".
+const TIMER: [&str; 2] = ["Timer", "Χρονόμετρο"];
+const ALARM: [&str; 2] = ["Alarm", "Ξυπνητήρι"];
+
+fn is_one_of(names: &[&str], title: &str) -> bool {
+    let named = |t: &&str| title.strip_prefix(*t).is_some_and(|rest| rest.is_empty() || rest.starts_with(": "));
+    names.iter().any(named)
+}
+
+/// These ring until they are stopped; other reminders are only shown.
+pub(crate) fn rings(title: &str) -> bool {
+    is_one_of(&TIMER, title) || is_one_of(&ALARM, title)
 }
 
 impl Calendar {
@@ -337,8 +346,9 @@ impl Calendar {
                 let at = self.remind(title, when, now)?.format("%A %Y-%m-%d %H:%M").to_string();
                 Ok(serde_json::json!({ "title": title.trim(), "at": at }).to_string())
             }
-            ["json-stop-timer"] => {
-                let stopped = self.stop_timer(now)?.map(|(title, at)| {
+            ["json-stop-timer"] | ["json-stop-alarm"] => {
+                let names = if words[0] == "json-stop-alarm" { ALARM } else { TIMER };
+                let stopped = self.stop(&names, now)?.map(|(title, at)| {
                     serde_json::json!({ "title": title, "at": at.format("%A %Y-%m-%d %H:%M").to_string() })
                 });
                 Ok(serde_json::json!(stopped).to_string())
@@ -564,28 +574,30 @@ impl Calendar {
         Ok(at)
     }
 
-    /// The timers, over or not: when, the file and the title.
-    fn timers(&self) -> Vec<(NaiveDateTime, PathBuf, String)> {
+    /// The timers and alarms, over or not: when, the file and the title.
+    pub(crate) fn ringing(&self) -> Vec<(NaiveDateTime, PathBuf, String)> {
         let one = |(path, events): (PathBuf, Vec<Event>)| {
             let [event] = events.as_slice() else { return None };
-            let timer = is_timer(&event.title) && event.rule.is_none() && event.time(event.start).is_reminder();
+            let timer = rings(&event.title) && event.rule.is_none() && event.time(event.start).is_reminder();
             timer.then(|| (here(&event.start), path, event.title.clone()))
         };
         self.all().into_iter().filter_map(one).collect()
     }
 
-    /// The timer that ends next is deleted, if there is one. Not to the
-    /// Trash: nobody wants an old timer back.
-    fn stop_timer(&self, now: NaiveDateTime) -> Result<Option<(String, NaiveDateTime)>> {
-        let next = self.timers().into_iter().filter(|(at, ..)| *at > now).min_by_key(|(at, ..)| *at);
+    /// What rings now is deleted, whatever it is called (its ringing ends
+    /// with it), or else the next one with such a name. Not to the Trash:
+    /// nobody wants an old timer back.
+    fn stop(&self, names: &[&str], now: NaiveDateTime) -> Result<Option<(String, NaiveDateTime)>> {
+        let all = self.ringing().into_iter().filter(|(at, _, title)| *at <= now || is_one_of(names, title));
+        let next = all.min_by_key(|(at, ..)| *at);
         let Some((at, path, title)) = next else { return Ok(None) };
         std::fs::remove_file(path)?;
         Ok(Some((title, at)))
     }
 
-    /// Timers that rang do not stay in the calendar.
-    pub(crate) fn clear_timers(&self, now: NaiveDateTime) {
-        for (_, path, _) in self.timers().into_iter().filter(|(at, ..)| *at <= now) {
+    /// What rang does not stay in the calendar.
+    pub(crate) fn clear_rung(&self, now: NaiveDateTime) {
+        for (_, path, _) in self.ringing().into_iter().filter(|(at, ..)| *at <= now) {
             let _ = std::fs::remove_file(path);
         }
     }
@@ -802,6 +814,19 @@ mod tests {
     }
 
     #[test]
+    fn an_alarm_is_stopped_by_its_name_and_what_rings_by_any() {
+        let h = home();
+        h.go(&["remind", "Timer", "in 5 minutes"]).unwrap();
+        h.go(&["remind", "Alarm", "in 20 minutes"]).unwrap();
+        assert!(h.go(&["json-stop-alarm"]).unwrap().contains("\"Alarm\""), "not the timer, which is sooner");
+        assert_eq!(h.go(&["json-stop-alarm"]).unwrap(), "null");
+        let at = h.1.ringing()[0].0;
+        let (title, _) = h.1.stop(&ALARM, at).unwrap().unwrap();
+        assert_eq!(title, "Timer", "it rings: \"stop the alarm\" means it");
+        assert!(rings("Ξυπνητήρι") && !rings("Alarming news"));
+    }
+
+    #[test]
     fn a_timer_that_rang_leaves_the_calendar() {
         let h = home();
         for (title, when) in
@@ -809,8 +834,8 @@ mod tests {
         {
             h.go(&["remind", title, when]).unwrap();
         }
-        let now = h.1.timers().iter().map(|(at, ..)| *at).min().unwrap();
-        h.1.clear_timers(now);
+        let now = h.1.ringing().iter().map(|(at, ..)| *at).min().unwrap();
+        h.1.clear_rung(now);
         let left = h.on("today", "1").join("\n");
         assert!(left.contains("the eggs") && left.contains("Bread") && !left.contains("10:05 Timer"), "{left}");
     }
