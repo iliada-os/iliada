@@ -8,6 +8,8 @@
   as git. They run inside the app's sandbox, and your other files stay closed.
 - An app that closes right after you open it says so, wherever you opened it.
   Nothing happened before.
+- Esc closes the window in which an app asks for something, and it asks again
+  next time. Enter closes a message. Neither did anything before.
 - agora shows that Chrome, or another app from its maker, is on its way, also
   when you closed agora meanwhile or asked Homer for it.
 - A web link in an app, such as "Sign in", opens in your browser.

@@ -17,11 +17,12 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use cosmic::app::{Settings, Task};
+use cosmic::iced::keyboard::{self, Key, key::Named};
 use cosmic::iced::platform_specific::runtime::wayland::layer_surface::{IcedOutput, SctkLayerSurfaceSettings};
 use cosmic::iced::platform_specific::shell::commands::layer_surface::{
     Anchor, KeyboardInteractivity, Layer, get_layer_surface,
 };
-use cosmic::iced::{Alignment, Length, window};
+use cosmic::iced::{Alignment, Length, Subscription, event, window};
 use cosmic::widget;
 use cosmic::{Core, Element, executor};
 use iliada_settings::fl;
@@ -131,11 +132,21 @@ fn title(a: &Ask) -> String {
 fn height(a: &Ask) -> f32 {
     let lines = |text: &str, per_line: usize| text.chars().count().div_ceil(per_line).max(1) as f32;
     if !a.notice.is_empty() {
-        return (200.0 + 22.0 * lines(&a.notice, 50)).clamp(280.0, 560.0);
+        return (176.0 + 21.0 * lines(&a.notice, 56)).clamp(190.0, 560.0);
     }
-    let title = lines(&title(a), 34);
+    let title = lines(&title(a), 40);
     let purpose = if a.purpose.is_empty() { 0.0 } else { lines(&a.purpose, 62) };
-    (250.0 + 30.0 * title + 20.0 * purpose).clamp(320.0, 640.0)
+    (226.0 + 30.0 * title + 20.0 * purpose).clamp(260.0, 640.0)
+}
+
+/// What a key does: the exit status, if it closes the window. Enter answers
+/// no question: someone may be typing when it opens.
+fn key_closes(key: &Key, notice: bool) -> Option<i32> {
+    match key {
+        Key::Named(Named::Enter | Named::Escape) if notice => Some(0),
+        Key::Named(Named::Escape) => Some(2),
+        _ => None,
+    }
 }
 
 /// Returns once `there` says no.
@@ -171,6 +182,7 @@ fn main() {
 #[derive(Debug, Clone)]
 enum Message {
     Answer(bool),
+    Key(Key),
 }
 
 struct App {
@@ -212,7 +224,23 @@ impl cosmic::Application for App {
     fn update(&mut self, message: Message) -> Task<Message> {
         match message {
             Message::Answer(allow) => std::process::exit(if allow { 0 } else { 1 }),
+            Message::Key(key) => {
+                if let Some(code) = key_closes(&key, !self.ask.notice.is_empty()) {
+                    std::process::exit(code);
+                }
+                Task::none()
+            }
         }
+    }
+
+    fn subscription(&self) -> Subscription<Message> {
+        event::listen_with(|event, status, _| match event {
+            // A button that Tab reached keeps its Enter.
+            event::Event::Keyboard(keyboard::Event::KeyPressed { key, .. }) if status == event::Status::Ignored => {
+                Some(Message::Key(key))
+            }
+            _ => None,
+        })
     }
 
     fn view(&self) -> Element<'_, Message> {
@@ -273,6 +301,21 @@ impl App {
 mod tests {
     use super::*;
     use iliada_types::{Capability, ClipboardAccess, FileScope, KnownDir, LocationPrecision};
+
+    #[test]
+    fn keys_close_a_message_but_never_allow_anything() {
+        let (enter, esc) = (Key::Named(Named::Enter), Key::Named(Named::Escape));
+        assert_eq!((key_closes(&enter, true), key_closes(&esc, true)), (Some(0), Some(0)));
+        assert_eq!((key_closes(&enter, false), key_closes(&esc, false)), (None, Some(2)));
+        assert_eq!(key_closes(&Key::Character("y".into()), false), None);
+    }
+
+    #[test]
+    fn a_short_message_gets_a_short_window() {
+        let notice = |n: usize| Ask { app: "A".into(), notice: "x".repeat(n), ..Ask::default() };
+        assert!(height(&notice(100)) < 230.0);
+        assert!(height(&notice(400)) > 320.0);
+    }
 
     #[test]
     fn a_question_ends_when_nobody_waits_for_the_answer() {
