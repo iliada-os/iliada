@@ -598,6 +598,7 @@ purpose-inferred = It didn't say why it needs this.
 purpose-play-sound = To play sound.
 purpose-record-sound = To record sound.
 purpose-video-calls = To make video calls.
+app-closed-at-once = “{ $app }” closed right after it was opened. Try again. If it keeps happening, remove it and get it again from agora.
 purpose-developer = To work on your code. Your other files stay closed to it.
 
 # Settings > Notifications

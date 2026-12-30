@@ -68,6 +68,10 @@ pub struct PermissionRequest {
 /// built with, rather than one its maker wrote.
 pub const INFERRED_PURPOSE: &str = "The app is able to use this but didn't say why.";
 
+/// What `iliada-run` tells `iliada-prompt` when an app could not start; the
+/// person sees it in their language.
+pub const CLOSED_AT_ONCE: &str = "The app closed right after it was opened.";
+
 /// The reason Iliada gives for the apps people write programs with.
 pub const DEVELOPER_PURPOSE: &str = "To work on your code. Your other files stay closed to it.";
 

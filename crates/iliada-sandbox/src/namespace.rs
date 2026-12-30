@@ -355,14 +355,14 @@ fn bwrap_prefix(spec: &SandboxSpec, host: &HostIsolationConfig, desktop: &HostDe
 }
 
 /// Binds everything on the way to `inside` and beside it, but not `inside`
-/// itself, which is made as an empty place for something else.
+/// itself: whatever is bound there next, a file or a folder, makes its place.
 fn bind_around(root: &Path, inside: &Path, push: &mut impl FnMut(&[&str])) {
     let mut at = PathBuf::new();
     let mut parts = inside.components().peekable();
     while let Some(part) = parts.next() {
         at.push(part);
-        push(&["--dir", &format!("/{}", at.display())]);
         let Some(next) = parts.peek() else { break };
+        push(&["--dir", &format!("/{}", at.display())]);
         for name in top_level_entries(&root.join(&at)) {
             if next.as_os_str() != name.as_str() {
                 let one = at.join(&name);
@@ -567,7 +567,6 @@ mod tests {
                 "--dir /opt/google/chrome",
                 "--symlink /opt/google/chrome/link",
                 "--ro-bind /opt/google/chrome/locales",
-                "--dir /opt/google/chrome/extensions",
             ]
         );
     }
@@ -625,6 +624,8 @@ mod tests {
         assert_eq!(after(&a, "--bind", "/home/alex/Projects"), Some("/home/app/Projects"));
         assert_eq!(after(&a, "--ro-bind", "/h/tools"), Some(GUEST_TOOLS));
         assert_eq!(after(&a, "--ro-bind", "/h/tools/env"), Some("/usr/bin/env"));
+        // A folder in the file's place kept every editor from starting.
+        assert!(!a.windows(2).any(|w| w == ["--dir", "/usr/bin/env"]), "{a:?}");
         assert_eq!(after(&a, "--setenv", "PATH"), Some("/usr/bin:/run/iliada/tools:/bin"));
         // The rest of the home stays closed.
         assert!(!a.iter().any(|x| x == "/home/alex"));

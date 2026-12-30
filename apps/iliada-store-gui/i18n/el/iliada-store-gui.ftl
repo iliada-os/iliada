@@ -62,7 +62,6 @@ search-extension-card-internet = Προσθέτει αποτελέσματα σ�
 update = Ενημέρωση
 open = Άνοιγμα
 opening = Ανοίγει…
-open-closed = έκλεισε αμέσως
 get = Λήψη
 build = Δημιουργία
 remove = Αφαίρεση

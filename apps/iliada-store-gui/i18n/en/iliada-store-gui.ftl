@@ -62,7 +62,6 @@ search-extension-card-internet = Adds results to Search when you type ‘{ $keyw
 update = Update
 open = Open
 opening = Opening…
-open-closed = it closed right away
 get = Get
 build = Build
 remove = Remove

@@ -310,24 +310,20 @@ async fn open_app(path: &std::path::Path) -> Result<(), String> {
     let mut child = tokio::process::Command::new("iliada-run").arg(path).spawn().map_err(|e| e.to_string())?;
     let start = std::time::Instant::now();
     loop {
-        let ended = child.try_wait().ok().flatten().map(|s| s.success());
-        if let Some(r) = opened(before, windows().await, ended, start.elapsed()) {
+        let ended = child.try_wait().ok().flatten().is_some();
+        if opened(before, windows().await, ended, start.elapsed()) {
             // Whenever it ends, it is not left behind as a dead process.
             tokio::spawn(async move { child.wait().await });
-            return r.map_err(|()| fl!("open-closed"));
+            return Ok(());
         }
         tokio::time::sleep(Duration::from_millis(250)).await;
     }
 }
 
-/// Whether an app that was started is open: `None` while it is on its way.
-fn opened(before: usize, now: usize, ended: Option<bool>, after: Duration) -> Option<Result<(), ()>> {
-    match ended {
-        _ if now > before => Some(Ok(())),
-        Some(true) => Some(Ok(())),
-        Some(false) => Some(Err(())),
-        None => (after >= OPENING).then_some(Ok(())),
-    }
+/// Whether an app that was started is open, or no longer on its way. If it
+/// could not start, `iliada-run` says so in a window of its own.
+fn opened(before: usize, now: usize, ended: bool, after: Duration) -> bool {
+    now > before || ended || after >= OPENING
 }
 
 fn load_system() -> Task<Message> {
@@ -1094,11 +1090,10 @@ mod tests {
     #[test]
     fn opening_ends_with_a_window_or_a_reason() {
         let soon = Duration::from_secs(1);
-        assert_eq!(opened(2, 2, None, soon), None, "still on its way");
-        assert_eq!(opened(2, 3, None, soon), Some(Ok(())));
-        assert_eq!(opened(2, 2, Some(true), soon), Some(Ok(())), "it was open already");
-        assert_eq!(opened(2, 2, Some(false), soon), Some(Err(())), "it ended at once");
-        assert_eq!(opened(2, 2, None, OPENING), Some(Ok(())), "not for ever");
+        assert!(!opened(2, 2, false, soon), "still on its way");
+        assert!(opened(2, 3, false, soon));
+        assert!(opened(2, 2, true, soon), "it was open already, or could not start");
+        assert!(opened(2, 2, false, OPENING), "not for ever");
     }
 
     #[test]

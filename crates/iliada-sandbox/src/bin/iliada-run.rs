@@ -182,6 +182,27 @@ fn tier_for(bundle: &Bundle, host: &HostIsolationConfig) -> IsolationTier {
     }
 }
 
+/// Whether an app that ended never really opened. Not if it was told to end
+/// (128 and the signal).
+fn failed_at_once(code: Option<i32>, after: std::time::Duration) -> bool {
+    after < std::time::Duration::from_secs(10) && code.is_some_and(|c| ![0, 128 + 2, 128 + 9, 128 + 15].contains(&c))
+}
+
+/// From the dock or agora there is no terminal: without a window, a click
+/// on the app does nothing at all.
+fn say_it_closed(bundle: &Bundle) {
+    use std::io::IsTerminal;
+    if wayland_socket().is_none() || std::io::stderr().is_terminal() {
+        return;
+    }
+    let mut cmd = std::process::Command::new("iliada-prompt");
+    cmd.args(["--app", &bundle.info.name, "--notice", iliada_bundle::CLOSED_AT_ONCE]);
+    if let Some(icon) = &bundle.info.icon {
+        cmd.arg("--icon").arg(bundle.layout.contents().join(icon));
+    }
+    let _ = cmd.spawn();
+}
+
 /// Tell the person, in a window, that their permissions file has a mistake.
 fn notice(bundle: &Bundle, problems: &[policy::Problem]) {
     let first = problems.first().map(ToString::to_string).unwrap_or_default();
@@ -326,8 +347,19 @@ async fn run_search_extension(host: &HostIsolationConfig, target: &str) -> Resul
     spec.args = bundle.info.args.clone();
     spec.env.extend(bundle.info.env.iter().map(|(k, v)| (k.clone(), v.clone())));
     let backend = backend_for(IsolationTier::Namespace, host);
-    let mut handle = backend.launch(&spec).await?;
-    let code = handle.wait().await?.unwrap_or(1);
+    let started = std::time::Instant::now();
+    let mut handle = match backend.launch(&spec).await {
+        Ok(h) => h,
+        Err(e) => {
+            say_it_closed(&bundle);
+            return Err(e);
+        }
+    };
+    let code = handle.wait().await?;
+    if failed_at_once(code, started.elapsed()) {
+        say_it_closed(&bundle);
+    }
+    let code = code.unwrap_or(1);
     std::process::exit(code);
 }
 
@@ -549,6 +581,17 @@ mod tests {
         let looks = std::cell::Cell::new(0);
         let there = || looks.replace(looks.get() + 1) != 1;
         assert!(answer_while(&mut start("sleep 1"), there).is_some());
+    }
+
+    #[test]
+    fn an_app_that_never_opened_is_told_apart() {
+        let soon = std::time::Duration::from_secs(1);
+        assert!(failed_at_once(Some(1), soon));
+        assert!(failed_at_once(Some(139), soon), "it crashed");
+        assert!(!failed_at_once(Some(0), soon), "it handed over to its open window");
+        assert!(!failed_at_once(Some(143), soon), "it was told to end");
+        assert!(!failed_at_once(None, soon));
+        assert!(!failed_at_once(Some(1), std::time::Duration::from_secs(60)), "it was open for a while");
     }
 
     #[test]

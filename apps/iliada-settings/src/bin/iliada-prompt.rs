@@ -151,6 +151,9 @@ fn main() {
         std::process::exit(2);
     };
     ask.purpose = purpose(&ask.purpose);
+    if ask.notice == iliada_bundle::CLOSED_AT_ONCE {
+        ask.notice = fl!("app-closed-at-once", app = ask.app.as_str());
+    }
     if !ask.wants.is_empty() {
         // Whoever asked waits for the answer. Gone, nobody needs it.
         let asker = std::os::unix::process::parent_id();
