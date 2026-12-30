@@ -1,5 +1,5 @@
-//! Alarms and timers ring until they are stopped: with the banner's button,
-//! by closing the banner, or by telling Homer. And they wake a computer that
+//! Alarms and timers ring until they are stopped: with a click on the
+//! banner, by closing it, or by telling Homer. And they wake a computer that
 //! sleeps.
 
 use std::path::{Path, PathBuf};
@@ -19,7 +19,7 @@ const UNIT: &str = "iliada-alarm";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Ended {
-    /// The banner was closed, or its button pressed.
+    /// The banner was clicked or closed.
     Closed,
     /// Do Not Disturb or the app's switches keep it off the screen.
     NotShown,
@@ -87,14 +87,18 @@ fn alarm_sound() -> Option<PathBuf> {
     dirs.split(':').chain(["/run/current-system/sw/share"]).map(of).find(|p| p.is_file())
 }
 
+fn how_to_stop(text: &str, el: bool) -> String {
+    format!("{text}\n{}", if el { "Κάντε κλικ για να σταματήσει." } else { "Click to stop." })
+}
+
 /// Until it is stopped, or `file` (its place in the calendar) is gone.
 pub(crate) fn ring(title: &str, text: &str, el: bool, file: &Path) -> std::io::Result<Ended> {
-    let stop = if el { "--action=stop=Σταμάτημα" } else { "--action=stop=Stop" };
     let mut banner = Command::new("notify-send");
     banner.args(["--app-name=Calendar", "--icon=org.iliada.Calendar", "--expire-time", "0", "--wait"]);
     // Transient: once stopped, it is nothing to read later.
-    banner.args(["--transient", "--urgency=critical", "--hint=boolean:suppress-sound:true", stop]);
-    banner.args(["--", title, text]);
+    banner.args(["--transient", "--urgency=critical", "--hint=boolean:suppress-sound:true"]);
+    // COSMIC's banners show no buttons: "default" is a click anywhere on it.
+    banner.args(["--action=default=Stop", "--", title, &how_to_stop(text, el)]);
     let mut sound = Command::new("pw-play");
     sound.args(alarm_sound());
     until_closed(&mut banner, &mut sound, &|| !file.exists(), LONGEST)
@@ -160,6 +164,12 @@ mod tests {
         let mut sound = sh(&format!("echo x >> '{}'", rang.display()));
         assert_eq!(until_closed(&mut sh("true"), &mut sound, &|| false, LONGEST).unwrap(), Ended::NotShown);
         assert!(!rang.exists());
+    }
+
+    #[test]
+    fn the_banner_says_how_it_is_stopped() {
+        assert_eq!(how_to_stop("7:00 AM", false), "7:00 AM\nClick to stop.");
+        assert!(how_to_stop("07:00", true).ends_with("σταματήσει."));
     }
 
     #[test]

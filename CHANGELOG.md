@@ -3,8 +3,8 @@
 ## Unreleased
 
 - "Wake me up at 7" and "set an alarm for 7:30" work at once, also without an
-  API key. An alarm rings until you press Stop, close it or say "stop the
-  alarm", for ten minutes at most, and wakes the computer when it sleeps.
+  API key. An alarm rings until you click it or say "stop the alarm", for ten
+  minutes at most, and wakes the computer when it sleeps.
 - A timer rings until it is stopped too. It rang once.
 - Homer answers "help", "how much memory do I have", "what's my IP" and "am I
   online" at once, also when he is off.
