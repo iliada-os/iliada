@@ -74,7 +74,7 @@ const POLITE_START: [&str; 14] = [
 ];
 const POLITE_END: [&str; 6] = ["please", "for me", "thanks", "thank you", "παρακαλώ", "ευχαριστώ"];
 
-fn without_politeness(text: &str) -> &str {
+pub(crate) fn without_politeness(text: &str) -> &str {
     let mut t = text.trim().trim_end_matches(['.', '!', ' ']);
     loop {
         let shorter = first(t, &POLITE_START)
@@ -465,6 +465,9 @@ fn page(text: &str) -> Option<Quick> {
                 "are there updates",
                 "are there any updates",
                 "any updates",
+                "is there an update",
+                "is there a new version",
+                "am i up to date",
                 "update the computer",
                 "update my computer",
                 "έλεγξε για ενημερώσεις",
@@ -895,7 +898,7 @@ pub fn parse(text: &str) -> Option<Quick> {
 
 /// Whether the request is in Greek: by its first word, as names and apps in
 /// it may be in the other letters ("what is Μαρία's number").
-fn greek(text: &str) -> bool {
+pub(crate) fn greek(text: &str) -> bool {
     let first = without_politeness(text).chars().find(|c| c.is_alphabetic());
     first.is_some_and(|c| matches!(plain(&c.to_string())[..], ['α'..='ω']))
 }

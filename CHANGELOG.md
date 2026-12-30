@@ -6,6 +6,8 @@
   API key. An alarm rings until you press Stop, close it or say "stop the
   alarm", for ten minutes at most, and wakes the computer when it sleeps.
 - A timer rings until it is stopped too. It rang once.
+- Homer answers "help", "how much memory do I have", "what's my IP" and "am I
+  online" at once, also when he is off.
 - Reminders, Do Not Disturb and Homer's answers write the time as your clock
   does: "5:00 PM" where it counts 12 hours. They always said "17:00".
 

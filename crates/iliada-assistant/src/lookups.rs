@@ -8,6 +8,7 @@ use anyhow::{Context, Result, bail, ensure};
 use iliada_types::hours::Hours;
 use serde_json::{Value, json};
 
+use crate::about;
 use crate::quick::{Quick, after, before, first, is};
 
 const CLOCK: &str = "look_at_clock";
@@ -22,9 +23,11 @@ const FIND: &str = "find_file";
 const BATTERY: &str = "look_at_battery";
 const SUM: &str = "work_out";
 const STOP_TIMER: &str = "stop_timer";
+const COMPUTER: &str = "look_at_computer";
 
 pub fn is_one(tool: &str) -> bool {
-    [CLOCK, CALENDAR, CONTACT, REMIND, PLAY, PLAYING, SETTING, SPACE, FIND, BATTERY, SUM, STOP_TIMER].contains(&tool)
+    [CLOCK, CALENDAR, CONTACT, REMIND, PLAY, PLAYING, SETTING, SPACE, FIND, BATTERY, SUM, STOP_TIMER, COMPUTER]
+        .contains(&tool)
 }
 
 pub fn describe(tool: &str) -> Option<&'static str> {
@@ -41,6 +44,7 @@ pub fn describe(tool: &str) -> Option<&'static str> {
         BATTERY => Some("Look at the battery"),
         SUM => Some("Work it out"),
         STOP_TIMER => Some("Stop the timer"),
+        COMPUTER => Some("Look at this computer"),
         _ => None,
     }
 }
@@ -606,6 +610,9 @@ pub fn parse(text: &str) -> Option<Quick> {
     if let Some(what) = to_play(text) {
         return quick(PLAY, json!({ "what": what }));
     }
+    if let Some(what) = about::parse(text) {
+        return quick(COMPUTER, json!({ "what": what }));
+    }
     if is(text, &SPACE_LEFT) {
         return quick(SPACE, json!({}));
     }
@@ -658,6 +665,7 @@ pub async fn run(tool: &str, input: &Value) -> Result<String> {
             let answer = answer.and_then(|h| h["title"].as_str()).context("that is not something to work out")?;
             Ok(json!(answer.trim_start_matches("= ")).to_string())
         }
+        COMPUTER => Ok(about::look(&of("what")).await?.to_string()),
         BATTERY => Ok(crate::desktop::battery().await.unwrap_or_default().to_string()),
         FIND => {
             let what = of("what");
@@ -943,6 +951,7 @@ pub fn answer(el: bool, q: &Quick, result: &Value) -> String {
         SETTING => result.as_str().unwrap_or_default().into(),
         SPACE => space(el, result),
         BATTERY => battery(el, result),
+        COMPUTER => about::answer(el, q.input["what"].as_str().unwrap_or_default(), result),
         STOP_TIMER if q.input["alarm"] == true => alarm_stopped(Hours::chosen(el), result),
         STOP_TIMER => timer_stopped(Hours::chosen(el), result),
         SUM if el => format!("Κάνει {}.", result.as_str().unwrap_or_default()),

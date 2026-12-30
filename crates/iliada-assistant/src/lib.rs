@@ -12,6 +12,7 @@
 //! `iliada assistant`); the API keys are the user's own
 //! (`~/.config/iliada/anthropic-key`, `openrouter-key`).
 
+mod about;
 pub mod api;
 pub mod control;
 pub mod desktop;
@@ -284,8 +285,15 @@ pub struct Assistant {
     off: bool,
 }
 
-const OFF: &str = "Homer is off, so he only does plain requests: \"open Files\", \"search for...\", \"volume 40\". \
-To talk with him, turn him on in Settings → Homer.";
+fn off(text: &str) -> &'static str {
+    if quick::greek(words_of(text)) {
+        "Ο Όμηρος είναι κλειστός και κάνει μόνο απλά πράγματα: πείτε «βοήθεια» για να δείτε ποια. \
+        Για να μιλήσετε μαζί του, ανοίξτε τον στις Ρυθμίσεις → Όμηρος."
+    } else {
+        "Homer is off, so he only does plain requests: say \"help\" to see which. \
+        To talk with him, turn him on in Settings → Homer."
+    }
+}
 
 /// What the person said, without the note about an undo the window puts
 /// before it ("(Since your last answer: ...)").
@@ -573,7 +581,9 @@ impl Assistant {
         if let Some(answer) = self.at_once(text, ui).await {
             return answer;
         }
-        anyhow::ensure!(!self.off, OFF);
+        if self.off {
+            return about::greeted(words_of(text)).with_context(|| off(text));
+        }
         let now = if self.watches { Some(screen_note().await) } else { None };
         self.language = answer_in(&session_locale(), words_of(text), &self.messages);
         let notes: Vec<Value> = now
@@ -1164,6 +1174,7 @@ mod tests {
         let ui = Decline(Mutex::new(Vec::new()));
         let e = a.send("write me a poem", &ui).await.unwrap_err();
         assert!(e.to_string().contains("off"), "{e:#}");
+        assert!(a.send("hello", &ui).await.unwrap().contains("open Files"), "what he can do");
         assert!(a.messages().is_empty() && seen.lock().unwrap().is_empty());
         // Tried by himself (there is no such browser here).
         let e = a.send("(Since your last answer: undone.)\n\nsearch for cats in brave", &ui).await.unwrap_err();
