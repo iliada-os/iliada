@@ -284,6 +284,10 @@ fn grants(bundle: &Bundle, tier: IsolationTier) -> (Grants, NetworkPolicy) {
         let projects = home.join("Projects");
         let _ = std::fs::create_dir_all(&projects);
         g.folders.push((projects, "Projects".into()));
+        let id = bundle.info.id.as_str();
+        if let Err(e) = data_dir(id).and_then(|data| Ok(tools::start_in_projects(&data, id)?)) {
+            eprintln!("iliada-run: {id} does not start in Projects: {e:#}");
+        }
         if tier == IsolationTier::Namespace {
             let made = data_dir(bundle.info.id.as_str()).and_then(|data| {
                 let base = iliada_sandbox::appdir::host_files(&data);

@@ -116,6 +116,10 @@ impl FromMaker {
         if self.vscode {
             // Iliada updates it.
             cfg.args.push("--disable-updates".into());
+            // It starts itself in a shell to learn what the shell sets. There
+            // it is without its libraries, and it told people of an error.
+            // Its terminals set those things anyway.
+            cfg.args.push("--force-disable-user-env".into());
             // A second start finds the first by a socket in this folder. The
             // usual one is new for each start; /tmp is shared by its copies.
             for (k, v) in [
@@ -149,6 +153,8 @@ mod tests {
             let offered = |kind: &str| !cfg.not_offered_for.iter().any(|no| kind.starts_with(no));
             assert_eq!(offered("x-scheme-handler/https"), !asks, "{}", m.name);
             assert!(!asks || !offered("application/vnd.ms-excel"), "{}", m.name);
+            let alone = cfg.args.iter().any(|a| a == "--force-disable-user-env");
+            assert_eq!(alone, m.vscode, "it says the shell does not work: {}", m.name);
             assert!(offered("x-scheme-handler/codex") && offered("application/x-code-workspace"));
         }
         let chrome = FROM_MAKER[0].settings(&IngestConfig::default());

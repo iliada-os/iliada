@@ -11,6 +11,8 @@ use std::io;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
+use crate::appdir::Folder;
+
 /// Where the app finds them.
 pub const GUEST_TOOLS: &str = "/run/iliada/tools";
 /// The script all the names lead to.
@@ -59,6 +61,29 @@ pub fn prepare(base: &Path, folders: &[PathBuf]) -> io::Result<PathBuf> {
     Ok(dir)
 }
 
+/// An editor's first settings: its terminals and "Open Folder" start in
+/// Projects. They started in the app's own folder, where what someone makes
+/// is not found again. Settings that are there are the person's.
+pub fn start_in_projects(data_dir: &Path, app: &str) -> io::Result<()> {
+    let folder = match app {
+        "com.microsoft.code" => ".config/Code/User",
+        "co.anysphere.cursor" => ".config/Cursor/User",
+        _ => return Ok(()),
+    };
+    let user = Folder::make(data_dir, folder)?;
+    match user.open("settings.json") {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => user.write("settings.json", FIRST_SETTINGS.as_bytes()),
+        _ => Ok(()),
+    }
+}
+
+const FIRST_SETTINGS: &str = r#"{
+    // Your projects are in the Projects folder of your home.
+    "terminal.integrated.cwd": "/home/app/Projects",
+    "files.dialog.defaultPath": "/home/app/Projects"
+}
+"#;
+
 fn script(folders: &[PathBuf]) -> String {
     let mut s = String::from("#!/bin/sh\nunset LD_LIBRARY_PATH GDK_PIXBUF_MODULE_FILE\nname=\"${0##*/}\"\n");
     for d in folders {
@@ -72,6 +97,21 @@ fn script(folders: &[PathBuf]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_editor_starts_in_projects_until_the_person_says_otherwise() {
+        let t = tempfile::tempdir().unwrap();
+        let file = t.path().join(".config/Code/User/settings.json");
+        start_in_projects(t.path(), "com.microsoft.code").unwrap();
+        let made = std::fs::read_to_string(&file).unwrap();
+        assert_eq!(made.matches("/home/app/Projects").count(), 2, "{made}");
+        std::fs::write(&file, "{}").unwrap();
+        start_in_projects(t.path(), "com.microsoft.code").unwrap();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "{}");
+        // Others have no such settings.
+        start_in_projects(t.path(), "com.openai.chatgpt").unwrap();
+        assert_eq!(std::fs::read_dir(t.path().join(".config")).unwrap().count(), 1);
+    }
 
     #[test]
     fn programs_start_without_the_apps_libraries() {
