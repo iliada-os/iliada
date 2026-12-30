@@ -6,6 +6,10 @@
   Coding. This computer downloads each from its maker and keeps it up to date.
   The first time one opens, it asks for your Projects folder and for tools such
   as git. They run inside the app's sandbox, and your other files stay closed.
+- An app that closes right after you open it says so, wherever you opened it.
+  Nothing happened before.
+- agora shows that Chrome, or another app from its maker, is on its way, also
+  when you closed agora meanwhile or asked Homer for it.
 - A web link in an app, such as "Sign in", opens in your browser.
 - Apps that use the computer's list of trusted web sites reach them. The list
   was missing in every app.

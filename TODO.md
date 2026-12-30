@@ -114,6 +114,8 @@ they belong; keep each one short enough to act on.
 18. **Programs downloaded in an editor's terminal.** Tools added with `iliada
     tool add` work there. A compiler that downloads itself (rustup, nvm) may
     not find the usual system libraries.
+    `code .` and `cursor .` do not work there either: the shell has no such
+    command, and the editor cannot start without its own libraries.
 
 ## To check
 
