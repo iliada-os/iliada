@@ -456,7 +456,37 @@ fn open(text: &str) -> Option<Quick> {
 /// What is asked for in other words than "open": the updates, which version
 /// this is, all the apps.
 fn page(text: &str) -> Option<Quick> {
-    const PAGES: [(&str, &[&str]); 3] = [
+    const WEATHER: [&str; 11] = [
+        "weather",
+        "the weather",
+        "what's the weather",
+        "what is the weather",
+        "what's the weather like",
+        "how's the weather",
+        "how is the weather",
+        "what's the weather today",
+        "will it rain",
+        "τι καιρό κάνει",
+        "ο καιρός",
+    ];
+    if is(text, &WEATHER) {
+        let query = if greek(text) { "καιρός" } else { "weather" };
+        return quick("web_search", json!({ "query": query }));
+    }
+    const PAGES: [(&str, &[&str]); 4] = [
+        (
+            "Text Editor",
+            &[
+                "take a note",
+                "make a note",
+                "write a note",
+                "new note",
+                "new document",
+                "κράτα μια σημείωση",
+                "γράψε μια σημείωση",
+                "νέα σημείωση",
+            ],
+        ),
         (
             "Updates",
             &[
@@ -1023,6 +1053,9 @@ mod tests {
             ("Are there any updates?", "Updates"),
             ("what version is this?", "About This Computer"),
             ("open about", "About This Computer"),
+            ("take a note", "Text Editor"),
+            ("νεα σημείωση", "Text Editor"),
+            ("is there an update?", "Updates"),
             ("open system settings", "Settings"),
             ("show my apps", "Applications"),
             ("δείξε μου τις εφαρμογες", "Applications"),
@@ -1034,6 +1067,10 @@ mod tests {
         for said in ["change my wallpaper", "Change the wallpaper", "άλλαξε την ταπετσαρια", "choose a new background"]
         {
             assert_eq!(does(said), Some(("open", json!({ "what": "Wallpaper" }))), "{said}");
+        }
+        for (said, query) in [("What's the weather like?", "weather"), ("τι καιρό κάνει;", "καιρός")]
+        {
+            assert_eq!(does(said), Some(("web_search", json!({ "query": query }))), "{said}");
         }
         // Which picture is for Homer to find.
         assert_eq!(does("change the wallpaper to a mountain"), None);
