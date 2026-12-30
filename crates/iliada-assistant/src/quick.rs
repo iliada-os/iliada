@@ -539,10 +539,8 @@ fn page(text: &str) -> Option<Quick> {
             ],
         ),
     ];
-    if let Some((page, _)) = PAGES.iter().find(|(_, said)| is(text, said)) {
-        return quick("open", json!({ "what": page }));
-    }
-    quick("open", json!({ "what": settings_page(text)? }))
+    let (page, _) = PAGES.iter().find(|(_, said)| is(text, said))?;
+    quick("open", json!({ "what": page }))
 }
 
 /// "sound settings", "show me the battery settings", "ρυθμίσεις ήχου".
@@ -945,6 +943,7 @@ pub fn parse(text: &str) -> Option<Quick> {
         .or_else(|| open(t))
         .or_else(|| close(t))
         .or_else(|| install(t))
+        .or_else(|| quick("open", json!({ "what": settings_page(t)? })))
 }
 
 /// Whether the request is in Greek: by its first word, as names and apps in
