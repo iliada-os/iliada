@@ -192,7 +192,8 @@ fn failed_at_once(code: Option<i32>, after: std::time::Duration) -> bool {
 /// on the app does nothing at all.
 fn say_it_closed(bundle: &Bundle) {
     use std::io::IsTerminal;
-    if wayland_socket().is_none() || std::io::stderr().is_terminal() {
+    // A command-line tool that fails tells the program that started it.
+    if !bundle.has_windows() || wayland_socket().is_none() || std::io::stderr().is_terminal() {
         return;
     }
     let mut cmd = std::process::Command::new("iliada-prompt");
@@ -351,19 +352,8 @@ async fn run_search_extension(host: &HostIsolationConfig, target: &str) -> Resul
     spec.args = bundle.info.args.clone();
     spec.env.extend(bundle.info.env.iter().map(|(k, v)| (k.clone(), v.clone())));
     let backend = backend_for(IsolationTier::Namespace, host);
-    let started = std::time::Instant::now();
-    let mut handle = match backend.launch(&spec).await {
-        Ok(h) => h,
-        Err(e) => {
-            say_it_closed(&bundle);
-            return Err(e);
-        }
-    };
-    let code = handle.wait().await?;
-    if failed_at_once(code, started.elapsed()) {
-        say_it_closed(&bundle);
-    }
-    let code = code.unwrap_or(1);
+    let mut handle = backend.launch(&spec).await?;
+    let code = handle.wait().await?.unwrap_or(1);
     std::process::exit(code);
 }
 
@@ -557,8 +547,19 @@ async fn main() -> Result<()> {
     }
 
     let backend = backend_for(tier, &host);
-    let mut handle = backend.launch(&spec).await?;
-    let code = handle.wait().await?.unwrap_or(1);
+    let started = std::time::Instant::now();
+    let mut handle = match backend.launch(&spec).await {
+        Ok(h) => h,
+        Err(e) => {
+            say_it_closed(&bundle);
+            return Err(e);
+        }
+    };
+    let code = handle.wait().await?;
+    if failed_at_once(code, started.elapsed()) {
+        say_it_closed(&bundle);
+    }
+    let code = code.unwrap_or(1);
     // Closes the app's display socket (exit skips destructors).
     drop(secure);
     drop(_a11y);

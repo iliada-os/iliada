@@ -71,6 +71,20 @@ pub struct Bundle {
 }
 
 impl Bundle {
+    /// Is this an app with windows, which belongs in Applications?
+    /// Command-line tools have no desktop entry and no categories.
+    pub fn has_windows(&self) -> bool {
+        // Packages that forget their launcher (VLC's) still bring a toolkit
+        // for windows. Without this the app was nowhere to be found.
+        const TOOLKITS: [&str; 4] = ["libgtk-3.so", "libgtk-4.so", "libQt5Gui.so", "libQt6Gui.so"];
+        let any = |dir: PathBuf, is: &dyn Fn(&str) -> bool| {
+            fs::read_dir(dir).into_iter().flatten().flatten().any(|e| is(&e.file_name().to_string_lossy()))
+        };
+        !self.info.categories.is_empty()
+            || any(self.layout.resources(), &|name| name.ends_with(".desktop"))
+            || any(self.layout.libraries(), &|name| TOOLKITS.iter().any(|t| name.starts_with(t)))
+    }
+
     /// Open and validate a bundle. `Provenance.toml` is optional (hand-built
     /// first-party bundles may not have one); the other two are required.
     pub fn open(root: impl Into<PathBuf>) -> Result<Self, BundleError> {
