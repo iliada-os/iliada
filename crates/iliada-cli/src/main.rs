@@ -983,6 +983,19 @@ async fn remove(names_typed: Vec<String>, v: bool) -> Result<()> {
     Ok(())
 }
 
+/// The apps that come from their makers and that `word` means, as `search`
+/// prints them.
+fn maker_lines(word: &str) -> Vec<String> {
+    let word = word.trim().to_lowercase();
+    translate::makers()
+        .filter(|m| translate::is_looked_for(m, &word))
+        .map(|m| {
+            let size = format!("{} MB to download", m.download);
+            format!("  {:<22} {:<36} iliada install {}", m.name, size, m.names[0])
+        })
+        .collect()
+}
+
 /// Apps, software and services that mention `word`.
 async fn search(word: &str) -> Result<()> {
     use iliada_system::software::Kind;
@@ -1007,6 +1020,12 @@ async fn search(word: &str) -> Result<()> {
             }
         }
         Err(e) => eprintln!("(agora's app list could not be reached: {e:#})"),
+    }
+    let makers = maker_lines(word);
+    if !makers.is_empty() {
+        found = true;
+        println!("Apps from their makers");
+        makers.iter().for_each(|l| println!("{l}"));
     }
     let items = iliada_system::software::search(word);
     for (kind, title) in [(Kind::Software, "Software for the terminal"), (Kind::Service, "Services")] {
@@ -1350,6 +1369,19 @@ async fn update_notice() -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[cfg(target_arch = "x86_64")]
+    fn search_finds_the_apps_that_come_from_their_makers() {
+        for word in ["cursor", "Cursor", "codex", "vs code", "chrome"] {
+            let lines = maker_lines(word);
+            assert_eq!(lines.len(), 1, "{word}: {lines:?}");
+            // What it says to type is a name `install` knows, without quotes.
+            let typed = lines[0].split("iliada install ").nth(1).unwrap();
+            assert!(!typed.contains(' ') && translate::from_maker(typed).is_some(), "{typed}");
+        }
+        assert!(maker_lines("inkscape").is_empty() && maker_lines(" ").is_empty());
+    }
 
     #[test]
     fn the_update_notice_goes_once_it_is_installed() {

@@ -70,6 +70,8 @@ pub fn start_in_projects(data_dir: &Path, app: &str) -> io::Result<()> {
         "co.anysphere.cursor" => ".config/Cursor/User",
         _ => return Ok(()),
     };
+    // This is before its first start: the app has no folder yet.
+    std::fs::create_dir_all(data_dir)?;
     let user = Folder::make(data_dir, folder)?;
     match user.open("settings.json") {
         Err(e) if e.kind() == io::ErrorKind::NotFound => user.write("settings.json", FIRST_SETTINGS.as_bytes()),
@@ -101,16 +103,19 @@ mod tests {
     #[test]
     fn an_editor_starts_in_projects_until_the_person_says_otherwise() {
         let t = tempfile::tempdir().unwrap();
-        let file = t.path().join(".config/Code/User/settings.json");
-        start_in_projects(t.path(), "com.microsoft.code").unwrap();
+        // Not there before the first start.
+        let data = t.path().join("apps/editor");
+        let data = data.as_path();
+        let file = data.join(".config/Code/User/settings.json");
+        start_in_projects(data, "com.microsoft.code").unwrap();
         let made = std::fs::read_to_string(&file).unwrap();
         assert_eq!(made.matches("/home/app/Projects").count(), 2, "{made}");
         std::fs::write(&file, "{}").unwrap();
-        start_in_projects(t.path(), "com.microsoft.code").unwrap();
+        start_in_projects(data, "com.microsoft.code").unwrap();
         assert_eq!(std::fs::read_to_string(&file).unwrap(), "{}");
         // Others have no such settings.
-        start_in_projects(t.path(), "com.openai.chatgpt").unwrap();
-        assert_eq!(std::fs::read_dir(t.path().join(".config")).unwrap().count(), 1);
+        start_in_projects(data, "com.openai.chatgpt").unwrap();
+        assert_eq!(std::fs::read_dir(data.join(".config")).unwrap().count(), 1);
     }
 
     #[test]
