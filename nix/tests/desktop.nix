@@ -325,6 +325,20 @@
         session("iliada do change_icons how=colour")
         until(lambda: icons() == '"Cosmic"', 30)
 
+    with subtest("chosen twice at once in Applications, an app opens once"):
+        terminals = lambda: [w for w in see()["windows"] if w["app"] == "com.system76.CosmicTerm"]
+        assert not terminals(), see()
+        session("setsid cosmic-app-library >/dev/null 2>&1 &")
+        machine.sleep(5)
+        machine.send_chars("terminal")
+        machine.sleep(3)
+        machine.send_chars("\n\n")
+        until(terminals, 60)
+        machine.sleep(8)
+        assert len(terminals()) == 1, see()
+        stop("^(/[^ ]*/)?cosmic-term")
+        until(lambda: not terminals(), 30)
+
     with subtest("no app crashes as it closes"):
         # It happened now and then, so more than once each.
         for app in ["cosmic-settings displays", "iliada-store-gui", "cosmic-player"] * 3:

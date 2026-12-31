@@ -411,6 +411,8 @@ in
             ../patches/cosmic-app-library-alphabet.patch
             # A name is as long as its letters: Greek ones were cut early.
             ../patches/cosmic-app-library-whole-names.patch
+            # A double click on an app started it twice.
+            ../patches/cosmic-app-library-one-start.patch
           ];
         })));
         cosmic-launcher = patchQuietExit prev.cosmic-launcher;

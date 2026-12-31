@@ -28,6 +28,7 @@
   to the people who make Iliada. You can add the recent errors, which you see
   first, without names, files or addresses. Homer can send it for you too, and
   so can `iliada feedback`.
+- A double click on an app in Applications opens it once, not twice.
 - Dark mode is darker: windows, the bar and the dock are nearly black.
 - The menu with the people on the sign-in screen is whole in Greek.
 - Settings shows the language the computer is really in, also when it was not
