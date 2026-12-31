@@ -13,6 +13,8 @@
   μ.μ." the first time Settings opened, and the lock screen always said so.
 - Welcome shows the whole "Log out" button after another language is chosen,
   and Search's hint fits its box in Greek.
+- In Greek, the top bar and Settings both say "Μπλουτούθ", and the headings in
+  Files no longer touch.
 - When an app asks for a permission on a Greek computer, the question names it
   as Applications does, and messages say "Αγορά", "Όμηρος" and "μπάρα
   εφαρμογών" everywhere.

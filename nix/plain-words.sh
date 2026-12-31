@@ -57,3 +57,7 @@ part en mac-shortcuts command-as-control "Swap the ⌘ and Ctrl keys"
 part el mac-shortcuts command-as-control "Εναλλαγή των πλήκτρων ⌘ και Ctrl"
 part en mac-shortcuts command-as-control-desc "The Ctrl key works as ⌘, and ⌘ as Ctrl. In a terminal, ⌘C then stops what is running."
 part el mac-shortcuts command-as-control-desc "Το πλήκτρο Ctrl λειτουργεί ως ⌘ και το ⌘ ως Ctrl. Σε τερματικό, το ⌘C τότε σταματά ό,τι εκτελείται."
+
+# One name for Bluetooth in Greek (search still finds "Bluetooth").
+sed -i '/keywords = /!s/Bluetooth/Μπλουτούθ/g' i18n/el/cosmic_settings.ftl
+if grep -v 'keywords = ' i18n/el/cosmic_settings.ftl | grep -q Bluetooth; then exit 1; fi

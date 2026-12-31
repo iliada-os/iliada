@@ -227,6 +227,11 @@ in
             # "3 items" and Applications in Greek too.
             ../patches/cosmic-files-greek.patch
           ];
+          # The heading over the dates touched the next one.
+          postPatch = (old.postPatch or "") + ''
+            substituteInPlace i18n/el/cosmic_files.ftl \
+              --replace-fail $'\nmodified = Ημερομηνία τροποποίησης\n' $'\nmodified = Τροποποίηση\n'
+          '';
         })));
         # A new document is offered a name to save it under, and Esc cancels
         # the question about saving. The left and right arrows leave selected
@@ -385,6 +390,9 @@ in
             substituteInPlace cosmic-applet-power/i18n/el/cosmic_applet_power.ftl \
               --replace-fail "log-out-shortcut = Super + Shift + Escape" "log-out-shortcut = Win/⌘ + Shift + Esc" \
               --replace-fail "lock-screen-shortcut = Super + Escape" "lock-screen-shortcut = Win/⌘ + Esc"
+            # The name it has in Settings.
+            substituteInPlace cosmic-applet-bluetooth/i18n/el/cosmic_applet_bluetooth.ftl \
+              --replace-fail Bluetooth Μπλουτούθ
           '';
         })));
         # Applications in the order of the alphabet: "agora" first, not last.
