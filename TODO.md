@@ -117,6 +117,9 @@ they belong; keep each one short enough to act on.
 
 ## To check
 
+- When `cosmic-settings-daemon` is stopped, nothing starts it again until the
+  next sign-in, and the volume and brightness keys do nothing. See whether it
+  also stays away after a crash, and have the session bring it back.
 - A file outside the folders an app may use opens in a second copy of the
   app when one is open already (LibreOffice, Firefox). Hand it over through
   the document portal (`/run/user/<id>/doc/by-app/<app>`), so the open copy
