@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.23 (2026-12-31)
+
 - On a Greek computer, notifications, what apps may use, Homer's steps and
   questions, the administrator password window and most messages about
   installing, updating and backups are in Greek. They were in English.
