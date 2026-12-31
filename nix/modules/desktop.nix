@@ -555,8 +555,10 @@ in
           # The Iliada account's backups are compressed with zstd.
           buildInputs = (old.buildInputs or [ ]) ++ [ final.zstd ];
         }));
-        # The password box, in plain words ("Authentication Required").
+        # The password box, in plain words ("Authentication Required"), with
+        # the reason in the session's language. Esc cancels it.
         cosmic-osd = patchQuietExit (prev.cosmic-osd.overrideAttrs (old: {
+          patches = (old.patches or [ ]) ++ [ ../patches/cosmic-osd-language-and-escape.patch ];
           postPatch = (old.postPatch or "") + ''
             words() { # <language> <message> <words>
               grep -q "^$2 = " "i18n/$1/cosmic_osd.ftl"

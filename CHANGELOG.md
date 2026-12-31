@@ -5,6 +5,9 @@
 - On a Greek computer, notifications, what apps may use, Homer's steps and
   questions, the administrator password window and most messages about
   installing, updating and backups are in Greek. They were in English.
+- Homer's Activity page says what he did in words. It showed names such as
+  "answer_at_once" for simple answers.
+- Esc cancels the administrator password window. It only left the field.
 - Files counts items and names its Applications folder in Greek, app names in
   Applications are no longer cut short, and Privacy lists apps by their Greek
   names.

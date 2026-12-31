@@ -948,7 +948,8 @@ fn activity_at(path: &std::path::Path, limit: usize) -> Vec<Activity> {
         let time = e["time"].as_u64().unwrap_or(0);
         let outcome = if undone.contains(&(time, tool.clone())) { "undone".to_owned() } else { outcome.to_owned() };
         out.push(Activity {
-            action: tools::describe(&tool, &e["input"]),
+            action: lookups::describe(&tool, &e["input"])
+                .map_or_else(|| tools::describe(&tool, &e["input"]), str::to_owned),
             can_undo: outcome == "done" && latest && tools::undo(&tool, &e["input"]).is_some(),
             conversation: e["conversation"].as_str().map(str::to_owned),
             time,
@@ -1075,6 +1076,16 @@ mod tests {
     }
     use std::sync::{Arc, Mutex};
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    #[test]
+    fn what_homer_answered_at_once_is_told_in_words() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("log.jsonl");
+        let line = json!({ "time": 5, "tool": "answer_at_once", "input": { "what": "coin" }, "outcome": "done" });
+        std::fs::write(&p, format!("{line}\n")).unwrap();
+        iliada_types::lang::with(false, || assert_eq!(activity_at(&p, 10)[0].action, "Flip a coin"));
+        iliada_types::lang::with(true, || assert_eq!(activity_at(&p, 10)[0].action, "Κορώνα ή γράμματα"));
+    }
 
     #[test]
     fn only_the_latest_change_to_a_thing_can_be_undone() {

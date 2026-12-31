@@ -1046,9 +1046,7 @@ impl App {
             Some(Ok(list)) => {
                 for c in list {
                     changes = changes.add(
-                        settings::item::builder(c.what.clone())
-                            .description(ago(c.time))
-                            .control(widget::text::body("")),
+                        settings::item::builder(c.shown()).description(ago(c.time)).control(widget::text::body("")),
                     );
                 }
             }

@@ -2089,9 +2089,14 @@ pub fn shown_names(apps: &[AppFacts]) -> BTreeMap<String, String> {
     if !in_greek() {
         return BTreeMap::new();
     }
-    let own = std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share"));
-    let dirs: Vec<PathBuf> = own.into_iter().chain(["/run/current-system/sw/share".into()]).collect();
-    names_in(apps, &dirs, "Name[el]=")
+    names_in(apps, &entry_folders(std::env::var_os("HOME").map(PathBuf::from)), "Name[el]=")
+}
+
+/// Where apps' entries are: the person's own, those of apps from agora
+/// (as `iliada-appd` writes them), and the system's.
+fn entry_folders(home: Option<PathBuf>) -> Vec<PathBuf> {
+    let own = home.map(|h| h.join(".local/share"));
+    own.into_iter().chain(["/var/lib/iliada-desktop", "/run/current-system/sw/share"].map(PathBuf::from)).collect()
 }
 
 fn names_in(apps: &[AppFacts], dirs: &[PathBuf], field: &str) -> BTreeMap<String, String> {
@@ -2228,6 +2233,8 @@ mod tests {
         let apps = ["org.x.Calc", "files", "gone"].map(|id| AppFacts::unsandboxed(id, id, Source::BuiltIn));
         let names = names_in(&apps, &[dir.path().to_owned()], "Name[el]=");
         assert_eq!(names, BTreeMap::from([("org.x.Calc".to_owned(), "Αριθμομηχανή".to_owned())]));
+        // Apps from agora have theirs in a folder of their own.
+        assert!(entry_folders(None).contains(&"/var/lib/iliada-desktop".into()));
     }
 
     #[test]
