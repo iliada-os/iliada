@@ -2,12 +2,14 @@
 //! in one colour, where any app can keep its own colours.
 //!
 //! The one-colour icons are made on this computer from the dark ones, into
-//! the person's own icon folder. There are two such themes, used in turn:
-//! an open app looks an icon up once per theme, so each change needs a theme
-//! other than the one on the screen. Apps find a theme only if its folder was
-//! there when they started: nix/modules/desktop.nix makes both at sign-in.
+//! the person's own icon folder. An open app remembers the picture it read
+//! from a file, for as long as it likes, so each look has a theme to itself:
+//! there are many, and the one used longest ago makes room for a new look.
+//! Apps find a theme only if its folder was there when they started:
+//! nix/modules/desktop.nix makes them all at sign-in.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
@@ -16,7 +18,26 @@ use crate::style::Result;
 use crate::tint::{Colour, tinted};
 
 /// The one-colour themes (their index is in nix/modules/branding.nix).
-pub const ONE: [&str; 2] = ["IliadaOneA", "IliadaOneB"];
+pub const ONE: [&str; 16] = [
+    "IliadaOneA",
+    "IliadaOneB",
+    "IliadaOneC",
+    "IliadaOneD",
+    "IliadaOneE",
+    "IliadaOneF",
+    "IliadaOneG",
+    "IliadaOneH",
+    "IliadaOneI",
+    "IliadaOneJ",
+    "IliadaOneK",
+    "IliadaOneL",
+    "IliadaOneM",
+    "IliadaOneN",
+    "IliadaOneO",
+    "IliadaOneP",
+];
+/// In each of them: when it was last used, by count, and what is in it.
+const USED: &str = "used";
 /// The colours to choose from. "accent" follows the desktop's.
 pub const COLOURS: [&str; 10] =
     ["accent", "blue", "indigo", "purple", "pink", "red", "orange", "yellow", "green", "graphite"];
@@ -183,23 +204,42 @@ impl Places {
             [("scalable/apps", &icons), ("app-bundles", &bundles)].map(|(f, all)| (self.own.join(theme).join(f), all))
         };
 
+        let mut hasher = DefaultHasher::new();
+        (&icons, &bundles).hash(&mut hasher);
+        let look = hasher.finish();
+        let is_here = |theme: &str| folders(theme).iter().all(|(folder, all)| pictures(folder) == **all);
+
         let now = ONE.into_iter().find(|t| now == Some(*t));
-        if let Some(now) = now
-            && folders(now).iter().all(|(folder, all)| pictures(folder) == **all)
-        {
-            return Ok(now);
-        }
-        let next = if now == Some(ONE[0]) { ONE[1] } else { ONE[0] };
-        for (folder, all) in folders(next) {
-            std::fs::create_dir_all(&folder)?;
-            for name in pictures(&folder).into_keys().filter(|n| !all.contains_key(n)) {
-                std::fs::remove_file(folder.join(format!("{name}.svg")))?;
+        let used = ONE.map(|theme| (self.used(theme), theme));
+        let last = used.iter().filter_map(|(used, _)| Some(used.as_ref()?.0)).max().unwrap_or(0);
+        let had = now.into_iter().chain(used.iter().filter(|(u, _)| u.is_some_and(|u| u.1 == look)).map(|(_, t)| *t));
+        let theme = if let Some(had) = had.into_iter().find(|t| is_here(t)) {
+            had
+        } else {
+            // Never the one on the screen; one never used comes first.
+            let free = used.iter().filter(|(_, t)| Some(*t) != now).min_by_key(|(u, _)| u.map_or(0, |u| u.0));
+            let theme = free.map_or(ONE[0], |(_, t)| *t);
+            // Unfinished, it is nobody's look.
+            let _ = std::fs::remove_file(self.own.join(theme).join(USED));
+            for (folder, all) in folders(theme) {
+                std::fs::create_dir_all(&folder)?;
+                for name in pictures(&folder).into_keys().filter(|n| !all.contains_key(n)) {
+                    std::fs::remove_file(folder.join(format!("{name}.svg")))?;
+                }
+                for (name, svg) in all {
+                    std::fs::write(folder.join(format!("{name}.svg")), svg)?;
+                }
             }
-            for (name, svg) in all {
-                std::fs::write(folder.join(format!("{name}.svg")), svg)?;
-            }
-        }
-        Ok(next)
+            theme
+        };
+        std::fs::write(self.own.join(theme).join(USED), format!("{} {look}", last + 1))?;
+        Ok(theme)
+    }
+
+    fn used(&self, theme: &str) -> Option<(u64, u64)> {
+        let text = std::fs::read_to_string(self.own.join(theme).join(USED)).ok()?;
+        let (when, look) = text.split_once(' ')?;
+        Some((when.parse().ok()?, look.parse().ok()?))
     }
 }
 
@@ -324,10 +364,12 @@ mod tests {
         std::fs::remove_dir_all(dir).unwrap();
     }
 
-    /// Open apps keep what they found in a theme: a change is always in the
-    /// other one, and without a change nothing on the screen moves.
+    /// Open apps keep the pictures they read: in blue after graphite, orange
+    /// and green, the dock showed green again. A theme they know shows the
+    /// same look as before, or was not used for long; and without a change
+    /// nothing on the screen moves.
     #[test]
-    fn each_change_is_in_the_other_theme() {
+    fn each_look_has_a_theme_to_itself() {
         let (dir, places) = places("turns");
         let mut c = Choice::default();
         c.say("orange");
@@ -338,8 +380,31 @@ mod tests {
 
         // An app that is gone leaves no icon, a new one gets one.
         std::fs::remove_file(places.apps.join("IliadaDark/scalable/apps/iliada-org.vlc.svg")).unwrap();
-        assert_eq!(places.make(&c, ORANGE, Some(second)).unwrap(), first);
-        assert!(!places.own.join(first).join("scalable/apps/iliada-org.vlc.svg").exists());
+        let mut now = places.make(&c, ORANGE, Some(second)).unwrap();
+        assert!(now != first && now != second);
+        assert!(!places.own.join(now).join("scalable/apps/iliada-org.vlc.svg").exists());
+
+        // Every look of the last while has its own, and is found again.
+        let colour = |i: usize| [i as f32 / 40.0, 0.5, 0.5];
+        let mut looks = vec![];
+        for i in 0..40 {
+            let next = places.make(&c, colour(i), Some(now)).unwrap();
+            assert_ne!(next, now);
+            looks.push(next);
+            now = next;
+            let lately = &looks[looks.len().saturating_sub(ONE.len())..];
+            assert_eq!(lately.iter().collect::<BTreeSet<_>>().len(), lately.len(), "{lately:?}");
+        }
+        assert_eq!(places.make(&c, colour(30), Some(now)).unwrap(), looks[30]);
+        // Used just now, so it is not the next to make room.
+        for i in 40..50 {
+            now = places.make(&c, colour(i), Some(now)).unwrap();
+            assert_ne!(now, looks[30]);
+        }
+        // One that someone emptied is made again.
+        std::fs::remove_file(places.own.join(looks[30]).join("scalable/apps/vscode.svg")).unwrap();
+        let again = places.make(&c, colour(30), Some(now)).unwrap();
+        assert!(places.own.join(again).join("scalable/apps/vscode.svg").exists());
         std::fs::remove_dir_all(dir).unwrap();
     }
 

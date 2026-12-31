@@ -300,11 +300,20 @@
         files = lambda: session(f"cat ~/.local/share/icons/{icons().strip(chr(34))}/scalable/apps/com.system76.CosmicFiles.svg")
         session("iliada do change_icons how=orange")
         orange = icons()
-        assert orange in ('"IliadaOneA"', '"IliadaOneB"'), orange
+        assert orange.startswith('"IliadaOne'), orange
         drawn = files()
         assert "url(#one)" in drawn
         session("iliada do change_icons how=accent")
         until(lambda: icons() != orange and files() != drawn, 30)
+        # Open apps remember a picture by its file: orange is where it was.
+        session("iliada do change_icons how=green")
+        session("iliada do change_icons how=orange")
+        assert (icons(), files()) == (orange, drawn)
+        session("iliada do change_icons how=accent")
+        # Apps find a theme only if it was there when they started.
+        made = session("cd ~/.local/share/icons; ls -d IliadaOne*").split()
+        known = session("cd /run/current-system/sw/share/icons; ls -d IliadaOne*").split()
+        assert made == known and len(made) == 16, made
         # The accent colour changes, and they follow.
         was = icons()
         session("iliada do set_accent_colour colour=pink")

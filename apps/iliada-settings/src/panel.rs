@@ -10,10 +10,11 @@ use crate::icons::{self, Look};
 use crate::phone;
 use crate::printers::{self, Found, Printer};
 use crate::style::{self as looks, Style};
+use crate::tint::Colour;
 use crate::{Progress, fl, open_url, run};
 use cosmic::Element;
 use cosmic::app::Task;
-use cosmic::iced::{Alignment, Length};
+use cosmic::iced::{Alignment, Background, Border, Color, Length};
 use cosmic::widget::{self, settings};
 use futures_util::StreamExt;
 use iliada_bundle::policy::{self, AppFacts, Entry, Key, Policy, Rule, Value};
@@ -279,8 +280,8 @@ enum KeyCheck {
     Failed(String),
 }
 
-/// Settings → Style, Icons: the names of `Look::ALL`, `icons::COLOURS` and
-/// which apps change.
+/// Settings → Style, Icons: the names of `Look::ALL` and
+/// `icons::COLOURS`.
 static ICON_LOOKS: std::sync::LazyLock<[String; 3]> =
     std::sync::LazyLock::new(|| [fl!("icons-colour"), fl!("icons-dark"), fl!("icons-one")]);
 static ICON_COLOURS: std::sync::LazyLock<[String; 10]> = std::sync::LazyLock::new(|| {
@@ -297,8 +298,6 @@ static ICON_COLOURS: std::sync::LazyLock<[String; 10]> = std::sync::LazyLock::ne
         fl!("colour-graphite"),
     ]
 });
-static ICON_APPS: std::sync::LazyLock<[String; 2]> =
-    std::sync::LazyLock::new(|| [fl!("icons-iliadas-apps"), fl!("icons-every-app")]);
 
 #[derive(Debug, Clone)]
 pub enum Confirm {
@@ -326,7 +325,7 @@ pub enum Message {
     /// Settings → Style, Icons: how they look, by place in the lists.
     IconsLook(usize),
     IconsColour(usize),
-    IconsApps(usize),
+    IconsApps(bool),
     /// This icon changes with the others, or keeps its own colours.
     IconsChange(String, bool),
     IconApps(Vec<icons::App>),
@@ -482,6 +481,8 @@ pub struct Panel {
     style_busy: bool,
     style_next: Option<Style>,
     icons: icons::Choice,
+    /// The colours to choose from, as they are now: one is the accent's.
+    icon_dots: Vec<Colour>,
     icon_apps: Vec<icons::App>,
     /// Icons are being made; the last choice meanwhile comes next.
     icons_busy: bool,
@@ -1876,15 +1877,26 @@ impl Panel {
         if self.icons.look != Look::One {
             return section.into();
         }
-        let colour = icons::COLOURS.iter().position(|c| *c == self.icons.colour);
+        let colour = icons::COLOURS.iter().position(|c| *c == self.icons.colour).unwrap_or(0);
+        let dots = self.icon_dots.iter().enumerate().map(|(i, dot)| {
+            let button = widget::button::custom(colour_dot(*dot, i == colour))
+                .on_press(Message::IconsColour(i))
+                .class(widget::button::ButtonClass::Icon)
+                .padding(4);
+            let name = widget::text::caption(ICON_COLOURS[i].as_str());
+            widget::tooltip(button, name, widget::tooltip::Position::Bottom).into()
+        });
         let section = section
-            .add(settings::item(
-                fl!("icons-which-colour"),
-                widget::dropdown(&ICON_COLOURS[..], colour, Message::IconsColour),
-            ))
-            .add(settings::item::builder(fl!("icons-which-apps")).description(fl!("icons-which-apps-desc")).control(
-                widget::dropdown(&ICON_APPS[..], Some(usize::from(self.icons.every_app)), Message::IconsApps),
-            ));
+            .add(
+                settings::item::builder(fl!("icons-which-colour"))
+                    .description(ICON_COLOURS[colour].as_str())
+                    .control(widget::row::with_children(dots.collect::<Vec<_>>())),
+            )
+            .add(
+                settings::item::builder(fl!("icons-every-app"))
+                    .description(fl!("icons-every-app-desc"))
+                    .toggler(self.icons.every_app, Message::IconsApps),
+            );
         // The apps the choice above is about, each with its switch.
         let about = self.icon_apps.iter().filter(|a| self.icons.every_app || icons::is_iliadas(&a.icon));
         let list = about.fold(settings::section().title(fl!("icons-each-app")), |list, app| {
@@ -1946,6 +1958,23 @@ impl Panel {
         );
         settings::view_column(vec![section.into(), keyboard.into()]).into()
     }
+}
+
+/// A colour to choose; the chosen one has a white middle.
+fn colour_dot<'a>([r, g, b]: Colour, chosen: bool) -> Element<'a, Message> {
+    let disc = |size: f32, colour: Color, inside: Element<'a, Message>| -> Element<'a, Message> {
+        widget::container(inside)
+            .center(Length::Fixed(size))
+            .class(cosmic::theme::Container::custom(move |_| widget::container::Style {
+                background: Some(Background::Color(colour)),
+                border: Border { radius: (size / 2.0).into(), ..Border::default() },
+                ..Default::default()
+            }))
+            .into()
+    };
+    let nothing = || -> Element<'a, Message> { widget::text::body("").into() };
+    let middle = if chosen { disc(8.0, Color::WHITE, nothing()) } else { nothing() };
+    disc(20.0, Color::from_rgb(r, g, b), middle)
 }
 
 /// A settings row that only informs.
@@ -2087,6 +2116,7 @@ impl Panel {
             style_busy: false,
             style_next: None,
             icons: icons::Choice::default(),
+            icon_dots: Vec::new(),
             icon_apps: Vec::new(),
             icons_busy: false,
             icons_again: false,
@@ -2140,6 +2170,7 @@ impl Panel {
             self.style_wallpaper = looks::wallpaper_is_from_a_style(&root);
             self.style_mac_behaviour = looks::mac_behaviour_wanted(&root);
             self.icons = icons::choice(&root);
+            self.icon_dots = icons::COLOURS.iter().map(|c| looks::icon_colour(&root, c)).collect();
             let apps = cosmic::task::future(async {
                 Message::IconApps(tokio::task::spawn_blocking(icons::apps).await.unwrap_or_default())
             });
@@ -2251,8 +2282,8 @@ impl Panel {
                 self.icons.colour = icons::COLOURS.get(i).copied().unwrap_or(icons::COLOURS[0]);
                 return self.apply_icons();
             }
-            Message::IconsApps(i) => {
-                self.icons.every_app = i == 1;
+            Message::IconsApps(every) => {
+                self.icons.every_app = every;
                 return self.apply_icons();
             }
             Message::IconsChange(icon, on) => {

@@ -1156,10 +1156,8 @@ in
     };
     # Apps find an icon theme only if its folder was there when they started,
     # so the ones for icons in one colour are there from the start.
-    systemd.user.tmpfiles.rules = map (theme: "d %h/.local/share/icons/${theme}/scalable/apps 0755 - - -") [
-      "IliadaOneA"
-      "IliadaOneB"
-    ];
+    systemd.user.tmpfiles.rules = map (theme: "d %h/.local/share/icons/IliadaOne${theme}/scalable/apps 0755 - - -")
+      (lib.stringToCharacters "ABCDEFGHIJKLMNOP");
     systemd.user.paths.iliada-icons = {
       description = "Dark or light mode, the accent colour or the apps change";
       wantedBy = [ "default.target" ];

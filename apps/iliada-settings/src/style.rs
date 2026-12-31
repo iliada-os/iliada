@@ -259,7 +259,7 @@ fn icon_theme(root: &Path) -> Option<String> {
 
 /// The colour for one-colour icons, by its name in [`icons::COLOURS`]. Their
 /// tiles are black, so it is the one for dark mode.
-fn icon_colour(root: &Path, name: &str) -> crate::tint::Colour {
+pub fn icon_colour(root: &Path, name: &str) -> crate::tint::Colour {
     let own = Style::Mac.dark();
     let colour = match name {
         "graphite" => return [0.62, 0.65, 0.70],

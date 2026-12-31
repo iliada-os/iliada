@@ -28,11 +28,11 @@ let
   # deeper colours.
   darkIcons = iconTheme "IliadaDark" "Iliada's icons for dark mode" ../branding/dark-icons;
   # Icons in one colour (Settings, Style, Icons) are made on the computer into
-  # the person's own folder, in two themes used in turn
+  # the person's own folder, each look in a theme to itself
   # (apps/iliada-settings/src/icons.rs). Here is only what they are; an icon
   # they have not is the dark one.
   oneColourIcons = pkgs.runCommand "iliada-icons-one-colour" { } ''
-    for name in IliadaOneA IliadaOneB; do
+    for name in IliadaOne{A..P}; do
       mkdir -p $out/share/icons/$name
       printf '[Icon Theme]\nName=%s\nComment=Icons in one colour\nHidden=true\nInherits=IliadaDark,Cosmic,Pop,hicolor\nDirectories=scalable/apps\n\n[scalable/apps]\nSize=128\nMinSize=8\nMaxSize=512\nContext=Applications\nType=Scalable\n' $name > $out/share/icons/$name/index.theme
     done
