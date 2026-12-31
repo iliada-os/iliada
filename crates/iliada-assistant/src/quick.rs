@@ -562,8 +562,10 @@ fn close(text: &str) -> Option<Quick> {
     let what = first(text, &["close", "quit", "exit", "κλείσε", "τερμάτισε"])?;
     let what = first(what, &["the", "my", "το", "τη", "την", "τον", "τα", "τις"]).unwrap_or(what);
     let what = before(what, "app").or_else(|| before(what, "window")).unwrap_or(what).trim();
-    let everything = ["everything", "all", "all windows", "all apps", "όλα", "tab", "all tabs"];
-    if points_elsewhere(what) || is(what, &everything) || what.split_whitespace().count() > 4 {
+    let everything = ["everything", "tab"];
+    // "all my tabs", "όλα τα φώτα": several things, not an app of that name.
+    let several = first(what, &["all", "every", "both", "όλα", "όλες", "όλους", "κάθε"]).is_some();
+    if several || points_elsewhere(what) || is(what, &everything) || what.split_whitespace().count() > 4 {
         return None;
     }
     quick("close_app", json!({ "app": what }))

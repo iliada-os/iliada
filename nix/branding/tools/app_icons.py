@@ -14,6 +14,7 @@ Run it alone (no packages needed) or through generate.py:
 
     python3 nix/branding/tools/app_icons.py
 """
+import base64
 import math
 from pathlib import Path
 
@@ -128,13 +129,37 @@ DEEP = {
  'screenshot': ('#2592A1','#0E6C7E','#054250'), 'settings': ('#555C69','#363C47','#1C2027'), 'search': ('#555C69','#363C47','#1C2027'),
  'homer': ('#3D338F','#221A5C','#0E0A2E')}
 DARK = {'edit': [('#B9C2CF', '#6B7482')], 'calendar': [('#C6CDD8', '#565D69'), ('#E5382F', '#E0473D'), ('url(#r)', '#A82A25')]}
+def on_tile(picture, dark=False):
+    """`picture` in place of the Text Editor's, on the same tile."""
+    base = icon("edit", dark)
+    defs, rest = base.split("</defs>", 1)
+    under = rest[:rest.index("/>", rest.index('fill="url(#t)"')) + 2]
+    return f'{defs}</defs>{under}{picture}{rest[rest.rindex("<path fill=" + chr(34) + "none"):]}'
+
+
 def chrome(dark=False):
-    raw = (REPO/'nix/branding/google-chrome.svg').read_text()
-    inner = raw[raw.index('>')+1:raw.rindex('</svg>')]
-    base = icon('edit', dark); head = base[:base.index('</defs>')+7]; rest = base[base.index('</defs>')+7:]
-    shadow_tile = rest[:rest.index('fill="url(#t)"')]
-    i = rest.index('/>', rest.index('fill="url(#t)"'))+2
-    return head + rest[:i] + f'<g transform="translate(43 43) scale({170/48})">{inner}</g>' + rest[rest.rindex('<path fill="none" stroke="url(#e)"'):]
+    """Google's own logo, as large as the tile lets it be."""
+    raw = (REPO / "nix/branding/google-chrome.svg").read_text()
+    inner = raw[raw.index(">") + 1:raw.rindex("</svg>")]
+    return on_tile(f'<g transform="translate(43 43) scale({170 / 48})">{inner}</g>', dark)
+
+
+# The makers' own pictures (nix/branding/makers): the part of the 256 px
+# square that is drawn on, and whether it is a tile already. Once an app is
+# installed, iliada-appd (crates/iliada-appd/src/icon.rs) does the same.
+MAKERS = {"vscode": (15, 15, 241, 241, False), "cursor-editor": (0, 0, 256, 256, True), "chatgpt": (25, 25, 231, 231, True)}
+
+
+def maker(name, dark=False):
+    left, top, right, bottom, is_tile = MAKERS[name]
+    data = base64.b64encode((REPO / f"nix/branding/makers/{name}.png").read_bytes()).decode()
+    scale = (2 * R + 4 if is_tile else 170) / (right - left)
+    x, y = 128 - scale * (left + right) / 2, 128 - scale * (top + bottom) / 2
+    return on_tile(
+        f'<clipPath id="m"><path d="{squircle(128, 128, R)}"/></clipPath><g clip-path="url(#m)"><image '
+        f'href="data:image/png;base64,{data}" x="{x:.1f}" y="{y:.1f}" width="{256 * scale:.1f}" height="{256 * scale:.1f}"/></g>',
+        dark,
+    )
 
 
 COSMIC = "nix/branding/cosmic-icons/com.system76.Cosmic"
@@ -175,9 +200,14 @@ def generate(repo):
         out.write_text(icon(name))
         (dark / out.name).write_text(icon(name, dark=True))
         written.append((str(out), out.stem))
-    # Google's own logo, on the tile everything else has.
-    (repo / "nix/branding/google-chrome-tile.svg").write_text(chrome())
-    (dark / "google-chrome.svg").write_text(chrome(dark=True))
+    # Apps offered before they are installed: their makers' logos, on the
+    # tile everything else has.
+    makers = repo / "nix/branding/maker-icons"
+    makers.mkdir(exist_ok=True)
+    for folder, is_dark in ((makers, False), (dark, True)):
+        (folder / "google-chrome.svg").write_text(chrome(is_dark))
+        for name in MAKERS:
+            (folder / f"{name}.svg").write_text(maker(name, is_dark))
     return written
 
 

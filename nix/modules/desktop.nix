@@ -933,18 +933,17 @@ in
               -o $out/share/icons/hicolor/''${sz}x''${sz}/apps/$id.png
           done
         done
-        # Chrome is offered before it is installed, and the catalog has no
-        # icon for it. Google's logo, so agora and Welcome show Chrome.
-        chrome=${../branding/google-chrome-tile.svg}
-        install -Dm644 "$chrome" $out/share/icons/hicolor/scalable/apps/google-chrome.svg
-        for sz in 16 24 32 48 64 128 256 512; do
-          mkdir -p $out/share/icons/hicolor/''${sz}x''${sz}/apps
-          rsvg-convert -w $sz -h $sz "$chrome" \
-            -o $out/share/icons/hicolor/''${sz}x''${sz}/apps/google-chrome.png
-        done
-        # The same for the other apps that come from their makers.
-        for icon in ${../branding/makers}/*.png; do
-          install -Dm644 "$icon" $out/share/icons/hicolor/256x256/apps/$(basename "$icon")
+        # Chrome and other apps from their makers are offered before they are
+        # installed, and the catalog has no icon for them. Their logos on the
+        # tile every icon has, so agora and Welcome show them.
+        for icon in ${../branding/maker-icons}/*.svg; do
+          id=$(basename "$icon" .svg)
+          install -Dm644 "$icon" $out/share/icons/hicolor/scalable/apps/$id.svg
+          for sz in 16 24 32 48 64 128 256 512; do
+            mkdir -p $out/share/icons/hicolor/''${sz}x''${sz}/apps
+            rsvg-convert -w $sz -h $sz "$icon" \
+              -o $out/share/icons/hicolor/''${sz}x''${sz}/apps/$id.png
+          done
         done
         # The screenshot permission dialog asks for applets-screenshooter-symbolic.
         # COSMIC's icon lookup does not follow Pop on to Adwaita, where that
