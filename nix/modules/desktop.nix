@@ -626,6 +626,8 @@ in
             ../patches/cosmic-greeter-avatar.patch
             # After a wrong password: still in the box, and a readable message.
             ../patches/cosmic-greeter-try-again.patch
+            # "Password" in the box in the person's language.
+            ../patches/cosmic-greeter-password-word.patch
           ];
           postPatch = (old.postPatch or "") + ''
             # res/background.jpg in 1.11, .png upstream; the image is read by

@@ -8,6 +8,7 @@
 - Homer opens the right page for "settings for sound", "ρυθμίσεις ήχου" and
   "ρυθμίσεις μπαταρίας".
 - Settings lists keyboard layouts by their Greek names on a Greek computer.
+- The password box on the sign-in and lock screens says "Κωδικός" in Greek.
 - When an app asks for a permission on a Greek computer, the question names it
   as Applications does, and messages say "Αγορά", "Όμηρος" and "μπάρα
   εφαρμογών" everywhere.

@@ -1258,7 +1258,7 @@ mod tests {
         let search = parse("search for cats").unwrap();
         let none = json!({ "no_browser": "agora opened" });
         assert!(answer("search for cats", &search, &none).contains("no browser"));
-        assert!(answer("ψάξε για γάτες", &search, &none).contains("agora"));
+        assert!(answer("ψάξε για γάτες", &search, &none).contains("Αγορά"));
         assert_eq!(answer("άνοιξε τα αρχεία", &q, &json!({ "opened": "Αρχεία" })), "Ανοίγω: Αρχεία.");
         for (text, el) in [
             ("what is Μαρία's number", false),
