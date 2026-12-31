@@ -548,7 +548,7 @@ in
             grep -q '^super-key = Windows' i18n/en/cosmic_settings.ftl
             # Keyboard layouts, languages and countries by their names in the
             # session's language: COSMIC looks for them where NixOS has none.
-            for names in ${final.xkeyboard_config}:xkeyboard-config ${final.iso-codes}:iso_639 ${final.iso-codes}:iso_3166; do
+            for names in ${final.xkeyboard_config}:xkeyboard-config ${final.isocodes}:iso_639 ${final.isocodes}:iso_3166; do
               from=''${names%%:*}/share/locale; domain=''${names##*:}
               [ -e "$from/el/LC_MESSAGES/$domain.mo" ]
               sed -i "s|^\( *\)let _ = gettextrs::setlocale(.*|&\n\1let _ = gettextrs::bindtextdomain(\"$domain\", \"$from\");\n\1let _ = gettextrs::bind_textdomain_codeset(\"$domain\", \"UTF-8\");|" cosmic-settings/src/main.rs

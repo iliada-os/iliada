@@ -282,7 +282,7 @@ mod tests {
     fn an_app_has_the_greek_name_agora_shows() {
         let d = tempfile::tempdir().unwrap();
         let of = |name: &str, id: &str| {
-            let b = Bundle::open(&make(d.path(), name, id, true)).unwrap();
+            let b = Bundle::open(make(d.path(), name, id, true)).unwrap();
             desktop_entry(&b, Path::new("/bin/iliada-run"), None)
         };
         // Its maker's own Greek name is another one ("Αριθμομηχανή" here).
