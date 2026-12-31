@@ -7,7 +7,8 @@
   in Applications. "File Roller" is now "Συμπιεσμένα αρχεία".
 - Homer opens the right page for "settings for sound", "ρυθμίσεις ήχου" and
   "ρυθμίσεις μπαταρίας".
-- Settings lists keyboard layouts by their Greek names on a Greek computer.
+- Settings, the top bar and the sign-in screen list keyboard layouts by their
+  Greek names on a Greek computer.
 - The password box on the sign-in and lock screens says "Κωδικός" in Greek.
 - The clock keeps counting 24 hours on a Greek computer. It changed to "1:37
   μ.μ." the first time Settings opened, and the lock screen always said so.

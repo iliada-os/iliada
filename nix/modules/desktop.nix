@@ -169,6 +169,15 @@ in
         # A button lights up when the pointer is on it and goes out when it
         # leaves, also when a menu above it closed. The bar's icons stayed lit.
         patchHover = patchLibcosmicWith ../patches/libcosmic-button-hover.patch;
+        # Keyboard layouts by their names in the session's language, for a
+        # program that lists them: the lines for the end of its postPatch.
+        keyboardNames = pkgs: file: ''
+            translations=${pkgs.xkeyboard_config}/share/locale
+            [ -e "$translations/el/LC_MESSAGES/xkeyboard-config.mo" ]
+            sed -i -E 's/(xkb_(layout|variant)\.description\(\))\.to_owned\(\)/iliada_keyboard_name(\1)/' ${file}
+            [ "$(grep -c iliada_keyboard_name ${file})" = 2 ]
+            sed "s|@translations@|$translations|" ${../keyboard-names.rs} >> ${file}
+        '';
         # Apps now and then crashed as they closed, or as their last window did,
         # and filled the log when the desktop was gone. Every program with this
         # toolkit needs it (the system-desktop test looks for one without).
@@ -393,6 +402,7 @@ in
             # The name it has in Settings.
             substituteInPlace cosmic-applet-bluetooth/i18n/el/cosmic_applet_bluetooth.ftl \
               --replace-fail Bluetooth Μπλουτούθ
+            ${keyboardNames final "cosmic-applet-input-sources/src/lib.rs"}
           '';
         })));
         # Applications in the order of the alphabet: "agora" first, not last.
@@ -650,6 +660,7 @@ in
             substituteInPlace src/greeter.rs \
               --replace-fail 'Length::Fixed(240.0)' 'Length::Fixed(280.0)' \
               --replace-fail 'horizontal().width(Length::Fixed(10.0))' 'horizontal().width(Length::Fixed(25.0))'
+            ${keyboardNames final "src/common.rs"}
           '';
         }));
       })
