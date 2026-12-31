@@ -150,6 +150,14 @@ old.inputs.nixpkgs.legacyPackages.${pkgs.stdenv.hostPlatform.system}.testers.run
         seen = "/home/iliada/.local/state/iliada/update-notice"
         machine.succeed(f"test -s {seen} && echo 0.0.2 > {seen}")
 
+    # Up to 0.2.22 a signal at the wrong moment of the start killed Avahi. It
+    # left its pid file, could not start again, and the update "failed".
+    if machine.execute("systemctl cat avahi-daemon.service")[0] == 0:
+        with subtest("network discovery was killed and left its pid file"):
+            machine.succeed("systemctl stop avahi-daemon.socket avahi-daemon.service")
+            machine.succeed("install -d -o avahi -g avahi /run/avahi-daemon")
+            machine.succeed("echo 999999 > /run/avahi-daemon/pid && chown avahi:avahi /run/avahi-daemon/pid")
+
     with subtest("the update ends"):
         # As nixos-rebuild runs it. 124: still not done after five minutes.
         code, _ = machine.execute(
@@ -173,6 +181,16 @@ old.inputs.nixpkgs.legacyPackages.${pkgs.stdenv.hostPlatform.system}.testers.run
         failed += machine.succeed(person("systemctl --user --failed --no-legend --plain | cut -d' ' -f1")).split()
         assert not failed, f"failed after the update: {failed}"
         assert machine.succeed("cat /home/iliada/letter.txt").strip() == "mine"
+
+    with subtest("network discovery runs, and new name servers do not signal it"):
+        machine.wait_for_unit("avahi-daemon.service")
+        # A stand-in that dies of the signal, as Avahi does while it starts.
+        machine.succeed("systemd-run --unit=stand-in sleep infinity")
+        machine.succeed("cp /run/avahi-daemon/pid /tmp/avahi-pid")
+        machine.succeed("systemctl show -P MainPID stand-in > /run/avahi-daemon/pid")
+        machine.succeed("resolvconf -u")
+        machine.succeed("cat /tmp/avahi-pid > /run/avahi-daemon/pid")
+        machine.succeed("systemctl is-active stand-in avahi-daemon")
 
     with subtest("the notice was shown once, not again by the update"):
         notices = machine.succeed("cat /tmp/notices").splitlines()
