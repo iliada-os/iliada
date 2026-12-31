@@ -88,7 +88,7 @@ let
     preview iliada $w/calm-sea.png '#1B1B1BF2' '#D6A257' dock
     preview cosmic ${pkgs.cosmic-wallpapers}/share/backgrounds/cosmic/orion_nebula_nasa_heic0601a.jpg '#1B1B1BF2' '#63D0DF' dock
     preview classic $w/ribbons.png '#202020F2' '#4CA0E0' taskbar
-    preview mac $w/dunes.png '#1E1E1EF2' '#0A84FF' dock
+    preview mac $w/dunes.png '#121214F2' '#0A84FF' dock
   '';
   themeIds = "com.system76.CosmicTheme.Dark com.system76.CosmicTheme.Light com.system76.CosmicTheme.Dark.Builder com.system76.CosmicTheme.Light.Builder";
   # COSMIC's apps under plain names, in English and Greek (left out when a
@@ -643,6 +643,13 @@ in
             ${final.librsvg}/bin/rsvg-convert -w 2560 ${../branding/wallpaper/calm-sea.svg} -o iliada-login.png
             for f in res/background.*; do cp iliada-login.png "$f"; done
             rm iliada-login.png
+            # The menu with the people of the computer: its last line wrapped
+            # in Greek and was cut off, and stood left of the names.
+            substituteInPlace i18n/el/cosmic_greeter.ftl \
+              --replace-fail 'enter-user = Εισαγάγετε το όνομα χειροκίνητα...' 'enter-user = Άλλος χρήστης…'
+            substituteInPlace src/greeter.rs \
+              --replace-fail 'Length::Fixed(240.0)' 'Length::Fixed(280.0)' \
+              --replace-fail 'horizontal().width(Length::Fixed(10.0))' 'horizontal().width(Length::Fixed(25.0))'
           '';
         }));
       })
@@ -1132,6 +1139,24 @@ in
       };
       environment.ILIADA_THEME_IDS = themeIds;
       script = builtins.readFile ./look.sh;
+    };
+    # The icons for dark or light mode, whoever changes it (Settings, Homer,
+    # Search, the sunset): black tiles must not stay behind in light mode.
+    systemd.user.services.iliada-icons = {
+      description = "The icons for dark or light mode";
+      wantedBy = [ "default.target" ];
+      after = [ "iliada-look.service" ];
+      serviceConfig = {
+        Type = "oneshot";
+        ExecStart = "${desktopApps}/bin/iliada-theme --icons";
+        # An update waits for it: never for ever.
+        TimeoutStartSec = "1min";
+      };
+    };
+    systemd.user.paths.iliada-icons = {
+      description = "Dark or light mode changes";
+      wantedBy = [ "default.target" ];
+      pathConfig.PathChanged = "%h/.config/cosmic/com.system76.CosmicTheme.Mode/v1/is_dark";
     };
     services.displayManager.cosmic-greeter.enable = true;
     # Its helper reads each person's theme; for someone who never signed in

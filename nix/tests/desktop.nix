@@ -288,6 +288,14 @@
         session("iliada do set_appearance dark=no")
         assert session(f"cat {mode}/auto_switch {mode}/is_dark") == "falsefalse"
 
+    with subtest("the icons follow dark and light by themselves"):
+        icons = lambda: session("cat ~/.config/cosmic/com.system76.CosmicTk/v1/icon_theme")
+        until(lambda: icons() == '"Cosmic"', 30)
+        session("iliada do set_appearance dark=yes")
+        until(lambda: icons() == '"IliadaDark"', 30)
+        session("iliada do set_appearance dark=no")
+        until(lambda: icons() == '"Cosmic"', 30)
+
     with subtest("no app crashes as it closes"):
         # It happened now and then, so more than once each.
         for app in ["cosmic-settings displays", "iliada-store-gui", "cosmic-player"] * 3:

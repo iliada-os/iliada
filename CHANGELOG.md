@@ -16,7 +16,10 @@
 - In Greek, the top bar and Settings both say "Μπλουτούθ", and the headings in
   Files no longer touch.
 - New app icons with more depth and richer colours, all the same size, Chrome's
-  too.
+  too. In dark mode they are darker, black instead of white, and they change
+  with it by themselves.
+- Dark mode is darker: windows, the bar and the dock are nearly black.
+- The menu with the people on the sign-in screen is whole in Greek.
 - Settings shows the language the computer is really in, also when it was not
   chosen there. A Greek computer could say "English".
 - Homer closes or minimizes every window at once: "close all windows", "show

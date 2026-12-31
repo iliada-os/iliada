@@ -103,9 +103,9 @@ impl Style {
                 Style::Iliada => b.accent(rgb(0xD6A257)),
                 Style::Cosmic => return b,
                 Style::Classic => b.accent(rgb(0x4CA0E0)).bg_color(rgba(0x202020)),
-                Style::Mac => b.accent(rgb(0x0A84FF)).bg_color(rgba(0x1E1E1E)),
+                Style::Mac => b.accent(rgb(0x0A84FF)).bg_color(rgba(0x121214)),
             },
-            0x5A5A5A,
+            0x4A4A4E,
         )
     }
 
@@ -221,14 +221,40 @@ fn ron_list(items: &[&str]) -> String {
 /// COSMIC's theme, which has the plain ones.
 const GREEK_ICONS: &str = "Iliada";
 const PLAIN_ICONS: &str = "Cosmic";
+/// The plain ones for dark mode: black tiles where the others are white.
+const DARK_ICONS: &str = "IliadaDark";
 
-/// The icon theme `style` brings: its own for Iliada's style, and the plain
-/// one when that style is left. `None`: another theme someone chose stays.
-fn icons_for(style: Style, now: Option<&str>) -> Option<&'static str> {
+/// The icon theme `style` brings in dark or light mode: its own for
+/// Iliada's style, the plain ones for the others. `None`: another theme
+/// someone chose stays.
+fn icons_for(style: Style, now: Option<&str>, dark: bool) -> Option<&'static str> {
+    let ours = now.is_none_or(|now| [GREEK_ICONS, PLAIN_ICONS, DARK_ICONS].contains(&now.trim().trim_matches('"')));
     match style {
         Style::Iliada => Some(GREEK_ICONS),
-        _ if now.is_some_and(|now| now.trim().trim_matches('"') == GREEK_ICONS) => Some(PLAIN_ICONS),
+        _ if ours => Some(if dark { DARK_ICONS } else { PLAIN_ICONS }),
         _ => None,
+    }
+}
+
+fn is_dark(root: &Path) -> bool {
+    read_key(root, THEME_MODE_ID, "is_dark").is_none_or(|v| v.trim() != "false")
+}
+
+fn write_icons(style: Style, root: &Path) -> Result<()> {
+    let now = read_key(root, "com.system76.CosmicTk", "icon_theme");
+    if let Some(icons) = icons_for(style, now.as_deref(), is_dark(root)) {
+        write_key(root, "com.system76.CosmicTk", 1, "icon_theme", &format!("{icons:?}"))?;
+    }
+    Ok(())
+}
+
+/// The icons for dark or light mode, whoever changed it: Settings, Homer,
+/// Search or the sunset (the iliada-icons service). Iliada's style has one
+/// set for both, and an icon theme picked over it stays.
+pub fn icons_follow_mode(root: &Path) -> Result<()> {
+    match current(root).unwrap_or(Style::DEFAULT) {
+        Style::Iliada => Ok(()),
+        style => write_icons(style, root),
     }
 }
 
@@ -288,7 +314,7 @@ fn write_themes(dark: ThemeBuilder, light: ThemeBuilder, root: &Path) -> Result<
     let made = root.join(format!(".iliada-style-{}", std::process::id()));
     let dark = (dark, DARK_THEME_BUILDER_ID, DARK_THEME_ID);
     let light = (light, LIGHT_THEME_BUILDER_ID, LIGHT_THEME_ID);
-    let dark_now = read_key(&cosmic, THEME_MODE_ID, "is_dark").is_none_or(|v| v != "false");
+    let dark_now = is_dark(&cosmic);
     let written = (|| {
         for (builder, builder_id, theme_id) in if dark_now { [dark, light] } else { [light, dark] } {
             readable(builder.clone().build()).write_entry(&Config::with_custom_path(
@@ -378,6 +404,7 @@ pub fn write_defaults(dir: &Path, wallpapers: &Path) -> Result<()> {
     for (id, version, key, value) in layout_files(&Style::DEFAULT.layout()) {
         write_key(&root, id, version, key, &value)?;
     }
+    write_icons(Style::DEFAULT, &root)?;
     let wallpaper = iliada_types::cosmic::wallpaper_entry(&wallpapers.join(Style::DEFAULT.wallpaper()));
     write_key(&root, "com.system76.CosmicBackground", 1, "all", &wallpaper)?;
     // The volume ends at 100: the bar, the keys and Settings, Sound, where a
@@ -606,9 +633,7 @@ pub fn apply(style: Style, root: &Path, wallpaper: bool, mac_behaviour: bool) ->
     for (id, version, key, value) in layout_files(&style.layout()) {
         write_key(root, id, version, key, &value)?;
     }
-    if let Some(icons) = icons_for(style, read_key(root, "com.system76.CosmicTk", "icon_theme").as_deref()) {
-        write_key(root, "com.system76.CosmicTk", 1, "icon_theme", &format!("{icons:?}"))?;
-    }
+    write_icons(style, root)?;
     set_mac_behaviour(root, style == Style::Mac && mac_behaviour)?;
     if wallpaper {
         let entry = iliada_types::cosmic::wallpaper_entry(&Path::new(WALLPAPERS).join(style.wallpaper()));
@@ -798,15 +823,37 @@ mod tests {
         let root = config.join("cosmic");
         let icons = || read_key(&root, "com.system76.CosmicTk", "icon_theme");
         apply(Style::Mac, &root, false, true).unwrap();
-        assert_eq!(icons(), None);
+        assert_eq!(icons().as_deref(), Some("\"IliadaDark\""), "dark is the default");
         apply(Style::Iliada, &root, false, true).unwrap();
         assert_eq!(icons().as_deref(), Some("\"Iliada\""));
         apply(Style::Classic, &root, false, true).unwrap();
-        assert_eq!(icons().as_deref(), Some("\"Cosmic\""));
+        assert_eq!(icons().as_deref(), Some("\"IliadaDark\""));
         // A theme of one's own stays when a style without icons is picked.
         write_key(&root, "com.system76.CosmicTk", 1, "icon_theme", "\"Papirus\"").unwrap();
         apply(Style::Mac, &root, false, true).unwrap();
         assert_eq!(icons().as_deref(), Some("\"Papirus\""));
+        std::fs::remove_dir_all(&config).unwrap();
+    }
+
+    #[test]
+    fn icons_follow_dark_and_light() {
+        let config = temp("icons-mode");
+        let root = config.join("cosmic");
+        let icons = || read_key(&root, "com.system76.CosmicTk", "icon_theme");
+        // Someone who never picked a style has the default one.
+        for (dark, theme) in [(false, "\"Cosmic\""), (true, "\"IliadaDark\""), (false, "\"Cosmic\"")] {
+            set_dark(&root, dark).unwrap();
+            icons_follow_mode(&root).unwrap();
+            assert_eq!(icons().as_deref(), Some(theme));
+        }
+        // The Greek icons are for both, and a theme of one's own stays.
+        for (style, theme) in [(Style::Iliada, "\"Iliada\""), (Style::Mac, "\"Papirus\"")] {
+            apply(style, &root, false, true).unwrap();
+            write_key(&root, "com.system76.CosmicTk", 1, "icon_theme", theme).unwrap();
+            set_dark(&root, true).unwrap();
+            icons_follow_mode(&root).unwrap();
+            assert_eq!(icons().as_deref(), Some(theme));
+        }
         std::fs::remove_dir_all(&config).unwrap();
     }
 

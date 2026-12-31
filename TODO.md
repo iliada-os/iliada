@@ -120,10 +120,8 @@ they belong; keep each one short enough to act on.
 19. **The terminal commands in Greek.** `iliada install`, `iliada permissions`
     and the rest, with their help, are English only. The apps are not.
 
-20. **Choose how icons look.** Settings, Appearance, Icons. The set for dark
-    mode (`IliadaDark`) is installed; nothing picks it yet. In this order:
-    - Icons follow dark mode by themselves, also when it changes on a
-      schedule or through Homer.
+20. **Choose how icons look.** Settings, Appearance, Icons. They
+    follow dark mode by themselves (`iliada-icons`). In this order:
     - "Colour" (the default), "Dark" (always the dark set) and "One colour":
       the accent colour or another one, graphite too. The colours are made
       on the computer when they are chosen, from the same drawings.
@@ -315,9 +313,6 @@ they belong; keep each one short enough to act on.
 
 - The dock is hard to see over a dark full-screen window. Give it a thin
   light edge.
-
-- On the Greek sign-in screen, the last line of the menu with the people of
-  the computer ("Εισαγάγετε το όνομα χειροκίνητα") is cut off.
 
 - Renaming the computer: COSMIC's own field did nothing on Iliada and is
   gone. Add one to Settings, About that changes Iliada's configuration.
