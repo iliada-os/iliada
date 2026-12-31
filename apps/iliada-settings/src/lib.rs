@@ -9,6 +9,7 @@ pub mod phone;
 pub mod printers;
 pub mod progress;
 pub mod style;
+pub mod tint;
 
 use futures_util::Stream;
 use iliada_system::client;
