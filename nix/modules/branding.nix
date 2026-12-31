@@ -27,6 +27,16 @@ let
   # The plain icons for dark mode: black where the others are white, and
   # deeper colours.
   darkIcons = iconTheme "IliadaDark" "Iliada's icons for dark mode" ../branding/dark-icons;
+  # Icons in one colour (Settings, Style, Icons) are made on the computer into
+  # the person's own folder, in two themes used in turn
+  # (apps/iliada-settings/src/icons.rs). Here is only what they are; an icon
+  # they have not is the dark one.
+  oneColourIcons = pkgs.runCommand "iliada-icons-one-colour" { } ''
+    for name in IliadaOneA IliadaOneB; do
+      mkdir -p $out/share/icons/$name
+      printf '[Icon Theme]\nName=%s\nComment=Icons in one colour\nHidden=true\nInherits=IliadaDark,Cosmic,Pop,hicolor\nDirectories=scalable/apps\n\n[scalable/apps]\nSize=128\nMinSize=8\nMaxSize=512\nContext=Applications\nType=Scalable\n' $name > $out/share/icons/$name/index.theme
+    done
+  '';
   iconTheme = name: comment: icons: pkgs.runCommand "iliada-icons-${name}" {
     nativeBuildInputs = [ pkgs.librsvg ];
   } ''
@@ -71,6 +81,6 @@ in
     HOME_URL = "https://iliada-os.com";
     BUG_REPORT_URL = "https://github.com/iliada-os/iliada/issues";
   };
-  environment.systemPackages = [ branding greekIcons darkIcons pkgs.fastfetch neofetch ];
+  environment.systemPackages = [ branding greekIcons darkIcons oneColourIcons pkgs.fastfetch neofetch ];
   environment.etc."xdg/fastfetch/config.jsonc".source = "${branding}/share/iliada/fastfetch.jsonc";
 }

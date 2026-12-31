@@ -6,6 +6,7 @@
 
 use crate::account::{self, Account};
 use crate::i18n::{LANGUAGE_NAMES, ago, describe, language_name, session_has_language};
+use crate::icons::{self, Look};
 use crate::phone;
 use crate::printers::{self, Found, Printer};
 use crate::style::{self as looks, Style};
@@ -278,6 +279,27 @@ enum KeyCheck {
     Failed(String),
 }
 
+/// Settings → Style, Icons: the names of `Look::ALL`, `icons::COLOURS` and
+/// which apps change.
+static ICON_LOOKS: std::sync::LazyLock<[String; 3]> =
+    std::sync::LazyLock::new(|| [fl!("icons-colour"), fl!("icons-dark"), fl!("icons-one")]);
+static ICON_COLOURS: std::sync::LazyLock<[String; 10]> = std::sync::LazyLock::new(|| {
+    [
+        fl!("colour-accent"),
+        fl!("colour-blue"),
+        fl!("colour-indigo"),
+        fl!("colour-purple"),
+        fl!("colour-pink"),
+        fl!("colour-red"),
+        fl!("colour-orange"),
+        fl!("colour-yellow"),
+        fl!("colour-green"),
+        fl!("colour-graphite"),
+    ]
+});
+static ICON_APPS: std::sync::LazyLock<[String; 2]> =
+    std::sync::LazyLock::new(|| [fl!("icons-iliadas-apps"), fl!("icons-every-app")]);
+
 #[derive(Debug, Clone)]
 pub enum Confirm {
     Restore(String),
@@ -301,6 +323,14 @@ pub enum Message {
     StyleWallpaper(bool),
     /// Settings → Style: "Also use Mac behaviour" with the Mac-like style.
     StyleMacBehaviour(bool),
+    /// Settings → Style, Icons: how they look, by place in the lists.
+    IconsLook(usize),
+    IconsColour(usize),
+    IconsApps(usize),
+    /// This icon changes with the others, or keeps its own colours.
+    IconsChange(String, bool),
+    IconApps(Vec<icons::App>),
+    IconsApplied(Result<(), String>),
     Account(account::Msg),
     Status(Result<Status, String>),
     Run(Request),
@@ -451,6 +481,11 @@ pub struct Panel {
     /// A style is being applied; the last one picked meanwhile comes next.
     style_busy: bool,
     style_next: Option<Style>,
+    icons: icons::Choice,
+    icon_apps: Vec<icons::App>,
+    /// Icons are being made; the last choice meanwhile comes next.
+    icons_busy: bool,
+    icons_again: bool,
     /// Settings → Homer: the site that searches the web.
     web_search: SearchEngine,
     /// Settings → Phone: the phone link's status, and the current round of
@@ -1819,7 +1854,68 @@ impl Panel {
                     .toggler(self.style_wallpaper, Message::StyleWallpaper),
             )
             .add(info(if self.style_busy { fl!("style-applying") } else { fl!("style-mode-note") }, None));
-        settings::view_column(vec![section.into()]).into()
+        settings::view_column(vec![section.into(), self.icons_section()]).into()
+    }
+
+    /// How icons look, and which apps change their colour.
+    fn icons_section(&self) -> Element<'_, Message> {
+        let section = settings::section().title(fl!("icons"));
+        if self.style == Some(Style::Iliada) {
+            return section.add(info(fl!("icons-of-the-style"), None)).into();
+        }
+        let look = Look::ALL.iter().position(|l| *l == self.icons.look);
+        let section = section.add(
+            settings::item::builder(fl!("icons-look"))
+                .description(match self.icons.look {
+                    Look::Colour => fl!("icons-colour-desc"),
+                    Look::Dark => fl!("icons-dark-desc"),
+                    Look::One => fl!("icons-one-desc"),
+                })
+                .control(widget::dropdown(&ICON_LOOKS[..], look, Message::IconsLook)),
+        );
+        if self.icons.look != Look::One {
+            return section.into();
+        }
+        let colour = icons::COLOURS.iter().position(|c| *c == self.icons.colour);
+        let section = section
+            .add(settings::item(
+                fl!("icons-which-colour"),
+                widget::dropdown(&ICON_COLOURS[..], colour, Message::IconsColour),
+            ))
+            .add(settings::item::builder(fl!("icons-which-apps")).description(fl!("icons-which-apps-desc")).control(
+                widget::dropdown(&ICON_APPS[..], Some(usize::from(self.icons.every_app)), Message::IconsApps),
+            ));
+        // The apps the choice above is about, each with its switch.
+        let about = self.icon_apps.iter().filter(|a| self.icons.every_app || icons::is_iliadas(&a.icon));
+        let list = about.fold(settings::section().title(fl!("icons-each-app")), |list, app| {
+            let icon = app.icon.clone();
+            list.add(
+                settings::item::builder(app.name.clone())
+                    .icon(widget::icon::from_name(app.icon.clone()).size(32))
+                    .toggler(self.icons.covers(&app.icon), move |on| Message::IconsChange(icon.clone(), on)),
+            )
+        });
+        let gap = cosmic::theme::spacing().space_m;
+        widget::column::with_capacity(2).push(section).push(list).spacing(gap).into()
+    }
+
+    /// Shows the choice of icons, away from the window: it stays responsive
+    /// while they are made.
+    fn apply_icons(&mut self) -> Task<Message> {
+        if self.icons_busy {
+            self.icons_again = true;
+            return Task::none();
+        }
+        self.icons_busy = true;
+        let choice = self.icons.clone();
+        cosmic::task::future(async move {
+            let applied = tokio::task::spawn_blocking(move || {
+                looks::choose_icons(&looks::user_config_root(), &choice).map_err(|e| e.to_string())
+            })
+            .await
+            .unwrap_or_else(|e| Err(e.to_string()));
+            Message::IconsApplied(applied)
+        })
     }
 
     fn language(&self, s: &Status) -> Element<'_, Message> {
@@ -1990,6 +2086,10 @@ impl Panel {
             style_mac_behaviour: true,
             style_busy: false,
             style_next: None,
+            icons: icons::Choice::default(),
+            icon_apps: Vec::new(),
+            icons_busy: false,
+            icons_again: false,
             web_search: SearchEngine::chosen(),
             phone: None,
             phone_round: 0,
@@ -2039,6 +2139,11 @@ impl Panel {
             // A wallpaper of the person's own stays unless they ask.
             self.style_wallpaper = looks::wallpaper_is_from_a_style(&root);
             self.style_mac_behaviour = looks::mac_behaviour_wanted(&root);
+            self.icons = icons::choice(&root);
+            let apps = cosmic::task::future(async {
+                Message::IconApps(tokio::task::spawn_blocking(icons::apps).await.unwrap_or_default())
+            });
+            return Task::batch([load_status(), apps]);
         }
         if self.page() == Page::Notifications {
             self.load_notify();
@@ -2137,6 +2242,37 @@ impl Panel {
                 }
             }
             Message::StyleWallpaper(on) => self.style_wallpaper = on,
+            Message::IconApps(apps) => self.icon_apps = apps,
+            Message::IconsLook(i) => {
+                self.icons.look = Look::ALL.get(i).copied().unwrap_or_default();
+                return self.apply_icons();
+            }
+            Message::IconsColour(i) => {
+                self.icons.colour = icons::COLOURS.get(i).copied().unwrap_or(icons::COLOURS[0]);
+                return self.apply_icons();
+            }
+            Message::IconsApps(i) => {
+                self.icons.every_app = i == 1;
+                return self.apply_icons();
+            }
+            Message::IconsChange(icon, on) => {
+                if on {
+                    self.icons.keep.remove(&icon);
+                } else {
+                    self.icons.keep.insert(icon);
+                }
+                return self.apply_icons();
+            }
+            Message::IconsApplied(result) => {
+                self.icons_busy = false;
+                if let Err(e) = result {
+                    self.icons_again = false;
+                    self.icons = icons::choice(&looks::user_config_root());
+                    self.error = Some(fl!("icons-failed", error = e));
+                } else if std::mem::take(&mut self.icons_again) {
+                    return self.apply_icons();
+                }
+            }
             Message::StyleMacBehaviour(on) => match looks::choose_mac_behaviour(&looks::user_config_root(), on) {
                 Ok(()) => self.style_mac_behaviour = on,
                 Err(e) => self.error = Some(fl!("style-failed", error = e.to_string())),

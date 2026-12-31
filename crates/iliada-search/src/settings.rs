@@ -132,7 +132,7 @@ pub const PAGES: &[Page] = &[
     },
     Page {
         title: "Style",
-        words: "style look mac classic windows cosmic theme dock taskbar",
+        words: "style look mac classic windows cosmic theme dock taskbar icons icon colour color",
         icon: "preferences-appearance-symbolic",
         args: &["iliada", "style"],
     },

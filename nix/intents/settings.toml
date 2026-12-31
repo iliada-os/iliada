@@ -61,6 +61,34 @@ required = true
 values = ["blue", "indigo", "purple", "pink", "red", "orange", "yellow", "green", "grey", "default"]
 
 [[intent]]
+name = "change_icons"
+title = "Change how icons look"
+title_el = "Αλλαγή εμφάνισης εικονιδίων"
+description = "colour: each app's own colours. dark: dark in light mode too. A colour: all in that one (accent: the accent colour). every-app or iliada-apps: which apps one colour is for."
+run = ["iliada-control", "settings", "icons", "{how}"]
+wait = true
+[intent.params.how]
+type = "enum"
+required = true
+values = ["colour", "dark", "accent", "blue", "indigo", "purple", "pink", "red", "orange", "yellow", "green", "graphite", "every-app", "iliada-apps"]
+
+[[intent]]
+name = "app_icon_colours"
+title = "An app's icon and the one colour"
+title_el = "Το εικονίδιο μιας εφαρμογής και το ένα χρώμα"
+description = "With icons in one colour: keep an app's own colours, or change it with the others."
+run = ["iliada-control", "settings", "icons", "{how}", "{app}"]
+wait = true
+[intent.params.how]
+type = "enum"
+required = true
+values = ["keep", "change"]
+[intent.params.app]
+type = "text"
+required = true
+description = "The app's name, as in Applications"
+
+[[intent]]
 name = "change_dock"
 title = "Change the dock"
 title_el = "Αλλαγή του Dock"

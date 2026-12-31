@@ -15,6 +15,7 @@ const BAR: &str = "com.system76.CosmicPanel.Panel";
 const CLOCK: &str = "com.system76.CosmicAppletTime";
 const SIZES: [&str; 5] = ["XS", "S", "M", "L", "XL"];
 const USAGE: &str = "usage: iliada-control settings style mac|classic|cosmic|iliada | accent <colour> | \
+    icons colour|dark|<colour>|every-app|iliada-apps | icons keep|change <app> | \
     dock hide|show|small|medium|large|bigger|smaller | clock 12|24|seconds|no-seconds | \
     browsers | browser <name> | sounds | sound <name>";
 
@@ -49,6 +50,12 @@ impl Desk {
                 theme(&["--accent", "default"]).map(|()| "The accent colour is the style's own now.".to_owned())
             }
             ["accent", colour] => theme(&["--accent", colour]).map(|()| format!("The accent colour is {colour} now.")),
+            ["icons", how @ ("keep" | "change"), app] => {
+                let app = done("iliada-theme", &["--icons", how, app])?;
+                let now = if *how == "keep" { "keeps its own colours" } else { "changes with the others" };
+                Ok(format!("The icon of {} {now} now.", app.trim()))
+            }
+            ["icons", how] => theme(&["--icons", how]).map(|()| icons_now(how)),
             ["dock", how] => self.change_dock(how),
             ["clock", how] => self.change_clock(how),
             ["browsers"] => Ok(lines(self.browsers().into_iter().map(|(name, _)| name).collect(), "no browser")),
@@ -124,6 +131,17 @@ impl Desk {
             done("xdg-mime", &["default", &file, kind])?;
         }
         Ok(format!("Links open in {name} now."))
+    }
+}
+
+fn icons_now(how: &str) -> String {
+    match how {
+        "colour" => "The icons are in colour now.".into(),
+        "dark" => "The icons are dark now, in light mode too.".into(),
+        "every-app" => "The icons of every app are in one colour now.".into(),
+        "iliada-apps" => "Only the icons of Iliada's apps are in one colour now.".into(),
+        "accent" => "The icons have the accent colour now.".into(),
+        colour => format!("The icons are {colour} now."),
     }
 }
 

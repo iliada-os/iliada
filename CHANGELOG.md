@@ -17,7 +17,12 @@
   Files no longer touch.
 - New app icons with more depth and richer colours, all the same size, Chrome's
   too. In dark mode they are darker, black instead of white, and they change
-  with it by themselves.
+  with it by themselves. Apps from other makers are on the same tile, white or
+  black.
+- Choose how icons look in Settings, Style: in colour, always dark, or all in
+  one colour, such as orange, graphite or your accent colour. It can be for
+  Iliada's apps only or for every app, and any app can keep its own colours.
+  Homer does it too: "make my icons graphite", "κάνε τα εικονίδια μπλε".
 - Dark mode is darker: windows, the bar and the dock are nearly black.
 - The menu with the people on the sign-in screen is whole in Greek.
 - Settings shows the language the computer is really in, also when it was not

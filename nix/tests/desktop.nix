@@ -296,6 +296,26 @@
         session("iliada do set_appearance dark=no")
         until(lambda: icons() == '"Cosmic"', 30)
 
+    with subtest("icons in one colour, as chosen, and new ones when it changes"):
+        files = lambda: session(f"cat ~/.local/share/icons/{icons().strip(chr(34))}/scalable/apps/com.system76.CosmicFiles.svg")
+        session("iliada do change_icons how=orange")
+        orange = icons()
+        assert orange in ('"IliadaOneA"', '"IliadaOneB"'), orange
+        drawn = files()
+        assert "url(#one)" in drawn
+        session("iliada do change_icons how=accent")
+        until(lambda: icons() != orange and files() != drawn, 30)
+        # The accent colour changes, and they follow.
+        was = icons()
+        session("iliada do set_accent_colour colour=pink")
+        until(lambda: icons() != was, 30)
+        session("iliada do app_icon_colours how=keep app=Files")
+        until(lambda: "url(#one)" not in files(), 30)
+        session("iliada do app_icon_colours how=change app=Files")
+        session("iliada do set_accent_colour colour=default")
+        session("iliada do change_icons how=colour")
+        until(lambda: icons() == '"Cosmic"', 30)
+
     with subtest("no app crashes as it closes"):
         # It happened now and then, so more than once each.
         for app in ["cosmic-settings displays", "iliada-store-gui", "cosmic-player"] * 3:

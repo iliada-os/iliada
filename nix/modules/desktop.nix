@@ -1151,11 +1151,25 @@ in
         # An update waits for it: never for ever.
         TimeoutStartSec = "1min";
       };
+      # Several changes in a row are no fault: systemd would stop watching.
+      unitConfig.StartLimitIntervalSec = 0;
     };
+    # Apps find an icon theme only if its folder was there when they started,
+    # so the ones for icons in one colour are there from the start.
+    systemd.user.tmpfiles.rules = map (theme: "d %h/.local/share/icons/${theme}/scalable/apps 0755 - - -") [
+      "IliadaOneA"
+      "IliadaOneB"
+    ];
     systemd.user.paths.iliada-icons = {
-      description = "Dark or light mode changes";
+      description = "Dark or light mode, the accent colour or the apps change";
       wantedBy = [ "default.target" ];
-      pathConfig.PathChanged = "%h/.config/cosmic/com.system76.CosmicTheme.Mode/v1/is_dark";
+      pathConfig.PathChanged = [
+        "%h/.config/cosmic/com.system76.CosmicTheme.Mode/v1/is_dark"
+        # Icons in one colour can have the accent colour, and a new app's icon
+        # gets it too.
+        "%h/.config/cosmic/com.system76.CosmicTheme.Dark/v2/accent"
+        "/var/lib/iliada-desktop/icons/IliadaDark/scalable/apps"
+      ];
     };
     services.displayManager.cosmic-greeter.enable = true;
     # Its helper reads each person's theme; for someone who never signed in
