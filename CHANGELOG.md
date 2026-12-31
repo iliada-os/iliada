@@ -7,6 +7,8 @@
   in Applications. "File Roller" is now "Συμπιεσμένα αρχεία".
 - Homer opens the right page for "settings for sound", "ρυθμίσεις ήχου" and
   "ρυθμίσεις μπαταρίας".
+- Settings lists keyboard layouts, languages and countries by their Greek names
+  on a Greek computer.
 
 ## 0.2.23 (2026-12-31)
 

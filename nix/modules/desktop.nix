@@ -546,6 +546,18 @@ in
             sed -i 's/^super-key = Super key action$/super-key = Windows or ⌘ key/; s/^xdg-entry-window-management-comment = .*/xdg-entry-window-management-comment = What the Windows or ⌘ key opens, window buttons and tiling/' i18n/en/cosmic_settings.ftl
             sed -i 's/^super-key = .*/super-key = Πλήκτρο Windows ή ⌘/' i18n/el/cosmic_settings.ftl
             grep -q '^super-key = Windows' i18n/en/cosmic_settings.ftl
+            # Keyboard layouts, languages and countries by their names in the
+            # session's language: COSMIC looks for them where NixOS has none.
+            for names in ${final.xkeyboard_config}:xkeyboard-config ${final.iso-codes}:iso_639 ${final.iso-codes}:iso_3166; do
+              from=''${names%%:*}/share/locale; domain=''${names##*:}
+              [ -e "$from/el/LC_MESSAGES/$domain.mo" ]
+              sed -i "s|^\( *\)let _ = gettextrs::setlocale(.*|&\n\1let _ = gettextrs::bindtextdomain(\"$domain\", \"$from\");\n\1let _ = gettextrs::bind_textdomain_codeset(\"$domain\", \"UTF-8\");|" cosmic-settings/src/main.rs
+            done
+            [ "$(grep -c 'gettextrs::bindtextdomain' cosmic-settings/src/main.rs)" = 3 ]
+            # In the order of those names, not of the English ones.
+            layouts=cosmic-settings/src/pages/input/keyboard/mod.rs
+            sed -i 's/_ => a\.description()\.cmp(b\.description()),/_ => { let shown = |l: \&str| iliada_settings::plain(\&gettextrs::dgettext("xkeyboard-config", l)); shown(a.description()).cmp(\&shown(b.description())) }/; s/^\( *\)desc_a\.cmp(desc_b)$/\1iliada_settings::plain(desc_a).cmp(\&iliada_settings::plain(desc_b))/' $layouts
+            [ "$(grep -c 'iliada_settings::plain' $layouts)" = 2 ]
             sh ${../plain-words.sh}
           '';
           cargoDeps = final.rustPlatform.importCargoLock {

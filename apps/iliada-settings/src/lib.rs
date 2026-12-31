@@ -50,6 +50,8 @@ pub fn run(request: Request) -> impl Stream<Item = Progress> + Send + 'static {
 
 /// "5 minutes ago", "1 hour ago".
 pub use iliada_system::ago;
+/// Names in order, whatever the accents (COSMIC's keyboard layouts too).
+pub use iliada_types::text::plain;
 
 /// Open a web page in the user's browser.
 pub fn open_url(url: &str) {
