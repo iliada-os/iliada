@@ -45,10 +45,23 @@ index 617c459..2fd4e93 100644
                  .path_opt()?
                  .file_name()
 diff --git a/src/tab.rs b/src/tab.rs
-index 2cc1ed8..1485154 100644
+index 2cc1ed8..85a85b4 100644
 --- a/src/tab.rs
 +++ b/src/tab.rs
-@@ -2960,7 +2960,7 @@ fn folder_name<P: AsRef<Path>>(path: P) -> (String, bool) {
+@@ -2948,6 +2948,12 @@ async fn calculate_checksums(path: &Path) -> Result<FileChecksums, String> {
+     .map_err(|e| e.to_string())?
+ }
+ 
++/// Iliada: "3 items", in the language of the session.
++fn item_count(count: impl TryInto<u64>) -> String {
++    let count: u64 = count.try_into().unwrap_or_default();
++    fl!("item-count", items = count)
++}
++
+ fn folder_name<P: AsRef<Path>>(path: P) -> (String, bool) {
+     let path = path.as_ref();
+     let mut found_home = false;
+@@ -2960,7 +2966,7 @@ fn folder_name<P: AsRef<Path>>(path: P) -> (String, bool) {
                  // Iliada: Applications is a place of its own, as Home is
                  // (not "Filesystem > Applications").
                  found_home = true;
@@ -57,7 +70,7 @@ index 2cc1ed8..1485154 100644
              } else {
                  match (get_filename_from_path(path), fs::metadata(path)) {
                      (Ok(name), Ok(metadata)) => {
-@@ -6186,13 +6186,8 @@ impl Tab {
+@@ -6186,13 +6192,8 @@ impl Tab {
                              children_opt,
                          } => {
                              if metadata.is_dir() {
@@ -68,11 +81,11 @@ index 2cc1ed8..1485154 100644
 -                                    } else {
 -                                        format!("{children} items")
 -                                    }
-+                                    fl!("item-count", items = *children)
++                                    item_count(*children)
                                  } else {
                                      String::new()
                                  }
-@@ -6202,22 +6197,12 @@ impl Tab {
+@@ -6202,22 +6203,12 @@ impl Tab {
                          }
                          ItemMetadata::Trash { metadata, .. } => match metadata.size {
                              trash::TrashItemSize::Entries(entries) => {
@@ -82,7 +95,7 @@ index 2cc1ed8..1485154 100644
 -                                } else {
 -                                    format!("{entries} items")
 -                                }
-+                                fl!("item-count", items = entries)
++                                item_count(entries)
                              }
                              trash::TrashItemSize::Bytes(bytes) => format_size(bytes),
                          },
@@ -93,22 +106,22 @@ index 2cc1ed8..1485154 100644
 -                            } else {
 -                                format!("{entries} items")
 -                            }
-+                            fl!("item-count", items = *entries)
++                            item_count(*entries)
                          }
                          ItemMetadata::SimpleFile { size } => format_size(*size),
                          #[cfg(feature = "gvfs")]
-@@ -6230,9 +6215,7 @@ impl Tab {
+@@ -6230,9 +6221,7 @@ impl Tab {
                              if *is_dir {
                                  // Children are not counted on remote filesystems
                                  match children_opt {
 -                                    //TODO: translate
 -                                    Some(1) => "1 item".to_string(),
 -                                    Some(child_count) => format!("{child_count} items"),
-+                                    Some(child_count) => fl!("item-count", items = child_count),
++                                    Some(child_count) => item_count(*child_count),
                                      None => String::new(),
                                  }
                              } else {
-@@ -8076,3 +8059,12 @@ mod tests {
+@@ -8076,3 +8065,14 @@ mod tests {
          Ok(())
      }
  }
@@ -119,5 +132,7 @@ index 2cc1ed8..1485154 100644
 +    fn the_size_of_a_folder_and_applications_have_greek_words() {
 +        let el = include_str!("../i18n/el/cosmic_files.ftl");
 +        assert!(el.contains("\nitem-count =") && el.contains("\napplications = Εφαρμογές"));
++        let words = |n: usize| super::item_count(n).replace(['\u{2068}', '\u{2069}'], "");
++        assert_eq!([words(0), words(1), words(2)], ["0 items", "1 item", "2 items"]);
 +    }
 +}
