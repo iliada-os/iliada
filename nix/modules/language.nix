@@ -9,6 +9,12 @@ let
   # A Greek computer types Greek and English; an English one, as a Mac set
   # up in English, only English (Greek can be added in Settings → Keyboard).
   greek = lib.hasPrefix "el" config.i18n.defaultLocale;
+
+  # "GR" of el_GR.UTF-8, and whether people there write AM and PM: the rule of
+  # crates/iliada-types/src/hours.rs, from the same list.
+  place = builtins.match "[a-z]+_([A-Z]+).*" config.i18n.defaultLocale;
+  twelveHour = place != null && lib.elem (lib.head place)
+    (lib.splitString " " (lib.trim (builtins.readFile ../../crates/iliada-types/src/twelve-hour.txt)));
 in
 {
   # Both languages are built in, so switching downloads nothing.
@@ -37,5 +43,13 @@ in
       )
       RON
     ''))
+    # The clock, until someone chooses. Without it the lock screen always said
+    # AM and PM, and Settings, when first opened, wrote a rule of its own: a
+    # Greek clock went from 13:37 to 1:37 μ.μ. by itself.
+    (pkgs.runCommand "iliada-clock-defaults" { } ''
+      d=$out/share/cosmic/com.system76.CosmicAppletTime/v1
+      mkdir -p $d
+      echo -n ${lib.boolToString (!twelveHour)} > $d/military_time
+    '')
   ];
 }
