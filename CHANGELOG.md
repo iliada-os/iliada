@@ -15,6 +15,8 @@
   and Search's hint fits its box in Greek.
 - In Greek, the top bar and Settings both say "Μπλουτούθ", and the headings in
   Files no longer touch.
+- Settings shows the language the computer is really in, also when it was not
+  chosen there. A Greek computer could say "English".
 - Homer closes or minimizes every window at once: "close all windows", "show
   the desktop", "κλείσε όλα τα παράθυρα".
 - An app that is opened twice at the same moment always clears up after itself

@@ -160,7 +160,7 @@ impl Service {
                 ..self.updates.lock().expect("updates lock").clone()
             },
             assistant: settings::assistant(&doc),
-            language: settings::language(&doc),
+            language: settings::language_now(&doc, &std::fs::read_to_string("/etc/locale.conf").unwrap_or_default()),
         }
     }
 

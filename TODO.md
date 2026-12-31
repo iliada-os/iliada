@@ -301,6 +301,9 @@ they belong; keep each one short enough to act on.
 - The dock is hard to see over a dark full-screen window. Give it a thin
   light edge.
 
+- On the Greek sign-in screen, the last line of the menu with the people of
+  the computer ("Εισαγάγετε το όνομα χειροκίνητα") is cut off.
+
 - Chrome's icon looks bigger than the others in the dock: it fills its
   whole square, the others have a margin.
 
