@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- On a Greek computer, agora and Search say in Greek what each app is for, and
+  apps such as Calculator, Chess and Clocks have the same Greek names there as
+  in Applications. "File Roller" is now "Συμπιεσμένα αρχεία".
+- Homer opens the right page for "settings for sound", "ρυθμίσεις ήχου" and
+  "ρυθμίσεις μπαταρίας".
+- Settings lists keyboard layouts by their Greek names on a Greek computer.
+- The password box on the sign-in and lock screens says "Κωδικός" in Greek.
+- The clock keeps counting 24 hours on a Greek computer. It changed to "1:37
+  μ.μ." the first time Settings opened, and the lock screen always said so.
+- Welcome shows the whole "Log out" button after another language is chosen,
+  and Search's hint fits its box in Greek.
+- When an app asks for a permission on a Greek computer, the question names it
+  as Applications does, and messages say "Αγορά", "Όμηρος" and "μπάρα
+  εφαρμογών" everywhere.
+
 ## 0.2.23 (2026-12-31)
 
 - On a Greek computer, notifications, what apps may use, Homer's steps and

@@ -65,7 +65,13 @@ macro_rules! say {
 /// An Iliada app's name as people see it. Programs give their English name
 /// with a notification: it is also the key of the person's rules for it.
 pub fn app_name(name: &str) -> &str {
-    let el = match name {
+    if in_greek() { greek_name(name).unwrap_or(name) } else { name }
+}
+
+/// The Greek name of an app that is called by what it does. A name of its
+/// own (Firefox) stays as it is.
+pub fn greek_name(name: &str) -> Option<&'static str> {
+    Some(match name {
         "Calendar" => "Ημερολόγιο",
         "Contacts" => "Επαφές",
         "Settings" => "Ρυθμίσεις",
@@ -79,9 +85,19 @@ pub fn app_name(name: &str) -> &str {
         "Terminal" => "Τερματικό",
         "Text Editor" => "Επεξεργασία κειμένου",
         "Screenshot" => "Στιγμιότυπο οθόνης",
-        _ => return name,
-    };
-    either(name, el)
+        // From agora.
+        "Archive Manager" => "Συμπιεσμένα αρχεία",
+        "Calculator" => "Αριθμομηχανή",
+        "Chess" => "Σκάκι",
+        "Clocks" => "Ρολόγια",
+        "Document Viewer" => "Προβολή εγγράφων",
+        "Image Viewer" => "Προβολή εικόνων",
+        "Mahjongg" => "Ματζόνγκ",
+        "Mines" => "Νάρκες",
+        "Solitaire" => "Πασιέντζα",
+        "Sudoku" => "Σουντόκου",
+        _ => return None,
+    })
 }
 
 #[cfg(test)]
@@ -108,5 +124,46 @@ mod tests {
         assert_eq!(with(false, || app_name("Calendar")), "Calendar");
         // Inside another choice, and back again.
         assert!(with(true, || !with(false, in_greek) && in_greek()));
+    }
+
+    /// Every Rust file under `dir`.
+    fn sources(dir: &std::path::Path, found: &mut Vec<std::path::PathBuf>) {
+        for entry in std::fs::read_dir(dir).unwrap().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                sources(&path, found);
+            } else if path.extension().is_some_and(|e| e == "rs") {
+                found.push(path);
+            }
+        }
+    }
+
+    #[test]
+    fn greek_sentences_use_the_greek_names() {
+        let mut files = Vec::new();
+        for krate in std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/..")).unwrap().flatten() {
+            let src = krate.path().join("src");
+            if src.is_dir() {
+                sources(&src, &mut files);
+            }
+        }
+        let mut seen = 0;
+        for file in files {
+            let code = std::fs::read_to_string(&file).unwrap();
+            let code = code.split("#[cfg(test)]").next().unwrap();
+            for said in code.lines().flat_map(|l| l.split('"').skip(1).step_by(2)) {
+                // A sentence for people. What they may type is in small letters.
+                let greek = said.chars().any(|c| ('α'..='ω').contains(&c));
+                if !greek || !said.chars().any(char::is_uppercase) {
+                    continue;
+                }
+                seen += 1;
+                let named = said
+                    .split(|c: char| !c.is_alphanumeric() && c != '-')
+                    .find(|w| ["agora", "Homer", "Dock", "Settings", "Privacy"].contains(w));
+                assert!(named.is_none(), "{} says {named:?}: {said}", file.display());
+            }
+        }
+        assert!(seen > 200, "only {seen} found");
     }
 }

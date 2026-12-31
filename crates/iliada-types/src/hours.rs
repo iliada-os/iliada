@@ -4,9 +4,9 @@
 
 use std::path::PathBuf;
 
-/// Places that write the time with AM and PM. Settings starts from the
-/// same rule until someone chooses.
-const TWELVE_HOUR: [&str; 12] = ["US", "CA", "AU", "NZ", "IN", "PH", "PK", "BD", "EG", "SA", "CO", "MY"];
+/// Places that write the time with AM and PM. nix/modules/language.nix reads
+/// the same list for the top bar, the lock screen and Settings.
+const TWELVE_HOUR: &str = include_str!("twelve-hour.txt");
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Hours {
@@ -60,7 +60,7 @@ pub fn by_place() -> bool {
 
 fn in_24(locale: &str) -> bool {
     let place = locale.split('.').next().and_then(|l| l.split_once('_')).map_or("", |(_, place)| place);
-    !TWELVE_HOUR.contains(&place)
+    !TWELVE_HOUR.split_whitespace().any(|p| p == place)
 }
 
 #[cfg(test)]

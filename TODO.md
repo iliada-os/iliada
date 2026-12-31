@@ -117,6 +117,9 @@ they belong; keep each one short enough to act on.
     `code .` and `cursor .` do not work there either: the shell has no such
     command, and the editor cannot start without its own libraries.
 
+19. **The terminal commands in Greek.** `iliada install`, `iliada permissions`
+    and the rest, with their help, are English only. The apps are not.
+
 ## To check
 
 - A file outside the folders an app may use opens in a second copy of the
@@ -196,10 +199,6 @@ they belong; keep each one short enough to act on.
 
 - Files in Greek: the standard folders keep English names (Desktop,
   Documents, Downloads); a Mac shows them in the system's language.
-- Greek: the keyboard layouts in Settings, Keyboard have English names
-  ("English (US)"). They come from the system's own list, which has Greek
-  translations.
-
 - Firefox from agora stays in English on a Greek system: Mozilla's build
   has only en-US. Add the person's language pack when building it.
 

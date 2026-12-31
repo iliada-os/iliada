@@ -673,7 +673,15 @@ fn to_find(text: &str) -> Option<&str> {
 fn setting(text: &str) -> Option<[&'static str; 2]> {
     const SAID: [(&[&str], [&str; 2]); 11] = [
         (
-            &["hide the dock", "auto-hide the dock", "autohide the dock", "hide the taskbar", "κρύψε το dock"],
+            &[
+                "hide the dock",
+                "auto-hide the dock",
+                "autohide the dock",
+                "hide the taskbar",
+                "κρύψε το dock",
+                "κρύψε τη μπάρα εφαρμογών",
+                "κρύψε την μπάρα εφαρμογών",
+            ],
             ["dock", "hide"],
         ),
         (
@@ -684,14 +692,34 @@ fn setting(text: &str) -> Option<[&'static str; 2]> {
                 "show the taskbar",
                 "εμφάνισε το dock",
                 "δείξε το dock",
+                "εμφάνισε τη μπάρα εφαρμογών",
+                "εμφάνισε την μπάρα εφαρμογών",
+                "δείξε τη μπάρα εφαρμογών",
+                "δείξε την μπάρα εφαρμογών",
             ],
             ["dock", "show"],
         ),
         (
-            &["make the dock bigger", "make the dock larger", "bigger dock", "κάνε το dock μεγαλύτερο"],
+            &[
+                "make the dock bigger",
+                "make the dock larger",
+                "bigger dock",
+                "κάνε το dock μεγαλύτερο",
+                "κάνε τη μπάρα εφαρμογών μεγαλύτερη",
+                "κάνε την μπάρα εφαρμογών μεγαλύτερη",
+            ],
             ["dock", "bigger"],
         ),
-        (&["make the dock smaller", "smaller dock", "κάνε το dock μικρότερο"], ["dock", "smaller"]),
+        (
+            &[
+                "make the dock smaller",
+                "smaller dock",
+                "κάνε το dock μικρότερο",
+                "κάνε τη μπάρα εφαρμογών μικρότερη",
+                "κάνε την μπάρα εφαρμογών μικρότερη",
+            ],
+            ["dock", "smaller"],
+        ),
         (&["24 hour clock", "24-hour clock", "24 hour time", "24-hour time", "24ωρο ρολόι"], ["clock", "24"]),
         (&["12 hour clock", "12-hour clock", "12 hour time", "12-hour time", "12ωρο ρολόι"], ["clock", "12"]),
         (&["show seconds", "show the seconds", "δείξε τα δευτερόλεπτα"], ["clock", "seconds"]),
@@ -913,9 +941,10 @@ async fn ask(app: &str, args: &[&str]) -> Result<String> {
     crate::intents::may_use(app, name)?;
     let out = tokio::process::Command::new("iliada-control").args(args).stdin(std::process::Stdio::null()).output();
     // Without the cause: "deadline has elapsed" helps nobody.
-    let out = tokio::time::timeout(std::time::Duration::from_secs(20), out)
-        .await
-        .map_err(|_| anyhow::anyhow!("{name} took too long to answer"))??;
+    let out = tokio::time::timeout(std::time::Duration::from_secs(20), out).await.map_err(|_| {
+        let name = iliada_types::lang::app_name(name);
+        anyhow::anyhow!(iliada_types::say!("{name} took too long to answer", "δεν ήρθε απάντηση εγκαίρως: {name}"))
+    })??;
     ensure!(out.status.success(), "{}", crate::intents::said(&String::from_utf8_lossy(&out.stderr)));
     Ok(String::from_utf8_lossy(&out.stdout).trim().to_owned())
 }
@@ -1503,6 +1532,8 @@ mod tests {
             ("κάνε το χρώμα έμφασης πράσινο", "accent", "green"),
             ("κρύψε το dock", "dock", "hide"),
             ("δείξε το dock", "dock", "show"),
+            ("κρύψε τη μπάρα εφαρμογών", "dock", "hide"),
+            ("κάνε την μπάρα εφαρμογών μεγαλύτερη", "dock", "bigger"),
         ] {
             assert_eq!(asked(said), Some((SETTING, json!({ "what": what, "how": how }))), "{said}");
         }

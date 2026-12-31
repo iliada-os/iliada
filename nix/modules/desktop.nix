@@ -376,7 +376,7 @@ in
               --replace-fail "run = Run" "run = Open" \
               --replace-fail "run-on = Run on" "run-on = Open on"
             substituteInPlace cosmic-app-list/i18n/el/cosmic_app_list.ftl \
-              --replace-fail "pin = Καρφίτσωμα στην περιοχή εφαρμογών" "pin = Διατήρηση στο Dock" \
+              --replace-fail "pin = Καρφίτσωμα στην περιοχή εφαρμογών" "pin = Διατήρηση στην μπάρα εφαρμογών" \
               --replace-fail "run = Εκτέλεση" "run = Άνοιγμα" \
               --replace-fail "run-on = Εκτέλεση με" "run-on = Άνοιγμα με"
             substituteInPlace cosmic-applet-power/i18n/en/cosmic_applet_power.ftl \
@@ -546,6 +546,16 @@ in
             sed -i 's/^super-key = Super key action$/super-key = Windows or ⌘ key/; s/^xdg-entry-window-management-comment = .*/xdg-entry-window-management-comment = What the Windows or ⌘ key opens, window buttons and tiling/' i18n/en/cosmic_settings.ftl
             sed -i 's/^super-key = .*/super-key = Πλήκτρο Windows ή ⌘/' i18n/el/cosmic_settings.ftl
             grep -q '^super-key = Windows' i18n/en/cosmic_settings.ftl
+            # Keyboard layouts by their names in the session's language: COSMIC
+            # looks for them where NixOS has none.
+            from=${final.xkeyboard_config}/share/locale
+            [ -e "$from/el/LC_MESSAGES/xkeyboard-config.mo" ]
+            sed -i "s|^\( *\)let _ = gettextrs::setlocale(.*|&\n\1let _ = gettextrs::bindtextdomain(\"xkeyboard-config\", \"$from\");\n\1let _ = gettextrs::bind_textdomain_codeset(\"xkeyboard-config\", \"UTF-8\");|" cosmic-settings/src/main.rs
+            [ "$(grep -c 'gettextrs::bindtextdomain' cosmic-settings/src/main.rs)" = 1 ]
+            # In the order of those names, not of the English ones.
+            layouts=cosmic-settings/src/pages/input/keyboard/mod.rs
+            sed -i 's/_ => a\.description()\.cmp(b\.description()),/_ => { let shown = |l: \&str| iliada_settings::plain(\&gettextrs::dgettext("xkeyboard-config", l)); shown(a.description()).cmp(\&shown(b.description())) }/; s/^\( *\)desc_a\.cmp(desc_b)$/\1iliada_settings::plain(desc_a).cmp(\&iliada_settings::plain(desc_b))/' $layouts
+            [ "$(grep -c 'iliada_settings::plain' $layouts)" = 2 ]
             sh ${../plain-words.sh}
           '';
           cargoDeps = final.rustPlatform.importCargoLock {
@@ -616,6 +626,8 @@ in
             ../patches/cosmic-greeter-avatar.patch
             # After a wrong password: still in the box, and a readable message.
             ../patches/cosmic-greeter-try-again.patch
+            # "Password" in the box in the person's language.
+            ../patches/cosmic-greeter-password-word.patch
           ];
           postPatch = (old.postPatch or "") + ''
             # res/background.jpg in 1.11, .png upstream; the image is read by
