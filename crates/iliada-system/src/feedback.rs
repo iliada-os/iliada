@@ -174,6 +174,13 @@ fn without_names(line: &str, names: &[String]) -> String {
             // A web address goes on after "=" and the like.
             end = rest.find(|c: char| c.is_whitespace() || "\"'`<>()".contains(c)).unwrap_or(rest.len());
         }
+        // "path:/home/…" as well as "/home/…". Without quotes nothing tells a
+        // space in the file's name from the end of it: all goes, up to ": ".
+        if THEIRS.iter().any(|t| rest[..end].contains(t)) {
+            out.push_str("<file>");
+            rest = rest.find(": ").map_or("", |at| &rest[at..]);
+            continue;
+        }
         out.push_str(&word(&rest[..end], names));
         rest = &rest[end..];
     }
@@ -183,10 +190,6 @@ fn without_names(line: &str, names: &[String]) -> String {
 fn word(w: &str, names: &[String]) -> String {
     let bare = w.trim_end_matches(['.', ',', ':', '!', '?']);
     let ending = &w[bare.len()..];
-    // "path:/home/…" as well as "/home/…".
-    if THEIRS.iter().any(|t| w.contains(t)) {
-        return format!("<file>{ending}");
-    }
     let is_address = bare.contains("://") || is_ip(bare) || is_hardware(bare);
     let is_email = bare.split_once('@').is_some_and(|(who, at)| !who.is_empty() && at.contains('.'))
         // A service with a part after the @ is no email.
@@ -263,7 +266,9 @@ mod tests {
     fn errors_say_nothing_about_whose_computer_it_is() {
         let names = names(PASSWD, "Annas-Laptop\n");
         for (line, want) in [
-            ("could not open /home/anna/Taxes/2026.pdf: denied", "could not open <file> denied"),
+            ("could not open /home/anna/Taxes/2026.pdf: denied", "could not open <file>: denied"),
+            ("could not open /home/anna/My taxes, 2026.pdf: denied", "could not open <file>: denied"),
+            ("reading /home/anna/My taxes 2026.pdf failed", "reading <file>"),
             ("no file \"/home/anna/My taxes 2026.pdf\" here", "no file \"<file>\" here"),
             ("open 'file:///run/media/anna/USB disk/a b.txt'", "open '<file>'"),
             ("cannot stat ‘/mnt/Old photos/x’, sorry", "cannot stat ‘<file>’, sorry"),
