@@ -95,7 +95,7 @@ pub fn upstream_entry(b: &Bundle) -> Upstream {
     u
 }
 
-pub fn desktop_entry(b: &Bundle, iliada_run: &Path, icon: Option<&Path>) -> String {
+pub fn desktop_entry(b: &Bundle, iliada_run: &Path, icon: Option<&str>) -> String {
     let mut out = String::from("[Desktop Entry]\nType=Application\n");
     out += &format!("Name={}\n", value(&b.info.name));
     out += &format!(
@@ -104,8 +104,8 @@ pub fn desktop_entry(b: &Bundle, iliada_run: &Path, icon: Option<&Path>) -> Stri
         exec_quote(&iliada_run.display().to_string()),
         exec_quote(&b.layout.root().display().to_string())
     );
-    if let Some(p) = icon.filter(|p| p.is_file()) {
-        out += &format!("Icon={}\n", value(&p.display().to_string()));
+    if let Some(icon) = icon {
+        out += &format!("Icon={}\n", value(icon));
     }
     let mut up = upstream_entry(b);
     // As in agora: its English name is ours too ("Archive Manager").
@@ -144,19 +144,19 @@ pub struct SyncReport {
 }
 
 /// Make `<export>/applications` mirror the GUI bundles in `apps`.
-/// A third-party icon that is a plain square picture gets the fallback tile
-/// under `<export>/icons/`; icons with their own shape are used as they are.
+/// Icons get Iliada's tile (see [`icon`]) under `<export>/icons/`: a white one
+/// in hicolor, a black one in the theme for dark mode, both by one name.
 pub fn sync(apps: &Path, export: &Path, iliada_run: &Path) -> Result<SyncReport> {
     let dir = export.join("applications");
-    let theme_icons = export.join("icons/hicolor/scalable/apps");
-    let bundle_icons = export.join("icons/app-bundles");
-    fs::create_dir_all(&dir)?;
-    fs::create_dir_all(&theme_icons)?;
-    fs::create_dir_all(&bundle_icons)?;
+    // The last two are for Files, which finds a bundle's icon by its name.
+    let icons = ["hicolor/scalable/apps", "IliadaDark/scalable/apps", "app-bundles", "app-bundles-dark"]
+        .map(|d| export.join("icons").join(d));
+    for d in icons.iter().chain([&dir]) {
+        fs::create_dir_all(d)?;
+    }
     let mut report = SyncReport::default();
     let mut keep = BTreeSet::new();
-    let mut keep_theme = BTreeSet::new();
-    let mut keep_bundle = BTreeSet::new();
+    let mut keep_icons = BTreeSet::new();
     let mut bundles: Vec<PathBuf> = fs::read_dir(apps)
         .map(|rd| rd.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "app")).collect())
         .unwrap_or_default();
@@ -166,7 +166,7 @@ pub fn sync(apps: &Path, export: &Path, iliada_run: &Path) -> Result<SyncReport>
         if !b.has_windows() {
             continue;
         }
-        let icon = export_icon(&b, &path, &theme_icons, &bundle_icons, &mut keep_theme, &mut keep_bundle)?;
+        let icon = export_icon(&b, &path, &icons, &mut keep_icons)?;
         let file = format!("{PREFIX}{}.desktop", b.info.id);
         let text = desktop_entry(&b, iliada_run, icon.as_deref());
         let target = dir.join(&file);
@@ -185,39 +185,42 @@ pub fn sync(apps: &Path, export: &Path, iliada_run: &Path) -> Result<SyncReport>
             report.removed.push(name);
         }
     }
-    sweep_icons(&theme_icons, &keep_theme)?;
-    sweep_icons(&bundle_icons, &keep_bundle)?;
+    for d in &icons {
+        sweep_icons(d, &keep_icons)?;
+    }
     Ok(report)
 }
 
+/// Write the app's tiles; what its entry says after `Icon=`.
 fn export_icon(
     b: &Bundle,
     bundle: &Path,
-    theme_icons: &Path,
-    bundle_icons: &Path,
-    keep_theme: &mut BTreeSet<String>,
-    keep_bundle: &mut BTreeSet<String>,
-) -> Result<Option<PathBuf>> {
+    [light, dark, files, files_dark]: &[PathBuf; 4],
+    keep: &mut BTreeSet<PathBuf>,
+) -> Result<Option<String>> {
     let src = b.info.icon.as_ref().map(|i| b.layout.contents().join(i)).filter(|p| p.is_file());
-    let src = src.unwrap_or_default();
-    let Some(bundle_name) = bundle.file_name().map(|n| format!("{}.svg", n.to_string_lossy())) else {
-        return Ok(Some(src));
+    let tiles = match &src {
+        // One that is on a tile, or that we cannot read, is used as it is.
+        Some(src) => match icon::tiles(src) {
+            Some(tiles) => tiles,
+            None => return Ok(Some(src.display().to_string())),
+        },
+        // No picture of its own: a plain window, not a blank square.
+        None => icon::plain_window(),
     };
-    let theme_name = format!("{PREFIX}{}.svg", b.info.id);
-    let theme_dest = theme_icons.join(&theme_name);
-    let bundle_dest = bundle_icons.join(&bundle_name);
-    // No picture of its own: a plain window on a tile, not a blank square.
-    let tiled = if src.is_file() { icon::wrap_if_needed(&src) } else { Some(icon::plain_window()) };
-    match tiled {
-        Some(svg) => {
-            keep_theme.insert(theme_name);
-            keep_bundle.insert(bundle_name);
-            write_if_changed(&theme_dest, &svg)?;
-            write_if_changed(&bundle_dest, &svg)?;
-            Ok(Some(theme_dest))
-        }
-        None => Ok(Some(src)),
+    let name = format!("{PREFIX}{}", b.info.id);
+    let by_id = format!("{name}.svg");
+    let by_bundle = format!("{}.svg", bundle.file_name().unwrap_or_default().to_string_lossy());
+    for (path, svg) in [
+        (light.join(&by_id), &tiles.light),
+        (dark.join(&by_id), &tiles.dark),
+        (files.join(&by_bundle), &tiles.light),
+        (files_dark.join(&by_bundle), &tiles.dark),
+    ] {
+        write_if_changed(&path, svg)?;
+        keep.insert(path);
     }
+    Ok(Some(name))
 }
 
 fn write_if_changed(path: &Path, text: &str) -> Result<()> {
@@ -227,13 +230,13 @@ fn write_if_changed(path: &Path, text: &str) -> Result<()> {
     Ok(())
 }
 
-fn sweep_icons(dir: &Path, keep: &BTreeSet<String>) -> Result<()> {
+fn sweep_icons(dir: &Path, keep: &BTreeSet<PathBuf>) -> Result<()> {
     if !dir.is_dir() {
         return Ok(());
     }
     for e in fs::read_dir(dir)?.flatten() {
         let name = e.file_name().to_string_lossy().into_owned();
-        if name.ends_with(".svg") && !keep.contains(&name) {
+        if name.ends_with(".svg") && !keep.contains(&e.path()) {
             fs::remove_file(e.path())?;
         }
     }
@@ -316,11 +319,9 @@ mod tests {
         assert!(!text.contains("Name[el]=ignored"), "desktop actions are not copied");
         assert!(text.contains("StartupWMClass=org.gnome.Calculator"), "window ↔ entry matching");
         assert!(
-            text.contains(&format!("Icon={}", calc.join("Contents/Resources/icon.svg").display())),
-            "an icon with its own shape is used as it is: {text}"
+            text.contains("Icon=iliada-org.debian.gnome-calculator\n"),
+            "by name, so that dark mode finds the black one: {text}"
         );
-        assert!(!export.join("icons/hicolor/scalable/apps/iliada-org.debian.gnome-calculator.svg").exists());
-        assert!(!export.join("icons/app-bundles/Calculator.app.svg").exists());
 
         // Idempotent.
         assert_eq!(sync(&apps, &export, run).unwrap(), SyncReport::default());
@@ -330,6 +331,7 @@ mod tests {
         fs::remove_dir_all(&calc).unwrap();
         let r = sync(&apps, &export, run).unwrap();
         assert_eq!(r.removed, ["iliada-org.debian.gnome-calculator.desktop"]);
+        assert!(!export.join("icons/IliadaDark/scalable/apps/iliada-org.debian.gnome-calculator.svg").exists());
         assert!(export.join("applications/other.desktop").exists());
     }
 
@@ -350,7 +352,7 @@ mod tests {
         let text = fs::read_to_string(export.join("applications/iliada-org.debian.vlc-bin.desktop")).unwrap();
         assert!(text.contains("StartupWMClass=x\n"), "its window belongs to it: {text}");
         let tile = export.join("icons/hicolor/scalable/apps/iliada-org.debian.vlc-bin.svg");
-        assert!(text.contains(&format!("Icon={}", tile.display())), "{text}");
+        assert!(text.contains("Icon=iliada-org.debian.vlc-bin\n"), "{text}");
         assert!(icon::looks_tiled(&fs::read(&tile).unwrap()));
         assert_eq!(sync(&apps, &export, run).unwrap(), SyncReport::default());
     }
@@ -362,30 +364,25 @@ mod tests {
     }
 
     #[test]
-    fn square_icons_get_the_fallback_tile_until_they_have_a_shape() {
+    fn an_app_has_a_white_and_a_black_tile() {
         let d = tempfile::tempdir().unwrap();
         let (apps, export) = (d.path().join("Applications"), d.path().join("export"));
         fs::create_dir_all(&apps).unwrap();
         make(&apps, "Calculator", "org.debian.gnome-calculator", true);
         let icon_path = BundleLayout::in_dir(&apps, "Calculator").resources().join("icon.svg");
-        fs::write(
-            &icon_path,
-            r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#333"/></svg>"##,
-        )
-        .unwrap();
         let run = Path::new("/run/current-system/sw/bin/iliada-run");
         sync(&apps, &export, run).unwrap();
-        let tile = export.join("icons/hicolor/scalable/apps/iliada-org.debian.gnome-calculator.svg");
-        let svg = fs::read_to_string(&tile).unwrap();
-        assert!(svg.contains(icon::TILE_MARK), "a square picture sits on the fallback tile");
-        assert!(export.join("icons/app-bundles/Calculator.app.svg").is_file(), "Files finds the same tile");
-        let text = fs::read_to_string(export.join("applications/iliada-org.debian.gnome-calculator.desktop")).unwrap();
-        assert!(text.contains(&format!("Icon={}", tile.display())));
+        let tile = |at: &str| fs::read_to_string(export.join("icons").join(at)).unwrap();
+        let white = tile("hicolor/scalable/apps/iliada-org.debian.gnome-calculator.svg");
+        let black = tile("IliadaDark/scalable/apps/iliada-org.debian.gnome-calculator.svg");
+        assert!(white.contains(icon::TILE_MARK) && black.contains(icon::TILE_MARK) && white != black);
+        // Files finds the same ones by the bundle's name.
+        assert_eq!(tile("app-bundles/Calculator.app.svg"), white);
+        assert_eq!(tile("app-bundles-dark/Calculator.app.svg"), black);
 
-        // An update that ships a shaped icon drops the tile again.
+        // An update with another picture changes them.
         fs::write(&icon_path, r#"<svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="30"/></svg>"#).unwrap();
         sync(&apps, &export, run).unwrap();
-        assert!(!tile.exists());
-        assert!(!export.join("icons/app-bundles/Calculator.app.svg").exists());
+        assert_ne!(tile("app-bundles/Calculator.app.svg"), white);
     }
 }

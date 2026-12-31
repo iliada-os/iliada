@@ -69,7 +69,7 @@ diff --git a/src/tab.rs b/src/tab.rs
 index d462c11..ccc1aed 100644
 --- a/src/tab.rs
 +++ b/src/tab.rs
-@@ -591,6 +591,34 @@ fn get_desktop_file_icon(path: &Path) -> Option<String> {
+@@ -591,6 +591,35 @@ fn get_desktop_file_icon(path: &Path) -> Option<String> {
  
  /// Creates an icon handle from a desktop file's Icon field value.
  /// Supports both icon names (looked up in theme) and absolute paths (used directly).
@@ -79,11 +79,12 @@ index d462c11..ccc1aed 100644
 +    path.extension().is_some_and(|e| e == "app") && path.join("Contents/Info.toml").is_file()
 +}
 +
-+/// Iliada: the fallback tile `iliada-appd` wrote, the bundle's own icon,
++/// Iliada: the tile `iliada-appd` wrote for light or dark mode, the bundle's own icon,
 +/// or a generic application icon.
 +fn app_bundle_icon(path: &Path, size: u16) -> widget::icon::Handle {
 +    if let Some(name) = path.file_name() {
-+        let wrapped = Path::new("/var/lib/iliada-desktop/icons/app-bundles")
++        let tiles = if cosmic::theme::is_dark() { "app-bundles-dark" } else { "app-bundles" };
++        let wrapped = Path::new("/var/lib/iliada-desktop/icons").join(tiles)
 +            .join(format!("{}.svg", name.to_string_lossy()));
 +        if wrapped.is_file() {
 +            return widget::icon::from_path(wrapped);
@@ -104,7 +105,7 @@ index d462c11..ccc1aed 100644
  fn desktop_icon_handle(icon: &str, size: u16) -> widget::icon::Handle {
      let icon_path = Path::new(icon);
      if icon_path.is_absolute() && icon_path.exists() {
-@@ -816,8 +844,16 @@ pub fn item_from_entry(
+@@ -816,8 +845,16 @@ pub fn item_from_entry(
          }
      };
  
@@ -122,7 +123,7 @@ index d462c11..ccc1aed 100644
              (
                  //TODO: make this a static
                  "inode/directory".parse().unwrap(),
-@@ -853,7 +889,7 @@ pub fn item_from_entry(
+@@ -853,7 +890,7 @@ pub fn item_from_entry(
  
      let mut children_opt = None;
      let mut dir_size = DirSize::NotDirectory;
@@ -131,7 +132,7 @@ index d462c11..ccc1aed 100644
          dir_size = DirSize::Calculating(Controller::default());
          //TODO: calculate children in the background (and make it cancellable?)
          match fs::read_dir(&path) {
-@@ -866,7 +902,12 @@ pub fn item_from_entry(
+@@ -866,7 +903,12 @@ pub fn item_from_entry(
          }
      }
  
@@ -145,7 +146,7 @@ index d462c11..ccc1aed 100644
  
      Item {
          name,
-@@ -903,12 +944,28 @@ pub fn item_from_trash_entry(
+@@ -903,12 +945,28 @@ pub fn item_from_trash_entry(
  ) -> Item {
      let original_path = entry.original_path();
      let name = entry.name.to_string_lossy().into_owned();
@@ -176,7 +177,7 @@ index d462c11..ccc1aed 100644
          trash::TrashItemSize::Entries(_) => (
              //TODO: make this a static
              "inode/directory".parse().unwrap(),
-@@ -2344,6 +2401,11 @@ pub struct Item {
+@@ -2344,6 +2402,11 @@ pub struct Item {
  }
  
  impl Item {
@@ -188,7 +189,7 @@ index d462c11..ccc1aed 100644
      fn display_name(name: &str) -> String {
          // In order to wrap at periods and underscores, add a zero width space after each one
          name.replace('.', ".\u{200B}").replace('_', "_\u{200B}")
-@@ -2894,6 +2956,11 @@ fn folder_name<P: AsRef<Path>>(path: P) -> (String, bool) {
+@@ -2894,6 +2957,11 @@ fn folder_name<P: AsRef<Path>>(path: P) -> (String, bool) {
              if path == crate::home_dir() {
                  found_home = true;
                  fl!("home")

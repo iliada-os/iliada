@@ -1,47 +1,68 @@
-//! Give a square third-party app icon a soft rounded tile.
+//! Every app's icon on the tile Iliada's own icons have, so all in the dock
+//! are one size and one shape.
 //!
-//! Iliada's own icons are freestanding shapes with a drop shadow, and most
-//! third-party icons already have a shape of their own (a transparent margin
-//! around a circle, a squircle, a glyph). Those are shown as they are. Only
-//! a plain square or rectangular picture with nothing transparent at its
-//! corners gets the fallback tile, so it does not sit in the dock as a hard
-//! square. The tile uses the same superellipse (n = 5) as the branding
-//! generator.
+//! Makers draw icons of every kind: a circle that fills its box (Chrome), a
+//! cone with a wide margin (VLC), a rounded square of their own. A picture
+//! with a shape of its own is set on the tile, as large as it can be; one
+//! that is a tile already, or a plain square, becomes the tile. There are two
+//! of each: a white one, and a black one for dark mode. The tile has the
+//! superellipse (n = 5) and the colours of nix/branding/tools/app_icons.py.
 
 use std::io::Read;
 use std::path::Path;
 
-/// Marker in the fallback tile. Presence means the icon is already wrapped.
+/// Marker in a tile. Presence means the icon is already on one.
 pub const TILE_MARK: &str = "id=\"iliada-tile\"";
 
-const TILE_R: f64 = 102.0;
+/// Half the width of the tile, in a box of 256.
+const TILE_R: f64 = 104.0;
+/// How wide a picture is on the tile, as Chrome's on Iliada's own.
+const PICTURE: f64 = 170.0;
 const MAX_BYTES: usize = 2 * 1024 * 1024;
 
-/// The tiled icon for `src`, or `None` when the icon already has its own
-/// shape, is already tiled, is missing or too large, or is not a picture we
-/// can read.
-pub fn wrap_if_needed(src: &Path) -> Option<String> {
+/// One icon for light mode and one for dark.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Tiles {
+    pub light: String,
+    pub dark: String,
+}
+
+/// Where the picture is in its box (0 to 1 across the longer side), and
+/// whether it is a tile or a square itself.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Shape {
+    left: f64,
+    top: f64,
+    right: f64,
+    bottom: f64,
+    is_tile: bool,
+}
+
+const WHOLE: Shape = Shape { left: 0.0, top: 0.0, right: 1.0, bottom: 1.0, is_tile: false };
+
+/// `src` on a tile, or `None` when it is on one already, is missing or too
+/// large, or is not a picture we can read.
+pub fn tiles(src: &Path) -> Option<Tiles> {
     let bytes = std::fs::read(src).ok()?;
-    if bytes.len() > MAX_BYTES || looks_tiled(&bytes) {
+    if bytes.is_empty() || bytes.len() > MAX_BYTES || looks_tiled(&bytes) {
         return None;
     }
     let mime = mime_of(src, &bytes)?;
-    full_bleed(&bytes, mime).then(|| wrap_bytes(&bytes, mime))
+    Some(wrap_bytes(&bytes, mime, shape_of(&bytes, mime)))
+}
+
+fn shape_of(bytes: &[u8], mime: &str) -> Shape {
+    let square = Shape { is_tile: true, ..WHOLE };
+    match mime {
+        "image/jpeg" => square,
+        "image/png" => png_shape(bytes).unwrap_or(WHOLE),
+        "image/svg+xml" if std::str::from_utf8(bytes).is_ok_and(svg_has_backdrop) => square,
+        _ => WHOLE,
+    }
 }
 
 pub fn looks_tiled(bytes: &[u8]) -> bool {
     std::str::from_utf8(bytes).is_ok_and(|s| s.contains(TILE_MARK))
-}
-
-/// True when the picture fills its whole box: nothing transparent at the
-/// corners. Formats we cannot check are treated as already shaped.
-pub fn full_bleed(bytes: &[u8], mime: &str) -> bool {
-    match mime {
-        "image/jpeg" => true,
-        "image/png" => png_corners_opaque(bytes).unwrap_or(false),
-        "image/svg+xml" => std::str::from_utf8(bytes).is_ok_and(svg_has_backdrop),
-        _ => false,
-    }
 }
 
 fn mime_of(path: &Path, bytes: &[u8]) -> Option<&'static str> {
@@ -69,9 +90,9 @@ fn sniff(bytes: &[u8]) -> Option<&'static str> {
     }
 }
 
-/// Are the four corner pixels of a PNG opaque? `None` for PNGs we do not
-/// decode (16-bit, palette with transparency, interlaced).
-fn png_corners_opaque(bytes: &[u8]) -> Option<bool> {
+/// Where a PNG has something to see. `None` for PNGs we do not decode
+/// (16-bit, palette with transparency, interlaced).
+fn png_shape(bytes: &[u8]) -> Option<Shape> {
     let mut chunks = Vec::new();
     let mut pos = 8;
     while pos + 8 <= bytes.len() {
@@ -87,8 +108,10 @@ fn png_corners_opaque(bytes: &[u8]) -> Option<bool> {
     let (depth, color, interlace) = (*ihdr.get(8)?, *ihdr.get(9)?, *ihdr.get(12)?);
     let has_trns = chunks.iter().any(|(k, _)| *k == b"tRNS");
     // Grey, RGB or palette without a transparency chunk: opaque everywhere.
+    let long = width.max(height) as f64;
     if matches!(color, 0 | 2 | 3) && !has_trns {
-        return Some(true);
+        let (right, bottom) = (width as f64 / long, height as f64 / long);
+        return Some(Shape { right, bottom, is_tile: width == height, ..WHOLE });
     }
     // Only 8-bit grey+alpha and RGBA are decoded; the rest count as shaped.
     let bpp = match (color, depth, interlace) {
@@ -108,17 +131,33 @@ fn png_corners_opaque(bytes: &[u8]) -> Option<bool> {
     }
     let mut prev = vec![0u8; stride];
     let mut row = vec![0u8; stride];
-    let alpha_at = |row: &[u8], x: usize| row[x * bpp + bpp - 1];
-    let mut opaque = true;
+    let mut alphas = vec![false; width * height];
     for y in 0..height {
         let line = &raw[y * (stride + 1)..(y + 1) * (stride + 1)];
         unfilter(line[0], &line[1..], &prev, &mut row, bpp)?;
-        if y == 0 || y == height - 1 {
-            opaque &= alpha_at(&row, 0) > 250 && alpha_at(&row, width - 1) > 250;
+        for x in 0..width {
+            // A faint shadow is not part of the picture.
+            alphas[y * width + x] = row[x * bpp + bpp - 1] > 100;
         }
         std::mem::swap(&mut prev, &mut row);
     }
-    Some(opaque)
+    let solid = |x: usize, y: usize| alphas[y * width + x];
+    let left = (0..width).find(|x| (0..height).any(|y| solid(*x, y)))?;
+    let right = (0..width).rfind(|x| (0..height).any(|y| solid(*x, y)))?;
+    let top = (0..height).find(|y| (0..width).any(|x| solid(x, *y)))?;
+    let bottom = (0..height).rfind(|y| (0..width).any(|x| solid(x, *y)))?;
+    // A tile has straight sides: the middle three fifths of each is solid
+    // just inside it. A circle's are not, nor a cone's.
+    let (w, h) = (right - left + 1, bottom - top + 1);
+    let inset = w.max(h) / 40;
+    let straight = |a: usize, len: usize, at: &dyn Fn(usize) -> bool| (a + len / 5..a + len - len / 5).all(at);
+    let is_tile = w.abs_diff(h) * 12 <= w.max(h)
+        && w > 2 * inset
+        && h > 2 * inset
+        && straight(left, w, &|x| solid(x, top + inset) && solid(x, bottom - inset))
+        && straight(top, h, &|y| solid(left + inset, y) && solid(right - inset, y));
+    let part = |n: usize| n as f64 / long;
+    Some(Shape { left: part(left), top: part(top), right: part(right + 1), bottom: part(bottom + 1), is_tile })
 }
 
 fn unfilter(kind: u8, line: &[u8], prev: &[u8], out: &mut [u8], bpp: usize) -> Option<()> {
@@ -149,8 +188,8 @@ fn unfilter(kind: u8, line: &[u8], prev: &[u8], out: &mut [u8], bpp: usize) -> O
     Some(())
 }
 
-/// Does the SVG paint a backdrop over its whole box first: a square-cornered
-/// `<rect>` the size of the view box?
+/// Does the SVG paint a backdrop over its whole box first: a
+/// `<rect>` the size of the view box? A rounded one counts too.
 fn svg_has_backdrop(svg: &str) -> bool {
     let body = match (svg.find("<defs"), svg.find("</defs>")) {
         (Some(a), Some(b)) if b > a => format!("{}{}", &svg[..a], &svg[b..]),
@@ -182,8 +221,8 @@ fn svg_has_backdrop(svg: &str) -> bool {
     let el = &body[at..body[at..].find('>').map_or(body.len(), |j| at + j)];
     let covers = |v: Option<&str>, full: f64| v == Some("100%") || num(v).is_some_and(|n| (n - full).abs() < 0.5);
     let at_origin = |v: Option<&str>| v.is_none() || num(v) == Some(0.0);
-    let square = num(attr(el, "rx")).unwrap_or(0.0) < 1.0 && num(attr(el, "ry")).unwrap_or(0.0) < 1.0;
-    square
+    let round = num(attr(el, "rx")).unwrap_or(0.0).max(num(attr(el, "ry")).unwrap_or(0.0));
+    round < vw * 0.3
         && at_origin(attr(el, "x"))
         && at_origin(attr(el, "y"))
         && covers(attr(el, "width"), vw)
@@ -206,39 +245,54 @@ fn num(v: Option<&str>) -> Option<f64> {
 }
 
 /// For an app that brought no picture: a plain window on the tile.
-pub fn plain_window() -> String {
+pub fn plain_window() -> Tiles {
     const WINDOW: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect x="13" y="16" width="38" height="32" rx="5" fill="#3B6EA8"/><path d="M13 25V21a5 5 0 0 1 5-5h28a5 5 0 0 1 5 5v4z" fill="#28507F"/><circle cx="18.5" cy="20.5" r="1.6" fill="#FBF7EF"/><circle cx="23.5" cy="20.5" r="1.6" fill="#FBF7EF"/><circle cx="28.5" cy="20.5" r="1.6" fill="#FBF7EF"/></svg>"##;
-    wrap_bytes(WINDOW.as_bytes(), "image/svg+xml")
+    wrap_bytes(WINDOW.as_bytes(), "image/svg+xml", WHOLE)
 }
 
-fn wrap_bytes(bytes: &[u8], mime: &str) -> String {
-    let sq = squircle_d(128.0, 124.0, TILE_R);
-    let rim = squircle_d(128.0, 124.0, TILE_R - 0.75);
+fn wrap_bytes(bytes: &[u8], mime: &str, shape: Shape) -> Tiles {
     let href = format!("data:{mime};base64,{}", base64(bytes));
+    // A tile of its own goes a little over ours, so no gap shows at an edge.
+    let wide = if shape.is_tile { 2.0 * TILE_R + 4.0 } else { PICTURE };
+    let side = wide / (shape.right - shape.left).max(shape.bottom - shape.top).max(0.05);
+    let x = 128.0 - side * (shape.left + shape.right) / 2.0;
+    let y = 128.0 - side * (shape.top + shape.bottom) / 2.0;
+    // xMinYMin: a picture that is not square starts at its box's corner, as
+    // `shape` counts.
+    let picture = format!(
+        r#"<image href="{href}" x="{x:.1}" y="{y:.1}" width="{side:.1}" height="{side:.1}" preserveAspectRatio="{}"/>"#,
+        if shape == WHOLE { "xMidYMid meet" } else { "xMinYMin meet" }
+    );
+    Tiles {
+        light: tile(&picture, ["#FFFFFF", "#F7F8FA", "#E1E5EB"], 1.0, 0.16),
+        dark: tile(&picture, ["#2A2D34", "#15171B", "#060708"], 0.55, 0.22),
+    }
+}
+
+fn tile(picture: &str, [top, middle, foot]: [&str; 3], shine: f64, shade: f64) -> String {
+    let sq = squircle_d(128.0, 128.0, TILE_R);
+    let rim = squircle_d(128.0, 128.0, TILE_R - 1.5);
+    let shadow: String = [(8.0, 2.0), (6.0, 1.0), (4.0, 0.0), (2.0, 1.0)]
+        .into_iter()
+        .map(|(down, more)| {
+            format!(
+                r##"<path fill="#000" fill-opacity=".07" d="{}"/>"##,
+                squircle_d(128.0, 128.0 + down, TILE_R + more)
+            )
+        })
+        .collect();
     format!(
         r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
   <title>app icon</title>
   <defs>
-    <linearGradient id="il-paper" x1="0" y1="22" x2="0" y2="226" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#FBF7EF"/>
-      <stop offset="1" stop-color="#E9E0CF"/>
-    </linearGradient>
-    <filter id="il-drop" filterUnits="userSpaceOnUse" x="-20" y="-20" width="296" height="300">
-      <feGaussianBlur in="SourceAlpha" stdDeviation="7" result="b1"/>
-      <feOffset in="b1" dy="8" result="o1"/>
-      <feComponentTransfer in="o1" result="s1"><feFuncA type="linear" slope="0.42"/></feComponentTransfer>
-      <feGaussianBlur in="SourceAlpha" stdDeviation="1.6" result="b2"/>
-      <feOffset in="b2" dy="2" result="o2"/>
-      <feComponentTransfer in="o2" result="s2"><feFuncA type="linear" slope="0.35"/></feComponentTransfer>
-      <feMerge><feMergeNode in="s1"/><feMergeNode in="s2"/><feMergeNode in="SourceGraphic"/></feMerge>
-    </filter>
+    <linearGradient id="t" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{top}"/><stop offset=".55" stop-color="{middle}"/><stop offset="1" stop-color="{foot}"/></linearGradient>
+    <linearGradient id="e" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="{shine}"/><stop offset=".35" stop-color="#fff" stop-opacity=".08"/><stop offset="1" stop-color="#000" stop-opacity="{shade}"/></linearGradient>
     <clipPath id="iliada-tile"><path d="{sq}"/></clipPath>
   </defs>
-  <path fill="url(#il-paper)" filter="url(#il-drop)" d="{sq}"/>
-  <g clip-path="url(#iliada-tile)">
-    <image href="{href}" x="26" y="22" width="204" height="204" preserveAspectRatio="xMidYMid meet"/>
-  </g>
-  <path fill="none" stroke="#A5671F" stroke-opacity="0.35" stroke-width="1.5" d="{rim}"/>
+  {shadow}
+  <path fill="url(#t)" d="{sq}"/>
+  <g clip-path="url(#iliada-tile)">{picture}</g>
+  <path fill="none" stroke="url(#e)" stroke-width="3" d="{rim}"/>
 </svg>
 "##
     )
@@ -305,16 +359,14 @@ mod tests {
     use super::*;
     use std::fs;
 
-    /// A minimal 8-bit RGBA PNG, `w` by `h`, every pixel `px` except the
-    /// corners, which are `corner`.
-    pub(crate) fn rgba_png(w: u32, h: u32, px: [u8; 4], corner: [u8; 4]) -> Vec<u8> {
+    /// A minimal 8-bit RGBA PNG, `w` by `h`.
+    fn png(w: u32, h: u32, px: impl Fn(u32, u32) -> [u8; 4]) -> Vec<u8> {
         use std::io::Write;
         let mut raw = Vec::new();
         for y in 0..h {
             raw.push(0);
             for x in 0..w {
-                let edge = (x == 0 || x == w - 1) && (y == 0 || y == h - 1);
-                raw.extend_from_slice(if edge { &corner } else { &px });
+                raw.extend_from_slice(&px(x, y));
             }
         }
         let mut z = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
@@ -334,41 +386,63 @@ mod tests {
         out
     }
 
-    #[test]
-    fn square_pictures_get_the_tile_and_shaped_icons_do_not() {
-        let d = tempfile::tempdir().unwrap();
-        let write = |name: &str, bytes: &[u8]| {
-            let p = d.path().join(name);
-            fs::write(&p, bytes).unwrap();
-            p
-        };
-        let square = write("square.png", &rgba_png(16, 16, [200, 40, 40, 255], [200, 40, 40, 255]));
-        let wrapped = wrap_if_needed(&square).expect("an opaque square PNG gets the tile");
-        assert!(wrapped.contains(TILE_MARK), "clip path id is the skip marker");
-        assert!(wrapped.contains("data:image/png;base64,"), "original picture is embedded");
-        assert!(!wrapped.contains("#14254A"), "the fallback tile is not the old navy");
-
-        let round = write("round.png", &rgba_png(16, 16, [200, 40, 40, 255], [0, 0, 0, 0]));
-        assert!(wrap_if_needed(&round).is_none(), "transparent corners mean the icon has its own shape");
-
-        let backdrop = write("backdrop.svg", br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect width="48" height="48" fill="#06c"/><circle cx="24" cy="24" r="9"/></svg>"##);
-        assert!(wrap_if_needed(&backdrop).is_some(), "an SVG painted edge to edge gets the tile");
-
-        let rounded = write("rounded.svg", br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect width="48" height="48" rx="10" fill="#06c"/></svg>"##);
-        assert!(wrap_if_needed(&rounded).is_none(), "a rounded backdrop is already a shape");
-
-        let glyph = write(
-            "glyph.svg",
-            b"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><circle cx='8' cy='8' r='6'/></svg>",
-        );
-        assert!(wrap_if_needed(&glyph).is_none(), "a freestanding glyph is shown as it is");
-
-        let tiled = write("tiled.svg", format!("<svg><clipPath {TILE_MARK}></clipPath></svg>").as_bytes());
-        assert!(wrap_if_needed(&tiled).is_none(), "tiles are not wrapped again");
+    /// A picture `n` wide where `solid` says there is something to see.
+    fn drawn(n: u32, solid: impl Fn(f64, f64) -> bool) -> Vec<u8> {
+        let at = |i: u32| (f64::from(i) + 0.5) / f64::from(n);
+        png(n, n, |x, y| [200, 40, 40, if solid(at(x), at(y)) { 255 } else { 0 }])
     }
 
     #[test]
-    fn png_filters_are_undone_before_reading_corners() {
+    fn every_icon_gets_the_same_tile_white_and_black() {
+        let d = tempfile::tempdir().unwrap();
+        let of = |name: &str, bytes: &[u8]| {
+            let p = d.path().join(name);
+            fs::write(&p, bytes).unwrap();
+            tiles(&p)
+        };
+        let round = of("round.png", &drawn(64, |x, y| (x - 0.5).hypot(y - 0.5) < 0.5)).unwrap();
+        for t in [&round.light, &round.dark] {
+            assert!(t.contains(TILE_MARK) && t.contains("data:image/png;base64,"));
+            assert!(t.contains("width=\"170.0\""), "large on its tile, not a small circle");
+        }
+        assert!(round.light.contains("#FFFFFF") && !round.dark.contains("#FFFFFF"), "black in dark mode");
+        assert!(of("again.svg", round.light.as_bytes()).is_none(), "tiles are not put on tiles");
+        assert!(of("empty.svg", b"").is_none());
+        let glyph = of("glyph.svg", b"<svg viewBox='0 0 16 16'><circle cx='8' cy='8' r='6'/></svg>").unwrap();
+        assert!(glyph.light.contains("width=\"170.0\""));
+        // A square one, with sharp or round corners, is the tile.
+        for rx in ["0", "10"] {
+            let svg = format!(r#"<svg viewBox="0 0 48 48"><rect width="48" height="48" rx="{rx}"/></svg>"#);
+            assert!(of("square.svg", svg.as_bytes()).unwrap().light.contains("width=\"212.0\""), "{rx}");
+        }
+    }
+
+    #[test]
+    fn a_wide_margin_does_not_make_an_icon_small() {
+        // The same circle, with a quarter of the box empty on each side.
+        let s = png_shape(&drawn(64, |x, y| (x - 0.5).hypot(y - 0.5) < 0.25)).unwrap();
+        assert_eq!((s.left, s.right, s.is_tile), (0.25, 0.75, false));
+        let t = wrap_bytes(b"x", "image/png", s).light;
+        assert!(t.contains(r#"x="-42.0" y="-42.0" width="340.0""#), "{t}");
+    }
+
+    #[test]
+    fn a_tile_of_ones_own_is_told_from_other_shapes() {
+        let is_tile = |solid: fn(f64, f64) -> bool| png_shape(&drawn(80, solid)).unwrap().is_tile;
+        assert!(is_tile(|_, _| true));
+        // A rounded square with a margin.
+        assert!(is_tile(|x, y| {
+            let (x, y) = (((x - 0.5).abs() - 0.3).max(0.0), ((y - 0.5).abs() - 0.3).max(0.0));
+            x.hypot(y) < 0.1
+        }));
+        assert!(!is_tile(|x, y| (x - 0.5).hypot(y - 0.5) < 0.5), "a circle");
+        assert!(!is_tile(|x, y| (x - 0.5).abs() < y / 2.0), "a cone");
+        assert!(!is_tile(|_, y| (y - 0.5).abs() < 0.2), "a wide bar");
+        assert!(png_shape(&drawn(8, |_, _| false)).is_none(), "nothing to see");
+    }
+
+    #[test]
+    fn png_filters_are_undone_before_reading_the_picture() {
         // One row each of Sub, Up, Average and Paeth on a 2x4 RGBA image;
         // every pixel decodes to opaque.
         let row = |f: u8, px: [u8; 8]| [&[f][..], &px[..]].concat();
