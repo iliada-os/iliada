@@ -60,7 +60,7 @@ let
       done
     done
     {
-      printf '[Icon Theme]\nName=${name}\nComment=${comment}\nInherits=Cosmic,Pop,hicolor\nDirectories=%s\n' $folders
+      printf '[Icon Theme]\nName=${name}\nComment=%s\nInherits=Cosmic,Pop,hicolor\nDirectories=%s\n' ${pkgs.lib.escapeShellArg comment} $folders
       printf '\n[scalable/apps]\nSize=128\nMinSize=8\nMaxSize=512\nContext=Applications\nType=Scalable\n'
       for sz in 16 24 32 48 64 128 256 512; do
         printf '\n[%s/apps]\nSize=%s\nContext=Applications\nType=Fixed\n' ''${sz}x''${sz} $sz
