@@ -147,3 +147,15 @@ wait = true
 [intent.params.name]
 description = "Its name, or a part only it has"
 required = true
+
+[[intent]]
+name = "send_feedback"
+title = "Send feedback to the people who make Iliada"
+title_el = "Αποστολή σχολίων στους δημιουργούς της Ιλιάδας"
+description = "When the person wants to tell them that something in Iliada is broken or missing. Only this text and the version are sent, to a private list. Leave out names and anything personal."
+run = ["iliada", "feedback", "--", "{text}"]
+wait = true
+important = "send"
+[intent.params.text]
+description = "What is wrong or missing, in the person's own words and language"
+required = true

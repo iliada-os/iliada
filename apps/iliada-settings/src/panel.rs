@@ -19,6 +19,7 @@ use cosmic::widget::{self, settings};
 use futures_util::StreamExt;
 use iliada_bundle::policy::{self, AppFacts, Entry, Key, Policy, Rule, Value};
 use iliada_system::client;
+use iliada_system::feedback::{self, NotSent};
 use iliada_system::protocol::{
     AssistantMode, AssistantSettings, Backup, Event, Provider, Request, ServiceInfo, Status, model_name,
 };
@@ -361,6 +362,13 @@ pub enum Message {
     SaveEmail,
     RemoveEmail,
     SaveReport,
+    FeedbackWrite(widget::text_editor::Action),
+    FeedbackContact(String),
+    FeedbackErrors(bool),
+    FeedbackErrorsRead(String),
+    FeedbackSend,
+    FeedbackSent(Result<(), NotSent>),
+    FeedbackAgain,
     ReportSaved(Result<String, String>),
     OpenReport,
     /// Open Homer's voice file (made from the default the first time).
@@ -453,6 +461,7 @@ pub struct Panel {
     key_check: Option<KeyCheck>,
     /// The hardware report: None before one is asked for, Some(None) while it is made.
     report: Option<Option<Result<String, String>>>,
+    feedback: Feedback,
     email: EmailForm,
     account: Account,
     /// Homer keeps conversations (`~/.config/iliada/homer.toml`).
@@ -1809,7 +1818,96 @@ impl Panel {
         let help = settings::section()
             .title(fl!("help"))
             .add(settings::item::builder(fl!("hardware-report")).description(description).control(control));
-        settings::view_column(vec![section.into(), help.into()]).into()
+        settings::view_column(vec![section.into(), self.feedback_section(), help.into()]).into()
+    }
+
+    /// Settings → About: a few words to the people who make Iliada.
+    fn feedback_section(&self) -> Element<'_, Message> {
+        let f = &self.feedback;
+        let section = settings::section().title(fl!("feedback"));
+        if f.sent {
+            let again = widget::button::standard(fl!("feedback-again")).on_press(Message::FeedbackAgain);
+            return section
+                .add(
+                    settings::item::builder(fl!("feedback-sent")).description(fl!("feedback-sent-desc")).control(again),
+                )
+                .into();
+        }
+        let spacing = cosmic::theme::spacing();
+        let mut write = widget::TextEditor::new(&f.text)
+            .placeholder(fl!("feedback-placeholder"))
+            .padding(spacing.space_xs)
+            .height(Length::Fixed(120.0))
+            .style(|theme, status| {
+                use widget::text_editor::{Catalog, Status};
+                let own = theme.style(&<cosmic::Theme as Catalog>::default(), status);
+                let width = if matches!(status, Status::Focused { .. }) { 2.0 } else { 1.0 };
+                let radius = theme.cosmic().corner_radii.radius_s.into();
+                widget::text_editor::Style { border: Border { radius, width, ..own.border }, ..own }
+            });
+        if !f.sending {
+            write = write.on_action(Message::FeedbackWrite);
+        }
+        let intro = widget::column::with_capacity(2)
+            .push(widget::text::caption(fl!("feedback-desc")))
+            .push(write)
+            .spacing(spacing.space_xs)
+            .width(Length::Fill);
+        let contact = widget::text_input(fl!("feedback-contact-placeholder"), &f.contact)
+            .on_input(Message::FeedbackContact)
+            .width(Length::Fixed(240.0));
+        let mut section = section
+            .add(settings::item_row(vec![intro.into()]))
+            .add(
+                settings::item::builder(fl!("feedback-contact"))
+                    .description(fl!("feedback-contact-desc"))
+                    .control(contact),
+            )
+            .add(
+                settings::item::builder(fl!("feedback-errors"))
+                    .description(fl!("feedback-errors-desc"))
+                    .toggler(f.with_errors, Message::FeedbackErrors),
+            );
+        if f.with_errors {
+            // Exactly what goes along, before it does.
+            section = section.add(match f.errors.as_deref() {
+                None => info(fl!("looking-at-computer"), None),
+                Some("") => info(fl!("feedback-no-errors"), None),
+                Some(errors) => {
+                    let text = widget::text::monotext(errors).size(11.0).width(Length::Fill);
+                    let shown = widget::scrollable(text).height(Length::Fixed(160.0)).width(Length::Fill);
+                    settings::item_row(vec![shown.into()]).into()
+                }
+            });
+        }
+        let ready = !f.sending && !f.text.text().trim().is_empty() && !(f.with_errors && f.errors.is_none());
+        let send = widget::button::suggested(if f.sending { fl!("feedback-sending") } else { fl!("feedback-send") })
+            .on_press_maybe(ready.then_some(Message::FeedbackSend));
+        section.add(settings::item(f.failed.clone().unwrap_or_default(), send)).into()
+    }
+}
+
+/// What someone writes in Settings → About, Feedback.
+#[derive(Debug, Default)]
+struct Feedback {
+    text: widget::text_editor::Content<cosmic::Renderer>,
+    contact: String,
+    with_errors: bool,
+    /// The recent errors, once they were looked up.
+    errors: Option<String>,
+    sending: bool,
+    sent: bool,
+    /// Why it was not sent.
+    failed: Option<String>,
+}
+
+fn not_sent(why: &NotSent) -> String {
+    match why {
+        NotSent::Empty => fl!("feedback-empty"),
+        NotSent::TooLong => fl!("feedback-too-long"),
+        NotSent::TooMany => fl!("feedback-too-many"),
+        NotSent::NoConnection => fl!("feedback-no-connection"),
+        NotSent::Failed => fl!("feedback-failed"),
     }
 }
 
@@ -2098,6 +2196,7 @@ impl Panel {
             replacing_key: false,
             key_check: None,
             report: None,
+            feedback: Feedback::default(),
             email: EmailForm::load(),
             account: Account::default(),
             keep_history: iliada_assistant::history::history_enabled(),
@@ -2566,6 +2665,38 @@ impl Panel {
                 self.error = None;
                 self.notice = None;
             }
+            Message::FeedbackWrite(action) => {
+                self.feedback.text.perform(action);
+                self.feedback.failed = None;
+            }
+            Message::FeedbackContact(contact) => self.feedback.contact = contact,
+            Message::FeedbackErrors(on) => {
+                self.feedback.with_errors = on;
+                self.feedback.errors = None;
+                if on {
+                    return cosmic::task::future(async {
+                        Message::FeedbackErrorsRead(feedback::recent_errors().await)
+                    });
+                }
+            }
+            Message::FeedbackErrorsRead(errors) => self.feedback.errors = Some(errors),
+            Message::FeedbackSend => {
+                let f = &mut self.feedback;
+                (f.sending, f.failed) = (true, None);
+                let (text, contact) = (f.text.text(), f.contact.clone());
+                let errors = f.errors.clone().filter(|_| f.with_errors);
+                return cosmic::task::future(async move {
+                    Message::FeedbackSent(feedback::send(&text, Some(&contact), errors.as_deref()).await)
+                });
+            }
+            Message::FeedbackSent(Ok(())) => {
+                self.feedback = Feedback { sent: true, contact: self.feedback.contact.clone(), ..Default::default() };
+            }
+            // What they wrote stays, to try again.
+            Message::FeedbackSent(Err(why)) => {
+                (self.feedback.sending, self.feedback.failed) = (false, Some(not_sent(&why)));
+            }
+            Message::FeedbackAgain => self.feedback.sent = false,
             Message::SaveReport => {
                 self.report = Some(None);
                 return cosmic::task::future(async {

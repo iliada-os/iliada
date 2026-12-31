@@ -24,6 +24,10 @@
   one colour, such as orange, graphite or your accent colour. It can be for
   Iliada's apps only or for every app, and any app can keep its own colours.
   Homer does it too: "make my icons graphite", "κάνε τα εικονίδια μπλε".
+- Send feedback in Settings, About: a few words on what is broken or missing go
+  to the people who make Iliada. You can add the recent errors, which you see
+  first, without names, files or addresses. Homer can send it for you too, and
+  so can `iliada feedback`.
 - Dark mode is darker: windows, the bar and the dock are nearly black.
 - The menu with the people on the sign-in screen is whole in Greek.
 - Settings shows the language the computer is really in, also when it was not

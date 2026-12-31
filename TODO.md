@@ -65,11 +65,6 @@ they belong; keep each one short enough to act on.
     answers, a yes before anything that sends or deletes, the Stop key, the
     banner and the log. Off until the person turns it on in Settings, Homer.
 
-12. **Send feedback.** In Settings, About and through Homer ("this is
-    broken"): a short text, and if the person agrees, the recent error log
-    with names and paths taken out. A small service receives it (a
-    Cloudflare Worker next to the website) and files a private issue.
-
 13. **Error reports, if the person agrees.** Asked once in the Setup
     Assistant, off until then, changeable in Settings, Privacy. When an
     app or part of the system crashes, send what crashed, the version and

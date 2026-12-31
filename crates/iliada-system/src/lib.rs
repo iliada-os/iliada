@@ -13,6 +13,7 @@ pub mod apply;
 pub mod auth;
 pub mod backup;
 pub mod client;
+pub mod feedback;
 pub mod github;
 pub mod init;
 pub mod limits;

@@ -204,7 +204,7 @@ pub const PAGES: &[Page] = &[
     },
     Page {
         title: "About This Computer",
-        words: "about system version hardware memory disk storage space",
+        words: "about system version hardware memory disk storage space feedback bug problem report",
         icon: "help-about-symbolic",
         args: &["iliada", "about"],
     },
@@ -457,7 +457,10 @@ fn greek_page(title: &str) -> (&'static str, &'static str) {
         "Backup" => ("Αντίγραφα ασφαλείας", "αντίγραφα ασφαλείας επαναφορά github"),
         "Services" => ("Υπηρεσίες", "υπηρεσίες εκτυπωτής εκτύπωση σαρωτής ssh διακομιστής"),
         "Command-Line Tools" => ("Εργαλεία γραμμής εντολών", "εργαλεία τερματικό πακέτα"),
-        "About This Computer" => ("Σχετικά με αυτόν τον υπολογιστή", "σχετικά σύστημα έκδοση υλικό μνήμη δίσκος χώρος"),
+        "About This Computer" => (
+            "Σχετικά με αυτόν τον υπολογιστή",
+            "σχετικά σύστημα έκδοση υλικό μνήμη δίσκος χώρος σχόλια πρόβλημα σφάλμα αναφορά",
+        ),
         _ => ("", ""),
     }
 }
