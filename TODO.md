@@ -117,6 +117,9 @@ they belong; keep each one short enough to act on.
     `code .` and `cursor .` do not work there either: the shell has no such
     command, and the editor cannot start without its own libraries.
 
+19. **The terminal commands in Greek.** `iliada install`, `iliada permissions`
+    and the rest, with their help, are English only. The apps are not.
+
 ## To check
 
 - A file outside the folders an app may use opens in a second copy of the

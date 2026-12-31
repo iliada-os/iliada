@@ -11,6 +11,8 @@
 - The password box on the sign-in and lock screens says "Κωδικός" in Greek.
 - The clock keeps counting 24 hours on a Greek computer. It changed to "1:37
   μ.μ." the first time Settings opened, and the lock screen always said so.
+- Welcome shows the whole "Log out" button after another language is chosen,
+  and Search's hint fits its box in Greek.
 - When an app asks for a permission on a Greek computer, the question names it
   as Applications does, and messages say "Αγορά", "Όμηρος" and "μπάρα
   εφαρμογών" everywhere.

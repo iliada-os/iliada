@@ -1,4 +1,4 @@
-search-placeholder = Αναζήτηση εφαρμογών, αρχείων… ή ρωτήστε τον Όμηρο
+search-placeholder = Αναζητήστε, ή ρωτήστε τον Όμηρο
 homer-placeholder = Ρωτήστε τον Όμηρο…
 clipboard-placeholder = Αναζήτηση στο ιστορικό προχείρου
 hint-search-empty = Γράψτε για αναζήτηση

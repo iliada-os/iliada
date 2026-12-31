@@ -784,12 +784,17 @@ impl cosmic::Application for App {
                     );
                     if !session_has_language(&s.language) {
                         let name = iliada_settings::i18n::language_name(&s.language);
+                        // Below, not beside: the Greek sentence is as wide as
+                        // the page, and squeezed the button to a sliver.
                         content.push(
-                            widget::row::with_capacity(2)
-                                .push(widget::text::body(fl!("language-pending", language = name)))
+                            widget::column::with_capacity(2)
+                                .push(
+                                    widget::text::body(fl!("language-pending", language = name))
+                                        .align_x(Alignment::Center),
+                                )
                                 .push(widget::button::standard(fl!("log-out")).on_press(Message::LogOut))
-                                .spacing(spacing.space_s)
-                                .align_y(Alignment::Center)
+                                .spacing(spacing.space_xs)
+                                .align_x(Alignment::Center)
                                 .into(),
                         );
                     }
