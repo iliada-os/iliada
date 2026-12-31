@@ -117,9 +117,12 @@ they belong; keep each one short enough to act on.
 
 ## To check
 
-- When `cosmic-settings-daemon` is stopped, nothing starts it again until the
-  next sign-in, and the volume and brightness keys do nothing. See whether it
-  also stays away after a crash, and have the session bring it back.
+- When a program of the session (`cosmic-settings-daemon`, which handles the
+  volume and brightness keys) is closed on purpose, nothing starts it again
+  until the next sign-in. After a crash the session does start it again, but
+  waits twice as long each time and never counts from zero again (`launch-pad`:
+  `!ret.success()` and `ExponentialBackoff`). Restart it in both cases while
+  the session runs, and limit the wait.
 - A file outside the folders an app may use opens in a second copy of the
   app when one is open already (LibreOffice, Firefox). Hand it over through
   the document portal (`/run/user/<id>/doc/by-app/<app>`), so the open copy
