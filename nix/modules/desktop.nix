@@ -88,7 +88,7 @@ let
     preview iliada $w/calm-sea.png '#1B1B1BF2' '#D6A257' dock
     preview cosmic ${pkgs.cosmic-wallpapers}/share/backgrounds/cosmic/orion_nebula_nasa_heic0601a.jpg '#1B1B1BF2' '#63D0DF' dock
     preview classic $w/ribbons.png '#202020F2' '#4CA0E0' taskbar
-    preview mac $w/dunes.png '#121214F2' '#0A84FF' dock
+    preview mac $w/dunes.png '#121212F2' '#0A84FF' dock
   '';
   themeIds = "com.system76.CosmicTheme.Dark com.system76.CosmicTheme.Light com.system76.CosmicTheme.Dark.Builder com.system76.CosmicTheme.Light.Builder";
   # COSMIC's apps under plain names, in English and Greek (left out when a

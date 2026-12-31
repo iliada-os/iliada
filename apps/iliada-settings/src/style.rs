@@ -103,9 +103,9 @@ impl Style {
                 Style::Iliada => b.accent(rgb(0xD6A257)),
                 Style::Cosmic => return b,
                 Style::Classic => b.accent(rgb(0x4CA0E0)).bg_color(rgba(0x202020)),
-                Style::Mac => b.accent(rgb(0x0A84FF)).bg_color(rgba(0x121214)),
+                Style::Mac => b.accent(rgb(0x0A84FF)).bg_color(rgba(0x121212)),
             },
-            0x4A4A4E,
+            0x4A4A4A,
         )
     }
 
