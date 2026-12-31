@@ -182,6 +182,15 @@ mod tests {
                         panic!("{dir}/{lang}/{name:?}: {errors:?}");
                     }
                 }
+                // Iliada's own parts have Greek names.
+                for line in el.lines().filter(|l| !l.starts_with('#')) {
+                    let said = line.split_once(" = ").map_or(line, |(_, said)| said);
+                    let named = said
+                        .split(|c: char| !c.is_alphanumeric())
+                        .find(|w| ["agora", "Homer", "Dock", "Settings", "Privacy"].contains(w));
+                    let greek = said.chars().any(|c| ('α'..='ω').contains(&c));
+                    assert!(!greek || named.is_none(), "{dir}/el/{name:?} says {named:?}: {line}");
+                }
                 let (en_ids, el_ids) = (ids(&en), ids(&el));
                 let missing: Vec<_> = en_ids.difference(&el_ids).collect();
                 let extra: Vec<_> = el_ids.difference(&en_ids).collect();

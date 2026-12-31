@@ -966,7 +966,7 @@ pub fn answer(asked: &str, q: &Quick, result: &Value) -> String {
         t if crate::lookups::is_one(t) => crate::lookups::answer(el, q, result),
         "web_search" | "open_link" if !result["no_browser"].is_null() => say(
             "There is no browser yet. Pick one in agora, then ask me again.".into(),
-            "Δεν υπάρχει ακόμα πρόγραμμα περιήγησης. Διάλεξε ένα στην agora και ζήτησέ το μου ξανά.".into(),
+            "Δεν υπάρχει ακόμα πρόγραμμα περιήγησης. Διάλεξε ένα στην Αγορά και ζήτησέ το μου ξανά.".into(),
         ),
         "web_search" => {
             let x = text(&q.input["query"]);

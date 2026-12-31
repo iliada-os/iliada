@@ -123,6 +123,13 @@ fn translate_purpose(english: &str) -> Option<String> {
     Some(fl!("purpose-folder", folder = name))
 }
 
+/// The app's name and its reason, as people see them elsewhere.
+fn shown(mut ask: Ask) -> Ask {
+    ask.app = iliada_types::lang::app_name(&ask.app).to_owned();
+    ask.purpose = purpose(&ask.purpose);
+    ask
+}
+
 /// The question, as a sentence.
 fn title(a: &Ask) -> String {
     fl!("prompt-title", app = a.app.as_str(), wants = wants(&a.wants))
@@ -162,7 +169,7 @@ fn main() {
         eprintln!("usage: iliada-prompt --app NAME (--wants TEXT [--purpose TEXT] | --notice TEXT) [--icon PATH]");
         std::process::exit(2);
     };
-    ask.purpose = purpose(&ask.purpose);
+    ask = shown(ask);
     if ask.notice == iliada_bundle::CLOSED_AT_ONCE {
         ask.notice = fl!("app-closed-at-once", app = ask.app.as_str());
     }
@@ -316,6 +323,16 @@ mod tests {
         let notice = |n: usize| Ask { app: "A".into(), notice: "x".repeat(n), ..Ask::default() };
         assert!(height(&notice(100)) < 230.0);
         assert!(height(&notice(400)) > 320.0);
+    }
+
+    #[test]
+    fn the_app_has_the_name_it_has_in_applications() {
+        let ask = |app: &str| Ask { app: app.into(), wants: "play sound".into(), ..Ask::default() };
+        iliada_types::lang::with(true, || {
+            assert_eq!(shown(ask("Archive Manager")).app, "Συμπιεσμένα αρχεία");
+            assert_eq!(shown(ask("Firefox")).app, "Firefox");
+        });
+        iliada_types::lang::with(false, || assert_eq!(shown(ask("Archive Manager")).app, "Archive Manager"));
     }
 
     #[test]

@@ -125,4 +125,45 @@ mod tests {
         // Inside another choice, and back again.
         assert!(with(true, || !with(false, in_greek) && in_greek()));
     }
+
+    /// Every Rust file under `dir`.
+    fn sources(dir: &std::path::Path, found: &mut Vec<std::path::PathBuf>) {
+        for entry in std::fs::read_dir(dir).unwrap().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                sources(&path, found);
+            } else if path.extension().is_some_and(|e| e == "rs") {
+                found.push(path);
+            }
+        }
+    }
+
+    #[test]
+    fn greek_sentences_use_the_greek_names() {
+        let mut files = Vec::new();
+        for krate in std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/..")).unwrap().flatten() {
+            let src = krate.path().join("src");
+            if src.is_dir() {
+                sources(&src, &mut files);
+            }
+        }
+        let mut seen = 0;
+        for file in files {
+            let code = std::fs::read_to_string(&file).unwrap();
+            let code = code.split("#[cfg(test)]").next().unwrap();
+            for said in code.lines().flat_map(|l| l.split('"').skip(1).step_by(2)) {
+                // A sentence for people. What they may type is in small letters.
+                let greek = said.chars().any(|c| ('α'..='ω').contains(&c));
+                if !greek || !said.chars().any(char::is_uppercase) {
+                    continue;
+                }
+                seen += 1;
+                let named = said
+                    .split(|c: char| !c.is_alphanumeric() && c != '-')
+                    .find(|w| ["agora", "Homer", "Dock", "Settings", "Privacy"].contains(w));
+                assert!(named.is_none(), "{} says {named:?}: {said}", file.display());
+            }
+        }
+        assert!(seen > 200, "only {seen} found");
+    }
 }
