@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.23 (2026-12-31)
+
 - On a Greek computer, notifications, what apps may use, Homer's steps and
   questions, the administrator password window and most messages about
   installing, updating and backups are in Greek. They were in English.
@@ -48,6 +50,9 @@
   Friday at 13:00" work at once, also without an API key.
 - Reminders, Do Not Disturb and Homer's answers write the time as your clock
   does: "5:00 PM" where it counts 12 hours. They always said "17:00".
+- Now and then the service that finds printers on the network was stopped while
+  the computer started: printers did not show up until the next restart, and an
+  update said it had failed.
 
 ## 0.2.22 (2026-12-29)
 

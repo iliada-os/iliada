@@ -69,6 +69,12 @@ in
       enable = lib.mkDefault true;
       nssmdns4 = lib.mkDefault true;
     };
+    # resolvconf tells Avahi about new name servers with a signal that kills
+    # it while it is still starting. Avahi only needs them for wide-area
+    # discovery, which is off. A file that is never there: no signal.
+    networking.resolvconf.extraConfig = lib.mkIf config.services.avahi.enable ''
+      avahi_daemon_pidfile=/run/avahi-daemon/no-signal
+    '';
     # Background services from agora. They listen on this computer; the
     # firewall stays closed to them unless configured otherwise.
     services.nginx = lib.mkIf (installed "nginx") {
@@ -87,7 +93,15 @@ in
     services.redis.servers."".enable = lib.mkIf (installed "redis") true;
     virtualisation.docker.enable = lib.mkIf (installed "docker") true;
     # "manual": installed, but nothing starts it at boot (systemctl start does).
-    systemd.services = noBoot "services";
+    systemd.services = lib.mkMerge [
+      (noBoot "services")
+      # Avahi gives up its rights before it clears the file a killed one
+      # left, so it could not start again until the computer restarts.
+      (lib.mkIf config.services.avahi.enable {
+        avahi-daemon.serviceConfig.ExecStartPre =
+          "+${pkgs.coreutils}/bin/rm -f /run/avahi-daemon/pid";
+      })
+    ];
     systemd.sockets = noBoot "sockets";
   };
 }
