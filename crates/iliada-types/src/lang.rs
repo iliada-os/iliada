@@ -65,7 +65,13 @@ macro_rules! say {
 /// An Iliada app's name as people see it. Programs give their English name
 /// with a notification: it is also the key of the person's rules for it.
 pub fn app_name(name: &str) -> &str {
-    let el = match name {
+    if in_greek() { greek_name(name).unwrap_or(name) } else { name }
+}
+
+/// The Greek name of an app that is called by what it does. A name of its
+/// own (Firefox) stays as it is.
+pub fn greek_name(name: &str) -> Option<&'static str> {
+    Some(match name {
         "Calendar" => "Ημερολόγιο",
         "Contacts" => "Επαφές",
         "Settings" => "Ρυθμίσεις",
@@ -79,9 +85,19 @@ pub fn app_name(name: &str) -> &str {
         "Terminal" => "Τερματικό",
         "Text Editor" => "Επεξεργασία κειμένου",
         "Screenshot" => "Στιγμιότυπο οθόνης",
-        _ => return name,
-    };
-    either(name, el)
+        // From agora.
+        "Archive Manager" => "Συμπιεσμένα αρχεία",
+        "Calculator" => "Αριθμομηχανή",
+        "Chess" => "Σκάκι",
+        "Clocks" => "Ρολόγια",
+        "Document Viewer" => "Προβολή εγγράφων",
+        "Image Viewer" => "Προβολή εικόνων",
+        "Mahjongg" => "Ματζόνγκ",
+        "Mines" => "Νάρκες",
+        "Solitaire" => "Πασιέντζα",
+        "Sudoku" => "Σουντόκου",
+        _ => return None,
+    })
 }
 
 #[cfg(test)]

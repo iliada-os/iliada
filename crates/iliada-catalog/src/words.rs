@@ -18,7 +18,14 @@ const EVERYDAY: &[(&str, &str)] = &[
     ("org.debian.gimp", "photoshop photo editor paint pictures φωτογραφιες εικονες ζωγραφικη"),
     ("org.debian.inkscape", "illustrator svg logo design draw σχεδιο"),
     ("org.debian.loupe", "photos images gallery φωτογραφιες εικονες"),
-    ("org.debian.vlc-bin", "movies films player songs dvd βιντεο μουσικη ταινιες"),
+    ("org.debian.shotcut", "video movie editor montage μονταζ ταινια"),
+    ("org.debian.handbrake", "video convert mp4 mkv"),
+    ("org.debian.rhythmbox", "music songs mp3 player τραγουδια"),
+    ("org.debian.gnome-chess", "chess game παιχνιδι"),
+    ("org.debian.aisleriot", "solitaire cards klondike game χαρτια παιχνιδι"),
+    ("org.debian.gnome-mahjongg", "mahjong tiles game παιχνιδι"),
+    ("org.debian.gnome-2048", "puzzle tiles game παιχνιδι"),
+    ("org.debian.vlc-bin", "video movies films player songs dvd βιντεο μουσικη ταινιες"),
     ("org.debian.audacity", "sound recorder microphone podcast music ηχος ηχογραφηση μουσικη"),
     ("org.debian.file-roller", "unzip rar 7z tar compress συμπιεση"),
     ("org.debian.gnome-clocks", "alarm timer stopwatch ξυπνητηρι χρονομετρο ρολοι"),
@@ -36,9 +43,43 @@ const PLAIN: &[(&str, &str)] = &[
     ("org.debian.inkscape", "Draw logos and illustrations"),
 ];
 
-/// The line under an app's name in agora and in Search.
-pub fn summary(id: &str, own: String) -> String {
-    PLAIN.iter().find(|(app, _)| *app == id).map_or(own, |(_, plain)| (*plain).into())
+/// The same line in Greek, for every app of the catalog.
+const GREEK: &[(&str, &str)] = &[
+    ("com.bitwarden.bitwarden", "Κρατήστε τους κωδικούς σας ασφαλείς"),
+    ("org.debian.aisleriot", "Παίξτε πασιέντζες"),
+    ("org.debian.audacity", "Ηχογράφηση και επεξεργασία ήχου"),
+    ("org.debian.chromium", "Περιήγηση στον ιστό"),
+    ("org.debian.evince", "Ανάγνωση PDF και εγγράφων"),
+    ("org.debian.file-roller", "Άνοιγμα και δημιουργία αρχείων zip"),
+    ("org.debian.firefox-esr", "Περιήγηση στον ιστό"),
+    ("org.debian.gimp", "Επεξεργασία φωτογραφιών και εικόνων"),
+    ("org.debian.gnome-2048", "Σύρετε τα πλακίδια ως το 2048"),
+    ("org.debian.gnome-calculator", "Κάντε υπολογισμούς"),
+    ("org.debian.gnome-chess", "Παίξτε σκάκι με τον υπολογιστή"),
+    ("org.debian.gnome-clocks", "Παγκόσμια ώρα, ξυπνητήρια και χρονόμετρο"),
+    ("org.debian.gnome-mahjongg", "Ταιριάξτε τα πλακίδια"),
+    ("org.debian.gnome-mines", "Καθαρίστε το ναρκοπέδιο"),
+    ("org.debian.gnome-sudoku", "Γεμίστε το πλέγμα με αριθμούς"),
+    ("org.debian.handbrake", "Μετατροπή βίντεο σε άλλες μορφές"),
+    ("org.debian.inkscape", "Σχεδίαση λογοτύπων και εικονογραφήσεων"),
+    ("org.debian.libreoffice-calc", "Δημιουργία υπολογιστικών φύλλων"),
+    ("org.debian.libreoffice-impress", "Δημιουργία παρουσιάσεων"),
+    ("org.debian.libreoffice-math", "Σύνταξη τύπων και εξισώσεων"),
+    ("org.debian.libreoffice-writer", "Σύνταξη εγγράφων"),
+    ("org.debian.loupe", "Προβολή εικόνων"),
+    ("org.debian.okular", "Ανάγνωση εγγράφων και σημειώσεις σε αυτά"),
+    ("org.debian.rhythmbox", "Αναπαραγωγή και οργάνωση της μουσικής σας"),
+    ("org.debian.shotcut", "Επεξεργασία βίντεο"),
+    ("org.debian.thunderbird", "Email, ημερολόγιο και επαφές"),
+    ("org.debian.transmission-gtk", "Λήψη torrent"),
+    ("org.debian.vlc-bin", "Αναπαραγωγή βίντεο και μουσικής"),
+];
+
+/// The line under an app's name in agora and in Search. An app newer than
+/// this list keeps its own words.
+pub fn summary(id: &str, own: String, in_greek: bool) -> String {
+    let of = |lines: &[(&str, &str)]| lines.iter().find(|(app, _)| *app == id).map(|(_, line)| (*line).to_owned());
+    in_greek.then(|| of(GREEK)).flatten().or_else(|| of(PLAIN)).unwrap_or(own)
 }
 
 /// Small letters, no Greek accents.
@@ -79,8 +120,18 @@ mod tests {
     #[test]
     fn every_app_says_plainly_what_it_is_for() {
         let own = "Spreadsheet program of the LibreOffice productivity suite";
-        assert_eq!(summary("org.debian.libreoffice-calc", own.into()), "Make spreadsheets");
-        assert_eq!(summary("org.debian.gimp", "Edit photos".into()), "Edit photos");
+        assert_eq!(summary("org.debian.libreoffice-calc", own.into(), false), "Make spreadsheets");
+        assert_eq!(summary("org.debian.gimp", "Edit photos".into(), false), "Edit photos");
+    }
+
+    #[test]
+    fn on_a_greek_computer_every_app_says_it_in_greek() {
+        for (id, _) in EVERYDAY.iter().chain(PLAIN).filter(|(id, _)| *id != "google-chrome") {
+            let line = summary(id, "English".into(), true);
+            assert!(line.chars().any(|c| ('α'..='ω').contains(&c)), "{id}: {line}");
+        }
+        // One that came after this version.
+        assert_eq!(summary("org.debian.new", "Draw maps".into(), true), "Draw maps");
     }
 
     #[test]

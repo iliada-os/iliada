@@ -543,11 +543,14 @@ fn page(text: &str) -> Option<Quick> {
     quick("open", json!({ "what": page }))
 }
 
-/// "sound settings", "show me the battery settings", "ρυθμίσεις ήχου".
+/// "sound settings", "show me the battery settings", "settings for sound",
+/// "ρυθμίσεις ήχου", "άνοιξε τις ρυθμίσεις για τον ήχο".
 fn settings_page(text: &str) -> Option<&str> {
     let text = first(text, &["show me", "show", "δείξε μου", "δείξε"]).unwrap_or(text);
     let text = first(text, &["the", "τις"]).unwrap_or(text);
-    let page = before(text, "settings").or_else(|| after(text, "ρυθμίσεις"))?;
+    let page = before(text, "settings")
+        .or_else(|| first(text, &["settings for", "settings of", "ρυθμίσεις για", "ρυθμίσεις"]))?;
+    let page = first(page, &["the", "τον", "την", "τη", "το", "τις", "τα", "του", "της", "των"]).unwrap_or(page);
     // "change my settings", "what settings": something else is meant.
     let other =
         ["change", "reset", "restore", "my", "all", "what", "which", "your", "these", "those", "delete", "find"];
@@ -1041,6 +1044,9 @@ mod tests {
             ("sound settings", "sound settings"),
             ("Show me the battery settings please", "battery settings"),
             ("ρυθμίσεις ήχου", "ρυθμίσεις ήχου"),
+            ("settings for sound", "settings for sound"),
+            ("show me the settings for the battery", "settings for the battery"),
+            ("ρυθμίσεις για τον ήχο", "ρυθμίσεις για τον ήχο"),
         ] {
             let q = parse(said).unwrap();
             assert_eq!((q.tool, q.input), ("open", json!({ "what": page })), "{said}");

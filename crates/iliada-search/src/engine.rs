@@ -470,9 +470,11 @@ impl Engine {
                 if installed.contains(&o.name.to_lowercase()) {
                     continue;
                 }
-                let w = word_start(&o.name, &lower);
+                let shown = iliada_types::lang::app_name(&o.name);
+                let (w, name) =
+                    [o.name.as_str(), shown].map(|n| (word_start(n, &lower), n)).into_iter().max().unwrap_or_default();
                 if w >= 250
-                    && let Some(s) = fz.score(&o.name)
+                    && let Some(s) = fz.score(name)
                 {
                     hits.push(o.hit().score(700 + s + w / 2));
                 } else if iliada_catalog::words::called(&o.id, q) {
@@ -847,6 +849,22 @@ mod tests {
     #[test]
     fn everyday_words_find_apps_in_agora() {
         assert!(titles(&engine(), "browser", false).contains(&"Firefox".to_owned()));
+    }
+
+    #[test]
+    fn an_app_in_agora_is_found_and_shown_by_its_greek_name() {
+        let e = engine();
+        let chess = |name: &str| Offer {
+            name: name.into(),
+            id: "org.x".into(),
+            summary: String::new(),
+            category: String::new(),
+        };
+        e.offers.write().unwrap().push(chess("Chess"));
+        let greek = |typed: &str| iliada_types::lang::with(true, || titles(&e, typed, false));
+        assert!(greek("σκακι").contains(&"Σκάκι".to_owned()));
+        assert!(greek("chess").contains(&"Σκάκι".to_owned()), "by its English name too");
+        assert!(titles(&e, "chess", false).contains(&"Chess".to_owned()));
     }
 
     #[test]

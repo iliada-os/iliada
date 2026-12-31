@@ -107,7 +107,11 @@ pub fn desktop_entry(b: &Bundle, iliada_run: &Path, icon: Option<&Path>) -> Stri
     if let Some(p) = icon.filter(|p| p.is_file()) {
         out += &format!("Icon={}\n", value(&p.display().to_string()));
     }
-    let up = upstream_entry(b);
+    let mut up = upstream_entry(b);
+    // As in agora: its English name is ours too ("Archive Manager").
+    if let Some(name) = iliada_types::lang::greek_name(&b.info.name) {
+        up.name_el = Some(name.into());
+    }
     for (key, v) in [
         ("Name[el]", &up.name_el),
         ("Comment", &up.comment),
@@ -272,6 +276,22 @@ mod tests {
         };
         Bundle::write_manifests(&l, &info, &Permissions::default(), None).unwrap();
         l.root().to_owned()
+    }
+
+    #[test]
+    fn an_app_has_the_greek_name_agora_shows() {
+        let d = tempfile::tempdir().unwrap();
+        let of = |name: &str, id: &str| {
+            let b = Bundle::open(&make(d.path(), name, id, true)).unwrap();
+            desktop_entry(&b, Path::new("/bin/iliada-run"), None)
+        };
+        // Its maker's own Greek name is another one ("Αριθμομηχανή" here).
+        let text = of("Archive Manager", "org.debian.file-roller");
+        assert!(text.contains("Name=Archive Manager\nExec"), "{text}");
+        assert!(text.contains("Name[el]=Συμπιεσμένα αρχεία\n"), "{text}");
+        assert_eq!(text.matches("Name[el]=").count() - text.matches("GenericName[el]=").count(), 1, "{text}");
+        // One agora has no Greek name for keeps its maker's.
+        assert!(of("Sums", "org.x.sums").contains("Name[el]=Αριθμομηχανή\n"));
     }
 
     #[test]

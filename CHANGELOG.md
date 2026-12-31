@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- On a Greek computer, agora and Search say in Greek what each app is for, and
+  apps such as Calculator, Chess and Clocks have the same Greek names there as
+  in Applications. "File Roller" is now "Συμπιεσμένα αρχεία".
+- Homer opens the right page for "settings for sound", "ρυθμίσεις ήχου" and
+  "ρυθμίσεις μπαταρίας".
+
 ## 0.2.23 (2026-12-31)
 
 - On a Greek computer, notifications, what apps may use, Homer's steps and

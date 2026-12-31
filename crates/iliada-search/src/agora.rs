@@ -30,7 +30,7 @@ impl Offer {
         let install = crate::text("Install from agora", "Εγκατάσταση από την Αγορά");
         let mut hit = Hit::new(
             Kind::Agora,
-            self.name.clone(),
+            iliada_types::lang::app_name(&self.name).to_owned(),
             Action::Run(vec!["iliada-search".into(), "install".into(), self.id.clone(), self.name.clone()]),
         )
         .subtitle(format!("{summary} · {install}"));

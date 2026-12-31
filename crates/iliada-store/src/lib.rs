@@ -134,7 +134,8 @@ impl Store {
     pub async fn catalog(&self) -> Result<Catalog> {
         let mut catalog = self.full_catalog().await?.for_arch(std::env::consts::ARCH);
         for app in &mut catalog.apps {
-            app.summary = iliada_catalog::words::summary(&app.id, std::mem::take(&mut app.summary));
+            let own = std::mem::take(&mut app.summary);
+            app.summary = iliada_catalog::words::summary(&app.id, own, iliada_types::lang::in_greek());
         }
         Ok(catalog)
     }

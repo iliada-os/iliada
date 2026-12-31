@@ -856,21 +856,35 @@ pub(crate) fn start(argv: &[String]) -> Result<()> {
     Ok(())
 }
 
+/// The page in "bluetooth settings", "settings for the sound" and
+/// "ρυθμίσεις για τον ήχο", in plain letters.
+fn page_asked_for(name: &str) -> Option<String> {
+    let wanted = plain(name).replace('-', "");
+    let said = ["settings".to_owned(), plain("ρυθμίσεις")];
+    let page = said
+        .iter()
+        .find_map(|w| wanted.trim().strip_suffix(w.as_str()).or_else(|| wanted.trim().strip_prefix(w.as_str())))?;
+    let small = ["for", "of", "the", "για", "τον", "την", "τη", "το", "τις", "τα", "του", "της", "των"].map(plain);
+    let page: Vec<&str> = page.split_whitespace().skip_while(|w| small.iter().any(|s| s == w)).collect();
+    (!page.is_empty()).then(|| page.join(" "))
+}
+
+/// The start of a page's longest word, which its other forms share:
+/// "ήχου" is said of the page Ήχος, and Search looks for what was typed.
+fn beginning(page: &str) -> Option<String> {
+    let word = page.split_whitespace().max_by_key(|w| w.chars().count())?;
+    let long = word.chars().count();
+    (long >= 4).then(|| word.chars().take(long - 2).collect())
+}
+
 /// The app or Settings page among Search's results that is called exactly
 /// `name` ("bluetooth settings" is the page Bluetooth), apps first.
 fn called<'a>(hits: &'a Value, name: &str, kinds: &[&str]) -> Option<&'a Value> {
     // "wifi" is Wi-Fi.
     let plain = |t: &str| plain(t).replace('-', "");
     let wanted = plain(name.trim());
-    let page = ["settings".to_owned(), plain("ρυθμίσεις")].iter().find_map(|w| {
-        wanted
-            .strip_suffix(w.as_str())
-            .or_else(|| wanted.strip_prefix(w.as_str()))
-            .map(str::trim)
-            // "settings for sound"
-            .map(|p| ["for ", "of ", &plain("για ")].iter().find_map(|f| p.strip_prefix(*f)).unwrap_or(p))
-            .filter(|p| !p.is_empty())
-    });
+    let page = page_asked_for(name);
+    let page = page.as_deref();
     let hits = hits.as_array()?;
     // "open Files" on a Greek computer, where it is called Αρχεία.
     let also = |h: &Value, title: &str| {
@@ -971,11 +985,12 @@ async fn open_by_name(name: &str) -> Result<Value> {
     let mut hits = search_hits(name).await?;
     if called(&hits, name, &OPENS).is_none() {
         // "bluetooth settings": Search knows the page as Bluetooth.
-        let page = plain(name).replace("settings", "").replace(&plain("ρυθμίσεις"), "");
-        let page = page.trim();
-        let page = ["for ", "of ", &plain("για ")].iter().find_map(|f| page.strip_prefix(*f)).unwrap_or(page);
-        if !page.is_empty() {
-            hits = search_hits(page).await?;
+        let page = page_asked_for(name);
+        for look_for in [page.clone(), page.as_deref().and_then(beginning)].into_iter().flatten() {
+            hits = search_hits(&look_for).await?;
+            if called(&hits, name, &OPENS).is_some() {
+                break;
+            }
         }
     }
     if called(&hits, name, &OPENS).is_none() {
@@ -993,8 +1008,12 @@ async fn open_by_name(name: &str) -> Result<Value> {
             return Ok(json!({ "opened": shown.unwrap_or_default() }));
         }
     }
-    let hit = called(&hits, name, &OPENS)
-        .with_context(|| format!("there is no app, Settings page, folder or file called {name:?}"))?;
+    let hit = called(&hits, name, &OPENS).with_context(|| {
+        say!(
+            "there is no app, Settings page, folder or file called \"{name}\"",
+            "δεν υπάρχει εφαρμογή, σελίδα στις Ρυθμίσεις, φάκελος ή αρχείο με το όνομα «{name}»"
+        )
+    })?;
     let title = s(hit, "title").to_owned();
     // As on a Mac: an app that is open comes to the front.
     if s(hit, "kind") == "App"
@@ -2007,8 +2026,34 @@ mod tests {
         ] {
             assert_eq!(called(&pages, said, &both).map(|h| s(h, "title")), Some(page), "{said}");
         }
+        for (said, page) in [("settings for the sound", "Sound"), ("ρυθμίσεις για τον ήχο", "Sound")]
+        {
+            assert_eq!(called(&pages, said, &both).map(|h| s(h, "title")), Some(page), "{said}");
+        }
         assert!(called(&pages, "battery", &both).is_none(), "without the word it may be anything");
         assert!(called(&pages, "printer settings", &both).is_none());
+    }
+
+    /// Search answers to the start of a word: what it is asked must be the
+    /// start of the page's own name, whatever the ending that was said.
+    #[test]
+    fn search_is_asked_for_what_the_forms_of_a_word_share() {
+        for (said, title) in [
+            ("ρυθμίσεις ήχου", "Ήχος"),
+            ("ρυθμίσεις μπαταρίας", "Ενέργεια και μπαταρία"),
+            ("ρυθμίσεις οθόνης", "Οθόνες"),
+            ("ρυθμίσεις ειδοποιήσεων", "Ειδοποιήσεις"),
+            ("ρυθμίσεις για τις ενημερώσεις", "Ενημερώσεις"),
+            ("notification settings", "Notifications"),
+        ] {
+            let start = page_asked_for(said).as_deref().and_then(beginning).unwrap();
+            assert!(plain(title).split_whitespace().any(|w| w.starts_with(&start)), "{said}: {start}");
+            let hits = json!([{ "kind": "Setting", "title": title }]);
+            assert!(called(&hits, said, &["Setting"]).is_some(), "{said}");
+        }
+        assert_eq!(page_asked_for("Firefox"), None);
+        assert_eq!(page_asked_for("settings"), None);
+        assert_eq!(beginning("usb"), None, "too short to cut");
     }
 
     #[test]

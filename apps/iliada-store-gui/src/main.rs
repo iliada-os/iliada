@@ -25,6 +25,7 @@ use iliada_store::translate::{self, DebianApp};
 use iliada_store::{Installed, Store, StoreConfig};
 use iliada_system::protocol::{Request, Status as SystemStatus};
 use iliada_system::software::{CATALOG as SOFTWARE, Item, Kind};
+use iliada_types::lang::app_name;
 use iliada_types::text::plain;
 
 /// Room on the right of a scrolled list, so its scrollbar covers no text.
@@ -232,7 +233,7 @@ impl App {
             meta.push_str(&fl!("uses-internet"));
         }
         let mut text = widget::column::with_capacity(6)
-            .push(widget::text::title4(app.name.as_str()))
+            .push(widget::text::title4(app_name(&app.name)))
             .push(widget::text::body(app.summary.as_str()))
             .push(widget::text::caption(meta));
         if let Some(line) = search_extension(app) {
@@ -483,7 +484,7 @@ impl App {
             None => icon_placeholder(),
         };
         let text = widget::column::with_capacity(2)
-            .push(widget::text::title4(app.name.as_str()))
+            .push(widget::text::title4(app_name(&app.name)))
             .push(widget::text::caption(fl!("version", version = app.version.as_str())))
             .spacing(spacing.space_xxxs)
             .width(Length::Fill);
@@ -567,7 +568,7 @@ impl App {
         let mut found = false;
         if let Some(Ok(catalog)) = &self.catalog {
             for app in catalog.apps.iter().filter(|a| {
-                [&a.name, &a.summary, &a.category].iter().any(|f| plain(f).contains(&needle))
+                [a.name.as_str(), app_name(&a.name), &a.summary, &a.category].iter().any(|f| plain(f).contains(&needle))
                     || words::called(&a.id, &needle)
             }) {
                 list = list.push(self.row(app));
@@ -1020,7 +1021,10 @@ impl cosmic::Application for App {
                         Page::System(_) => false,
                     })
                     .filter(|a| {
-                        needle.is_empty() || plain(&a.name).contains(&needle) || plain(&a.summary).contains(&needle)
+                        needle.is_empty()
+                            || plain(&a.name).contains(&needle)
+                            || plain(app_name(&a.name)).contains(&needle)
+                            || plain(&a.summary).contains(&needle)
                     })
                     .collect();
                 let discover = page == Page::Discover;
@@ -1049,7 +1053,11 @@ impl cosmic::Application for App {
                         .values()
                         .filter(|i| !catalog.apps.iter().any(|a| a.id == i.id))
                         .filter(|i| !translate::makers().any(|m| m.name == i.name))
-                        .filter(|i| needle.is_empty() || plain(&i.name).contains(&needle))
+                        .filter(|i| {
+                            needle.is_empty()
+                                || plain(&i.name).contains(&needle)
+                                || plain(app_name(&i.name)).contains(&needle)
+                        })
                         .collect(),
                     _ => Vec::new(),
                 };
@@ -1060,7 +1068,7 @@ impl cosmic::Application for App {
                     let mut list =
                         widget::column::with_capacity(apps.len() + others.len() + 3).spacing(spacing.space_s);
                     if let Some(name) = trashed {
-                        list = list.push(widget::text::body(fl!("moved-to-trash", name = name.as_str())));
+                        list = list.push(widget::text::body(fl!("moved-to-trash", name = app_name(name))));
                     }
                     if apps.iter().any(|a| a.permissions.is_none()) {
                         list = list.push(widget::text::caption(fl!("apps-ask-first")));
