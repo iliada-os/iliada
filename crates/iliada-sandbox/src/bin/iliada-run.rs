@@ -20,8 +20,9 @@ use iliada_bundle::{Bundle, IsolationTier};
 use iliada_sandbox::appdir::Folder;
 use iliada_sandbox::cloud_hypervisor::CloudHypervisorBackend;
 use iliada_sandbox::together::{self, Together};
+use iliada_sandbox::tools;
 use iliada_sandbox::{Grants, HostIsolationConfig, NetworkPolicy, SandboxSpec, Shared, SoundSockets, backend_for};
-use iliada_types::KnownDir;
+use iliada_types::{Capability, KnownDir};
 
 const APPLICATIONS: &str = "/Applications";
 
@@ -114,7 +115,9 @@ fn wants(key: Key) -> String {
         Key::Folder(d) => format!("access your {} folder", d.name()),
         Key::Network => "use the internet".into(),
         Key::Sound => "play sound".into(),
-        other => format!("use your {}", other.label().to_lowercase()),
+        // The same words as the capability, which the prompt translates.
+        Key::Developer => Capability::Developer.to_string(),
+        other => iliada_types::lang::with(false, || format!("use your {}", other.label().to_lowercase())),
     }
 }
 
@@ -179,6 +182,28 @@ fn tier_for(bundle: &Bundle, host: &HostIsolationConfig) -> IsolationTier {
     }
 }
 
+/// Whether an app that ended never really opened. Not if it was told to end
+/// (128 and the signal).
+fn failed_at_once(code: Option<i32>, after: std::time::Duration) -> bool {
+    after < std::time::Duration::from_secs(10) && code.is_some_and(|c| ![0, 128 + 2, 128 + 9, 128 + 15].contains(&c))
+}
+
+/// From the dock or agora there is no terminal: without a window, a click
+/// on the app does nothing at all.
+fn say_it_closed(bundle: &Bundle) {
+    use std::io::IsTerminal;
+    // A command-line tool that fails tells the program that started it.
+    if !bundle.has_windows() || wayland_socket().is_none() || std::io::stderr().is_terminal() {
+        return;
+    }
+    let mut cmd = std::process::Command::new("iliada-prompt");
+    cmd.args(["--app", &bundle.info.name, "--notice", iliada_bundle::CLOSED_AT_ONCE]);
+    if let Some(icon) = &bundle.info.icon {
+        cmd.arg("--icon").arg(bundle.layout.contents().join(icon));
+    }
+    let _ = cmd.spawn();
+}
+
 /// Tell the person, in a window, that their permissions file has a mistake.
 fn notice(bundle: &Bundle, problems: &[policy::Problem]) {
     let first = problems.first().map(ToString::to_string).unwrap_or_default();
@@ -186,8 +211,9 @@ fn notice(bundle: &Bundle, problems: &[policy::Problem]) {
     if wayland_socket().is_none() {
         return;
     }
-    let text = format!(
+    let text = iliada_types::say!(
         "Your permissions file has a mistake, so {} opens without your folders, camera, microphone, sound or internet until it is fixed. {first} Settings > Privacy can reset it.",
+        "Το αρχείο αδειών σας έχει λάθος, οπότε η εφαρμογή {} ανοίγει χωρίς φακέλους, κάμερα, μικρόφωνο, ήχο ή διαδίκτυο μέχρι να διορθωθεί. {first} Μπορείτε να το επαναφέρετε από τις Ρυθμίσεις > Απόρρητο.",
         bundle.info.name
     );
     let mut cmd = std::process::Command::new("iliada-prompt");
@@ -254,6 +280,27 @@ fn grants(bundle: &Bundle, tier: IsolationTier) -> (Grants, NetworkPolicy) {
         let _ = std::fs::create_dir_all(&dir);
         list.push((dir, d.name().to_owned()));
     }
+    if report.get(Key::Developer).value == Value::Allow
+        && let Some(home) = &home
+    {
+        let projects = home.join("Projects");
+        let _ = std::fs::create_dir_all(&projects);
+        g.folders.push((projects, "Projects".into()));
+        let id = bundle.info.id.as_str();
+        if let Err(e) = data_dir(id).and_then(|data| Ok(tools::start_in_projects(&data, id)?)) {
+            eprintln!("iliada-run: {id} does not start in Projects: {e:#}");
+        }
+        if tier == IsolationTier::Namespace {
+            let made = data_dir(bundle.info.id.as_str()).and_then(|data| {
+                let base = iliada_sandbox::appdir::host_files(&data);
+                Ok(tools::prepare(&base, &tools::program_folders(home))?)
+            });
+            match made {
+                Ok(folder) => g.tools = Some(folder),
+                Err(e) => eprintln!("iliada-run: {} runs without git and other tools: {e:#}", bundle.info.id),
+            }
+        }
+    }
     g.camera = report.get(Key::Camera).value == Value::Allow;
     // Playing and recording go through the same sound server.
     if report.get(Key::Sound).value == Value::Allow || report.get(Key::Microphone).value == Value::Allow {
@@ -316,6 +363,15 @@ async fn run_search_extension(host: &HostIsolationConfig, target: &str) -> Resul
 fn plain_path(arg: String) -> String {
     let Some(path) = arg.strip_prefix("file://") else { return arg };
     if Path::new(path).exists() { path.to_owned() } else { iliada_bundle::trash::percent_decode(path) }
+}
+
+/// VS Code and the editors made from it take a link of theirs (`vscode:`,
+/// from a sign-in page) only after a word that says so.
+fn say_it_is_a_link(args: &mut Vec<String>) {
+    let theirs = |a: &String| ["vscode:", "cursor:"].iter().any(|s| a.starts_with(s));
+    if let Some(at) = args.iter().position(theirs) {
+        args.insert(at, "--open-url".into());
+    }
 }
 
 /// The files opened, as the app sees them: those in a folder it may change
@@ -412,6 +468,7 @@ async fn main() -> Result<()> {
         None => wayland_socket(),
     };
     let mut args: Vec<String> = args.into_iter().map(plain_path).collect();
+    say_it_is_a_link(&mut args);
     spec.files = opened_files(&args);
     // With its window open, a second start hands the link or the document
     // over to it. (A micro-VM is one computer each.)
@@ -443,6 +500,18 @@ async fn main() -> Result<()> {
         spec.args.insert(0, "--force-renderer-accessibility".into());
     }
     spec.grants = granted;
+    // The links it opens go to the person's browser.
+    let links =
+        runtime_dir().filter(|_| network == NetworkPolicy::Nat && tier == IsolationTier::Namespace).and_then(|run| {
+            iliada_sandbox::links::start(&run, |link| {
+                // Its own thread, so none waits for the browser to close.
+                let link = link.to_owned();
+                std::thread::spawn(move || std::process::Command::new("xdg-open").arg(link).status());
+            })
+            .inspect_err(|e| eprintln!("iliada-run: links in this app will not open: {e}"))
+            .ok()
+        });
+    spec.grants.links = links.as_ref().map(|l| l.folder().to_owned());
     // Readable by screen readers and Homer, unless the person said no to
     // Homer using it (kept running until the app ends).
     let _a11y = match (&spec.display, std::env::var_os("XDG_RUNTIME_DIR")) {
@@ -479,12 +548,24 @@ async fn main() -> Result<()> {
     }
 
     let backend = backend_for(tier, &host);
-    let mut handle = backend.launch(&spec).await?;
-    let code = handle.wait().await?.unwrap_or(1);
+    let started = std::time::Instant::now();
+    let mut handle = match backend.launch(&spec).await {
+        Ok(h) => h,
+        Err(e) => {
+            say_it_closed(&bundle);
+            return Err(e);
+        }
+    };
+    let code = handle.wait().await?;
+    if failed_at_once(code, started.elapsed()) {
+        say_it_closed(&bundle);
+    }
+    let code = code.unwrap_or(1);
     // Closes the app's display socket (exit skips destructors).
     drop(secure);
     drop(_a11y);
     drop(copies);
+    drop(links);
     std::process::exit(code);
 }
 
@@ -506,6 +587,28 @@ mod tests {
         let looks = std::cell::Cell::new(0);
         let there = || looks.replace(looks.get() + 1) != 1;
         assert!(answer_while(&mut start("sleep 1"), there).is_some());
+    }
+
+    #[test]
+    fn an_app_that_never_opened_is_told_apart() {
+        let soon = std::time::Duration::from_secs(1);
+        assert!(failed_at_once(Some(1), soon));
+        assert!(failed_at_once(Some(139), soon), "it crashed");
+        assert!(!failed_at_once(Some(0), soon), "it handed over to its open window");
+        assert!(!failed_at_once(Some(143), soon), "it was told to end");
+        assert!(!failed_at_once(None, soon));
+        assert!(!failed_at_once(Some(1), std::time::Duration::from_secs(60)), "it was open for a while");
+    }
+
+    #[test]
+    fn a_sign_in_page_leads_back_to_the_editor() {
+        let mut link = vec!["vscode://vscode.github-authentication/did-authenticate?code=1".to_owned()];
+        say_it_is_a_link(&mut link);
+        assert_eq!(link[0], "--open-url");
+        assert_eq!(link.len(), 2);
+        let mut others = vec!["https://example.org".to_owned(), "/home/a/b.txt".to_owned()];
+        say_it_is_a_link(&mut others);
+        assert_eq!(others.len(), 2);
     }
 
     #[test]

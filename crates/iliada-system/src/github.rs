@@ -5,6 +5,7 @@
 use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
+use iliada_types::lang::either;
 use serde::Deserialize;
 use serde_json::json;
 
@@ -45,7 +46,7 @@ pub async fn device_code(client_id: &str) -> Result<DeviceCode> {
         .form(&[("client_id", client_id), ("scope", SCOPE)])
         .send()
         .await
-        .context("contacting GitHub")?;
+        .context(either("contacting GitHub", "επικοινωνία με το GitHub"))?;
     if !r.status().is_success() {
         bail!("GitHub refused the sign-in ({})", r.status());
     }
@@ -74,7 +75,7 @@ pub async fn wait_for_token(client_id: &str, code: &DeviceCode) -> Result<String
             ])
             .send()
             .await
-            .context("contacting GitHub")?
+            .context(either("contacting GitHub", "επικοινωνία με το GitHub"))?
             .json()
             .await?;
         if let Some(t) = a.access_token {
@@ -83,13 +84,15 @@ pub async fn wait_for_token(client_id: &str, code: &DeviceCode) -> Result<String
         match a.error.as_deref() {
             Some("authorization_pending") => {}
             Some("slow_down") => interval = a.interval.unwrap_or(interval + 5),
-            Some("access_denied") => bail!("the sign-in was cancelled on GitHub"),
+            Some("access_denied") => {
+                bail!(either("the sign-in was cancelled on GitHub", "η σύνδεση ακυρώθηκε στο GitHub"))
+            }
             Some("expired_token") => break,
             Some(other) => bail!("GitHub sign-in failed: {other}"),
-            None => bail!("GitHub sign-in failed"),
+            None => bail!(either("GitHub sign-in failed", "η σύνδεση στο GitHub απέτυχε")),
         }
     }
-    bail!("the sign-in code expired; try again")
+    bail!(either("the sign-in code expired; try again", "ο κωδικός σύνδεσης έληξε· δοκιμάστε ξανά"))
 }
 
 #[derive(Debug)]
@@ -112,9 +115,12 @@ impl GitHub {
         struct User {
             login: String,
         }
-        let r = self.get("/user").send().await.context("contacting GitHub")?;
+        let r = self.get("/user").send().await.context(either("contacting GitHub", "επικοινωνία με το GitHub"))?;
         if r.status() == reqwest::StatusCode::UNAUTHORIZED {
-            bail!("the GitHub sign-in is no longer valid; sign in again");
+            bail!(either(
+                "the GitHub sign-in is no longer valid; sign in again",
+                "η σύνδεση στο GitHub δεν ισχύει πια· συνδεθείτε ξανά"
+            ));
         }
         Ok(r.error_for_status()?.json::<User>().await?.login)
     }
@@ -134,7 +140,7 @@ impl GitHub {
                 .get(&format!("/user/repos?affiliation=owner&sort=pushed&per_page=100&page={page}"))
                 .send()
                 .await
-                .context("contacting GitHub")?
+                .context(either("contacting GitHub", "επικοινωνία με το GitHub"))?
                 .error_for_status()?
                 .json()
                 .await?;
@@ -156,7 +162,11 @@ impl GitHub {
     /// `owner/iliada_<name>`, created as a private repository if needed.
     pub async fn ensure_repo(&self, owner: &str, name: &str) -> Result<String> {
         let repo = format!("{PREFIX}{name}");
-        let r = self.get(&format!("/repos/{owner}/{repo}")).send().await.context("contacting GitHub")?;
+        let r = self
+            .get(&format!("/repos/{owner}/{repo}"))
+            .send()
+            .await
+            .context(either("contacting GitHub", "επικοινωνία με το GitHub"))?;
         if r.status().is_success() {
             #[derive(Deserialize)]
             struct Existing {
@@ -187,7 +197,7 @@ impl GitHub {
             }))
             .send()
             .await
-            .context("contacting GitHub")?;
+            .context(either("contacting GitHub", "επικοινωνία με το GitHub"))?;
         if !r.status().is_success() {
             let body = r.text().await.unwrap_or_default();
             bail!("GitHub could not create {repo}: {body}");

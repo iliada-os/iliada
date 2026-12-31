@@ -8,6 +8,9 @@ use std::ffi::OsString;
 use std::io::Read as _;
 use std::path::{Component, Path, PathBuf};
 
+use iliada_types::lang::either;
+use iliada_types::say;
+
 use crate::Bundle;
 
 /// The processor an ELF file is for, in Rust's naming
@@ -112,20 +115,25 @@ impl Bundle {
 /// "Kind of computer" names, for sentences ("this ARM computer").
 fn computer_kind(arch: &str) -> &'static str {
     match arch {
-        "x86_64" => "Intel or AMD",
+        "x86_64" => either("Intel or AMD", "Intel ή AMD"),
         "aarch64" => "ARM",
         "x86" => "32-bit Intel or AMD",
         "arm" => "32-bit ARM",
         "riscv64" => "RISC-V",
-        _ => "other",
+        _ => either("other", "άλλου τύπου"),
     }
 }
 
 fn wrong_processor_text(name: &str, built: &str, here: &str) -> String {
-    let example = if built == "aarch64" { " (such as Apple Silicon Macs)" } else { "" };
-    format!(
+    let example = match built {
+        "aarch64" => either(" (such as Apple Silicon Macs)", " (όπως τα Mac με Apple Silicon)"),
+        _ => "",
+    };
+    say!(
         "{name} is made for {} computers{example}, so it can't open on this {} computer. \
          Get {name} again from agora for the version made for this computer.",
+        "Η εφαρμογή {name} είναι φτιαγμένη για υπολογιστές {}{example}, οπότε δεν ανοίγει σε αυτόν τον υπολογιστή {}. \
+         Κατεβάστε την ξανά από την Αγορά, στην έκδοση για αυτόν τον υπολογιστή.",
         computer_kind(built),
         computer_kind(here),
     )

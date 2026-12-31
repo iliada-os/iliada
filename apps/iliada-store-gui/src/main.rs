@@ -30,7 +30,7 @@ use iliada_types::text::plain;
 /// Room on the right of a scrolled list, so its scrollbar covers no text.
 const SCROLLBAR_ROOM: u16 = 16;
 
-const CATEGORIES: [&str; 6] = ["Internet", "Office", "Graphics", "Media", "Utilities", "Games"];
+const CATEGORIES: [&str; 7] = ["Internet", "Office", "Graphics", "Media", "Development", "Utilities", "Games"];
 
 /// The search box, to put the person in it.
 static SEARCH_BOX: std::sync::LazyLock<widget::Id> = std::sync::LazyLock::new(widget::Id::unique);
@@ -64,6 +64,7 @@ fn category_icon(category: &str) -> &'static str {
         "Office" => "x-office-document-symbolic",
         "Graphics" => "applications-graphics-symbolic",
         "Media" => "applications-multimedia-symbolic",
+        "Development" => "applications-engineering-symbolic",
         "Games" => "applications-games-symbolic",
         _ => "applications-utilities-symbolic",
     }
@@ -186,6 +187,8 @@ struct App {
     system: Option<Result<SystemStatus, String>>,
     /// Desktop apps Debian has (search offers to build those not in agora).
     debian: Vec<DebianApp>,
+    /// Makers' apps being set up, also when it was not asked for here.
+    on_the_way: Vec<&'static str>,
     /// The app last moved to the Trash, said at the top of Installed.
     trashed: Option<String>,
 }
@@ -193,10 +196,11 @@ struct App {
 /// Says when something is added to, removed from or renamed in a folder
 /// (and once at the start). Quiet otherwise, so agora is not redrawn.
 fn watch(dir: &Path) -> impl Stream<Item = Message> + use<> {
-    let seen: Option<Option<SystemTime>> = None;
+    let seen: Option<[Option<SystemTime>; 2]> = None;
     futures_util::stream::unfold((dir.to_owned(), seen), |(dir, seen)| async move {
         loop {
-            let now = tokio::fs::metadata(&dir).await.and_then(|m| m.modified()).ok();
+            let changed = async |p: &Path| tokio::fs::metadata(p).await.and_then(|m| m.modified()).ok();
+            let now = [changed(&dir).await, changed(&translate::status_file()).await];
             if seen != Some(now) {
                 return Some((Message::LookAgain, (dir, Some(now))));
             }
@@ -309,24 +313,20 @@ async fn open_app(path: &std::path::Path) -> Result<(), String> {
     let mut child = tokio::process::Command::new("iliada-run").arg(path).spawn().map_err(|e| e.to_string())?;
     let start = std::time::Instant::now();
     loop {
-        let ended = child.try_wait().ok().flatten().map(|s| s.success());
-        if let Some(r) = opened(before, windows().await, ended, start.elapsed()) {
+        let ended = child.try_wait().ok().flatten().is_some();
+        if opened(before, windows().await, ended, start.elapsed()) {
             // Whenever it ends, it is not left behind as a dead process.
             tokio::spawn(async move { child.wait().await });
-            return r.map_err(|()| fl!("open-closed"));
+            return Ok(());
         }
         tokio::time::sleep(Duration::from_millis(250)).await;
     }
 }
 
-/// Whether an app that was started is open: `None` while it is on its way.
-fn opened(before: usize, now: usize, ended: Option<bool>, after: Duration) -> Option<Result<(), ()>> {
-    match ended {
-        _ if now > before => Some(Ok(())),
-        Some(true) => Some(Ok(())),
-        Some(false) => Some(Err(())),
-        None => (after >= OPENING).then_some(Ok(())),
-    }
+/// Whether an app that was started is open, or no longer on its way. If it
+/// could not start, `iliada-run` says so in a window of its own.
+fn opened(before: usize, now: usize, ended: bool, after: Duration) -> bool {
+    now > before || ended || after >= OPENING
 }
 
 fn load_system() -> Task<Message> {
@@ -391,17 +391,22 @@ impl App {
     fn maker_row<'a>(&'a self, m: &'static translate::FromMaker) -> Element<'a, Message> {
         let spacing = cosmic::theme::spacing();
         let installed = self.installed.values().find(|i| i.name == m.name);
-        // Its own icon once it is on this computer; until then, Chrome's.
+        // Its own icon once it is on this computer; until then, Iliada's copy.
         let icon: Element<_> = match installed.and_then(|i| bundle_icon(&i.path)) {
             Some(path) => widget::icon::icon(widget::icon::from_path(path)).size(56).into(),
-            None => widget::icon::from_name("google-chrome").size(56).icon().into(),
+            None => widget::icon::from_name(m.icon).size(56).icon().into(),
         };
         let installed = installed.map(|i| i.id.clone());
         let open_failed = installed.as_ref().and_then(|id| self.status.get(id));
-        let action: Element<_> = match (self.status.get(m.url), installed) {
-            (Some(Status::Working(what)), _) => widget::row::with_capacity(2)
+        let working = match self.status.get(m.url) {
+            Some(Status::Working(what)) => Some(what.clone()),
+            _ if installed.is_none() && self.on_the_way.contains(&m.url) => Some(fl!("installing")),
+            _ => None,
+        };
+        let action: Element<_> = match (working, installed) {
+            (Some(what), _) => widget::row::with_capacity(2)
                 .push(widget::progress_bar::circular::Circular::new().size(20.0))
-                .push(widget::text::body(what.as_str()))
+                .push(widget::text::body(what))
                 .spacing(spacing.space_xs)
                 .align_y(Alignment::Center)
                 .into(),
@@ -410,8 +415,16 @@ impl App {
         };
         let text = widget::column::with_capacity(3)
             .push(widget::text::title4(m.name))
-            .push(widget::text::body(fl!("browse-the-web")))
-            .push(widget::text::caption(format!("{}  ·  {}", fl!("from-maker"), fl!("uses-internet"))))
+            .push(widget::text::body(match m.kind {
+                translate::Kind::Browser => fl!("browse-the-web"),
+                translate::Kind::Developer => fl!("write-code"),
+            }))
+            .push(widget::text::caption(format!(
+                "{}  ·  {}",
+                fl!("maker-size", download = m.download, room = format!("{:.1}", f64::from(m.room) / 1000.0)),
+                fl!("uses-internet")
+            )))
+            .push(widget::text::caption(fl!("from-maker")))
             .spacing(spacing.space_xxxs)
             .width(Length::Fill);
         let mut col = widget::column::with_capacity(2).push(
@@ -564,7 +577,8 @@ impl App {
         for m in translate::makers().filter(|m| {
             plain(m.name).contains(&needle)
                 || m.names.iter().any(|n| plain(n).contains(&needle))
-                || words::called("google-chrome", &needle)
+                || translate::is_looked_for(m, &needle)
+                || (m.kind == translate::Kind::Browser && words::called("google-chrome", &needle))
         }) {
             list = list.push(self.maker_row(m));
             found = true;
@@ -697,7 +711,9 @@ impl cosmic::Application for App {
             .icon(widget::icon::from_name("starred-symbolic"))
             .data(Page::Discover)
             .activate();
-        for c in CATEGORIES {
+        // Apps for coding come from their makers, who have none for some computers.
+        let coding = translate::makers().any(|m| m.kind == translate::Kind::Developer);
+        for c in CATEGORIES.into_iter().filter(|c| coding || *c != "Development") {
             nav.insert()
                 .text(i18n::category(c))
                 .icon(widget::icon::from_name(category_icon(c)))
@@ -725,6 +741,7 @@ impl cosmic::Application for App {
             installed: store.installed(),
             apps_dir,
             debian: translate::debian_apps(),
+            on_the_way: translate::makers_on_the_way(),
             store,
             catalog: None,
             icons: BTreeMap::new(),
@@ -913,7 +930,10 @@ impl cosmic::Application for App {
                     self.status.insert(id, Status::TrashFailed(format!("{e:#}")));
                 }
             },
-            Message::LookAgain => self.installed = self.store.installed(),
+            Message::LookAgain => {
+                self.installed = self.store.installed();
+                self.on_the_way = translate::makers_on_the_way();
+            }
             Message::Refresh => {
                 self.installed = self.store.installed();
                 self.debian = translate::debian_apps();
@@ -1011,7 +1031,12 @@ impl cosmic::Application for App {
                 let from_makers: Vec<_> = translate::makers()
                     .filter(|m| match &page {
                         Page::Discover => true,
-                        Page::Category(c) => *c == "Internet",
+                        Page::Category(c) => {
+                            *c == match m.kind {
+                                translate::Kind::Browser => "Internet",
+                                translate::Kind::Developer => "Development",
+                            }
+                        }
                         Page::Installed => self.installed.values().any(|i| i.name == m.name),
                         Page::System(_) => false,
                     })
@@ -1077,11 +1102,10 @@ mod tests {
     #[test]
     fn opening_ends_with_a_window_or_a_reason() {
         let soon = Duration::from_secs(1);
-        assert_eq!(opened(2, 2, None, soon), None, "still on its way");
-        assert_eq!(opened(2, 3, None, soon), Some(Ok(())));
-        assert_eq!(opened(2, 2, Some(true), soon), Some(Ok(())), "it was open already");
-        assert_eq!(opened(2, 2, Some(false), soon), Some(Err(())), "it ended at once");
-        assert_eq!(opened(2, 2, None, OPENING), Some(Ok(())), "not for ever");
+        assert!(!opened(2, 2, false, soon), "still on its way");
+        assert!(opened(2, 3, false, soon));
+        assert!(opened(2, 2, true, soon), "it was open already, or could not start");
+        assert!(opened(2, 2, false, OPENING), "not for ever");
     }
 
     #[test]

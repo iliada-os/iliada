@@ -13,6 +13,7 @@ use std::io::BufReader;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail, ensure};
+use iliada_types::lang::either;
 use sha2::{Digest, Sha256};
 
 pub use iliada_catalog::{RELEASE_KIND as KIND, Release};
@@ -63,13 +64,14 @@ fn http() -> reqwest::Client {
 }
 
 async fn get(url: &str, max: u64) -> Result<Vec<u8>> {
-    let r = http()
-        .get(url)
-        .send()
-        .await
-        .map_err(|_| anyhow::anyhow!("Iliada can't reach its update server. Check the internet connection."))?;
+    let r = http().get(url).send().await.map_err(|_| {
+        anyhow::anyhow!(either(
+            "Iliada can't reach its update server. Check the internet connection.",
+            "Η Ιλιάδα δεν φτάνει στον διακομιστή ενημερώσεων. Ελέγξτε τη σύνδεση στο διαδίκτυο."
+        ))
+    })?;
     if r.status() == reqwest::StatusCode::NOT_FOUND {
-        bail!("No Iliada release has been published yet.");
+        bail!(either("No Iliada release has been published yet.", "Δεν έχει κυκλοφορήσει ακόμη έκδοση της Ιλιάδας."));
     }
     let r = r.error_for_status()?;
     if r.content_length().is_some_and(|n| n > max) {
@@ -85,7 +87,10 @@ pub async fn latest(url: &str, key: &str) -> Result<Release> {
     let bytes = get(url, 64 << 10).await?;
     let sig = String::from_utf8(get(&format!("{url}.sig"), 1 << 10).await?)?;
     let key = iliada_catalog::parse_key(key)?;
-    iliada_catalog::verify_bytes(&key, &bytes, &sig).context("the release manifest is not signed by Iliada")?;
+    iliada_catalog::verify_bytes(&key, &bytes, &sig).context(either(
+        "the release manifest is not signed by Iliada",
+        "η περιγραφή της έκδοσης δεν είναι υπογεγραμμένη από την Ιλιάδα",
+    ))?;
     let r: Release = serde_json::from_slice(&bytes).context("malformed release manifest")?;
     ensure!(r.kind == KIND, "not an Iliada release manifest");
     ensure!(r.size <= MAX_SOURCE, "the release is too large");

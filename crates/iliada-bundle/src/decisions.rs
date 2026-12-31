@@ -44,6 +44,7 @@ pub fn key(cap: &Capability) -> String {
         Capability::Files(FileScope::KnownDir(d)) => format!("files.{}", d.name().to_lowercase()),
         Capability::Notifications => "notifications".into(),
         Capability::ScreenCapture => "screen_capture".into(),
+        Capability::Developer => "developer".into(),
     }
 }
 

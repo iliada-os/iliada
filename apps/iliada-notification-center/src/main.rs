@@ -291,7 +291,7 @@ impl App {
         let collapsed = self.collapsed.contains(&g.app_id);
         let mut header = widget::row::with_capacity(5)
             .push(icon(&g.icon, &g.app_id, 20))
-            .push(widget::text::heading(g.app_name.clone()).width(Length::Fill))
+            .push(widget::text::heading(iliada_notify::lang::app_name(&g.app_name).to_owned()).width(Length::Fill))
             .spacing(spacing.space_xs)
             .align_y(Alignment::Center);
         if g.items.len() > 1 {

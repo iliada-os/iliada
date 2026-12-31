@@ -95,26 +95,6 @@ pub fn upstream_entry(b: &Bundle) -> Upstream {
     u
 }
 
-/// Is this a GUI app that belongs in the launcher? Command-line tools
-/// (no desktop entry, no categories) are not exported.
-pub fn is_gui(b: &Bundle) -> bool {
-    let has_entry = fs::read_dir(b.layout.resources())
-        .map(|rd| rd.flatten().any(|e| e.path().extension().is_some_and(|x| x == "desktop")))
-        .unwrap_or(false);
-    has_entry || !b.info.categories.is_empty() || has_windows(b)
-}
-
-/// Packages that forget their launcher (VLC's) still bring a toolkit for
-/// windows. Without this the app was installed, and nowhere to be found.
-fn has_windows(b: &Bundle) -> bool {
-    const TOOLKITS: [&str; 4] = ["libgtk-3.so", "libgtk-4.so", "libQt5Gui.so", "libQt6Gui.so"];
-    fs::read_dir(b.layout.libraries())
-        .into_iter()
-        .flatten()
-        .flatten()
-        .any(|e| TOOLKITS.iter().any(|t| e.file_name().to_string_lossy().starts_with(t)))
-}
-
 pub fn desktop_entry(b: &Bundle, iliada_run: &Path, icon: Option<&Path>) -> String {
     let mut out = String::from("[Desktop Entry]\nType=Application\n");
     out += &format!("Name={}\n", value(&b.info.name));
@@ -179,7 +159,7 @@ pub fn sync(apps: &Path, export: &Path, iliada_run: &Path) -> Result<SyncReport>
     bundles.sort();
     for path in bundles {
         let Ok(b) = Bundle::open(&path) else { continue };
-        if !is_gui(&b) {
+        if !b.has_windows() {
             continue;
         }
         let icon = export_icon(&b, &path, &theme_icons, &bundle_icons, &mut keep_theme, &mut keep_bundle)?;

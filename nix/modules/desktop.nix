@@ -41,7 +41,7 @@ let
       path=$(cosmic-screenshot --interactive="$interactive" --notify=false --save-dir "$dir") || exit 0
       # Nothing saved: cancelled, or copied to the clipboard instead.
       if [ -z "$path" ] || [ ! -e "$path" ]; then exit 0; fi
-      case "''${LANG:-}" in
+      case "''${LC_ALL:-''${LC_MESSAGES:-''${LANG:-}}}" in
         el*) app="Στιγμιότυπο οθόνης"; saved="Αποθηκεύτηκε στις Εικόνες"; open="Άνοιγμα" ;;
         *) app="Screenshot"; saved="Saved in Pictures"; open="Open" ;;
       esac
@@ -224,6 +224,8 @@ in
             ../patches/cosmic-files-not-in-its-own-list.patch
             # An empty Trash says so, not "Empty folder".
             ../patches/cosmic-files-empty-trash.patch
+            # "3 items" and Applications in Greek too.
+            ../patches/cosmic-files-greek.patch
           ];
         })));
         # A new document is offered a name to save it under, and Esc cancels
@@ -387,7 +389,11 @@ in
         })));
         # Applications in the order of the alphabet: "agora" first, not last.
         cosmic-app-library = patchQuietExit (patchHover (prev.cosmic-app-library.overrideAttrs (old: {
-          patches = (old.patches or [ ]) ++ [ ../patches/cosmic-app-library-alphabet.patch ];
+          patches = (old.patches or [ ]) ++ [
+            ../patches/cosmic-app-library-alphabet.patch
+            # A name is as long as its letters: Greek ones were cut early.
+            ../patches/cosmic-app-library-whole-names.patch
+          ];
         })));
         cosmic-launcher = patchQuietExit prev.cosmic-launcher;
         cosmic-osk = patchQuietExit prev.cosmic-osk;
@@ -534,6 +540,8 @@ in
             sed -i 's/^    \.launcher = Άνοιγμα γραμμής εκκίνησης$/    .launcher = Άνοιγμα αναζήτησης/' i18n/el/cosmic_settings.ftl
             # The Greek sidebar kept the English name.
             sed -i 's/^bluetooth = Bluetooth$/bluetooth = Μπλουτούθ/' i18n/el/cosmic_settings.ftl
+            # Too long for the list on the left once it is chosen (bold).
+            sed -i 's/^network-and-wireless = .*/network-and-wireless = Δίκτυο και Wi-Fi/' i18n/el/cosmic_settings.ftl
             # The key by the name that is on it.
             sed -i 's/^super-key = Super key action$/super-key = Windows or ⌘ key/; s/^xdg-entry-window-management-comment = .*/xdg-entry-window-management-comment = What the Windows or ⌘ key opens, window buttons and tiling/' i18n/en/cosmic_settings.ftl
             sed -i 's/^super-key = .*/super-key = Πλήκτρο Windows ή ⌘/' i18n/el/cosmic_settings.ftl
@@ -547,8 +555,10 @@ in
           # The Iliada account's backups are compressed with zstd.
           buildInputs = (old.buildInputs or [ ]) ++ [ final.zstd ];
         }));
-        # The password box, in plain words ("Authentication Required").
+        # The password box, in plain words ("Authentication Required"), with
+        # the reason in the session's language. Esc cancels it.
         cosmic-osd = patchQuietExit (prev.cosmic-osd.overrideAttrs (old: {
+          patches = (old.patches or [ ]) ++ [ ../patches/cosmic-osd-language-and-escape.patch ];
           postPatch = (old.postPatch or "") + ''
             words() { # <language> <message> <words>
               grep -q "^$2 = " "i18n/$1/cosmic_osd.ftl"
@@ -904,6 +914,10 @@ in
           mkdir -p $out/share/icons/hicolor/''${sz}x''${sz}/apps
           rsvg-convert -w $sz -h $sz "$chrome" \
             -o $out/share/icons/hicolor/''${sz}x''${sz}/apps/google-chrome.png
+        done
+        # The same for the other apps that come from their makers.
+        for icon in ${../branding/makers}/*.png; do
+          install -Dm644 "$icon" $out/share/icons/hicolor/256x256/apps/$(basename "$icon")
         done
         # The screenshot permission dialog asks for applets-screenshooter-symbolic.
         # COSMIC's icon lookup does not follow Pop on to Adwaita, where that

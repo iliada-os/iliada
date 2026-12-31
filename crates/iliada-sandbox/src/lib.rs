@@ -21,9 +21,11 @@ pub mod appdir;
 pub mod browser;
 pub mod cloud_hypervisor;
 pub mod host;
+pub mod links;
 pub mod look;
 pub mod namespace;
 pub mod together;
+pub mod tools;
 pub mod wayland;
 
 use std::path::PathBuf;
@@ -99,6 +101,10 @@ pub struct Grants {
     pub a11y: Option<PathBuf>,
     /// A browser's folder with its line to Homer (`browser.rs`).
     pub homer_line: Option<PathBuf>,
+    /// This computer's programs, for an app that writes code (`tools.rs`).
+    pub tools: Option<PathBuf>,
+    /// Where the links it opens go (`links.rs`).
+    pub links: Option<PathBuf>,
 }
 
 impl Grants {

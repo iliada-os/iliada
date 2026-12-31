@@ -89,6 +89,9 @@ pub struct IngestConfig {
     /// Inferred permissions the app does not need (a PDF viewer that links
     /// an audio library for sound clips does not need the microphone).
     pub not_needed: Vec<iliada_types::Capability>,
+    /// The start of file types and links the app says it opens but should not
+    /// be offered for (ChatGPT would be one of the web browsers).
+    pub not_offered_for: Vec<String>,
     /// Iliada's build number for this package version (0: the first build).
     pub build: u32,
     pub max_download_bytes: u64,
@@ -125,6 +128,7 @@ impl Default for IngestConfig {
             intents: None,
             permissions: vec![],
             not_needed: vec![],
+            not_offered_for: vec![],
             build: 0,
             max_download_bytes: 1 << 30,
             max_unpacked_bytes: 4 << 30,
@@ -235,13 +239,23 @@ impl Ingestor {
     }
 
     pub async fn ingest(&self, source: &Source) -> Result<IngestReport> {
+        // An app from its maker that Iliada knows has its own settings.
+        match source {
+            Source::Url(url) if let Some(maker) = crate::maker::by_url(url) => {
+                self.ingest_as(source, &maker.settings(&self.cfg)).await
+            }
+            _ => self.ingest_as(source, &self.cfg).await,
+        }
+    }
+
+    async fn ingest_as(&self, source: &Source, cfg: &IngestConfig) -> Result<IngestReport> {
         // 1. Fetch the primary package.
         let (url, expected_sha) = match source {
             Source::Url(u) => (u.clone(), None),
             Source::Pinned { url, sha256 } => (url.clone(), Some(sha256.to_ascii_lowercase())),
             Source::Debian(name) => {
                 let idx = self.index(&self.target_arch()).await?;
-                let e = idx.get(name).with_context(|| format!("package {name:?} not found in {}", self.cfg.suite))?;
+                let e = idx.get(name).with_context(|| format!("package {name:?} not found in {}", cfg.suite))?;
                 (idx.url_for(&e), Some(e.sha256.clone()))
             }
         };
@@ -252,12 +266,12 @@ impl Ingestor {
         }
 
         // 2. Extract into a private staging area under the output directory.
-        fs::create_dir_all(&self.cfg.out_dir)?;
-        let staging = tempfile::Builder::new().prefix(".iliada-ingest-").tempdir_in(&self.cfg.out_dir)?;
+        fs::create_dir_all(&cfg.out_dir)?;
+        let staging = tempfile::Builder::new().prefix(".iliada-ingest-").tempdir_in(&cfg.out_dir)?;
         let layout = BundleLayout::new(staging.path().join("bundle.app"));
         layout.create_dirs()?;
-        let limits = ExtractLimits { max_total_bytes: self.cfg.max_unpacked_bytes, ..Default::default() };
-        let (bytes, root, unpack_limit) = (primary.bytes, layout.fhs_root(), self.cfg.max_unpacked_bytes);
+        let limits = ExtractLimits { max_total_bytes: cfg.max_unpacked_bytes, ..Default::default() };
+        let (bytes, root, unpack_limit) = (primary.bytes, layout.fhs_root(), cfg.max_unpacked_bytes);
         let ((control, report), confinement) = run_confined(staging.path().to_owned(), move || {
             let deb = open_deb(&bytes, unpack_limit)?;
             let report = extract_tar(&deb.data_tar, &root, limits)?;
@@ -274,7 +288,7 @@ impl Ingestor {
         let version = control.version().context("control file has no Version field")?.to_owned();
         // The app's own version: Debian's, plus Iliada's build number when the
         // same package was rebuilt (a changed recipe), so systems update to it.
-        let app_version = match self.cfg.build {
+        let app_version = match cfg.build {
             0 => version.clone(),
             n => format!("{version}+iliada{n}"),
         };
@@ -287,7 +301,7 @@ impl Ingestor {
         let mut deps = DepState::default();
         let mut dep_roots = control.depends();
         let mut included = Vec::new();
-        let mut includes: Vec<(String, bool)> = self.cfg.include.iter().map(|n| (n.clone(), true)).collect();
+        let mut includes: Vec<(String, bool)> = cfg.include.iter().map(|n| (n.clone(), true)).collect();
         // What an included package needs counts too: LibreOffice's GTK part
         // is one.
         add_companions(&mut includes, &dep_roots);
@@ -305,7 +319,7 @@ impl Ingestor {
                 tracing::info!(package = %e.name, "including package in the app");
                 let f = self.fetcher.fetch(&url).await?;
                 ensure!(f.sha256 == e.sha256, "checksum mismatch for {url}");
-                let (bytes, root, limit) = (f.bytes, layout.fhs_root(), self.cfg.max_unpacked_bytes);
+                let (bytes, root, limit) = (f.bytes, layout.fhs_root(), cfg.max_unpacked_bytes);
                 run_confined(staging.path().to_owned(), move || {
                     let deb = open_deb(&bytes, limit)?;
                     extract_tar(&deb.data_tar, &root, limits)?;
@@ -338,12 +352,12 @@ impl Ingestor {
             objects.iter().filter_map(|o| o.soname.clone().map(|s| (s, o.needed.clone()))).collect();
         let roots: BTreeSet<String> = objects.iter().flat_map(|o| o.needed.iter().cloned()).collect();
         let desktop = desktop::find(&root, &package);
-        let exe_rel = choose_executable(&root, &package, desktop.as_ref(), self.cfg.exec_override.as_deref())?;
+        let exe_rel = choose_executable(&root, &package, desktop.as_ref(), cfg.exec_override.as_deref())?;
 
         // 4. Resolve dependencies through the package index, then resolvers.
         let mut index = None;
         let needs_more = roots.iter().any(|s| !provided.contains(s) && !self.runtime.provides_soname(s));
-        if needs_more && self.cfg.use_index {
+        if needs_more && cfg.use_index {
             let idx = self.index(&arch).await?;
             self.walk_dependencies(&idx, dep_roots, None, false, staging.path(), &mut deps).await?;
             index = Some(idx);
@@ -450,7 +464,7 @@ impl Ingestor {
         let schemas = compile_schemas(staging.path(), &root).await?;
 
         let exe_name = exe_rel.file_name().context("executable has no file name")?.to_string_lossy().into_owned();
-        write_launcher(&layout, &exe_name, &exe_rel, &self.cfg.args, triplet)?;
+        write_launcher(&layout, &exe_name, &exe_rel, &cfg.args, triplet)?;
         // Binaries keep their own RUNPATH (apps such as Audacity and Inkscape
         // find private libraries through it); the sandbox and the launcher
         // add the bundled libraries via LD_LIBRARY_PATH.
@@ -474,11 +488,10 @@ impl Ingestor {
                 .cloned(),
         );
 
-        let app_id = AppId::from_upstream(&self.cfg.vendor_prefix, &package)?;
+        let app_id = AppId::from_upstream(&cfg.vendor_prefix, &package)?;
         let info = Info {
             id: app_id.clone(),
-            name: self
-                .cfg
+            name: cfg
                 .display_name
                 .clone()
                 .or_else(|| desktop.as_ref().and_then(|d| d.name.clone()))
@@ -486,31 +499,36 @@ impl Ingestor {
             version: app_version.clone(),
             executable: exe_name,
             entry: Some(exe_rel.to_string_lossy().into_owned()),
-            args: self.cfg.args.clone(),
-            env: self.cfg.env.clone(),
+            args: cfg.args.clone(),
+            env: cfg.env.clone(),
             icon,
             runtime: self.runtime.name.clone(),
-            isolation: self.cfg.isolation,
+            isolation: cfg.isolation,
             // A recipe says so, or the app's own launcher does (a browser,
             // mail, chat: apps built here from the maker or Debian have no
             // recipe, and Chrome had no internet).
-            network: self.cfg.network || desktop.as_ref().is_some_and(internet_app),
+            network: cfg.network || desktop.as_ref().is_some_and(internet_app),
             categories: desktop.as_ref().map(|d| d.categories.clone()).unwrap_or_default(),
-            mime_types: desktop.as_ref().map(|d| d.mime_types.clone()).unwrap_or_default(),
+            mime_types: desktop
+                .iter()
+                .flat_map(|d| &d.mime_types)
+                .filter(|m| !cfg.not_offered_for.iter().any(|no| m.starts_with(no)))
+                .cloned()
+                .collect(),
             search: None,
         };
-        for (dst, src) in &self.cfg.copies {
+        for (dst, src) in &cfg.copies {
             copy_within(&layout.fhs_root(), src, dst).with_context(|| format!("recipe copy {src} -> {dst}"))?;
         }
-        for (dst, contents) in &self.cfg.writes {
+        for (dst, contents) in &cfg.writes {
             write_within(&layout.fhs_root(), dst, contents).with_context(|| format!("recipe write {dst}"))?;
         }
-        if let Some(intents) = &self.cfg.intents {
+        if let Some(intents) = &cfg.intents {
             std::fs::write(layout.intents_path(), toml::to_string(intents)?).context("write Intents.toml")?;
         }
         let mut permissions = infer_permissions(closure.records.iter().map(|r| r.soname.as_str()));
-        permissions.requests.retain(|r| !self.cfg.not_needed.contains(&r.capability));
-        for req in &self.cfg.permissions {
+        permissions.requests.retain(|r| !cfg.not_needed.contains(&r.capability));
+        for req in &cfg.permissions {
             // The recipe's own declaration (and purpose) wins over an inferred one.
             permissions.requests.retain(|r| r.capability != req.capability);
             permissions.requests.push(req.clone());
@@ -526,9 +544,9 @@ impl Ingestor {
         Bundle::open(layout.root()).context("freshly written bundle failed validation")?;
 
         // 6. Publish atomically (same filesystem: rename).
-        let dest = BundleLayout::in_dir(&self.cfg.out_dir, &info.name);
+        let dest = BundleLayout::in_dir(&cfg.out_dir, &info.name);
         if dest.root().exists() {
-            if !self.cfg.force {
+            if !cfg.force {
                 bail!("{} already exists (use --force to replace it)", dest.root().display());
             }
             fs::remove_dir_all(dest.root())?;
@@ -986,6 +1004,11 @@ fn choose_executable(
         };
         return found.with_context(|| format!("--exec {o:?} is not an executable in the package"));
     }
+    // Where the launcher says it is: VS Code's is in none of the usual
+    // folders, and Cursor has another program with a likelier name.
+    if let Some(p) = desktop.and_then(|d| d.program.as_deref()).and_then(|p| is_executable_in_root(root, p)) {
+        return Ok(p);
+    }
     if let Some(p) = desktop.and_then(|d| d.exec.as_deref()).and_then(by_name) {
         return Ok(p);
     }
@@ -1276,6 +1299,22 @@ fn drop_qt_shims(root: &Path) -> Result<Vec<PathBuf>> {
 #[cfg(test)]
 mod qt_shim_tests {
     use super::*;
+
+    #[test]
+    fn the_launcher_says_which_program_it_starts() {
+        let t = tempfile::tempdir().unwrap();
+        for f in ["usr/share/cursor/cursor", "usr/bin/a-helper"] {
+            let p = t.path().join(f);
+            fs::create_dir_all(p.parent().unwrap()).unwrap();
+            fs::write(&p, "x").unwrap();
+            fs::set_permissions(&p, fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let launcher = |program: &str| DesktopEntry { program: Some(program.into()), ..Default::default() };
+        let chosen = |d: &DesktopEntry| choose_executable(t.path(), "cursor", Some(d), None).unwrap();
+        assert_eq!(chosen(&launcher("usr/share/cursor/cursor")), Path::new("usr/share/cursor/cursor"));
+        // Not there: as before.
+        assert_eq!(chosen(&launcher("opt/gone")), Path::new("usr/bin/a-helper"));
+    }
 
     #[test]
     fn chrome_qt_addons_are_left_out() {

@@ -12,6 +12,7 @@ use anyhow::{Context, Result, anyhow, bail};
 use clap::{Parser, Subcommand, ValueEnum};
 use iliada_system::protocol::{BackupInfo, Event, Request, ServiceInfo, Status, UpdateInfo};
 use iliada_system::{apply, backup, github, init, settings, update, users};
+use iliada_types::lang::either;
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{UnixListener, UnixStream};
@@ -165,7 +166,10 @@ impl Service {
 
     async fn dispatch(self: &Arc<Self>, (uid, pid): (u32, u32), req: Request, tx: &Sink) -> Result<Value> {
         if !req.read_only() && !users::is_admin(uid) {
-            bail!("Only an administrator can change this computer's settings.");
+            bail!(either(
+                "Only an administrator can change this computer's settings.",
+                "Μόνο ένας διαχειριστής μπορεί να αλλάξει τις ρυθμίσεις αυτού του υπολογιστή."
+            ));
         }
         // Sensitive changes need the password too, asked before the job
         // lock so a password window left open doesn't block anyone else.
@@ -184,8 +188,12 @@ impl Service {
             _ => {}
         }
         let _job = self.job.try_lock().map_err(|_| {
-            let what = self.busy.lock().expect("busy lock").unwrap_or("working");
-            anyhow!("Iliada is busy ({}). Try again when it has finished.", what.to_lowercase())
+            let what = self.busy.lock().expect("busy lock").unwrap_or("");
+            anyhow!(iliada_types::say!(
+                "Iliada is busy ({}). Try again when it has finished.",
+                "Η Ιλιάδα είναι απασχολημένη ({}). Δοκιμάστε ξανά όταν τελειώσει.",
+                iliada_system::protocol::in_this_language(what).to_lowercase()
+            ))
         })?;
         *self.busy.lock().expect("busy lock") = Some(req.activity());
         let _busy = Busy(&self.busy);
@@ -269,9 +277,10 @@ impl Service {
                 Ok(json!({ "changed": true }))
             }
             Request::UpdateApps => {
-                apply::run_logged("systemctl", &["start", "iliada-store-sync.service"], &log)
-                    .await
-                    .context("updating apps failed (see Settings → Apps for details)")?;
+                apply::run_logged("systemctl", &["start", "iliada-store-sync.service"], &log).await.context(either(
+                    "updating apps failed (see Settings → Apps for details)",
+                    "η ενημέρωση των εφαρμογών απέτυχε",
+                ))?;
                 Ok(json!({}))
             }
             Request::UpdateSystem => self.update_system(&log).await,
@@ -331,7 +340,7 @@ impl Service {
         std::fs::write(&path, doc.to_string()).with_context(|| format!("writing {}", path.display()))?;
         if let Err(e) = apply::rebuild(&self.dir, log).await {
             std::fs::write(&path, previous)?;
-            return Err(e.context("nothing was changed"));
+            return Err(e.context(either("nothing was changed", "δεν άλλαξε τίποτα")));
         }
         init::commit_all(&self.dir, message)?;
         self.back_up_quietly().await;
@@ -386,7 +395,11 @@ impl Service {
         let locked = apply::run_logged("nix", &args, log);
         if let Err(e) = apply::in_order(locked, apply::rebuild(&self.dir, log)).await {
             undo(&self.dir);
-            return Err(e.context(format!("Iliada {} could not be installed; nothing was changed", rel.version)));
+            return Err(e.context(iliada_types::say!(
+                "Iliada {} could not be installed; nothing was changed",
+                "Η Ιλιάδα {} δεν ήταν δυνατό να εγκατασταθεί· δεν άλλαξε τίποτα",
+                rel.version
+            )));
         }
         let _ = std::fs::remove_dir_all(&old);
         init::commit_all(&self.dir, &format!("Update Iliada to {}", rel.version))?;
@@ -397,11 +410,14 @@ impl Service {
     // ── Backups ────────────────────────────────────────────────────────
 
     fn client_id(&self) -> Result<&str> {
-        self.github_client_id.as_deref().context("backups to GitHub are not set up on this system")
+        self.github_client_id.as_deref().context(either(
+            "backups to GitHub are not set up on this system",
+            "τα αντίγραφα στο GitHub δεν έχουν ρυθμιστεί σε αυτό το σύστημα",
+        ))
     }
 
     fn token(&self) -> Result<String> {
-        self.backups.token().context("sign in to GitHub first")
+        self.backups.token().context(either("sign in to GitHub first", "συνδεθείτε πρώτα στο GitHub"))
     }
 
     async fn sign_in(&self, tx: &Sink) -> Result<Value> {

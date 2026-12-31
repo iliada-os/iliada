@@ -96,6 +96,7 @@ fn problems(policy: &Policy) {
 }
 
 pub async fn run(args: Args) -> Result<()> {
+    iliada_notify::lang::keep_to_english();
     let apps = policy::installed_programs();
     let mut policy = Policy::load();
     match args.cmd.unwrap_or(Sub::List { all: false }) {

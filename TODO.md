@@ -105,9 +105,17 @@ they belong; keep each one short enough to act on.
       it is removed and added again).
     Reading and opening is done at once. Sending, paying, deleting and
     sharing ask first, as a web page or an email may try to give orders.
-- Alarms ("wake me up at 7"): a timer rings once, an alarm must go on until it
-  is stopped, and wake a computer that sleeps. Until then Homer does not offer
-  them.
+
+17. **Antigravity, from its maker.** Google gives no address that always leads
+    to the newest Linux version, so the app could not be kept updated. Read
+    the version from its download page, or wait for such an address. The same
+    for VS Code and Codex on ARM computers, which their makers have.
+
+18. **Programs downloaded in an editor's terminal.** Tools added with `iliada
+    tool add` work there. A compiler that downloads itself (rustup, nvm) may
+    not find the usual system libraries.
+    `code .` and `cursor .` do not work there either: the shell has no such
+    command, and the editor cannot start without its own libraries.
 
 ## To check
 
@@ -144,8 +152,6 @@ they belong; keep each one short enough to act on.
 - An app installed while Applications is open does not show up in it until
   it is opened again.
 
-- What Homer is doing ("Set the volume to 40%", tools::describe) is always
-  written in English, also when he is asked in Greek. His answers are not.
 - Homer's small panel has a doubled outline at its corners in the Mac-like
   style: his own rounded edge and the window's do not match.
 
@@ -189,8 +195,10 @@ they belong; keep each one short enough to act on.
   waits for it; the initrd takes 13 s. See what both wait for.
 
 - Files in Greek: the standard folders keep English names (Desktop,
-  Documents, Downloads) and "0 items" is not translated; a Mac shows
-  them in the system's language.
+  Documents, Downloads); a Mac shows them in the system's language.
+- Greek: the keyboard layouts in Settings, Keyboard have English names
+  ("English (US)"). They come from the system's own list, which has Greek
+  translations.
 
 - Firefox from agora stays in English on a Greek system: Mozilla's build
   has only en-US. Add the person's language pack when building it.

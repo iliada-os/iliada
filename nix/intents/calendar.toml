@@ -6,6 +6,7 @@ name = "Calendar"
 [[intent]]
 name = "show"
 title = "See what is on"
+title_el = "Τι υπάρχει στο πρόγραμμα"
 description = "The person's events from a day on, in order, and what day and time it is now."
 run = ["iliada-control", "calendar", "show", "--", "{from}", "{days}"]
 wait = true
@@ -20,6 +21,7 @@ description = "How many days, 1 to 92 (7 if left out)"
 [[intent]]
 name = "find"
 title = "Find an event"
+title_el = "Εύρεση συμβάντος"
 description = "When something in the calendar is next, by words of its title or place."
 run = ["iliada-control", "calendar", "find", "--", "{words}"]
 wait = true
@@ -31,6 +33,7 @@ required = true
 [[intent]]
 name = "add"
 title = "Add an event"
+title_el = "Προσθήκη συμβάντος"
 description = "Puts something in the calendar on this computer. The person is told ten minutes before (at 9:00 for a whole day). It does not invite anyone."
 run = ["iliada-control", "calendar", "add", "--", "{title}", "{when}", "until={until}", "place={place}", "repeat={repeat}"]
 wait = true
@@ -49,19 +52,21 @@ values = ["daily", "weekly", "monthly", "yearly"]
 [[intent]]
 name = "remind"
 title = "Set a reminder"
-description = "Tells the person something at a moment, with a notification."
+title_el = "Ρύθμιση υπενθύμισης"
+description = "Tells the person something at a moment, with a notification. Called \"Alarm\" or \"Timer\", it rings until it is stopped and wakes a sleeping computer."
 run = ["iliada-control", "calendar", "remind", "--", "{what}", "{when}"]
 wait = true
 [intent.params.what]
 description = "What to remind of, like \"Call mum\""
 required = true
 [intent.params.when]
-description = "\"in 20 minutes\", 17:00, \"tomorrow 9:00\", or a day (then at 9:00)"
+description = "\"in 20 minutes\", \"in 40 seconds\", 17:00, \"tomorrow 9:00\", or a day (then at 9:00)"
 required = true
 
 [[intent]]
 name = "import"
 title = "Bring in a calendar from a file"
+title_el = "Εισαγωγή ημερολογίου από αρχείο"
 description = "From an .ics file, like an invitation or what another calendar exported. Doing it again updates the events."
 run = ["iliada-control", "calendar", "import", "--", "{file}"]
 wait = true
@@ -73,6 +78,7 @@ required = true
 [[intent]]
 name = "remove"
 title = "Remove an event"
+title_el = "Αφαίρεση συμβάντος"
 description = "Moves an event to the Trash; one that repeats goes with all its times."
 run = ["iliada-control", "calendar", "remove", "--", "{title}", "{day}"]
 wait = true

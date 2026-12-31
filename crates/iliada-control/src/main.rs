@@ -18,6 +18,7 @@
 
 use anyhow::{Context, Result};
 use iliada_bundle::control::{Control, ControlPolicy};
+use iliada_types::lang::either;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
 async fn request(tool: &str) -> Result<serde_json::Value> {
@@ -75,8 +76,11 @@ async fn main() -> Result<()> {
                 .args([
                     "--app-name=Homer",
                     "--icon=org.iliada.Assistant",
-                    "Homer stopped",
-                    "Homer won't touch your apps until you ask again.",
+                    either("Homer stopped", "Ο Όμηρος σταμάτησε"),
+                    either(
+                        "Homer won't touch your apps until you ask again.",
+                        "Δεν θα αγγίξει τις εφαρμογές σας μέχρι να του το ξαναζητήσετε.",
+                    ),
                 ])
                 .status();
             r?;

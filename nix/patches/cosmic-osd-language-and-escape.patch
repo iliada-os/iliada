@@ -1,0 +1,174 @@
+diff --git a/i18n/el/cosmic_osd.ftl b/i18n/el/cosmic_osd.ftl
+index e0f2574..3d6afb1 100644
+--- a/i18n/el/cosmic_osd.ftl
++++ b/i18n/el/cosmic_osd.ftl
+@@ -40,3 +40,6 @@ confirm-body =
+     } του συστήματος σε { $countdown } δευτερόλεπτα.
+ authentication-required = Απαιτείται πιστοποίηση
+ authenticate = Πιστοποίηση
++
++# Iliada
++password = Κωδικός
+diff --git a/i18n/en/cosmic_osd.ftl b/i18n/en/cosmic_osd.ftl
+index 6e2a2d0..954f5a0 100644
+--- a/i18n/en/cosmic_osd.ftl
++++ b/i18n/en/cosmic_osd.ftl
+@@ -40,3 +40,6 @@ confirm-body =
+         [enter-bios] restart into BIOS
+         *[other] apply the selected action
+     } automatically in { $countdown } seconds.
++
++# Iliada
++password = Password
+diff --git a/src/components/polkit_dialog.rs b/src/components/polkit_dialog.rs
+index 1239599..d9bc505 100644
+--- a/src/components/polkit_dialog.rs
++++ b/src/components/polkit_dialog.rs
+@@ -38,6 +38,8 @@ pub enum Msg {
+     Agent(polkit_agent_helper::Event),
+     Authenticate,
+     Cancel,
++    /// Iliada: Esc was pressed in this window.
++    Escape(SurfaceId),
+     Layer(wayland::LayerEvent),
+     Password(String),
+     Sent(bool),
+@@ -61,6 +63,7 @@ pub struct State {
+     msg_authenticate: String,
+     msg_authentication_required: String,
+     msg_invalid_password: String,
++    msg_password: String,
+ }
+ 
+ impl State {
+@@ -98,6 +101,7 @@ impl State {
+                 msg_authenticate: fl!("authenticate"),
+                 msg_authentication_required: fl!("authentication-required"),
+                 msg_invalid_password: fl!("invalid-password"),
++                msg_password: fl!("password"),
+             },
+             cmd,
+         )
+@@ -168,6 +172,11 @@ impl State {
+                 }
+             }
+             Msg::Cancel => return (None, self.cancel()),
++            Msg::Escape(id) => {
++                if id == self.id {
++                    return (None, self.cancel());
++                }
++            }
+             Msg::Password(password) => {
+                 self.password = password;
+             }
+@@ -189,7 +198,7 @@ impl State {
+     pub fn view(&self) -> cosmic::Element<'_, Msg> {
+         // TODO Allocates on every keypress?
+ 
+-        let placeholder = self.password_label.trim_end_matches(':');
++        let placeholder = asked_for(&self.password_label, &self.msg_password);
+         let mut password_input = if !self.echo {
+             widget::secure_input(
+                 placeholder,
+@@ -248,7 +257,8 @@ impl State {
+ 
+     pub fn subscription(&self) -> Subscription<Msg> {
+         Subscription::batch([
+-            iced::event::listen_with(|e, _status, _id| match e {
++            iced::event::listen_with(|e, _status, id| match e {
++                e if is_escape(&e) => Some(Msg::Escape(id)),
+                 iced::Event::PlatformSpecific(PlatformSpecific::Wayland(
+                     wayland::Event::Layer(e, ..),
+                 )) => Some(Msg::Layer(e)),
+@@ -259,3 +269,48 @@ impl State {
+         ])
+     }
+ }
++
++/// Iliada: what the field asks for. The system says "Password: " in English
++/// whatever the language; anything else it asks for stays as it is.
++fn asked_for<'a>(label: &'a str, password: &'a str) -> &'a str {
++    match label.trim().trim_end_matches(':') {
++        "Password" => password,
++        other => other,
++    }
++}
++
++/// Iliada: Esc cancels, also while the field has the keyboard.
++fn is_escape(event: &iced::Event) -> bool {
++    use cosmic::iced::keyboard::{Event, Key, key::Named};
++    matches!(event, iced::Event::Keyboard(Event::KeyPressed { key: Key::Named(Named::Escape), .. }))
++}
++
++#[cfg(test)]
++mod iliada_tests {
++    use super::{asked_for, is_escape};
++    use cosmic::iced::Event;
++    use cosmic::iced::keyboard::{self, Key, Location, Modifiers, key};
++
++    #[test]
++    fn the_password_is_asked_for_in_the_language_of_the_session() {
++        assert_eq!(asked_for("Password: ", "Κωδικός"), "Κωδικός");
++        assert_eq!(asked_for("One-time code:", "Κωδικός"), "One-time code");
++    }
++
++    #[test]
++    fn only_escape_cancels() {
++        let press = |key: Key| {
++            Event::Keyboard(keyboard::Event::KeyPressed {
++                modified_key: key.clone(),
++                key,
++                physical_key: key::Physical::Code(key::Code::Escape),
++                location: Location::Standard,
++                modifiers: Modifiers::default(),
++                text: None,
++                repeat: false,
++            })
++        };
++        assert!(is_escape(&press(Key::Named(key::Named::Escape))));
++        assert!(!is_escape(&press(Key::Named(key::Named::Enter))));
++    }
++}
+diff --git a/src/subscriptions/polkit_agent.rs b/src/subscriptions/polkit_agent.rs
+index f67a4cc..a91666d 100644
+--- a/src/subscriptions/polkit_agent.rs
++++ b/src/subscriptions/polkit_agent.rs
+@@ -205,10 +205,36 @@ async fn register_agent(
+         subject_details,
+     };
+ 
+-    // XXX locale
+     let authority = PolkitAuthorityProxy::new(system_connection).await?;
+     authority
+-        .register_authentication_agent(subject, "en_US", OBJECT_PATH)
++        .register_authentication_agent(subject, &session_locale(|name| std::env::var(name).ok()), OBJECT_PATH)
+         .await?;
+     Ok(())
+ }
++
++/// Iliada: the language the reasons are asked for in ("el_GR"). The system
++/// has them in each language, and gives them as this says.
++fn session_locale(var: impl Fn(&str) -> Option<String>) -> String {
++    let set = ["LC_ALL", "LC_MESSAGES", "LANG"].iter().find_map(|name| var(name).filter(|v| !v.is_empty()));
++    let name = set.as_deref().and_then(|v| v.split(['.', '@']).next()).unwrap_or_default();
++    match name {
++        "" | "C" | "POSIX" => "en_US".to_owned(),
++        name => name.to_owned(),
++    }
++}
++
++#[cfg(test)]
++mod iliada_tests {
++    use super::session_locale;
++
++    #[test]
++    fn reasons_come_in_the_language_of_the_session() {
++        let with = |set: &'static [(&str, &str)]| {
++            session_locale(|name| set.iter().find(|(n, _)| *n == name).map(|(_, v)| (*v).to_owned()))
++        };
++        assert_eq!(with(&[("LANG", "el_GR.UTF-8")]), "el_GR");
++        assert_eq!(with(&[("LANG", "en_US.UTF-8"), ("LC_MESSAGES", "el_GR.UTF-8")]), "el_GR");
++        assert_eq!(with(&[("LANG", "C.UTF-8")]), "en_US");
++        assert_eq!(with(&[]), "en_US");
++    }
++}

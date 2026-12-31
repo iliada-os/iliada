@@ -15,6 +15,7 @@ path = "src/bin/iliada-systemd.rs"
 iliada-catalog.workspace = true
 iliada-ingest.workspace = true
 iliada-bundle.workspace = true
+iliada-types.workspace = true
 anyhow.workspace = true
 serde.workspace = true
 serde_json.workspace = true

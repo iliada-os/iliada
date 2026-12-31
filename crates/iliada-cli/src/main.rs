@@ -28,6 +28,8 @@ use std::io::IsTerminal;
 
 use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand};
+use iliada_notify::lang::either;
+use iliada_notify::say;
 use iliada_store::{Store, StoreConfig, translate};
 use iliada_system::protocol::{Backup, Event, Request};
 use iliada_system::{client, settings};
@@ -651,7 +653,7 @@ async fn install(names_typed: Vec<String>, build: bool, v: bool) -> Result<()> {
 /// desktop notification shows which app is downloading, then says how it
 /// went (the Setup Assistant's apps).
 async fn install_each(names_typed: Vec<String>, build: bool, notify: bool, v: bool) -> Result<()> {
-    let greek = notify && in_greek();
+    let greek = notify && iliada_notify::lang::in_greek();
     let total = names_typed.len();
     let (mut done, mut failed) = (Vec::new(), Vec::new());
     // The notification each step replaces, so there is only ever one; it
@@ -717,14 +719,6 @@ async fn close_notification(id: u32) {
 fn system_tool(name: &str) -> std::path::PathBuf {
     let full = std::path::Path::new("/run/current-system/sw/bin").join(name);
     if full.exists() { full } else { name.into() }
-}
-
-/// Whether the person reads Greek (their session's language).
-fn in_greek() -> bool {
-    ["LC_ALL", "LC_MESSAGES", "LANG"]
-        .iter()
-        .find_map(|v| std::env::var(v).ok().filter(|s| !s.is_empty()))
-        .is_some_and(|l| l.starts_with("el"))
 }
 
 /// Make the app `name` (in Applications) the browser for links and web
@@ -983,6 +977,19 @@ async fn remove(names_typed: Vec<String>, v: bool) -> Result<()> {
     Ok(())
 }
 
+/// The apps that come from their makers and that `word` means, as `search`
+/// prints them.
+fn maker_lines(word: &str) -> Vec<String> {
+    let word = word.trim().to_lowercase();
+    translate::makers()
+        .filter(|m| translate::is_looked_for(m, &word))
+        .map(|m| {
+            let size = format!("{} MB to download", m.download);
+            format!("  {:<22} {:<36} iliada install {}", m.name, size, m.names[0])
+        })
+        .collect()
+}
+
 /// Apps, software and services that mention `word`.
 async fn search(word: &str) -> Result<()> {
     use iliada_system::software::Kind;
@@ -1007,6 +1014,12 @@ async fn search(word: &str) -> Result<()> {
             }
         }
         Err(e) => eprintln!("(agora's app list could not be reached: {e:#})"),
+    }
+    let makers = maker_lines(word);
+    if !makers.is_empty() {
+        found = true;
+        println!("Apps from their makers");
+        makers.iter().for_each(|l| println!("{l}"));
     }
     let items = iliada_system::software::search(word);
     for (kind, title) in [(Kind::Software, "Software for the terminal"), (Kind::Service, "Services")] {
@@ -1262,15 +1275,21 @@ fn notice_stands(latest: &str, installed: &str) -> bool {
 }
 
 fn notice_title(version: &str) -> String {
-    format!("Iliada {} is available", iliada_system::update::describe(version))
+    let version = iliada_system::update::describe(version);
+    say!("Iliada {version} is available", "Η Ιλιάδα {version} είναι διαθέσιμη")
 }
 
 /// The kept notices about updates that are no longer waiting (`waiting` is
 /// the one that is): installed since, or passed over for a newer one.
 fn old_notices(kept: &[iliada_notify::Notification], waiting: Option<&str>) -> Vec<u32> {
     let waiting = waiting.map(notice_title);
+    // In either language: the computer's may have changed since.
+    let of_an_update = |s: &str| {
+        (s.starts_with("Iliada ") && s.ends_with(" is available"))
+            || (s.starts_with("Η Ιλιάδα ") && s.ends_with(" είναι διαθέσιμη"))
+    };
     kept.iter()
-        .filter(|n| n.app_name == "Iliada" && n.summary.starts_with("Iliada ") && n.summary.ends_with(" is available"))
+        .filter(|n| n.app_name == "Iliada" && of_an_update(&n.summary))
         .filter(|n| waiting.as_ref() != Some(&n.summary))
         .map(|n| n.id)
         .collect()
@@ -1310,14 +1329,17 @@ async fn update_notice() -> Result<()> {
         .args([
             "--app-name=Iliada",
             "--icon=software-update-available",
-            "--action=update=Update",
+            either("--action=update=Update", "--action=update=Ενημέρωση"),
             // Clicking the notice itself (where buttons aren't shown).
-            "--action=default=Open Settings",
+            either("--action=default=Open Settings", "--action=default=Άνοιγμα Ρυθμίσεων"),
             // It stays until dismissed: easy to miss otherwise.
             "--expire-time=0",
             "--wait",
             &notice_title(&latest),
-            "Update in a few clicks. Your apps and files stay as they are, and you can go back to this version.",
+            either(
+                "Update in a few clicks. Your apps and files stay as they are, and you can go back to this version.",
+                "Ενημερώστε με λίγα κλικ. Οι εφαρμογές και τα αρχεία σας μένουν όπως είναι, και μπορείτε να επιστρέψετε σε αυτή την έκδοση.",
+            ),
         ])
         .stdout(std::process::Stdio::piped())
         .kill_on_drop(true)
@@ -1352,6 +1374,19 @@ mod tests {
     use super::*;
 
     #[test]
+    #[cfg(target_arch = "x86_64")]
+    fn search_finds_the_apps_that_come_from_their_makers() {
+        for word in ["cursor", "Cursor", "codex", "vs code", "chrome"] {
+            let lines = maker_lines(word);
+            assert_eq!(lines.len(), 1, "{word}: {lines:?}");
+            // What it says to type is a name `install` knows, without quotes.
+            let typed = lines[0].split("iliada install ").nth(1).unwrap();
+            assert!(!typed.contains(' ') && translate::from_maker(typed).is_some(), "{typed}");
+        }
+        assert!(maker_lines("inkscape").is_empty() && maker_lines(" ").is_empty());
+    }
+
+    #[test]
     fn the_update_notice_goes_once_it_is_installed() {
         assert!(notice_stands("0.2.19", "0.2.18"));
         assert!(!notice_stands("0.2.19", "0.2.19"));
@@ -1376,9 +1411,13 @@ mod tests {
             notice(2, "Iliada", "Iliada 0.2.19 is available"),
             notice(3, "Iliada", "Your apps are ready"),
             notice(4, "Shop", "Iliada mug is available"),
+            notice(5, "Iliada", &iliada_notify::lang::with(true, || notice_title("0.2.17"))),
         ];
-        assert_eq!(old_notices(&kept, None), [1, 2]);
-        assert_eq!(old_notices(&kept, Some("0.2.19")), [1]);
+        iliada_notify::lang::with(false, || {
+            assert_eq!(old_notices(&kept, None), [1, 2, 5]);
+            assert_eq!(old_notices(&kept, Some("0.2.19")), [1, 5]);
+        });
+        iliada_notify::lang::with(true, || assert_eq!(notice_title("0.2.17"), "Η Ιλιάδα 0.2.17 είναι διαθέσιμη"));
     }
 
     #[test]

@@ -6,14 +6,18 @@
 
 use anyhow::{Context, Result, bail, ensure};
 use iliada_types::hours::Hours;
+use iliada_types::lang::either;
+use iliada_types::say;
 use serde_json::{Value, json};
 
 use crate::quick::{Quick, after, before, first, is};
+use crate::{about, everyday};
 
 const CLOCK: &str = "look_at_clock";
 const CALENDAR: &str = "look_at_calendar";
 const CONTACT: &str = "look_up_contact";
 const REMIND: &str = "set_reminder";
+const ADD: &str = "add_to_calendar";
 const PLAY: &str = "play_file";
 const PLAYING: &str = "look_what_plays";
 const SETTING: &str = "change_setting";
@@ -22,27 +26,46 @@ const FIND: &str = "find_file";
 const BATTERY: &str = "look_at_battery";
 const SUM: &str = "work_out";
 const STOP_TIMER: &str = "stop_timer";
+const RINGING: &str = "look_at_alarms";
+const COMPUTER: &str = "look_at_computer";
+const EVERYDAY: &str = "answer_at_once";
 
 pub fn is_one(tool: &str) -> bool {
-    [CLOCK, CALENDAR, CONTACT, REMIND, PLAY, PLAYING, SETTING, SPACE, FIND, BATTERY, SUM, STOP_TIMER].contains(&tool)
+    [
+        CLOCK, CALENDAR, CONTACT, REMIND, ADD, PLAY, PLAYING, SETTING, SPACE, FIND, BATTERY, SUM, STOP_TIMER, RINGING,
+        COMPUTER, EVERYDAY,
+    ]
+    .contains(&tool)
 }
 
-pub fn describe(tool: &str) -> Option<&'static str> {
-    match tool {
-        CLOCK => Some("Look at the clock"),
-        CALENDAR => Some("Look in the calendar"),
-        CONTACT => Some("Look in the contacts"),
-        REMIND => Some("Set a reminder"),
-        PLAY => Some("Find it in the music and videos"),
-        PLAYING => Some("Look what is playing"),
-        SETTING => Some("Change it in Settings"),
-        SPACE => Some("Look how much space is left"),
-        FIND => Some("Look in your files"),
-        BATTERY => Some("Look at the battery"),
-        SUM => Some("Work it out"),
-        STOP_TIMER => Some("Stop the timer"),
-        _ => None,
-    }
+pub fn describe(tool: &str, input: &Value) -> Option<&'static str> {
+    let what = input["what"].as_str().unwrap_or_default();
+    let (en, el) = match tool {
+        REMIND if is_alarm(what) => ("Set an alarm", "Ρύθμιση ξυπνητηριού"),
+        REMIND if timer_for(what).is_some() => ("Set a timer", "Ρύθμιση χρονομέτρου"),
+        ADD => ("Put it in the calendar", "Προσθήκη στο ημερολόγιο"),
+        COMPUTER if what == "help" => ("Look what Homer can do", "Τι μπορεί να κάνει ο Όμηρος"),
+        CLOCK => ("Look at the clock", "Ματιά στο ρολόι"),
+        CALENDAR => ("Look in the calendar", "Ματιά στο ημερολόγιο"),
+        CONTACT => ("Look in the contacts", "Ματιά στις επαφές"),
+        REMIND => ("Set a reminder", "Ρύθμιση υπενθύμισης"),
+        PLAY => ("Find it in the music and videos", "Αναζήτηση στη μουσική και στα βίντεο"),
+        PLAYING => ("Look what is playing", "Τι παίζει τώρα"),
+        SETTING => ("Change it in Settings", "Αλλαγή στις Ρυθμίσεις"),
+        SPACE => ("Look how much space is left", "Πόσος χώρος μένει"),
+        FIND => ("Look in your files", "Αναζήτηση στα αρχεία σας"),
+        BATTERY => ("Look at the battery", "Ματιά στην μπαταρία"),
+        SUM => ("Work it out", "Υπολογισμός"),
+        STOP_TIMER => ("Turn it off", "Διακοπή"),
+        RINGING => ("Look what will ring", "Τι θα χτυπήσει"),
+        COMPUTER => ("Look at this computer", "Ματιά στον υπολογιστή"),
+        EVERYDAY if what == "coin" => ("Flip a coin", "Κορώνα ή γράμματα"),
+        EVERYDAY if what == "dice" => ("Roll a dice", "Ρίξιμο ζαριού"),
+        EVERYDAY if what == "hour" => ("Look at the clock", "Ματιά στο ρολόι"),
+        EVERYDAY => ("Look at the days of the year", "Ματιά στις μέρες του χρόνου"),
+        _ => return None,
+    };
+    Some(either(en, el))
 }
 
 const TIME: [&str; 16] = [
@@ -101,7 +124,14 @@ const ON: [&str; 10] = [
 ];
 
 /// These name the calendar: without a day, today is meant.
-const MY_CALENDAR: [&str; 9] = [
+const MY_CALENDAR: [&str; 16] = [
+    "show me my calendar",
+    "show me the calendar",
+    "show me my schedule",
+    "show my schedule",
+    "what's my schedule",
+    "what is my schedule",
+    "my schedule",
     "what's in my calendar",
     "what is in my calendar",
     "what's on my calendar",
@@ -182,6 +212,9 @@ fn contact(text: &str) -> Option<(String, &'static str)> {
 /// "17:00", "5 pm", "9.30 am" → "17:00". A bare "5" could be either half of
 /// the day: that is for the model to ask.
 fn hour(text: &str) -> Option<String> {
+    if is(text, &["noon", "midday", "το μεσημέρι"]) {
+        return Some("12:00".into());
+    }
     // "9 in the morning"
     let part = [
         ("in the morning", " am"),
@@ -220,23 +253,76 @@ fn likely_hour(text: &str) -> Option<String> {
     }
 }
 
+/// How long: "20 minutes", "half an hour", "1 hour and 30 minutes", "an hour
+/// and a half". As the calendar reads it: "in 90 minutes".
+fn span(text: &str) -> Option<String> {
+    const DAY: u32 = 24 * 60 * 60;
+    let units = [
+        (1, &["second", "seconds", "sec", "secs", "δευτερόλεπτο", "δευτερόλεπτα"][..]),
+        (60, &["minute", "minutes", "min", "mins", "λεπτό", "λεπτά"][..]),
+        (60 * 60, &["hour", "hours", "ώρα", "ώρες"][..]),
+        (DAY, &["day", "days", "μέρα", "μέρες"][..]),
+    ];
+    let unit = |said: &str| units.iter().find(|(_, names)| is(said, names)).map(|(long, _)| *long);
+    let words: Vec<&str> = text.split_whitespace().collect();
+    let mut left = words.as_slice();
+    // Each part is of a smaller unit than the one before.
+    let (mut all, mut last) = (0u32, u32::MAX);
+    while !left.is_empty() {
+        let half = |w: &str| is(w, &["half", "μισή", "μισό"]);
+        let (long, rest) = match left {
+            // "an hour and a half"
+            ["and", "a", h, rest @ ..] | ["and" | "και", h, rest @ ..] if last < DAY && last > 1 && half(h) => {
+                all += last / 2;
+                last = 1;
+                left = rest;
+                continue;
+            }
+            ["and" | "και", rest @ ..] if last < u32::MAX && !rest.is_empty() => {
+                left = rest;
+                continue;
+            }
+            [h, "an" | "a", said, rest @ ..] | [h, said, rest @ ..] if half(h) => {
+                let long = unit(said).filter(|long| (60..DAY).contains(long))?;
+                (long / 2, rest)
+            }
+            [n, said, rest @ ..] => {
+                let long = unit(said)?;
+                let n = match *n {
+                    n if is(n, &["a", "an", "one", "μία", "ένα"]) => 1,
+                    n => n.parse::<u32>().ok().filter(|n| (1..=1000).contains(n))?,
+                };
+                if long >= last {
+                    return None;
+                }
+                last = long;
+                (n * long, rest)
+            }
+            _ => return None,
+        };
+        all += long;
+        left = rest;
+    }
+    let days = words.last().and_then(|w| unit(w)) == Some(DAY);
+    let (n, unit) = match all {
+        0 => return None,
+        s if days => (s / DAY, "days"),
+        s if s % 3600 == 0 => (s / 3600, "hours"),
+        s if s % 60 == 0 => (s / 60, "minutes"),
+        s => (s, "seconds"),
+    };
+    (n <= 1000).then(|| format!("in {n} {unit}"))
+}
+
 /// When, as the calendar reads it: "in 20 minutes", "tomorrow at 9:00".
 fn moment(text: &str) -> Option<String> {
     let text = text.trim();
     if let Some(rest) = first(text, &["in", "σε"]) {
-        let (n, unit) = rest.split_once(' ')?;
-        let n = match n.to_lowercase().as_str() {
-            "a" | "an" | "one" | "μία" | "μια" | "ένα" => 1,
-            n => n.parse::<u32>().ok().filter(|n| (1..=1000).contains(n))?,
-        };
-        let unit = [
-            ("minutes", &["minute", "minutes", "min", "λεπτό", "λεπτά"][..]),
-            ("hours", &["hour", "hours", "ώρα", "ώρες"][..]),
-            ("days", &["day", "days", "μέρα", "μέρες"][..]),
-        ]
-        .iter()
-        .find_map(|(en, said)| is(unit.trim(), said).then_some(*en))?;
-        return Some(format!("in {n} {unit}"));
+        return span(rest);
+    }
+    // The next one. "Tomorrow at midnight" may be either end of the day.
+    if is(first(text, &["at"]).unwrap_or(text), &["midnight", "τα μεσάνυχτα", "μεσάνυχτα"]) {
+        return Some("00:00".into());
     }
     let at = |t: &str| hour(first(t, &["at", "στις", "στη"]).unwrap_or(t));
     if let Some(hour) = at(text) {
@@ -283,7 +369,7 @@ fn reminder(text: &str) -> Option<(String, String)> {
 }
 
 /// "set a timer for 10 minutes", "start a 10 minute timer for the eggs": a
-/// reminder that many minutes or hours ahead. Seconds are not for a calendar.
+/// reminder that far ahead.
 fn timer(text: &str) -> Option<(String, String)> {
     let start = ["set", "start", "put", "βάλε", "ξεκίνα"];
     let t = first(text, &start).unwrap_or(text);
@@ -301,14 +387,88 @@ fn timer(text: &str) -> Option<(String, String)> {
     };
     let name = if is(name.trim(), &["χρονόμετρο"]) { "Χρονόμετρο" } else { "Timer" };
     let rest = first(rest, &["for", "of", "για"]).unwrap_or(rest);
-    // "10 minutes for the eggs"
-    let mut spaces = rest.char_indices().filter(|(_, c)| *c == ' ').map(|(i, _)| i);
-    let end = spaces.nth(1).unwrap_or(rest.len());
+    // "10 minutes for the eggs": the longest start that says how long
+    let mut ends = rest.char_indices().filter(|(_, c)| *c == ' ').map(|(i, _)| i).chain([rest.len()]);
+    let end = ends.rfind(|i| span(&rest[..*i]).is_some())?;
     timed(name, &rest[..end], &rest[end..])
 }
 
+/// What it is called ("Alarm") and the words after it.
+fn alarm_words(text: &str) -> Option<(&'static str, &str)> {
+    let wake = ["wake me up", "wake me", "ξύπνησέ με", "ξύπνα με", "να με ξυπνήσεις"];
+    let set = ["set", "put", "add", "βάλε"];
+    let (name, rest) = if let Some(rest) = first(text, &wake) {
+        (if text.is_ascii() { "Alarm" } else { "Ξυπνητήρι" }, rest)
+    } else {
+        let t = first(text, &set).unwrap_or(text);
+        let t = first(t, &["an", "the", "my", "a", "ένα", "το"]).unwrap_or(t);
+        match (first(t, &["alarm"]), first(t, &["ξυπνητήρι"])) {
+            (Some(rest), _) => ("Alarm", rest),
+            (_, Some(rest)) => ("Ξυπνητήρι", rest),
+            _ => return None,
+        }
+    };
+    Some((name, first(rest, &["for", "για τις", "για τη", "για"]).unwrap_or(rest).trim()))
+}
+
+/// "wake me up at 7", "set an alarm for 7:30 tomorrow". At 1 to 11 alone,
+/// the morning is meant; the answer says so.
+fn alarm(text: &str) -> Option<(String, String)> {
+    let (name, rest) = alarm_words(text)?;
+    // "7 tomorrow", "tomorrow morning at 7"
+    let tomorrow = ["tomorrow morning", "tomorrow", "αύριο το πρωί", "αύριο"];
+    let when = match (first(rest, &tomorrow), tomorrow.iter().find_map(|t| before(rest, t))) {
+        (Some(time), _) if !time.is_empty() => format!("tomorrow {time}"),
+        (_, Some(time)) if !time.is_empty() => format!("tomorrow {time}"),
+        _ => rest.to_owned(),
+    };
+    let last = when.rsplit(' ').next().unwrap_or_default();
+    let morning = last.parse::<u32>().is_ok_and(|h| (1..=11).contains(&h));
+    let when = moment(&if morning { format!("{when}:00") } else { when })?;
+    // A day alone says no hour.
+    (when.contains(':') || when.starts_with("in ") && !when.ends_with("days")).then(|| (name.to_owned(), when))
+}
+
+/// "add dentist tomorrow at 9", "put lunch with Maria in my calendar for
+/// Friday at 13:00". Without the word calendar it takes a day and an hour:
+/// "add milk tomorrow" may be for a shopping list.
+fn event(text: &str) -> Option<(String, String)> {
+    const MINE: [&str; 9] = [
+        "to my calendar",
+        "in my calendar",
+        "on my calendar",
+        "to the calendar",
+        "in the calendar",
+        "on the calendar",
+        "στο ημερολόγιό μου",
+        "στο ημερολόγιο",
+        "to calendar",
+    ];
+    let planned = first(text, &["schedule", "προγραμμάτισε"]);
+    let t = planned.or_else(|| first(text, &["add", "put", "πρόσθεσε", "βάλε"]))?;
+    let spaces = |t: &str| t.char_indices().filter(|(_, c)| *c == ' ').map(|(i, _)| i).collect::<Vec<_>>();
+    // The words around the calendar's name.
+    let named = spaces(t).into_iter().find_map(|i| Some(format!("{} {}", &t[..i], first(&t[i + 1..], &MINE)?)));
+    let calendar = planned.is_some() || named.is_some();
+    let t = named.as_deref().unwrap_or(t).trim();
+    let (i, when) = spaces(t).into_iter().find_map(|i| Some((i, moment(&t[i + 1..])?)))?;
+    let on_a_day = !when.starts_with("in ") && !when.starts_with(|c: char| c.is_ascii_digit());
+    if !calendar && !(on_a_day && when.contains(':')) {
+        return None;
+    }
+    let what = t[..i].trim().trim_end_matches(',');
+    let what = first(what, &["a", "an", "the", "ένα", "μια", "μία"]).unwrap_or(what);
+    // These are something else, or only the conversation knows what.
+    let other = ["alarm", "timer", "reminder", "ξυπνητήρι", "χρονόμετρο", "υπενθύμιση", "it", "this", "that", "αυτό"];
+    if first(what, &other).is_some() {
+        return None;
+    }
+    let mut c = what.chars();
+    Some((c.next()?.to_uppercase().chain(c).collect(), when))
+}
+
 fn timed(name: &str, long: &str, what: &str) -> Option<(String, String)> {
-    let when = moment(&format!("in {}", long.trim())).filter(|w| !w.ends_with("days"))?;
+    let when = span(long).filter(|w| !w.ends_with("days"))?;
     let what = what.trim();
     if what.is_empty() {
         return Some((name.to_owned(), when));
@@ -317,6 +477,47 @@ fn timed(name: &str, long: &str, what: &str) -> Option<(String, String)> {
     Some((format!("{name}: {what}"), when))
 }
 
+const WHICH_ALARMS: [&str; 19] = [
+    "what alarms do i have",
+    "which alarms do i have",
+    "what alarms are set",
+    "which alarms are set",
+    "do i have an alarm",
+    "do i have any alarms",
+    "is there an alarm",
+    "is my alarm set",
+    "is an alarm set",
+    "when is my alarm",
+    "when is the alarm",
+    "what time is my alarm",
+    "show my alarms",
+    "my alarms",
+    "alarms",
+    "τι ξυπνητήρια έχω",
+    "έχω ξυπνητήρι",
+    "τι ώρα είναι το ξυπνητήρι",
+    "ξυπνητήρια",
+];
+const WHICH_TIMERS: [&str; 18] = [
+    "how long is left on the timer",
+    "how long is left on my timer",
+    "how much time is left on the timer",
+    "how much time is left on my timer",
+    "how much longer on the timer",
+    "time left on the timer",
+    "how long is left",
+    "how much time is left",
+    "when does the timer ring",
+    "when does the timer end",
+    "what timers do i have",
+    "do i have a timer",
+    "is there a timer",
+    "timers",
+    "πόση ώρα μένει",
+    "πόση ώρα έμεινε",
+    "πόσος χρόνος μένει",
+    "πόσος χρόνος έμεινε",
+];
 const WHAT_PLAYS: [&str; 12] = [
     "what's playing",
     "what is playing",
@@ -560,8 +761,17 @@ pub fn parse(text: &str) -> Option<Quick> {
     if is(text, &TIME) {
         return quick(CLOCK, json!({}));
     }
-    if let Some((what, when)) = reminder(text).or_else(|| timer(text)) {
+    if let Some((what, when)) = reminder(text).or_else(|| timer(text)).or_else(|| alarm(text)) {
         return quick(REMIND, json!({ "what": what, "when": when }));
+    }
+    if let Some(said) = alarm_words(text).and_then(|(_, rest)| everyday::no_such_hour(rest)) {
+        return quick(EVERYDAY, json!({ "what": "hour", "said": said }));
+    }
+    if let Some(input) = everyday::parse(text) {
+        return quick(EVERYDAY, input);
+    }
+    if let Some((what, when)) = event(text) {
+        return quick(ADD, json!({ "what": what, "when": when }));
     }
     if let Some(day) = calendar(text) {
         return quick(CALENDAR, json!({ "day": day }));
@@ -575,6 +785,9 @@ pub fn parse(text: &str) -> Option<Quick> {
     if let Some(what) = to_play(text) {
         return quick(PLAY, json!({ "what": what }));
     }
+    if let Some(what) = about::parse(text) {
+        return quick(COMPUTER, json!({ "what": what }));
+    }
     if is(text, &SPACE_LEFT) {
         return quick(SPACE, json!({}));
     }
@@ -585,6 +798,24 @@ pub fn parse(text: &str) -> Option<Quick> {
     if timer.is_some_and(|t| is(t, &["the timer", "timer", "my timer", "το χρονόμετρο", "χρονόμετρο"]))
     {
         return quick(STOP_TIMER, json!({}));
+    }
+    let alarms = ["the alarm", "alarm", "my alarm", "το ξυπνητήρι", "ξυπνητήρι"];
+    if timer.is_some_and(|t| is(t, &alarms)) {
+        return quick(STOP_TIMER, json!({ "alarm": true }));
+    }
+    if timer.is_some_and(|t| is(t, &["all alarms", "all my alarms", "all the alarms", "όλα τα ξυπνητήρια"]))
+    {
+        return quick(STOP_TIMER, json!({ "alarm": true, "all": true }));
+    }
+    if timer.is_some_and(|t| is(t, &["all timers", "all my timers", "all the timers", "όλα τα χρονόμετρα"]))
+    {
+        return quick(STOP_TIMER, json!({ "all": true }));
+    }
+    if is(text, &WHICH_ALARMS) {
+        return quick(RINGING, json!({ "alarm": true }));
+    }
+    if is(text, &WHICH_TIMERS) {
+        return quick(RINGING, json!({}));
     }
     if let Some(sum) = to_work_out(text) {
         return quick(SUM, json!({ "sum": sum }));
@@ -603,6 +834,7 @@ pub async fn run(tool: &str, input: &Value) -> Result<String> {
         CLOCK => Ok(json!(iliada_bundle::day_and_time()).to_string()),
         CALENDAR => ask("org.iliada.Calendar", &["calendar", "json", &of("day")]).await,
         REMIND => ask("org.iliada.Calendar", &["calendar", "json-remind", "--", &of("what"), &of("when")]).await,
+        ADD => ask("org.iliada.Calendar", &["calendar", "json-add", "--", &of("what"), &of("when")]).await,
         SETTING => {
             let done = ask("com.system76.CosmicSettings", &["settings", &of("what"), &of("how")]).await?;
             Ok(json!(done).to_string())
@@ -613,19 +845,43 @@ pub async fn run(tool: &str, input: &Value) -> Result<String> {
             let home = std::path::PathBuf::from(std::env::var_os("HOME").context("HOME is not set")?);
             Ok(tokio::task::spawn_blocking(move || crate::space::left(&home)).await??.to_string())
         }
-        STOP_TIMER => ask("org.iliada.Calendar", &["calendar", "json-stop-timer"]).await,
+        STOP_TIMER => {
+            let which = if input["alarm"] == true { "json-stop-alarm" } else { "json-stop-timer" };
+            if input["all"] != true {
+                return ask("org.iliada.Calendar", &["calendar", which]).await;
+            }
+            let mut all = Vec::new();
+            loop {
+                let stopped: Value = serde_json::from_str(&ask("org.iliada.Calendar", &["calendar", which]).await?)?;
+                if stopped.is_null() {
+                    return Ok(json!(all).to_string());
+                }
+                all.push(stopped);
+            }
+        }
+        RINGING => ask("org.iliada.Calendar", &["calendar", "json-ringing"]).await,
         SUM => {
             let hits = crate::tools::search_hits(&of("sum")).await?;
             let answer = hits.as_array().into_iter().flatten().find(|h| h["kind"] == "Answer");
-            let answer = answer.and_then(|h| h["title"].as_str()).context("that is not something to work out")?;
+            let answer = answer
+                .and_then(|h| h["title"].as_str())
+                .context(either("that is not something to work out", "αυτό δεν είναι κάτι που υπολογίζεται"))?;
             Ok(json!(answer.trim_start_matches("= ")).to_string())
         }
+        COMPUTER => Ok(about::look(&of("what")).await?.to_string()),
+        EVERYDAY => Ok(everyday::look(input).to_string()),
         BATTERY => Ok(crate::desktop::battery().await.unwrap_or_default().to_string()),
         FIND => {
             let what = of("what");
             let said = ask("com.system76.CosmicFiles", &["files", "find", "--", &what]).await?;
             let found = files(&said);
-            ensure!(!found.is_empty(), "no file or folder on this computer has {what} in its name");
+            ensure!(
+                !found.is_empty(),
+                say!(
+                    "no file or folder on this computer has {what} in its name",
+                    "κανένα αρχείο ή φάκελος δεν έχει το {what} στο όνομά του"
+                )
+            );
             Ok(json!(found).to_string())
         }
         CONTACT => {
@@ -633,7 +889,13 @@ pub async fn run(tool: &str, input: &Value) -> Result<String> {
             let found: Value = serde_json::from_str(&ask("org.iliada.Contacts", &["contacts", "json", &who]).await?)?;
             let known = known(&found, &what);
             // Nothing about this one: the model may know where else to look.
-            ensure!(!known.is_empty(), "the contacts on this computer have no {what} for {who}");
+            ensure!(
+                !known.is_empty(),
+                say!(
+                    "the contacts on this computer have no {what} for {who}",
+                    "οι επαφές σε αυτόν τον υπολογιστή δεν έχουν {what} για: {who}"
+                )
+            );
             Ok(Value::from(known).to_string())
         }
         _ => bail!("{tool} looks at nothing"),
@@ -717,7 +979,7 @@ fn known(found: &Value, what: &str) -> Vec<Value> {
     out
 }
 
-const WEEKDAYS: [(&str, &str); 7] = [
+pub(crate) const WEEKDAYS: [(&str, &str); 7] = [
     ("Monday", "Δευτέρα"),
     ("Tuesday", "Τρίτη"),
     ("Wednesday", "Τετάρτη"),
@@ -727,7 +989,7 @@ const WEEKDAYS: [(&str, &str); 7] = [
     ("Sunday", "Κυριακή"),
 ];
 
-const MONTHS: [(&str, &str); 12] = [
+pub(crate) const MONTHS: [(&str, &str); 12] = [
     ("January", "Ιανουαρίου"),
     ("February", "Φεβρουαρίου"),
     ("March", "Μαρτίου"),
@@ -765,7 +1027,28 @@ fn timer_for(title: &str) -> Option<&str> {
     if rest.is_empty() { Some(rest) } else { rest.strip_prefix(": ") }
 }
 
+fn is_alarm(title: &str) -> bool {
+    ["Alarm", "Ξυπνητήρι"].contains(&title)
+}
+
+fn alarm_stopped(hours: Hours, stopped: &Value) -> String {
+    if !stopped.is_null() && !is_alarm(stopped["title"].as_str().unwrap_or_default()) {
+        // A timer was ringing.
+        return timer_stopped(hours, stopped);
+    }
+    let hour = hours.write(stopped["at"].as_str().unwrap_or_default().rsplit(' ').next().unwrap_or_default());
+    match (stopped.is_null(), hours.el) {
+        (true, false) => "No alarm is set.".into(),
+        (true, true) => "Δεν υπάρχει ξυπνητήρι.".into(),
+        (_, false) => format!("The alarm for {hour} is off."),
+        (_, true) => format!("Το ξυπνητήρι για τις {hour} έκλεισε."),
+    }
+}
+
 fn timer_stopped(hours: Hours, stopped: &Value) -> String {
+    if is_alarm(stopped["title"].as_str().unwrap_or_default()) {
+        return alarm_stopped(hours, stopped);
+    }
     let of = |k: &str| stopped[k].as_str().unwrap_or_default();
     let what = timer_for(of("title")).filter(|w| !w.is_empty()).map(|w| format!(" ({w})")).unwrap_or_default();
     let hour = hours.write(of("at").rsplit(' ').next().unwrap_or_default());
@@ -775,6 +1058,68 @@ fn timer_stopped(hours: Hours, stopped: &Value) -> String {
         (_, false) => format!("The timer for {hour}{what} is stopped."),
         (_, true) => format!("Το χρονόμετρο για τις {hour}{what} σταμάτησε."),
     }
+}
+
+fn all_stopped(hours: Hours, alarms: bool, stopped: &[Value]) -> String {
+    let one = |v: &Value| if alarms { alarm_stopped(hours, v) } else { timer_stopped(hours, v) };
+    match (stopped, alarms, hours.el) {
+        ([], ..) => one(&Value::Null),
+        ([only], ..) => one(only),
+        (all, true, false) => format!("The {} alarms are off.", all.len()),
+        (all, true, true) => format!("Έκλεισαν και τα {} ξυπνητήρια.", all.len()),
+        (all, false, false) => format!("The {} timers are stopped.", all.len()),
+        (all, false, true) => format!("Σταμάτησαν και τα {} χρονόμετρα.", all.len()),
+    }
+}
+
+/// The alarms with when they ring, or the timers with how long that is.
+fn will_ring(hours: Hours, alarms: bool, all: &[Value]) -> String {
+    let title = |v: &Value| v["title"].as_str().unwrap_or_default().to_owned();
+    let of_these = all.iter().filter(|v| is_alarm(&title(v)) == alarms);
+    let said = of_these.map(|v| match timer_for(&title(v)) {
+        Some(what) => {
+            let what = if what.is_empty() { String::new() } else { format!(" ({what})") };
+            let left = how_long(hours.el, v["left"].as_u64().unwrap_or_default());
+            if hours.el {
+                format!("Το χρονόμετρο{what} θα χτυπήσει σε {left}.")
+            } else {
+                format!("The timer{what} rings in {left}.")
+            }
+        }
+        None => will_remind(hours, &title(v), v["at"].as_str().unwrap_or_default()),
+    });
+    let said = said.collect::<Vec<_>>().join("\n");
+    match (said.is_empty(), alarms) {
+        (false, _) => said,
+        (_, true) => alarm_stopped(hours, &Value::Null),
+        (_, false) => timer_stopped(hours, &Value::Null),
+    }
+}
+
+/// "1 hour and 5 minutes", "4 minutes and 10 seconds": two units at most.
+fn how_long(el: bool, seconds: u64) -> String {
+    let units = [
+        (seconds / 3600, ["hour", "hours", "ώρα", "ώρες"]),
+        (seconds / 60 % 60, ["minute", "minutes", "λεπτό", "λεπτά"]),
+        (seconds % 60, ["second", "seconds", "δευτερόλεπτο", "δευτερόλεπτα"]),
+    ];
+    let start = units.iter().position(|(n, _)| *n > 0).unwrap_or(2);
+    let said = units.iter().skip(start).take(2).enumerate().filter(|(i, (n, _))| *i == 0 || *n > 0);
+    let said = said.map(|(_, (n, names))| format!("{n} {}", names[usize::from(el) * 2 + usize::from(*n != 1)]));
+    said.collect::<Vec<_>>().join(if el { " και " } else { " and " })
+}
+
+/// For a timer of some seconds the hour and minute say nothing.
+fn soon(el: bool, title: &str, when: &str) -> Option<String> {
+    let n: u64 = when.strip_prefix("in ")?.strip_suffix(" seconds")?.parse().ok()?;
+    let what = timer_for(title)?;
+    let what = if what.is_empty() { String::new() } else { format!(" ({what})") };
+    let long = how_long(el, n);
+    Some(if el {
+        format!("Το χρονόμετρο{what} θα χτυπήσει σε {long}.")
+    } else {
+        format!("The timer{what} rings in {long}.")
+    })
 }
 
 fn will_remind(hours: Hours, title: &str, at: &str) -> String {
@@ -788,9 +1133,22 @@ fn will_remind(hours: Hours, title: &str, at: &str) -> String {
         };
     }
     match in_words(hours, at) {
+        Some((time, date)) if is_alarm(title) && el => format!("Το ξυπνητήρι θα χτυπήσει στις {time}, {date}."),
+        Some((time, date)) if is_alarm(title) => format!("The alarm rings at {time} on {date}."),
         Some((time, date)) if el => format!("Θα σας το θυμίσω στις {time}, {date}: {title}."),
         Some((time, date)) => format!("I will remind you at {time} on {date}: {title}."),
         None => title.to_owned(),
+    }
+}
+
+fn added(hours: Hours, event: &Value) -> String {
+    let title = event["title"].as_str().unwrap_or_default();
+    let Some((time, date)) = in_words(hours, event["at"].as_str().unwrap_or_default()) else { return title.into() };
+    match (event["whole_day"] == true, hours.el) {
+        (true, false) => format!("{title} is in your calendar for {date}."),
+        (true, true) => format!("Στο ημερολόγιό σας, {date}: {title}."),
+        (false, false) => format!("{title} is in your calendar for {date} at {time}."),
+        (false, true) => format!("Στο ημερολόγιό σας, {date} στις {time}: {title}."),
     }
 }
 
@@ -874,14 +1232,21 @@ pub fn answer(el: bool, q: &Quick, result: &Value) -> String {
         }
         REMIND => {
             let text = |k: &str| result[k].as_str().unwrap_or_default();
-            will_remind(Hours::chosen(el), text("title"), text("at"))
+            let when = q.input["when"].as_str().unwrap_or_default();
+            soon(el, text("title"), when).unwrap_or_else(|| will_remind(Hours::chosen(el), text("title"), text("at")))
         }
+        ADD => added(Hours::chosen(el), result),
         PLAY => plays(el, result.as_str().unwrap_or_default()),
         PLAYING => playing(el, result),
         SETTING if el => "Έγινε.".into(),
         SETTING => result.as_str().unwrap_or_default().into(),
         SPACE => space(el, result),
         BATTERY => battery(el, result),
+        EVERYDAY => everyday::answer(el, &q.input, result),
+        COMPUTER => about::answer(el, q.input["what"].as_str().unwrap_or_default(), result),
+        RINGING => will_ring(Hours::chosen(el), q.input["alarm"] == true, list),
+        STOP_TIMER if q.input["all"] == true => all_stopped(Hours::chosen(el), q.input["alarm"] == true, list),
+        STOP_TIMER if q.input["alarm"] == true => alarm_stopped(Hours::chosen(el), result),
         STOP_TIMER => timer_stopped(Hours::chosen(el), result),
         SUM if el => format!("Κάνει {}.", result.as_str().unwrap_or_default()),
         SUM => format!("That is {}.", result.as_str().unwrap_or_default()),
@@ -929,6 +1294,8 @@ mod tests {
             ("what's on tomorrow?", "tomorrow"),
             ("What do I have on Friday?", "friday"),
             ("my calendar", "today"),
+            ("show me my calendar", "today"),
+            ("what's my schedule for tomorrow?", "tomorrow"),
             ("show my calendar for monday", "monday"),
             ("τι έχω αύριο;", "tomorrow"),
             ("Τι έχω να κάνω την Τρίτη", "tuesday"),
@@ -968,6 +1335,76 @@ mod tests {
     }
 
     #[test]
+    fn alarms_are_understood() {
+        for (said, what, when) in [
+            ("wake me up at 7", "Alarm", "07:00"),
+            ("Homer, wake me at 6:30 please", "Alarm", "06:30"),
+            ("wake me up tomorrow at 5", "Alarm", "tomorrow 05:00"),
+            ("wake me up at 7 tomorrow", "Alarm", "tomorrow 07:00"),
+            ("wake me up tomorrow morning at 7:15", "Alarm", "tomorrow 07:15"),
+            ("wake me up in 20 minutes", "Alarm", "in 20 minutes"),
+            ("set an alarm for 7", "Alarm", "07:00"),
+            ("set an alarm for 6 pm", "Alarm", "18:00"),
+            ("set an alarm for 7 in the evening", "Alarm", "19:00"),
+            ("set an alarm for friday at 8", "Alarm", "friday 08:00"),
+            ("ξύπνησέ με στις 7", "Ξυπνητήρι", "07:00"),
+            ("βάλε ξυπνητήρι για τις 7:30", "Ξυπνητήρι", "07:30"),
+            ("βάλε ξυπνητήρι αύριο στις 7", "Ξυπνητήρι", "tomorrow 07:00"),
+        ] {
+            assert_eq!(asked(said), Some((REMIND, json!({ "what": what, "when": when }))), "{said}");
+        }
+        for said in
+            ["wake me up", "wake me up tomorrow", "set an alarm", "wake me up at 12", "wake me up at 7 every day"]
+        {
+            assert_eq!(asked(said), None, "{said}");
+        }
+        for said in ["stop the alarm", "turn off my alarm", "σταμάτα το ξυπνητήρι"] {
+            assert_eq!(asked(said), Some((STOP_TIMER, json!({ "alarm": true }))), "{said}");
+        }
+        let at = "Monday 2026-12-28 07:00";
+        assert_eq!(will_remind(EN, "Alarm", at), "The alarm rings at 07:00 on Monday 28 December.");
+        assert_eq!(will_remind(EL, "Ξυπνητήρι", at), "Το ξυπνητήρι θα χτυπήσει στις 07:00, Δευτέρα 28 Δεκεμβρίου.");
+        let set = json!({ "title": "Alarm", "at": at });
+        assert_eq!(alarm_stopped(EN, &set), "The alarm for 07:00 is off.");
+        assert_eq!(timer_stopped(EN, &set), "The alarm for 07:00 is off.", "it was ringing");
+        assert_eq!(alarm_stopped(EL, &Value::Null), "Δεν υπάρχει ξυπνητήρι.");
+        let timer = json!({ "title": "Timer", "at": at });
+        assert_eq!(alarm_stopped(EN, &timer), "The timer for 07:00 is stopped.");
+    }
+
+    #[test]
+    fn what_will_ring_is_said_and_all_of_it_can_be_stopped() {
+        for said in ["What alarms do I have?", "do I have an alarm", "τι ξυπνητηρια εχω"] {
+            assert_eq!(asked(said), Some((RINGING, json!({ "alarm": true }))), "{said}");
+        }
+        for said in ["how long is left on the timer?", "πόση ώρα μένει;"] {
+            assert_eq!(asked(said), Some((RINGING, json!({}))), "{said}");
+        }
+        assert_eq!(asked("cancel all my alarms"), Some((STOP_TIMER, json!({ "alarm": true, "all": true }))));
+        assert_eq!(asked("stop all timers"), Some((STOP_TIMER, json!({ "all": true }))));
+        for (said, when) in [("set an alarm for noon", "12:00"), ("wake me up at midnight", "00:00")] {
+            assert_eq!(asked(said), Some((REMIND, json!({ "what": "Alarm", "when": when }))), "{said}");
+        }
+        let at = "Monday 2026-12-28 07:00";
+        let all = [
+            json!({ "title": "Timer: the eggs", "at": at, "left": 250 }),
+            json!({ "title": "Alarm", "at": at, "left": 9000 }),
+            json!({ "title": "Χρονόμετρο", "at": at, "left": 3601 }),
+        ];
+        assert_eq!(will_ring(EN, true, &all), "The alarm rings at 07:00 on Monday 28 December.");
+        assert_eq!(
+            will_ring(EN, false, &all),
+            "The timer (the eggs) rings in 4 minutes and 10 seconds.\nThe timer rings in 1 hour."
+        );
+        assert_eq!(will_ring(EN, true, &all[..1]), "No alarm is set.");
+        assert_eq!(will_ring(EL, false, &[]), "Δεν υπάρχει χρονόμετρο.");
+        assert_eq!(how_long(true, 61), "1 λεπτό και 1 δευτερόλεπτο");
+        assert_eq!(all_stopped(EN, true, &[]), "No alarm is set.");
+        assert_eq!(all_stopped(EN, true, &all[1..2]), "The alarm for 07:00 is off.");
+        assert_eq!(all_stopped(EN, false, &all[..2]), "The 2 timers are stopped.");
+    }
+
+    #[test]
     fn a_timer_is_a_reminder_that_far_ahead() {
         for (said, what, when) in [
             ("set a timer for 10 minutes", "Timer", "in 10 minutes"),
@@ -977,10 +1414,27 @@ mod tests {
             ("set a 10-minute timer for the eggs", "Timer: the eggs", "in 10 minutes"),
             ("set a timer for 3 minutes for the tea", "Timer: the tea", "in 3 minutes"),
             ("βάλε χρονόμετρο για 10 λεπτά", "Χρονόμετρο", "in 10 minutes"),
+            ("set a timer for 40 seconds", "Timer", "in 40 seconds"),
+            ("90 second timer", "Timer", "in 90 seconds"),
+            ("set a timer for half an hour", "Timer", "in 30 minutes"),
+            ("set a timer for an hour and a half for the bread", "Timer: the bread", "in 90 minutes"),
+            ("set a timer for 1 hour and 30 minutes", "Timer", "in 90 minutes"),
+            ("set a 1 hour 5 minute timer", "Timer", "in 65 minutes"),
+            ("βάλε χρονόμετρο για 45 δευτερόλεπτα", "Χρονόμετρο", "in 45 seconds"),
+            ("βάλε χρονόμετρο για μισή ώρα", "Χρονόμετρο", "in 30 minutes"),
+            ("βάλε χρονόμετρο για μία ώρα και μισή", "Χρονόμετρο", "in 90 minutes"),
         ] {
             assert_eq!(asked(said), Some((REMIND, json!({ "what": what, "when": when }))), "{said}");
         }
-        for said in ["set a timer", "set a timer for 5 seconds", "timer", "set a timer for 0 minutes"] {
+        for said in [
+            "set a timer",
+            "timer",
+            "set a timer for 0 minutes",
+            "set a timer for 5 moons",
+            "set a timer for 5 minutes and",
+            "set a timer for 5 minutes 2 hours",
+            "set a timer for 2 days",
+        ] {
             assert!(asked(said).is_none(), "{said}");
         }
         for said in ["stop the timer", "Cancel my timer", "σταμάτα το χρονομετρο"] {
@@ -989,6 +1443,12 @@ mod tests {
         let at = "Monday 2026-12-28 17:00";
         assert_eq!(will_remind(EN, "Timer", at), "The timer rings at 17:00.");
         assert_eq!(will_remind(EN, "Timer: the eggs", at), "The timer (the eggs) rings at 17:00.");
+        assert_eq!(
+            soon(false, "Timer: the eggs", "in 40 seconds").unwrap(),
+            "The timer (the eggs) rings in 40 seconds."
+        );
+        assert_eq!(soon(true, "Χρονόμετρο", "in 40 seconds").unwrap(), "Το χρονόμετρο θα χτυπήσει σε 40 δευτερόλεπτα.");
+        assert!(soon(false, "Timer", "in 2 minutes").is_none() && soon(false, "Bread", "in 40 seconds").is_none());
         assert_eq!(will_remind(EL, "Χρονόμετρο", at), "Το χρονόμετρο θα χτυπήσει στις 17:00.");
         assert_eq!(timer_stopped(EN, &Value::Null), "No timer is set.");
         assert_eq!(timer_stopped(EL, &Value::Null), "Δεν υπάρχει χρονόμετρο.");
@@ -1152,6 +1612,52 @@ mod tests {
         assert_eq!(found(false, &[json!("~/a")]), "Here it is: ~/a");
         let many = vec![json!("~/a"); 10];
         assert!(found(false, &many).ends_with("- ~/a\nand 2 more."));
+    }
+
+    #[test]
+    fn events_are_put_in_the_calendar() {
+        for (said, what, when) in [
+            ("add dentist tomorrow at 9", "Dentist", "tomorrow 09:00"),
+            ("Add a meeting with Nikos on Friday at 14:30", "Meeting with Nikos", "friday 14:30"),
+            ("add dentist to my calendar tomorrow at 9 am", "Dentist", "tomorrow 09:00"),
+            ("put lunch with Maria in my calendar for Friday at 13:00", "Lunch with Maria", "friday 13:00"),
+            ("add holiday on Monday to my calendar", "Holiday", "monday"),
+            ("schedule yoga on Tuesday", "Yoga", "tuesday"),
+            ("πρόσθεσε οδοντίατρος αύριο στις 9:00", "Οδοντίατρος", "tomorrow 09:00"),
+            ("βάλε γιόγκα στο ημερολόγιο την Τρίτη στις 18:00", "Γιόγκα", "tuesday 18:00"),
+        ] {
+            assert_eq!(asked(said), Some((ADD, json!({ "what": what, "when": when }))), "{said}");
+        }
+        for said in [
+            "add milk tomorrow",
+            "add milk to my shopping list",
+            "add it to my calendar tomorrow",
+            "add dentist to my calendar",
+            "add 5 and 7",
+            "put the computer to sleep at 22:00",
+            "add a reminder for tomorrow at 9:00",
+            "add Maria to my contacts",
+        ] {
+            assert_ne!(asked(said).map(|a| a.0), Some(ADD), "{said}");
+        }
+        assert_eq!(asked("add an alarm for 7:30").unwrap().0, REMIND);
+        let event = json!({ "title": "Dentist", "at": "Friday 2027-01-01 09:00", "whole_day": false });
+        assert_eq!(added(EN, &event), "Dentist is in your calendar for Friday 1 January at 09:00.");
+        assert_eq!(added(EL, &event), "Στο ημερολόγιό σας, Παρασκευή 1 Ιανουαρίου στις 09:00: Dentist.");
+        let day = json!({ "title": "Holiday", "at": "Friday 2027-01-01 00:00", "whole_day": true });
+        assert_eq!(added(EN, &day), "Holiday is in your calendar for Friday 1 January.");
+    }
+
+    #[test]
+    fn steps_are_called_what_they_are() {
+        let step = |said: &str| {
+            let q = quick::parse(said).unwrap();
+            describe(q.tool, &q.input)
+        };
+        assert_eq!(step("wake me up at 7"), Some("Set an alarm"));
+        assert_eq!(step("set a timer for 10 minutes for the eggs"), Some("Set a timer"));
+        assert_eq!(step("remind me at 17:00 to call mum"), Some("Set a reminder"));
+        assert_eq!(step("help"), Some("Look what Homer can do"));
     }
 
     #[test]

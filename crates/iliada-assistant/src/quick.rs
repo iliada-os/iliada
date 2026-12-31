@@ -74,7 +74,7 @@ const POLITE_START: [&str; 14] = [
 ];
 const POLITE_END: [&str; 6] = ["please", "for me", "thanks", "thank you", "παρακαλώ", "ευχαριστώ"];
 
-fn without_politeness(text: &str) -> &str {
+pub(crate) fn without_politeness(text: &str) -> &str {
     let mut t = text.trim().trim_end_matches(['.', '!', ' ']);
     loop {
         let shorter = first(t, &POLITE_START)
@@ -406,6 +406,12 @@ fn web_search(text: &str) -> Option<Quick> {
 }
 
 fn open(text: &str) -> Option<Quick> {
+    open_from(text, &crate::tools::has_app)
+}
+
+/// `has_app`: whether an app of that name is installed. It goes before a
+/// site called the same (ChatGPT is both).
+fn open_from(text: &str, has_app: &dyn Fn(&str) -> bool) -> Option<Quick> {
     let rest = first(
         text,
         &[
@@ -430,7 +436,8 @@ fn open(text: &str) -> Option<Quick> {
     if points_elsewhere(what) || what.split_whitespace().count() > 5 {
         return None;
     }
-    if let Some(url) = address(what).or_else(|| site(what).map(str::to_owned)) {
+    let by_name = || site(what).filter(|_| browser.is_some() || !has_app(what)).map(str::to_owned);
+    if let Some(url) = address(what).or_else(by_name) {
         let mut input = json!({ "url": url });
         if let Some(b) = browser {
             input["browser"] = json!(b);
@@ -456,7 +463,37 @@ fn open(text: &str) -> Option<Quick> {
 /// What is asked for in other words than "open": the updates, which version
 /// this is, all the apps.
 fn page(text: &str) -> Option<Quick> {
-    const PAGES: [(&str, &[&str]); 3] = [
+    const WEATHER: [&str; 11] = [
+        "weather",
+        "the weather",
+        "what's the weather",
+        "what is the weather",
+        "what's the weather like",
+        "how's the weather",
+        "how is the weather",
+        "what's the weather today",
+        "will it rain",
+        "τι καιρό κάνει",
+        "ο καιρός",
+    ];
+    if is(text, &WEATHER) {
+        let query = if greek(text) { "καιρός" } else { "weather" };
+        return quick("web_search", json!({ "query": query }));
+    }
+    const PAGES: [(&str, &[&str]); 4] = [
+        (
+            "Text Editor",
+            &[
+                "take a note",
+                "make a note",
+                "write a note",
+                "new note",
+                "new document",
+                "κράτα μια σημείωση",
+                "γράψε μια σημείωση",
+                "νέα σημείωση",
+            ],
+        ),
         (
             "Updates",
             &[
@@ -465,6 +502,9 @@ fn page(text: &str) -> Option<Quick> {
                 "are there updates",
                 "are there any updates",
                 "any updates",
+                "is there an update",
+                "is there a new version",
+                "am i up to date",
                 "update the computer",
                 "update my computer",
                 "έλεγξε για ενημερώσεις",
@@ -501,6 +541,18 @@ fn page(text: &str) -> Option<Quick> {
     ];
     let (page, _) = PAGES.iter().find(|(_, said)| is(text, said))?;
     quick("open", json!({ "what": page }))
+}
+
+/// "sound settings", "show me the battery settings", "ρυθμίσεις ήχου".
+fn settings_page(text: &str) -> Option<&str> {
+    let text = first(text, &["show me", "show", "δείξε μου", "δείξε"]).unwrap_or(text);
+    let text = first(text, &["the", "τις"]).unwrap_or(text);
+    let page = before(text, "settings").or_else(|| after(text, "ρυθμίσεις"))?;
+    // "change my settings", "what settings": something else is meant.
+    let other =
+        ["change", "reset", "restore", "my", "all", "what", "which", "your", "these", "those", "delete", "find"];
+    let words = page.split_whitespace().count();
+    ((1..=2).contains(&words) && !page.split_whitespace().any(|w| is(w, &other))).then_some(text)
 }
 
 fn close(text: &str) -> Option<Quick> {
@@ -891,11 +943,12 @@ pub fn parse(text: &str) -> Option<Quick> {
         .or_else(|| open(t))
         .or_else(|| close(t))
         .or_else(|| install(t))
+        .or_else(|| quick("open", json!({ "what": settings_page(t)? })))
 }
 
 /// Whether the request is in Greek: by its first word, as names and apps in
 /// it may be in the other letters ("what is Μαρία's number").
-fn greek(text: &str) -> bool {
+pub(crate) fn greek(text: &str) -> bool {
     let first = without_politeness(text).chars().find(|c| c.is_alphabetic());
     first.is_some_and(|c| matches!(plain(&c.to_string())[..], ['α'..='ω']))
 }
@@ -983,6 +1036,30 @@ mod tests {
     }
 
     #[test]
+    fn a_settings_page_needs_no_verb() {
+        for (said, page) in [
+            ("sound settings", "sound settings"),
+            ("Show me the battery settings please", "battery settings"),
+            ("ρυθμίσεις ήχου", "ρυθμίσεις ήχου"),
+        ] {
+            let q = parse(said).unwrap();
+            assert_eq!((q.tool, q.input), ("open", json!({ "what": page })), "{said}");
+        }
+        for said in ["change my settings", "what settings are there", "reset sound settings"] {
+            assert!(parse(said).is_none_or(|q| q.tool != "open"), "{said}");
+        }
+    }
+
+    #[test]
+    fn an_app_goes_before_the_site_of_the_same_name() {
+        let opened = |said: &str, has: bool| open_from(said, &|_| has).map(|q| (q.tool, q.input));
+        assert_eq!(opened("open ChatGPT", true), Some(("open", json!({ "what": "ChatGPT" }))));
+        for (said, has) in [("open ChatGPT", false), ("open chatgpt.com", true), ("open chatgpt in firefox", true)] {
+            assert_eq!(opened(said, has).map(|q| q.0), Some("open_link"), "{said}");
+        }
+    }
+
+    #[test]
     fn searches_the_web_at_once() {
         for (said, query) in [
             ("Search for rust iced", "rust iced"),
@@ -1020,6 +1097,9 @@ mod tests {
             ("Are there any updates?", "Updates"),
             ("what version is this?", "About This Computer"),
             ("open about", "About This Computer"),
+            ("take a note", "Text Editor"),
+            ("νεα σημείωση", "Text Editor"),
+            ("is there an update?", "Updates"),
             ("open system settings", "Settings"),
             ("show my apps", "Applications"),
             ("δείξε μου τις εφαρμογες", "Applications"),
@@ -1031,6 +1111,10 @@ mod tests {
         for said in ["change my wallpaper", "Change the wallpaper", "άλλαξε την ταπετσαρια", "choose a new background"]
         {
             assert_eq!(does(said), Some(("open", json!({ "what": "Wallpaper" }))), "{said}");
+        }
+        for (said, query) in [("What's the weather like?", "weather"), ("τι καιρό κάνει;", "καιρός")]
+        {
+            assert_eq!(does(said), Some(("web_search", json!({ "query": query }))), "{said}");
         }
         // Which picture is for Homer to find.
         assert_eq!(does("change the wallpaper to a mountain"), None);

@@ -18,6 +18,9 @@ pub enum Capability {
     ScreenCapture,
     /// Play sound. Granted without asking (as on macOS).
     Sound,
+    /// Write programs: the Projects folder, and the programs of this
+    /// computer (git, compilers), which run inside the app's own sandbox.
+    Developer,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -67,6 +70,18 @@ impl KnownDir {
             KnownDir::Videos => "Videos",
         }
     }
+
+    /// The folder's name as people see it, in the session's language.
+    pub fn shown(self) -> &'static str {
+        let el = match self {
+            KnownDir::Documents => "Έγγραφα",
+            KnownDir::Downloads => "Λήψεις",
+            KnownDir::Music => "Μουσική",
+            KnownDir::Pictures => "Εικόνες",
+            KnownDir::Videos => "Βίντεο",
+        };
+        crate::lang::either(self.name(), el)
+    }
 }
 
 impl Capability {
@@ -94,6 +109,7 @@ impl fmt::Display for Capability {
             Capability::Notifications => f.write_str("show notifications"),
             Capability::ScreenCapture => f.write_str("record your screen"),
             Capability::Sound => f.write_str("play sound"),
+            Capability::Developer => f.write_str("use your Projects folder and this computer's developer tools"),
         }
     }
 }

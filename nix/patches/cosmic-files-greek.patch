@@ -1,0 +1,138 @@
+diff --git a/i18n/el/cosmic_files.ftl b/i18n/el/cosmic_files.ftl
+index ffe406b..9e70ca0 100644
+--- a/i18n/el/cosmic_files.ftl
++++ b/i18n/el/cosmic_files.ftl
+@@ -338,3 +338,11 @@ change-sidebar-label = Αλλαγή ετικέτας πλαϊνής στήλης
+ 
+ # Iliada
+ app-in-trash = Το {$app} είναι στα απορρίμματα. Επαναφέρετέ το για να το ανοίξετε.
++
++# Iliada: the size of a folder, and the folder of apps
++item-count =
++    { $items } { $items ->
++        [one] στοιχείο
++       *[other] στοιχεία
++    }
++applications = Εφαρμογές
+diff --git a/i18n/en/cosmic_files.ftl b/i18n/en/cosmic_files.ftl
+index 4e837c1..4f6b8e2 100644
+--- a/i18n/en/cosmic_files.ftl
++++ b/i18n/en/cosmic_files.ftl
+@@ -400,3 +400,11 @@ sort-largest-to-smallest = Largest to smallest
+ 
+ # Iliada
+ app-in-trash = {$app} is in the Trash. Put it back to open it.
++
++# Iliada: the size of a folder, and the folder of apps
++item-count =
++    { $items } { $items ->
++        [one] item
++       *[other] items
++    }
++applications = Applications
+diff --git a/src/config.rs b/src/config.rs
+index 617c459..2fd4e93 100644
+--- a/src/config.rs
++++ b/src/config.rs
+@@ -112,6 +112,9 @@ impl Favorite {
+         match self {
+             Self::Home => Some(crate::fl!("home")),
+             Self::Named { name, .. } | Self::Network { name, .. } => Some(name.clone()),
++            Self::Path(path) if path.as_path() == std::path::Path::new("/Applications") => {
++                Some(crate::fl!("applications"))
++            }
+             _ => self
+                 .path_opt()?
+                 .file_name()
+diff --git a/src/tab.rs b/src/tab.rs
+index 2cc1ed8..85a85b4 100644
+--- a/src/tab.rs
++++ b/src/tab.rs
+@@ -2948,6 +2948,12 @@ async fn calculate_checksums(path: &Path) -> Result<FileChecksums, String> {
+     .map_err(|e| e.to_string())?
+ }
+ 
++/// Iliada: "3 items", in the language of the session.
++fn item_count(count: impl TryInto<u64>) -> String {
++    let count: u64 = count.try_into().unwrap_or_default();
++    fl!("item-count", items = count)
++}
++
+ fn folder_name<P: AsRef<Path>>(path: P) -> (String, bool) {
+     let path = path.as_ref();
+     let mut found_home = false;
+@@ -2960,7 +2966,7 @@ fn folder_name<P: AsRef<Path>>(path: P) -> (String, bool) {
+                 // Iliada: Applications is a place of its own, as Home is
+                 // (not "Filesystem > Applications").
+                 found_home = true;
+-                name.to_string_lossy().into_owned()
++                fl!("applications")
+             } else {
+                 match (get_filename_from_path(path), fs::metadata(path)) {
+                     (Ok(name), Ok(metadata)) => {
+@@ -6186,13 +6192,8 @@ impl Tab {
+                             children_opt,
+                         } => {
+                             if metadata.is_dir() {
+-                                //TODO: translate
+                                 if let Some(children) = children_opt {
+-                                    if *children == 1 {
+-                                        format!("{children} item")
+-                                    } else {
+-                                        format!("{children} items")
+-                                    }
++                                    item_count(*children)
+                                 } else {
+                                     String::new()
+                                 }
+@@ -6202,22 +6203,12 @@ impl Tab {
+                         }
+                         ItemMetadata::Trash { metadata, .. } => match metadata.size {
+                             trash::TrashItemSize::Entries(entries) => {
+-                                //TODO: translate
+-                                if entries == 1 {
+-                                    format!("{entries} item")
+-                                } else {
+-                                    format!("{entries} items")
+-                                }
++                                item_count(entries)
+                             }
+                             trash::TrashItemSize::Bytes(bytes) => format_size(bytes),
+                         },
+                         ItemMetadata::SimpleDir { entries } => {
+-                            //TODO: translate
+-                            if *entries == 1 {
+-                                format!("{entries} item")
+-                            } else {
+-                                format!("{entries} items")
+-                            }
++                            item_count(*entries)
+                         }
+                         ItemMetadata::SimpleFile { size } => format_size(*size),
+                         #[cfg(feature = "gvfs")]
+@@ -6230,9 +6221,7 @@ impl Tab {
+                             if *is_dir {
+                                 // Children are not counted on remote filesystems
+                                 match children_opt {
+-                                    //TODO: translate
+-                                    Some(1) => "1 item".to_string(),
+-                                    Some(child_count) => format!("{child_count} items"),
++                                    Some(child_count) => item_count(*child_count),
+                                     None => String::new(),
+                                 }
+                             } else {
+@@ -8076,3 +8065,14 @@ mod tests {
+         Ok(())
+     }
+ }
++
++#[cfg(test)]
++mod greek {
++    #[test]
++    fn the_size_of_a_folder_and_applications_have_greek_words() {
++        let el = include_str!("../i18n/el/cosmic_files.ftl");
++        assert!(el.contains("\nitem-count =") && el.contains("\napplications = Εφαρμογές"));
++        let words = |n: usize| super::item_count(n).replace(['\u{2068}', '\u{2069}'], "");
++        assert_eq!([words(0), words(1), words(2)], ["0 items", "1 item", "2 items"]);
++    }
++}

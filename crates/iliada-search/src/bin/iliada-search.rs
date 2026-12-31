@@ -19,6 +19,7 @@ use std::os::unix::net::UnixStream;
 use std::process::{Command, ExitCode};
 
 use iliada_search::proto::{Client, Request, Response};
+use iliada_search::{say, text};
 
 /// Where the overlay listens.
 fn overlay_socket() -> Option<std::path::PathBuf> {
@@ -105,25 +106,33 @@ fn main() -> ExitCode {
         Some("install") if args.len() >= 2 => {
             let id = &args[1];
             let name = args.get(2).unwrap_or(id);
-            notify(&format!("Installing {name}"), "From agora. You'll be told when it's ready.");
+            notify(
+                &say!("Installing {name}", "Εγκατάσταση: {name}"),
+                text("From agora. You'll be told when it's ready.", "Από την Αγορά. Θα σας πούμε μόλις είναι έτοιμη."),
+            );
+            let failed = |why: &str| {
+                // The program's own words are for its log.
+                eprintln!("iliada-search: {why}");
+                notify(
+                    &say!("{name} could not be installed", "Δεν ήταν δυνατή η εγκατάσταση: {name}"),
+                    text("Try again in agora.", "Δοκιμάστε ξανά από την Αγορά."),
+                );
+                ExitCode::FAILURE
+            };
             let out = Command::new("iliada").args(["install", id]).output();
             match out {
                 Ok(o) if o.status.success() => {
-                    notify(&format!("{name} is installed"), "Find it in Applications, or search for it.");
+                    notify(
+                        &say!("{name} is installed", "Εγκαταστάθηκε: {name}"),
+                        text(
+                            "Find it in Applications, or search for it.",
+                            "Θα τη βρείτε στις Εφαρμογές ή με την Αναζήτηση.",
+                        ),
+                    );
                     ExitCode::SUCCESS
                 }
-                Ok(o) => {
-                    let err = String::from_utf8_lossy(&o.stderr);
-                    notify(
-                        &format!("{name} could not be installed"),
-                        err.lines().last().unwrap_or("Try again in agora."),
-                    );
-                    ExitCode::FAILURE
-                }
-                Err(e) => {
-                    notify(&format!("{name} could not be installed"), &e.to_string());
-                    ExitCode::FAILURE
-                }
+                Ok(o) => failed(String::from_utf8_lossy(&o.stderr).trim()),
+                Err(e) => failed(&e.to_string()),
             }
         }
         _ => {

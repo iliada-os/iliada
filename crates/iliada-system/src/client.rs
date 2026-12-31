@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
+use iliada_types::lang::either;
 use serde::de::DeserializeOwned;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::UnixStream;
@@ -41,7 +42,10 @@ async fn call_at(
             None if repeatable(request) && Instant::now() < deadline => {
                 tokio::time::sleep(Duration::from_millis(250)).await;
             }
-            None => bail!("the Iliada system service stopped before answering"),
+            None => bail!(either(
+                "the Iliada system service stopped before answering",
+                "η υπηρεσία της Ιλιάδας σταμάτησε πριν απαντήσει"
+            )),
         }
     }
 }

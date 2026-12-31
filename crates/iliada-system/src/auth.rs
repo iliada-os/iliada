@@ -5,6 +5,7 @@
 //! can't type the password.
 
 use anyhow::{Context, Result, bail};
+use iliada_types::lang::either;
 
 /// polkit's checker. The service's PATH has polkit (nix/modules/system.nix).
 const PKCHECK: &str = "pkcheck";
@@ -32,12 +33,24 @@ pub async fn authorize(action: &str, pid: u32, uid: u32) -> Result<()> {
         .stderr(std::process::Stdio::null())
         .status()
         .await
-        .context("can't ask for the administrator password (polkit is missing)")?;
+        .context(either(
+            "can't ask for the administrator password (polkit is missing)",
+            "δεν μπορεί να ζητηθεί ο κωδικός διαχειριστή (λείπει το polkit)",
+        ))?;
     match status.code() {
         Some(0) => Ok(()),
-        Some(3) => bail!("Cancelled: the administrator password is needed for this."),
-        Some(1) | Some(2) => bail!("Not allowed: this needs the administrator password."),
-        _ => bail!("Couldn't ask for the administrator password."),
+        Some(3) => bail!(either(
+            "Cancelled: the administrator password is needed for this.",
+            "Ακυρώθηκε: χρειάζεται ο κωδικός διαχειριστή."
+        )),
+        Some(1) | Some(2) => bail!(either(
+            "Not allowed: this needs the administrator password.",
+            "Δεν επιτρέπεται: χρειάζεται ο κωδικός διαχειριστή."
+        )),
+        _ => bail!(either(
+            "Couldn't ask for the administrator password.",
+            "Δεν ήταν δυνατό να ζητηθεί ο κωδικός διαχειριστή."
+        )),
     }
 }
 

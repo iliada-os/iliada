@@ -24,6 +24,8 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
 use iliada_bundle::control::{Control, ControlPolicy, SCREEN, SystemControl};
+use iliada_types::lang::{app_name, either};
+use iliada_types::say;
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::sync::{Mutex, Notify};
@@ -242,7 +244,11 @@ fn is_protected(key: &str) -> bool {
 
 /// Where the person changes what they said about this app.
 fn place_in_settings(app: &AppRef) -> &'static str {
-    if everyday::is_key(&app.key) { "Settings → Privacy" } else { "Settings → Homer → Use other apps" }
+    if everyday::is_key(&app.key) {
+        either("Settings → Privacy", "Ρυθμίσεις → Απόρρητο")
+    } else {
+        either("Settings → Homer → Use other apps", "Ρυθμίσεις → Όμηρος → Χρήση άλλων εφαρμογών")
+    }
 }
 
 fn no_control() -> Fail {
@@ -474,20 +480,26 @@ impl Server {
             Control::Ask if !ctx.ask_mode && ctx.full_access && app.key != SCREEN && !everyday::is_key(&app.key) => {}
             Control::Ask if !approved_now => {
                 if ctx.ask_mode {
-                    ask.push(format!("Let Homer use {} for this request (read it, click and type in it)", app.name));
+                    ask.push(say!("Let Homer use {} for this request (read it, click and type in it)", "Να χρησιμοποιήσει ο Όμηρος την εφαρμογή {} γι' αυτό το αίτημα (ανάγνωση, κλικ και πληκτρολόγηση)", app_name(&app.name)));
                     grants.push(Grant::Session(app.key.clone()));
                 } else {
-                    ask.push(format!(
+                    ask.push(say!(
                         "Let Homer use {} (read it, click and type in it)? Homer will remember this; \
                          change it in {}",
-                        app.name,
+                        "Να χρησιμοποιεί ο Όμηρος την εφαρμογή {} (ανάγνωση, κλικ και πληκτρολόγηση); Θα το θυμάται· \
+                         αλλάζει από: {}",
+                        app_name(&app.name),
                         place_in_settings(app)
                     ));
                     grants.push(Grant::Persist(app.key.clone()));
                 }
             }
             Control::Allow if ctx.ask_mode && !approved_now => {
-                ask.push(format!("Let Homer use {} for this request", app.name));
+                ask.push(say!(
+                    "Let Homer use {} for this request",
+                    "Να χρησιμοποιήσει ο Όμηρος την εφαρμογή {} γι' αυτό το αίτημα",
+                    app_name(&app.name)
+                ));
                 grants.push(Grant::Session(app.key.clone()));
             }
             _ => {}
@@ -496,21 +508,21 @@ impl Server {
             && !once
         {
             let why = match kind {
-                "send" => "this sends something in your name",
-                "submit" => "this submits a form",
-                "delete" => "this deletes something",
-                "purchase" => "this may spend money",
-                "post" => "this publishes something",
-                "unknown" => "the button does not say what it does",
-                _ => "this has consequences",
+                "send" => either("this sends something in your name", "στέλνει κάτι στο όνομά σας"),
+                "submit" => either("this submits a form", "υποβάλλει μια φόρμα"),
+                "delete" => either("this deletes something", "διαγράφει κάτι"),
+                "purchase" => either("this may spend money", "ίσως ξοδέψει χρήματα"),
+                "post" => either("this publishes something", "δημοσιεύει κάτι"),
+                "unknown" => either("the button does not say what it does", "το κουμπί δεν λέει τι κάνει"),
+                _ => either("this has consequences", "αυτό έχει συνέπειες"),
             };
-            ask.push(format!("{what} in {} ({why})", app.name));
+            ask.push(say!("{what} in {} ({why})", "{what}, εφαρμογή {} ({why})", app_name(&app.name)));
             grants.push(Grant::Consequential);
         }
         if ask.is_empty() {
             return Ok(());
         }
-        Err(Fail::Confirm(ask.join(", and then: "), grants))
+        Err(Fail::Confirm(ask.join(either(", and then: ", ", και μετά: ")), grants))
     }
 
     async fn a11y<'a>(&self, st: &'a mut State) -> R<&'a A11y> {
@@ -675,7 +687,7 @@ impl Server {
         let action = s(input, "action");
         let label = self.a11y(st).await?.name(&r).await;
         let consequence = match action {
-            "press" | "select" => risk::classify(&label).map(|k| (k, format!("Press “{label}”"))),
+            "press" | "select" => risk::classify(&label).map(|k| (k, say!("Press “{label}”", "Πάτημα «{label}»"))),
             _ => None,
         };
         self.gate(st, ctx, "act_ui", input, &who, consequence.as_ref().map(|(k, w)| (*k, w.as_str())))?;
@@ -719,10 +731,10 @@ impl Server {
         let who = AppRef::screen();
         let target = s(input, "target");
         let consequence = match tool {
-            "click" => risk::classify(target).map(|k| (k, format!("Click {target}"))),
+            "click" => risk::classify(target).map(|k| (k, say!("Click {target}", "Κλικ: {target}"))),
             "key_combo" => risk::classify_keys(s(input, "keys"), false)
                 .or_else(|| risk::classify(target))
-                .map(|k| (k, format!("Press {} ({target})", s(input, "keys")))),
+                .map(|k| (k, say!("Press {} ({target})", "Πάτημα {} ({target})", s(input, "keys")))),
             _ => None,
         };
         self.gate(st, ctx, tool, input, &who, consequence.as_ref().map(|(k, w)| (*k, w.as_str())))?;
@@ -850,7 +862,8 @@ impl Server {
             }
             "browser_key" => {
                 let taken = b.ask("in_form", json!({ "tab": tab })).await? != false;
-                risk::classify_keys(s(input, "keys"), taken).map(|k| (k, format!("Press {}", s(input, "keys"))))
+                risk::classify_keys(s(input, "keys"), taken)
+                    .map(|k| (k, say!("Press {}", "Πάτημα {}", s(input, "keys"))))
             }
             _ => None,
         };
@@ -926,10 +939,11 @@ impl Server {
                     let label = s(&e, "label").to_owned();
                     risk::classify(&label)
                         .or_else(|| (e["submits"] == true && e["form"] == "post").then_some("submit"))
-                        .map(|k| (k, format!("Click “{label}”")))
+                        .map(|k| (k, say!("Click “{label}”", "Κλικ στο «{label}»")))
                 } else {
                     let in_form = c.focus_in_form(tab).await;
-                    risk::classify_keys(s(input, "keys"), in_form).map(|k| (k, format!("Press {}", s(input, "keys"))))
+                    risk::classify_keys(s(input, "keys"), in_form)
+                        .map(|k| (k, say!("Press {}", "Πάτημα {}", s(input, "keys"))))
                 }
             }
             "browser_click" | "browser_key" => {

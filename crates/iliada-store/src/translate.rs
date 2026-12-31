@@ -18,11 +18,28 @@ use iliada_catalog::AppEntry;
 pub use iliada_ingest::appstream::DebianApp;
 use iliada_ingest::serve::key_of_debian;
 pub use iliada_ingest::serve::{BuildState, BuildStatus};
+use iliada_types::lang::either;
 
 /// The translator's cache folder (its app list and statuses are readable by
 /// everyone). `ILIADA_INGEST_CACHE` overrides it (development).
 pub fn cache_dir() -> PathBuf {
     std::env::var_os("ILIADA_INGEST_CACHE").map(PathBuf::from).unwrap_or_else(|| "/var/cache/iliada-ingest".into())
+}
+
+/// Changes whenever a build does.
+pub fn status_file() -> PathBuf {
+    cache_dir().join(iliada_ingest::serve::STATUS_FILE)
+}
+
+/// Those from their makers that are being downloaded and set up, whoever
+/// asked: agora before it was closed, Homer or `iliada install`.
+pub fn makers_on_the_way() -> Vec<&'static str> {
+    on_the_way(&iliada_ingest::serve::read_status(&cache_dir()))
+}
+
+fn on_the_way(all: &iliada_ingest::serve::Statuses) -> Vec<&'static str> {
+    let busy = |url: &str| all.get(url).is_some_and(|s| matches!(s.state, BuildState::Queued | BuildState::Building));
+    FROM_MAKER.iter().map(|m| m.url).filter(|url| busy(url)).collect()
 }
 
 /// Desktop apps Debian has (empty until the translator has fetched the list),
@@ -168,22 +185,7 @@ fn try_again_if_failed(app_list: &Path, key: &str) -> Result<()> {
         .with_context(|| format!("asking again in {}", app_list.display()))
 }
 
-/// An app Iliada builds on this computer from its maker's own download,
-/// because its licence doesn't let agora hand out copies. The app list
-/// keeps it updated from the same address.
-#[derive(Debug)]
-pub struct FromMaker {
-    pub name: &'static str,
-    /// What people type for it.
-    pub names: &'static [&'static str],
-    pub url: &'static str,
-}
-
-pub const FROM_MAKER: &[FromMaker] = &[FromMaker {
-    name: "Google Chrome",
-    names: &["chrome", "google-chrome", "google chrome", "google-chrome-stable"],
-    url: "https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb",
-}];
+pub use iliada_ingest::maker::{FROM_MAKER, FromMaker, Kind};
 
 /// Those whose makers have one for this computer's processor.
 pub fn makers() -> impl Iterator<Item = &'static FromMaker> {
@@ -193,7 +195,12 @@ pub fn makers() -> impl Iterator<Item = &'static FromMaker> {
 /// Whether someone looking for `query` (in small letters) means this app.
 pub fn is_looked_for(app: &FromMaker, query: &str) -> bool {
     let q = query.trim();
-    !q.is_empty() && (app.name.to_lowercase().contains(q) || app.names.iter().any(|n| n.contains(q)) || q == "browser")
+    let kind: &[&str] = match app.kind {
+        Kind::Browser => &["browser"],
+        Kind::Developer => &["code", "coding", "programming", "developer", "ide", "editor"],
+    };
+    !q.is_empty()
+        && (app.name.to_lowercase().contains(q) || app.names.iter().any(|n| n.contains(q)) || kind.contains(&q))
 }
 
 pub fn from_maker(typed: &str) -> Option<&'static FromMaker> {
@@ -336,13 +343,16 @@ async fn wait_key(key: &str, again: bool, limit: Duration, on_state: &(dyn Fn(Bu
             match s.state {
                 BuildState::Installed => return Ok(()),
                 BuildState::Failed => {
-                    bail!("{}", explain(s.error.as_deref().unwrap_or("it could not be built")))
+                    bail!("{}", explain(s.error.as_deref().unwrap_or("")))
                 }
                 _ => {}
             }
         }
         if start.elapsed() > limit {
-            bail!("it is taking long; it keeps building in the background and appears in Applications when ready");
+            bail!(either(
+                "it is taking long; it keeps building in the background and appears in Applications when ready",
+                "αργεί· συνεχίζεται στο παρασκήνιο και θα εμφανιστεί στις Εφαρμογές μόλις είναι έτοιμη"
+            ));
         }
         tokio::time::sleep(Duration::from_secs(2)).await;
     }
@@ -356,12 +366,16 @@ fn answers(s: &BuildStatus, asked: u64, again: bool) -> bool {
 /// The translator's error, in words a person can use.
 pub fn explain(error: &str) -> String {
     if error.contains("not in index") {
-        return "Debian has no package by that name".into();
+        return either("Debian has no package by that name", "το Debian δεν έχει πακέτο με αυτό το όνομα").into();
     }
     if error.contains("fetching") || error.contains("dns") || error.contains("connect") {
-        return "Debian's servers could not be reached; check the internet connection".into();
+        return either(
+            "Debian's servers could not be reached; check the internet connection",
+            "οι διακομιστές του Debian δεν απαντούν· ελέγξτε τη σύνδεση στο διαδίκτυο",
+        )
+        .into();
     }
-    format!("it could not be made into an app ({error})")
+    iliada_types::say!("it could not be made into an app ({error})", "δεν ήταν δυνατό να γίνει εφαρμογή ({error})")
 }
 
 #[cfg(test)]
@@ -404,6 +418,22 @@ mod tests {
     }
 
     #[test]
+    fn apps_for_writing_code_are_found() {
+        for (typed, name) in [
+            ("VS Code", "Visual Studio Code"),
+            ("vscode", "Visual Studio Code"),
+            ("cursor", "Cursor"),
+            ("Codex", "ChatGPT"),
+            ("chatgpt", "ChatGPT"),
+        ] {
+            assert_eq!(from_maker(typed).map(|m| m.name), Some(name), "{typed}");
+        }
+        let found = |q: &str| FROM_MAKER.iter().filter(|m| is_looked_for(m, q)).count();
+        assert_eq!(found("programming"), 3);
+        assert_eq!(found("browser"), 1);
+    }
+
+    #[test]
     fn an_app_agora_has_is_known_by_its_package_too() {
         let agora: Vec<AppEntry> = serde_json::from_value(serde_json::json!([
             { "id": "org.debian.aisleriot", "name": "Solitaire", "summary": "", "category": "Games", "version": "1" },
@@ -420,6 +450,15 @@ mod tests {
         assert!(in_agora(&agora, &app("aisleriot", "Aisleriot Solitaire")));
         assert!(in_agora(&agora, &app("vlc", "vlc")));
         assert!(!in_agora(&agora, &app("pegsolitaire", "Peg Solitaire")));
+    }
+
+    #[test]
+    fn an_app_on_its_way_is_known_whoever_asked() {
+        let st = |state| BuildStatus { state, error: None, time: 1 };
+        let states = [BuildState::Building, BuildState::Installed, BuildState::Queued, BuildState::Failed];
+        let all = FROM_MAKER.iter().zip(states).map(|(m, s)| (m.url.to_owned(), st(s))).collect();
+        assert_eq!(on_the_way(&all), [FROM_MAKER[0].url, FROM_MAKER[2].url]);
+        assert!(on_the_way(&Default::default()).is_empty());
     }
 
     #[test]
@@ -534,5 +573,9 @@ mod tests {
     fn errors_read_plainly() {
         assert_eq!(explain("krita not in index"), "Debian has no package by that name");
         assert!(explain("odd").contains("could not be made into an app"));
+        iliada_types::lang::with(true, || {
+            assert_eq!(explain("krita not in index"), "το Debian δεν έχει πακέτο με αυτό το όνομα");
+            assert!(explain("dns").starts_with("οι διακομιστές"));
+        });
     }
 }

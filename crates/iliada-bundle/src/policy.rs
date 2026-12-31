@@ -25,7 +25,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use iliada_types::{Capability, ClipboardAccess, FileScope, KnownDir};
+use iliada_types::lang::{self, either, in_greek};
+use iliada_types::{Capability, ClipboardAccess, FileScope, KnownDir, say};
 use serde::{Serialize, Serializer};
 
 use crate::{Bundle, IsolationTier};
@@ -47,6 +48,8 @@ pub const SYSTEM_PATH: &str = "/etc/iliada/permissions.toml";
 pub enum Key {
     Network,
     Folder(KnownDir),
+    /// `~/Projects` and this computer's programs, for apps that write code.
+    Developer,
     Camera,
     Microphone,
     Sound,
@@ -78,13 +81,14 @@ pub enum Rule {
 }
 
 impl Key {
-    pub const ALL: [Key; 21] = [
+    pub const ALL: [Key; 22] = [
         Key::Network,
         Key::Folder(KnownDir::Documents),
         Key::Folder(KnownDir::Downloads),
         Key::Folder(KnownDir::Music),
         Key::Folder(KnownDir::Pictures),
         Key::Folder(KnownDir::Videos),
+        Key::Developer,
         Key::Camera,
         Key::Microphone,
         Key::Sound,
@@ -111,6 +115,7 @@ impl Key {
             Key::Folder(KnownDir::Music) => "files.music",
             Key::Folder(KnownDir::Pictures) => "files.pictures",
             Key::Folder(KnownDir::Videos) => "files.videos",
+            Key::Developer => "developer",
             Key::Camera => "camera",
             Key::Microphone => "microphone",
             Key::Sound => "sound",
@@ -137,7 +142,12 @@ impl Key {
     /// The label inside a sentence ("the camera", "Bluetooth", "USB devices").
     pub fn phrase(self) -> String {
         let l = self.label();
-        if matches!(self, Key::Usb | Key::Bluetooth | Key::Folder(_) | Key::ControlledByHomer) {
+        if in_greek() {
+            // "Συσκευές USB" in the middle of a sentence: only the first letter.
+            let mut rest = l.chars();
+            let first = rest.next().into_iter().flat_map(char::to_lowercase);
+            if matches!(self, Key::ControlledByHomer | Key::Bluetooth) { l } else { first.chain(rest).collect() }
+        } else if matches!(self, Key::Usb | Key::Bluetooth | Key::Folder(_) | Key::Developer | Key::ControlledByHomer) {
             l
         } else {
             l.to_lowercase()
@@ -145,25 +155,27 @@ impl Key {
     }
 
     pub fn label(self) -> String {
-        match self {
-            Key::Network => "Internet".into(),
-            Key::Folder(d) => format!("{} folder", d.name()),
-            Key::Camera => "Camera".into(),
-            Key::Microphone => "Microphone".into(),
-            Key::Sound => "Sound".into(),
-            Key::ScreenCapture => "Screen recording".into(),
-            Key::ClipboardRead => "Reading the clipboard".into(),
-            Key::ClipboardWrite => "Changing the clipboard".into(),
-            Key::Background => "Running in the background".into(),
-            Key::Notifications => "Notifications".into(),
-            Key::Location => "Location".into(),
-            Key::Autostart => "Starting at login".into(),
-            Key::Usb => "USB devices".into(),
-            Key::Bluetooth => "Bluetooth".into(),
-            Key::SystemChanges => "Changing the system".into(),
-            Key::OtherApps => "Talking to other apps".into(),
-            Key::ControlledByHomer => "Homer may control".into(),
-        }
+        let (en, el) = match self {
+            Key::Folder(d) => return say!("{} folder", "Φάκελος «{}»", d.shown()),
+            Key::Network => ("Internet", "Διαδίκτυο"),
+            Key::Developer => ("Projects folder and developer tools", "Φάκελος Projects και εργαλεία προγραμματισμού"),
+            Key::Camera => ("Camera", "Κάμερα"),
+            Key::Microphone => ("Microphone", "Μικρόφωνο"),
+            Key::Sound => ("Sound", "Ήχος"),
+            Key::ScreenCapture => ("Screen recording", "Εγγραφή οθόνης"),
+            Key::ClipboardRead => ("Reading the clipboard", "Ανάγνωση του προχείρου"),
+            Key::ClipboardWrite => ("Changing the clipboard", "Αλλαγή του προχείρου"),
+            Key::Background => ("Running in the background", "Εκτέλεση στο παρασκήνιο"),
+            Key::Notifications => ("Notifications", "Ειδοποιήσεις"),
+            Key::Location => ("Location", "Τοποθεσία"),
+            Key::Autostart => ("Starting at login", "Εκκίνηση με τη σύνδεση"),
+            Key::Usb => ("USB devices", "Συσκευές USB"),
+            Key::Bluetooth => ("Bluetooth", "Bluetooth"),
+            Key::SystemChanges => ("Changing the system", "Αλλαγές στο σύστημα"),
+            Key::OtherApps => ("Talking to other apps", "Επικοινωνία με άλλες εφαρμογές"),
+            Key::ControlledByHomer => ("Homer may control", "Ο Όμηρος μπορεί να τη χειρίζεται"),
+        };
+        either(en, el).into()
     }
 
     /// Decided for every app, even if the app does not declare it: this is
@@ -178,6 +190,7 @@ impl Key {
             Capability::Camera => Key::Camera,
             Capability::Microphone => Key::Microphone,
             Capability::Sound => Key::Sound,
+            Capability::Developer => Key::Developer,
             Capability::Files(FileScope::KnownDir(d)) => Key::Folder(*d),
             Capability::Files(FileScope::UserPicked) => return None,
             Capability::ScreenCapture => Key::ScreenCapture,
@@ -200,28 +213,73 @@ impl Key {
     pub fn rule(self) -> Rule {
         match self {
             Key::Network | Key::Sound => Rule::Decided { default: Value::Allow },
-            Key::Folder(_) | Key::Camera | Key::Microphone => Rule::Decided { default: Value::Ask },
+            Key::Folder(_) | Key::Developer | Key::Camera | Key::Microphone => Rule::Decided { default: Value::Ask },
             Key::ScreenCapture => Rule::NotRestrictedYet {
-                why: "the desktop does not yet tell sandboxed windows apart, so any app with a window could capture the screen",
+                why: either(
+                    "the desktop does not yet tell sandboxed windows apart, so any app with a window could capture the screen",
+                    "η επιφάνεια εργασίας δεν ξεχωρίζει ακόμη τα απομονωμένα παράθυρα, οπότε κάθε εφαρμογή με παράθυρο θα μπορούσε να καταγράψει την οθόνη",
+                ),
             },
             Key::ClipboardRead => Rule::NotRestrictedYet {
-                why: "the desktop gives every window the clipboard, so any app with a window could read what you copy",
+                why: either(
+                    "the desktop gives every window the clipboard, so any app with a window could read what you copy",
+                    "η επιφάνεια εργασίας δίνει το πρόχειρο σε κάθε παράθυρο, οπότε κάθε εφαρμογή με παράθυρο θα μπορούσε να διαβάσει ό,τι αντιγράφετε",
+                ),
             },
             Key::ClipboardWrite => Rule::NotRestrictedYet {
-                why: "the desktop gives every window the clipboard, so any app with a window could replace what you copied",
+                why: either(
+                    "the desktop gives every window the clipboard, so any app with a window could replace what you copied",
+                    "η επιφάνεια εργασίας δίνει το πρόχειρο σε κάθε παράθυρο, οπότε κάθε εφαρμογή με παράθυρο θα μπορούσε να αντικαταστήσει ό,τι αντιγράψατε",
+                ),
             },
             Key::Background => Rule::NotRestrictedYet {
-                why: "an app keeps running, even with no window open, until you quit it or log out",
+                why: either(
+                    "an app keeps running, even with no window open, until you quit it or log out",
+                    "μια εφαρμογή συνεχίζει να τρέχει, ακόμη και χωρίς ανοιχτό παράθυρο, μέχρι να την κλείσετε ή να αποσυνδεθείτε",
+                ),
             },
-            Key::Notifications => Rule::Never { why: "there is no notification service inside the sandbox (no D-Bus)" },
-            Key::Location => Rule::Never { why: "there is no location service inside the sandbox" },
-            Key::Autostart => Rule::Never { why: "apps cannot see your startup folder or the system's services" },
-            Key::Usb => Rule::Never { why: "no USB devices are put in the sandbox" },
-            Key::Bluetooth => Rule::Never { why: "there is no Bluetooth service inside the sandbox" },
-            Key::SystemChanges => Rule::Never { why: "the system service's socket is not in the sandbox" },
-            Key::OtherApps => {
-                Rule::Never { why: "each app has its own processes and memory, and no D-Bus session bus" }
-            }
+            Key::Notifications => Rule::Never {
+                why: either(
+                    "there is no notification service inside the sandbox (no D-Bus)",
+                    "δεν υπάρχει υπηρεσία ειδοποιήσεων μέσα στην απομόνωση (ούτε D-Bus)",
+                ),
+            },
+            Key::Location => Rule::Never {
+                why: either(
+                    "there is no location service inside the sandbox",
+                    "δεν υπάρχει υπηρεσία τοποθεσίας μέσα στην απομόνωση",
+                ),
+            },
+            Key::Autostart => Rule::Never {
+                why: either(
+                    "apps cannot see your startup folder or the system's services",
+                    "οι εφαρμογές δεν βλέπουν τον φάκελο εκκίνησης ή τις υπηρεσίες του συστήματος",
+                ),
+            },
+            Key::Usb => Rule::Never {
+                why: either(
+                    "no USB devices are put in the sandbox",
+                    "καμία συσκευή USB δεν φτάνει μέσα στην απομόνωση",
+                ),
+            },
+            Key::Bluetooth => Rule::Never {
+                why: either(
+                    "there is no Bluetooth service inside the sandbox",
+                    "δεν υπάρχει υπηρεσία Bluetooth μέσα στην απομόνωση",
+                ),
+            },
+            Key::SystemChanges => Rule::Never {
+                why: either(
+                    "the system service's socket is not in the sandbox",
+                    "η υπηρεσία του συστήματος δεν είναι προσβάσιμη μέσα από την απομόνωση",
+                ),
+            },
+            Key::OtherApps => Rule::Never {
+                why: either(
+                    "each app has its own processes and memory, and no D-Bus session bus",
+                    "κάθε εφαρμογή έχει τις δικές της διεργασίες και μνήμη, χωρίς κοινό δίαυλο D-Bus",
+                ),
+            },
             Key::ControlledByHomer => Rule::Decided { default: Value::Ask },
         }
     }
@@ -547,7 +605,10 @@ pub fn parse(text: &str, file: &str, layer: Layer) -> Loaded {
             out.problems.push(problem(
                 None,
                 None,
-                format!("cannot be read ({msg}); every app is denied until it is fixed"),
+                say!(
+                    "cannot be read ({msg}); every app is denied until it is fixed",
+                    "δεν διαβάζεται ({msg})· καμία εφαρμογή δεν παίρνει άδεια μέχρι να διορθωθεί"
+                ),
             ));
             return out;
         }
@@ -560,7 +621,7 @@ pub fn parse(text: &str, file: &str, layer: Layer) -> Loaded {
             out.problems.push(problem(
                 None,
                 Some("version"),
-                format!("{v} is not a version this Iliada knows (it knows {FORMAT_VERSION}); every app is denied"),
+                say!("{v} is not a version this Iliada knows (it knows {FORMAT_VERSION}); every app is denied", "η έκδοση {v} δεν είναι γνωστή σε αυτή την Ιλιάδα (γνωρίζει την {FORMAT_VERSION})· καμία εφαρμογή δεν παίρνει άδεια"),
             ));
             return out;
         }
@@ -575,15 +636,16 @@ pub fn parse(text: &str, file: &str, layer: Layer) -> Loaded {
                         out.problems.push(problem(
                             Some(id),
                             None,
-                            "must be a table ([apps.\"id\"]); every app is denied until it is fixed".into(),
+                            either("must be a table ([apps.\"id\"]); every app is denied until it is fixed", "πρέπει να είναι πίνακας ([apps.\"id\"])· καμία εφαρμογή δεν παίρνει άδεια μέχρι να διορθωθεί").into(),
                         ));
                         continue;
                     };
                     let mut found = Vec::new();
                     let parsed = parse_app(entry, layer, &mut |key, m| found.push((key.map(str::to_owned), m)));
                     for (key, m) in found {
+                        // What was not understood is denied (`parse_app`).
                         if let Some(k) = key.as_deref().and_then(Key::parse)
-                            && m.ends_with("denied until it is fixed")
+                            && parsed.get(&k) == Some(&Value::Deny)
                         {
                             out.invalid.insert((id.clone(), k));
                         }
@@ -606,10 +668,19 @@ pub fn parse(text: &str, file: &str, layer: Layer) -> Loaded {
                 out.problems.push(problem(
                     None,
                     Some(k),
-                    "must be a table; every app is denied until it is fixed".into(),
+                    either(
+                        "must be a table; every app is denied until it is fixed",
+                        "πρέπει να είναι πίνακας· καμία εφαρμογή δεν παίρνει άδεια μέχρι να διορθωθεί",
+                    )
+                    .into(),
                 ));
             }
-            _ => out.problems.push(problem(None, Some(k), "is not something this file can hold; ignored".into())),
+            _ => out.problems.push(problem(
+                None,
+                Some(k),
+                either("is not something this file can hold; ignored", "δεν ανήκει σε αυτό το αρχείο· αγνοείται")
+                    .into(),
+            )),
         }
     }
     out
@@ -621,31 +692,61 @@ fn parse_homer(t: &toml::Table, layer: Layer, problem: &mut dyn FnMut(Option<&st
         match k.as_str() {
             "control" => match (layer, v.as_bool()) {
                 (_, None) => {
-                    problem(Some("control"), format!("{v} must be true or false; treated as off"));
+                    problem(
+                        Some("control"),
+                        say!(
+                            "{v} must be true or false; treated as off",
+                            "το {v} πρέπει να είναι true ή false· θεωρείται ανενεργό"
+                        ),
+                    );
                     s.control = Some(false);
                 }
-                (Layer::System, Some(true)) => {
-                    problem(Some("control"), "the computer's file can only switch this off; ignored".into())
-                }
+                (Layer::System, Some(true)) => problem(
+                    Some("control"),
+                    either(
+                        "the computer's file can only switch this off; ignored",
+                        "το αρχείο του υπολογιστή μπορεί μόνο να το απενεργοποιήσει· αγνοείται",
+                    )
+                    .into(),
+                ),
                 (Layer::System, Some(false)) => s.control = Some(false),
                 (Layer::User, Some(b)) => s.control = Some(b),
             },
             key @ ("screen" | "notifications") => {
                 let Some(value) = v.as_str().and_then(Value::parse) else {
-                    problem(Some(key), format!("{v} is not a value Iliada knows (use allow, deny or ask); ignored"));
+                    problem(
+                        Some(key),
+                        say!(
+                            "{v} is not a value Iliada knows (use allow, deny or ask); ignored",
+                            "η Ιλιάδα δεν γνωρίζει την τιμή {v} (γράψτε allow, deny ή ask)· αγνοείται"
+                        ),
+                    );
                     continue;
                 };
                 let slot = if key == "screen" { &mut s.screen } else { &mut s.notifications };
                 match layer {
                     Layer::System if value == Value::Deny => *slot = Some(Value::Deny),
-                    Layer::System => problem(Some(key), format!("\"{value}\" cannot be a limit (use deny); ignored")),
+                    Layer::System => problem(
+                        Some(key),
+                        say!(
+                            "\"{value}\" cannot be a limit (use deny); ignored",
+                            "το \"{value}\" δεν μπορεί να είναι όριο (γράψτε deny)· αγνοείται"
+                        ),
+                    ),
                     Layer::User if matches!(value, Value::Allow | Value::Deny | Value::Ask) => *slot = Some(value),
-                    Layer::User => {
-                        problem(Some(key), format!("\"{value}\" does not apply here (use allow, deny or ask); ignored"))
-                    }
+                    Layer::User => problem(
+                        Some(key),
+                        say!(
+                            "\"{value}\" does not apply here (use allow, deny or ask); ignored",
+                            "το \"{value}\" δεν ισχύει εδώ (γράψτε allow, deny ή ask)· αγνοείται"
+                        ),
+                    ),
                 }
             }
-            _ => problem(Some(k), "is not something [homer] can hold; ignored".into()),
+            _ => problem(
+                Some(k),
+                either("is not something [homer] can hold; ignored", "δεν ανήκει στο [homer]· αγνοείται").into(),
+            ),
         }
     }
     s
@@ -658,13 +759,24 @@ fn parse_app(entry: &toml::Table, layer: Layer, problem: &mut dyn FnMut(Option<&
             continue;
         }
         let Some(key) = Key::parse(k) else {
-            problem(Some(k), "is not a capability Iliada knows; ignored (it grants nothing)".into());
+            problem(
+                Some(k),
+                either(
+                    "is not a capability Iliada knows; ignored (it grants nothing)",
+                    "η Ιλιάδα δεν γνωρίζει αυτή την άδεια· αγνοείται (δεν επιτρέπει τίποτα)",
+                )
+                .into(),
+            );
             continue;
         };
         let Some(value) = v.as_str().and_then(Value::parse) else {
             problem(
                 Some(k),
-                format!("{v} is not a value Iliada knows (use {}); denied until it is fixed", shown_choices(key)),
+                say!(
+                    "{v} is not a value Iliada knows (use {}); denied until it is fixed",
+                    "η Ιλιάδα δεν γνωρίζει την τιμή {v} (γράψτε {})· δεν επιτρέπεται μέχρι να διορθωθεί",
+                    shown_choices(key)
+                ),
             );
             out.insert(key, Value::Deny);
             continue;
@@ -673,8 +785,15 @@ fn parse_app(entry: &toml::Table, layer: Layer, problem: &mut dyn FnMut(Option<&
             Layer::System => {
                 let ok = value == Value::Deny || (value == Value::ReadOnly && key.folder().is_some());
                 if !ok {
-                    let alt = if key.folder().is_some() { " or \"read-only\"" } else { "" };
-                    problem(Some(k), format!("\"{value}\" cannot be a limit (use \"deny\"{alt}); ignored"));
+                    let alt =
+                        if key.folder().is_some() { either(" or \"read-only\"", " ή \"read-only\"") } else { "" };
+                    problem(
+                        Some(k),
+                        say!(
+                            "\"{value}\" cannot be a limit (use \"deny\"{alt}); ignored",
+                            "το \"{value}\" δεν μπορεί να είναι όριο (γράψτε \"deny\"{alt})· αγνοείται"
+                        ),
+                    );
                     continue;
                 }
                 out.insert(key, value);
@@ -688,8 +807,9 @@ fn parse_app(entry: &toml::Table, layer: Layer, problem: &mut dyn FnMut(Option<&
                     if !choices(key).contains(&value) {
                         problem(
                             Some(k),
-                            format!(
+                            say!(
                                 "\"{value}\" does not apply here (use {}); denied until it is fixed",
+                                "το \"{value}\" δεν ισχύει εδώ (γράψτε {})· δεν επιτρέπεται μέχρι να διορθωθεί",
                                 shown_choices(key)
                             ),
                         );
@@ -700,12 +820,24 @@ fn parse_app(entry: &toml::Table, layer: Layer, problem: &mut dyn FnMut(Option<&
                 }
                 Rule::Never { why } => {
                     if value != Value::Deny {
-                        problem(Some(k), format!("stays \"deny\": Iliada has no way to give apps this ({why})"));
+                        problem(
+                            Some(k),
+                            say!(
+                                "stays \"deny\": Iliada has no way to give apps this ({why})",
+                                "μένει \"deny\": η Ιλιάδα δεν έχει τρόπο να το δώσει σε εφαρμογές ({why})"
+                            ),
+                        );
                     }
                 }
                 Rule::NotRestrictedYet { why } => {
                     if value != Value::Unrestricted {
-                        problem(Some(k), format!("stays \"unrestricted\": Iliada cannot restrict this yet ({why})"));
+                        problem(
+                            Some(k),
+                            say!(
+                                "stays \"unrestricted\": Iliada cannot restrict this yet ({why})",
+                                "μένει \"unrestricted\": η Ιλιάδα δεν μπορεί ακόμη να το περιορίσει ({why})"
+                            ),
+                        );
                     }
                 }
             },
@@ -725,7 +857,10 @@ fn read(path: &Path, layer: Layer) -> Loaded {
                 file: path.display().to_string(),
                 app: None,
                 key: None,
-                message: format!("cannot be read ({e}); every app is denied until it can"),
+                message: say!(
+                    "cannot be read ({e}); every app is denied until it can",
+                    "δεν διαβάζεται ({e})· καμία εφαρμογή δεν παίρνει άδεια μέχρι να διαβαστεί"
+                ),
             }],
             ..Loaded::default()
         },
@@ -1009,24 +1144,47 @@ impl Policy {
     /// enforce, and any change while the file can't be read.
     pub fn set(&mut self, app: &AppFacts, key: Key, value: Value) -> Result<(), String> {
         if self.user.broken {
-            return Err("the permissions file has a mistake: fix it, or reset it, first".into());
+            return Err(either(
+                "the permissions file has a mistake: fix it, or reset it, first",
+                "το αρχείο αδειών έχει λάθος: διορθώστε το ή επαναφέρετέ το πρώτα",
+            )
+            .into());
         }
         if !app.source.sandboxed() && !key.always_decided() {
-            return Err(format!("{} runs as you, outside any sandbox: Iliada cannot limit it", app.name));
+            return Err(say!(
+                "{} runs as you, outside any sandbox: Iliada cannot limit it",
+                "{}: τρέχει ως εσείς, έξω από κάθε απομόνωση, και η Ιλιάδα δεν μπορεί να την περιορίσει",
+                app.name
+            ));
         }
         match key.rule() {
-            Rule::Never { why } => return Err(format!("{}: Iliada never gives apps this ({why})", key.label())),
+            Rule::Never { why } => {
+                return Err(say!(
+                    "{}: Iliada never gives apps this ({why})",
+                    "{}: η Ιλιάδα δεν το δίνει ποτέ σε εφαρμογές ({why})",
+                    key.label()
+                ));
+            }
             Rule::NotRestrictedYet { why } => {
-                return Err(format!("{}: Iliada cannot restrict this yet ({why})", key.label()));
+                return Err(say!(
+                    "{}: Iliada cannot restrict this yet ({why})",
+                    "{}: η Ιλιάδα δεν μπορεί ακόμη να το περιορίσει ({why})",
+                    key.label()
+                ));
             }
             Rule::Decided { .. } => {}
         }
         if !app.declares(key) && !key.always_decided() {
-            return Err(format!("{} does not ask for {}, so it never gets it", app.name, key.phrase()));
+            return Err(say!(
+                "{} does not ask for {}, so it never gets it",
+                "{}: δεν ζητά την άδεια «{}», οπότε δεν την παίρνει ποτέ",
+                app.name,
+                key.phrase()
+            ));
         }
         if !choices(key).contains(&value) {
             let shown = choices(key).iter().map(|v| v.name()).collect::<Vec<_>>().join(", ");
-            return Err(format!("{} can be {shown}", key.name()));
+            return Err(say!("{} can be {shown}", "{}: μπορεί να είναι {shown}", key.name()));
         }
         self.user.apps.entry(app.id.clone()).or_default().insert(key, value);
         Ok(())
@@ -1085,7 +1243,13 @@ impl Policy {
                 e.value = Value::Unrestricted;
                 e.setting = Value::Unrestricted;
                 e.enforced = false;
-                e.note = Some("runs as you, outside any sandbox: it can do whatever you can".into());
+                e.note = Some(
+                    either(
+                        "runs as you, outside any sandbox: it can do whatever you can",
+                        "τρέχει ως εσείς, έξω από κάθε απομόνωση: μπορεί ό,τι μπορείτε κι εσείς",
+                    )
+                    .into(),
+                );
                 caps.insert(key.name(), e);
                 continue;
             }
@@ -1095,7 +1259,7 @@ impl Policy {
                     e.value = Value::Unrestricted;
                     e.setting = Value::Unrestricted;
                     e.enforced = false;
-                    e.note = Some(format!("not restricted yet: {why}"));
+                    e.note = Some(say!("not restricted yet: {why}", "δεν περιορίζεται ακόμη: {why}"));
                 }
                 Rule::Decided { default } => {
                     if !app.declares(key) && !key.always_decided() {
@@ -1105,7 +1269,13 @@ impl Policy {
                     } else if !self.readable() {
                         e.setting = self.answer(&app.id, key).unwrap_or(default);
                         e.decided_by = DecidedBy::BrokenFile;
-                        e.note = Some("denied until the permissions file is fixed".into());
+                        e.note = Some(
+                            either(
+                                "denied until the permissions file is fixed",
+                                "δεν επιτρέπεται μέχρι να διορθωθεί το αρχείο αδειών",
+                            )
+                            .into(),
+                        );
                         e.changeable = true;
                     } else {
                         e.changeable = true;
@@ -1118,21 +1288,38 @@ impl Policy {
                         e.decided_by = by;
                         if self.user.invalid.contains(&(app.id.clone(), key)) {
                             e.decided_by = DecidedBy::BrokenFile;
-                            e.note = Some("the file's value was not understood, so it is denied".into());
+                            e.note = Some(
+                                either(
+                                    "the file's value was not understood, so it is denied",
+                                    "η τιμή στο αρχείο δεν έγινε κατανοητή, οπότε δεν επιτρέπεται",
+                                )
+                                .into(),
+                            );
                         }
                         match (self.limit(&app.id, key), setting) {
                             (Some(Value::Deny), s) if s != Value::Deny => {
                                 e.value = Value::Deny;
                                 e.decided_by = DecidedBy::System;
-                                e.note = Some("an administrator turned this off on this computer".into());
+                                e.note = Some(
+                                    either(
+                                        "an administrator turned this off on this computer",
+                                        "ένας διαχειριστής το απενεργοποίησε σε αυτόν τον υπολογιστή",
+                                    )
+                                    .into(),
+                                );
                             }
                             (Some(Value::ReadOnly), Value::ReadWrite | Value::Ask) => {
                                 if setting == Value::ReadWrite {
                                     e.value = Value::ReadOnly;
                                     e.decided_by = DecidedBy::System;
                                 }
-                                e.note =
-                                    Some("an administrator limited this folder to reading on this computer".into());
+                                e.note = Some(
+                                    either(
+                                        "an administrator limited this folder to reading on this computer",
+                                        "ένας διαχειριστής επιτρέπει μόνο ανάγνωση αυτού του φακέλου",
+                                    )
+                                    .into(),
+                                );
                             }
                             _ => {}
                         }
@@ -1152,8 +1339,14 @@ impl Policy {
                 let shown = path.map(|p| p.display().to_string()).unwrap_or_else(|| format!("~/{}", d.name()));
                 let e = caps.get_mut(Key::Folder(d).name()).expect("every key is present");
                 e.scope = match e.value {
-                    Value::ReadWrite => Some(format!("{shown} and everything in it: read, change, delete")),
-                    Value::ReadOnly => Some(format!("{shown} and everything in it: read only")),
+                    Value::ReadWrite => Some(say!(
+                        "{shown} and everything in it: read, change, delete",
+                        "{shown} και όλα όσα περιέχει: ανάγνωση, αλλαγή, διαγραφή"
+                    )),
+                    Value::ReadOnly => Some(say!(
+                        "{shown} and everything in it: read only",
+                        "{shown} και όλα όσα περιέχει: μόνο ανάγνωση"
+                    )),
                     _ => None,
                 };
             }
@@ -1165,12 +1358,25 @@ impl Policy {
                 .map(|h| h.join(".local/share/iliada/apps").join(&app.id).display().to_string())
                 .unwrap_or_else(|| format!("~/.local/share/iliada/apps/{}", app.id));
             vec![
-                format!("its own private folder, {data} (read, change, delete)"),
-                "files you open with it, one by one (read and change)".into(),
-                "a window on your screen".into(),
+                say!(
+                    "its own private folder, {data} (read, change, delete)",
+                    "ο δικός της ιδιωτικός φάκελος, {data} (ανάγνωση, αλλαγή, διαγραφή)"
+                ),
+                either(
+                    "files you open with it, one by one (read and change)",
+                    "τα αρχεία που ανοίγετε με αυτήν, ένα ένα (ανάγνωση και αλλαγή)",
+                )
+                .into(),
+                either("a window on your screen", "ένα παράθυρο στην οθόνη σας").into(),
             ]
         } else {
-            vec!["everything you can do: all your files, the internet, every device you can use".into()]
+            vec![
+                either(
+                    "everything you can do: all your files, the internet, every device you can use",
+                    "ό,τι μπορείτε κι εσείς: όλα τα αρχεία σας, το διαδίκτυο, κάθε συσκευή σας",
+                )
+                .into(),
+            ]
         };
         let asks = caps.values().filter(|e| e.value == Value::Ask && !e.key.always_decided()).map(|e| e.key).collect();
         let mut r = AppReport {
@@ -1190,7 +1396,11 @@ impl Policy {
         describe(&mut r);
         if let Some(ext) = &app.search {
             let internet = app.source.sandboxed() && r.get(Key::Network).value.grants();
-            r.summary.push(format!("what you type after \"{}\" in Search", ext.keyword));
+            r.summary.push(say!(
+                "what you type after \"{}\" in Search",
+                "ό,τι γράφετε μετά το «{}» στην Αναζήτηση",
+                ext.keyword
+            ));
             r.search = Some(SearchReport {
                 keyword: ext.keyword.clone(),
                 title: ext.title.clone(),
@@ -1228,6 +1438,12 @@ impl Policy {
     /// The person's file, as Iliada writes it: every app in `apps`, plus
     /// answers kept for apps that are not installed now.
     pub fn render(&self, apps: &[AppFacts]) -> String {
+        // English in every language, like the names and values around it: the
+        // file is also written by services, and must not change back and forth.
+        lang::with(false, || self.render_in_english(apps))
+    }
+
+    fn render_in_english(&self, apps: &[AppFacts]) -> String {
         let mut s = String::from(HEADER);
         s.push_str(&format!("version = {FORMAT_VERSION}\n"));
         s.push_str(&render_homer(&self.user.homer, self.system.homer.control == Some(false)));
@@ -1362,7 +1578,7 @@ fn adjust_for_how_sandboxes_work(caps: &mut BTreeMap<&'static str, Entry>, tier:
         let e = get(caps, Key::Camera);
         e.value = Value::Deny;
         e.decided_by = DecidedBy::Iliada;
-        e.note = Some("no camera in a micro-VM yet".into());
+        e.note = Some(either("no camera in a micro-VM yet", "δεν υπάρχει ακόμη κάμερα σε micro-VM").into());
     }
     // One sound-server connection carries both playing and recording.
     let sound = value(caps, Key::Sound) == Value::Allow;
@@ -1372,15 +1588,20 @@ fn adjust_for_how_sandboxes_work(caps: &mut BTreeMap<&'static str, Entry>, tier:
         e.value = Value::Unrestricted;
         e.enforced = false;
         e.note = Some(
-            "not restricted while sound is allowed: one connection to the sound server carries both playing and recording, so deny sound to block the microphone"
-                .into(),
+            either("not restricted while sound is allowed: one connection to the sound server carries both playing and recording, so deny sound to block the microphone", "δεν περιορίζεται όσο επιτρέπεται ο ήχος: η ίδια σύνδεση κάνει και αναπαραγωγή και εγγραφή, οπότε απενεργοποιήστε τον ήχο για να αποκλείσετε το μικρόφωνο").into(),
         );
     }
     if mic && !sound {
         let e = get(caps, Key::Sound);
         e.value = Value::Unrestricted;
         e.enforced = false;
-        e.note = Some("allowed with the microphone: one connection to the sound server carries both".into());
+        e.note = Some(
+            either(
+                "allowed with the microphone: one connection to the sound server carries both",
+                "επιτρέπεται μαζί με το μικρόφωνο: η ίδια σύνδεση κάνει και τα δύο",
+            )
+            .into(),
+        );
     }
     if get(caps, Key::Network).value == Value::Allow {
         get(caps, Key::Network).scope = Some(match tier {
@@ -1397,12 +1618,15 @@ fn adjust_for_how_sandboxes_work(caps: &mut BTreeMap<&'static str, Entry>, tier:
             e.setting = Value::Deny;
             e.enforced = false;
             e.note = Some(
-                "only over the network: it shares this computer's network, so it can reach programs listening on this computer"
-                    .into(),
+                either("only over the network: it shares this computer's network, so it can reach programs listening on this computer", "μόνο μέσω δικτύου: μοιράζεται το δίκτυο του υπολογιστή, οπότε φτάνει σε προγράμματα που ακούν σε αυτόν").into(),
             );
         }
         get(caps, Key::Location).note = Some(
-            "no location service, but with the internet it can guess your rough location from your address".into(),
+            either(
+                "no location service, but with the internet it can guess your rough location from your address",
+                "δεν υπάρχει υπηρεσία τοποθεσίας, αλλά από το διαδίκτυο μπορεί να μαντέψει περίπου πού βρίσκεστε",
+            )
+            .into(),
         );
     }
 }
@@ -1531,11 +1755,12 @@ const HEADER: &str = "\
 /// Fill in a report's summary, risk and worst case from its capabilities.
 fn describe(r: &mut AppReport) {
     if !r.sandboxed {
-        r.summary = vec!["Everything you can reach (not sandboxed)".into()];
-        r.worst_case = "It runs as you, outside any sandbox: it could read, change or delete any of your files and send them anywhere.".into();
+        r.summary =
+            vec![either("Everything you can reach (not sandboxed)", "Ό,τι μπορείτε κι εσείς (χωρίς απομόνωση)").into()];
+        r.worst_case = either("It runs as you, outside any sandbox: it could read, change or delete any of your files and send them anywhere.", "Τρέχει ως εσείς, έξω από κάθε απομόνωση: θα μπορούσε να διαβάσει, να αλλάξει ή να διαγράψει κάθε αρχείο σας και να το στείλει οπουδήποτε.").into();
         r.risk = vec![
-            "Runs as you, outside any sandbox: Iliada cannot limit what it does.".into(),
-            "Can read, change and delete all of your files, use the internet, and use every device you can.".into(),
+            either("Runs as you, outside any sandbox: Iliada cannot limit what it does.", "Τρέχει ως εσείς, έξω από κάθε απομόνωση: η Ιλιάδα δεν μπορεί να περιορίσει τι κάνει.").into(),
+            either("Can read, change and delete all of your files, use the internet, and use every device you can.", "Μπορεί να διαβάσει, να αλλάξει και να διαγράψει όλα τα αρχεία σας, να μπει στο διαδίκτυο και να χρησιμοποιήσει κάθε συσκευή σας.").into(),
         ];
         return;
     }
@@ -1545,76 +1770,147 @@ fn describe(r: &mut AppReport) {
     let (mut rw, mut ro, mut asks) = (Vec::new(), Vec::new(), Vec::new());
     for d in KnownDir::ALL {
         match v(Key::Folder(d)) {
-            Value::ReadWrite => rw.push(d.name()),
-            Value::ReadOnly => ro.push(d.name()),
-            Value::Ask => asks.push(format!("your {} folder", d.name())),
+            Value::ReadWrite => rw.push(folder_shown(d.shown())),
+            Value::ReadOnly => ro.push(folder_shown(d.shown())),
+            Value::Ask => asks.push(say!("your {} folder", "φάκελος {}", folder_shown(d.shown()))),
             _ => {}
         }
     }
     for d in &rw {
-        summary.push(format!("{d} (read-write)"));
-        risk.push(format!("Can read, change and delete everything in your {d} folder."));
+        summary.push(say!("{d} (read-write)", "{d} (ανάγνωση και αλλαγή)"));
+        risk.push(say!(
+            "Can read, change and delete everything in your {d} folder.",
+            "Μπορεί να διαβάσει, να αλλάξει και να διαγράψει τα πάντα στον φάκελο {d}."
+        ));
     }
     for d in &ro {
-        summary.push(format!("{d} (read-only)"));
-        risk.push(format!("Can read everything in your {d} folder, but not change it."));
+        summary.push(say!("{d} (read-only)", "{d} (μόνο ανάγνωση)"));
+        risk.push(say!(
+            "Can read everything in your {d} folder, but not change it.",
+            "Μπορεί να διαβάσει τα πάντα στον φάκελο {d}, αλλά όχι να τα αλλάξει."
+        ));
+    }
+    if v(Key::Developer) == Value::Allow {
+        rw.push(folder_shown("Projects"));
+        summary.push(either("Projects (read-write)", "Projects (ανάγνωση και αλλαγή)").into());
+        summary.push(either("Developer tools", "Εργαλεία προγραμματισμού").into());
+        risk.push(
+            either(
+                "Can read, change and delete everything in your Projects folder.",
+                "Μπορεί να διαβάσει, να αλλάξει και να διαγράψει τα πάντα στον φάκελο Projects.",
+            )
+            .into(),
+        );
+        risk.push(
+            either(
+                "Can run this computer's programs, such as git, but only inside its own sandbox.",
+                "Μπορεί να εκτελεί προγράμματα του υπολογιστή, όπως το git, αλλά μόνο μέσα στη δική της απομόνωση.",
+            )
+            .into(),
+        );
     }
     let net = v(Key::Network) == Value::Allow;
     if net {
-        summary.push("Internet".into());
-        risk.push("Can connect to any address on the internet and send out anything it can read.".into());
+        summary.push(either("Internet", "Διαδίκτυο").into());
+        risk.push(
+            either(
+                "Can connect to any address on the internet and send out anything it can read.",
+                "Μπορεί να συνδεθεί σε κάθε διεύθυνση στο διαδίκτυο και να στείλει ό,τι μπορεί να διαβάσει.",
+            )
+            .into(),
+        );
         if r.isolation == Some(IsolationTier::Namespace) {
-            risk.push("Can reach programs listening on this computer and your local network.".into());
+            risk.push(
+                either(
+                    "Can reach programs listening on this computer and your local network.",
+                    "Φτάνει σε προγράμματα που ακούν σε αυτόν τον υπολογιστή και στο τοπικό σας δίκτυο.",
+                )
+                .into(),
+            );
         }
     }
     if v(Key::Camera) == Value::Allow {
-        summary.push("Camera".into());
-        risk.push("Can see through your camera while it is open.".into());
+        summary.push(either("Camera", "Κάμερα").into());
+        risk.push(
+            either(
+                "Can see through your camera while it is open.",
+                "Μπορεί να βλέπει από την κάμερά σας όσο είναι ανοιχτή.",
+            )
+            .into(),
+        );
     }
     match v(Key::Microphone) {
         Value::Allow => {
-            summary.push("Microphone".into());
-            risk.push("Can record from your microphone while it is open.".into());
+            summary.push(either("Microphone", "Μικρόφωνο").into());
+            risk.push(
+                either(
+                    "Can record from your microphone while it is open.",
+                    "Μπορεί να ηχογραφεί από το μικρόφωνό σας όσο είναι ανοιχτή.",
+                )
+                .into(),
+            );
         }
         Value::Unrestricted => {
-            summary.push("Microphone (not restricted yet)".into());
+            summary.push(either("Microphone (not restricted yet)", "Μικρόφωνο (δεν περιορίζεται ακόμη)").into());
             risk.push(
-                "Could record from your microphone: it may play sound, and Iliada can't separate playing from recording yet."
-                    .into(),
+                either("Could record from your microphone: it may play sound, and Iliada can't separate playing from recording yet.", "Θα μπορούσε να ηχογραφήσει από το μικρόφωνό σας: της επιτρέπεται ο ήχος, και η Ιλιάδα δεν ξεχωρίζει ακόμη την αναπαραγωγή από την εγγραφή.").into(),
             );
         }
         _ => {}
     }
     if v(Key::Sound).grants() {
-        summary.push("Sound".into());
+        summary.push(either("Sound", "Ήχος").into());
     }
-    for k in [Key::Camera, Key::Microphone, Key::Network] {
+    for k in [Key::Developer, Key::Camera, Key::Microphone, Key::Network] {
         if v(k) == Value::Ask {
-            asks.push(format!("the {}", k.phrase()));
+            asks.push(say!("the {}", "{}", k.phrase()));
         }
     }
     if !asks.is_empty() {
-        risk.push(format!("Will ask before it can use {}.", join(&asks)));
+        risk.push(say!("Will ask before it can use {}.", "Θα σας ρωτήσει πρώτα για: {}.", join(&asks)));
     }
     match v(Key::ControlledByHomer) {
         Value::Allow => {
-            summary.push("Homer may use it".into());
-            risk.push("Homer can read this app's windows, press its buttons and type into it.".into());
+            summary.push(either("Homer may use it", "Μπορεί να τη χρησιμοποιεί ο Όμηρος").into());
+            risk.push(
+                either(
+                    "Homer can read this app's windows, press its buttons and type into it.",
+                    "Ο Όμηρος μπορεί να διαβάζει τα παράθυρά της, να πατά τα κουμπιά της και να γράφει σε αυτήν.",
+                )
+                .into(),
+            );
         }
-        Value::Ask => risk.push("Homer will ask before using this app.".into()),
+        Value::Ask => risk.push(
+            either("Homer will ask before using this app.", "Ο Όμηρος θα ρωτήσει πριν τη χρησιμοποιήσει.").into(),
+        ),
         _ => {}
     }
-    let loose: Vec<&str> = [(Key::ClipboardRead, "read what you copy"), (Key::ScreenCapture, "capture your screen")]
-        .into_iter()
-        .filter(|(k, _)| v(*k) == Value::Unrestricted)
-        .map(|(_, what)| what)
-        .collect();
+    let loose: Vec<&str> = [
+        (Key::ClipboardRead, either("read what you copy", "να διαβάσει ό,τι αντιγράφετε")),
+        (Key::ScreenCapture, either("capture your screen", "να καταγράψει την οθόνη σας")),
+    ]
+    .into_iter()
+    .filter(|(k, _)| v(*k) == Value::Unrestricted)
+    .map(|(_, what)| what)
+    .collect();
     if !loose.is_empty() {
-        summary.push("Clipboard and screen (not restricted yet)".into());
-        risk.push(format!("Not restricted yet: could {} (Iliada will restrict this).", join(&loose)));
+        summary.push(
+            either("Clipboard and screen (not restricted yet)", "Πρόχειρο και οθόνη (δεν περιορίζονται ακόμη)").into(),
+        );
+        risk.push(say!(
+            "Not restricted yet: could {} (Iliada will restrict this).",
+            "Δεν περιορίζεται ακόμη: θα μπορούσε {} (η Ιλιάδα θα το περιορίσει).",
+            join(&loose)
+        ));
     }
     if v(Key::Background) == Value::Unrestricted {
-        risk.push("Keeps running until you quit it, even with no window open.".into());
+        risk.push(
+            either(
+                "Keeps running until you quit it, even with no window open.",
+                "Συνεχίζει να τρέχει μέχρι να την κλείσετε, ακόμη και χωρίς ανοιχτό παράθυρο.",
+            )
+            .into(),
+        );
     }
     let never: Vec<String> = Key::ALL
         .into_iter()
@@ -1622,63 +1918,89 @@ fn describe(r: &mut AppReport) {
         .map(|k| k.phrase())
         .collect();
     if !never.is_empty() {
-        risk.push(format!("Cannot use: {}.", join(&never)));
+        risk.push(say!("Cannot use: {}.", "Δεν μπορεί να χρησιμοποιήσει: {}.", join(&never)));
     }
     if summary.is_empty() {
-        summary.push("Only its own files".into());
+        summary.push(either("Only its own files", "Μόνο τα δικά της αρχεία").into());
     }
 
     // Worst case: what it could damage, and what it could leak.
     let mut clauses = Vec::new();
     if !rw.is_empty() {
-        clauses.push(format!("delete or change everything in your {} folder{}", join(&rw), plural(rw.len())));
+        clauses.push(if in_greek() {
+            let where_ = if rw.len() == 1 { "στον φάκελο" } else { "στους φακέλους" };
+            format!("να διαγράψει ή να αλλάξει τα πάντα {where_} {}", join(&rw))
+        } else {
+            format!("delete or change everything in your {} folder{}", join(&rw), plural(rw.len()))
+        });
     }
     if net {
         let mut sources: Vec<String> = Vec::new();
-        let readable: Vec<&str> = rw.iter().chain(&ro).copied().collect();
+        let readable: Vec<&String> = rw.iter().chain(&ro).collect();
         if !readable.is_empty() {
-            sources.push(format!("your {} files", join(&readable)));
+            sources.push(say!("your {} files", "τα αρχεία σας ({})", join(&readable)));
         }
         if v(Key::Camera) == Value::Allow {
-            sources.push("what your camera sees".into());
+            sources.push(either("what your camera sees", "ό,τι βλέπει η κάμερά σας").into());
         }
         if v(Key::Microphone).grants() {
-            sources.push("what your microphone hears".into());
+            sources.push(either("what your microphone hears", "ό,τι ακούει το μικρόφωνό σας").into());
         }
         if v(Key::ClipboardRead) == Value::Unrestricted {
-            sources.push("what you copy".into());
+            sources.push(either("what you copy", "ό,τι αντιγράφετε").into());
         }
         if v(Key::ScreenCapture) == Value::Unrestricted {
-            sources.push("your screen".into());
+            sources.push(either("your screen", "την οθόνη σας").into());
         }
         if sources.is_empty() {
-            sources.push("what you type into it".into());
+            sources.push(either("what you type into it", "ό,τι γράφετε σε αυτήν").into());
         }
-        clauses.push(format!("send {} to anyone on the internet", join(&sources)));
+        clauses.push(say!(
+            "send {} to anyone on the internet",
+            "να στείλει {} σε οποιονδήποτε στο διαδίκτυο",
+            join(&sources)
+        ));
     }
     let mut worst = if clauses.is_empty() {
         if ro.is_empty() {
-            "It can only affect its own files: it has no internet and none of your folders.".into()
+            either(
+                "It can only affect its own files: it has no internet and none of your folders.",
+                "Επηρεάζει μόνο τα δικά της αρχεία: δεν έχει διαδίκτυο ούτε κάποιον φάκελό σας.",
+            )
+            .into()
         } else {
-            format!("It could read your {} files, but cannot change them or send them anywhere.", join(&ro))
+            say!(
+                "It could read your {} files, but cannot change them or send them anywhere.",
+                "Θα μπορούσε να διαβάσει τα αρχεία σας ({}), αλλά όχι να τα αλλάξει ή να τα στείλει κάπου.",
+                join(&ro)
+            )
         }
     } else {
-        let mut s = format!("It could {}", join(&clauses));
+        let mut s = say!("It could {}", "Θα μπορούσε {}", join(&clauses));
         if !net {
-            s.push_str(", but it cannot send anything anywhere (no internet)");
+            s.push_str(either(
+                ", but it cannot send anything anywhere (no internet)",
+                ", αλλά δεν μπορεί να στείλει τίποτα πουθενά (δεν έχει διαδίκτυο)",
+            ));
         }
         s.push('.');
         s
     };
     if !net && !loose.is_empty() {
-        worst.push_str(&format!(
+        worst.push_str(&say!(
             " Not restricted yet: it could {}, though it has no internet to send anything out.",
+            " Δεν περιορίζεται ακόμη: θα μπορούσε {}, αν και δεν έχει διαδίκτυο για να στείλει κάτι.",
             join(&loose)
         ));
     }
     r.worst_case = worst;
     r.summary = summary;
     r.risk = risk;
+}
+
+/// A folder's name inside a sentence: Greek puts it in quotes.
+fn folder_shown(name: &str) -> String {
+    say!("{name}", "«{name}»")
 }
 
 fn plural(n: usize) -> &'static str {
@@ -1690,7 +2012,7 @@ fn join<S: AsRef<str>>(items: &[S]) -> String {
     match items.len() {
         0 => String::new(),
         1 => items[0].to_owned(),
-        n => format!("{} and {}", items[..n - 1].join(", "), items[n - 1]),
+        n => say!("{} and {}", "{} και {}", items[..n - 1].join(", "), items[n - 1]),
     }
 }
 
@@ -1759,6 +2081,34 @@ pub fn installed_programs() -> Vec<AppFacts> {
     let mut apps: Vec<AppFacts> = installed_bundles().into_iter().map(|(_, f)| f).collect();
     apps.extend(unsandboxed_programs());
     apps
+}
+
+/// The names of `apps` as this session's language has them, where that is
+/// not the name they go by in the permissions file: id → name.
+pub fn shown_names(apps: &[AppFacts]) -> BTreeMap<String, String> {
+    if !in_greek() {
+        return BTreeMap::new();
+    }
+    names_in(apps, &entry_folders(std::env::var_os("HOME").map(PathBuf::from)), "Name[el]=")
+}
+
+/// Where apps' entries are: the person's own, those of apps from agora
+/// (as `iliada-appd` writes them), and the system's.
+fn entry_folders(home: Option<PathBuf>) -> Vec<PathBuf> {
+    let own = home.map(|h| h.join(".local/share"));
+    own.into_iter().chain(["/var/lib/iliada-desktop", "/run/current-system/sw/share"].map(PathBuf::from)).collect()
+}
+
+fn names_in(apps: &[AppFacts], dirs: &[PathBuf], field: &str) -> BTreeMap<String, String> {
+    let name = |app: &AppFacts| {
+        let entries = [crate::desktop_entry_id(&app.id), app.id.clone()];
+        let files = dirs.iter().flat_map(|d| entries.iter().map(move |e| d.join(format!("applications/{e}.desktop"))));
+        files.filter_map(|f| std::fs::read_to_string(f).ok()).find_map(|text| {
+            let main = text.lines().take_while(|l| !l.starts_with("[Desktop Action"));
+            main.filter_map(|l| l.strip_prefix(field)).next().map(|n| n.trim().to_owned())
+        })
+    };
+    apps.iter().filter_map(|a| Some((a.id.clone(), name(a).filter(|n| !n.is_empty())?))).collect()
 }
 
 /// Find a program by id or name (any case).
@@ -1832,6 +2182,93 @@ mod tests {
             std::fs::write(&s, t).unwrap();
         }
         Policy::load_from(Some(u), s, None, Some(dir.join("home")), Some(dir.join("home/.config")))
+    }
+
+    /// Runs of Latin letters in Greek text, but for names that stay as they are.
+    fn english_in(text: &str) -> Vec<String> {
+        let kept = ["Projects", "Bluetooth", "USB", "D-Bus", "micro-VM", "git"];
+        text.split(|c: char| !(c.is_ascii_alphabetic() || c == '-'))
+            .filter(|w| w.len() > 1 && !kept.contains(w))
+            .map(str::to_owned)
+            .collect()
+    }
+
+    #[test]
+    fn a_greek_computer_says_permissions_in_greek() {
+        lang::with(true, || {
+            for key in Key::ALL {
+                assert_eq!(english_in(&key.label()), [""; 0], "{key:?}");
+                if let Rule::Never { why } | Rule::NotRestrictedYet { why } = key.rule() {
+                    assert_eq!(english_in(why), [""; 0], "{key:?}");
+                }
+            }
+            let all: BTreeMap<Key, String> = Key::ALL.iter().map(|k| (*k, String::new())).collect();
+            let mut app = AppFacts::unsandboxed("x", "Εφαρμογή", Source::BuiltIn);
+            let mut said = vec![Policy::preview(&app)];
+            app.source = Source::Agora;
+            app.isolation = Some(IsolationTier::Namespace);
+            said.push(Policy::preview(&app));
+            app.declared = all;
+            said.push(Policy::preview(&app));
+            for r in said {
+                for line in r.summary.iter().chain(&r.risk).chain([&r.worst_case]) {
+                    assert_eq!(english_in(line), [""; 0], "{line}");
+                }
+                for e in r.capabilities.values() {
+                    let note = e.note.as_deref().unwrap_or_default();
+                    assert_eq!(english_in(note), [""; 0], "{note}");
+                }
+            }
+        });
+    }
+
+    #[test]
+    fn an_app_is_shown_by_its_greek_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let entries = dir.path().join("applications");
+        std::fs::create_dir(&entries).unwrap();
+        let write = |file: &str, text: &str| std::fs::write(entries.join(file), text).unwrap();
+        write("iliada-org.x.Calc.desktop", "[Desktop Entry]\nName=Calculator\nName[el]=Αριθμομηχανή\n");
+        write("files.desktop", "[Desktop Entry]\nName=Files\n[Desktop Action new]\nName[el]=Νέο παράθυρο\n");
+        let apps = ["org.x.Calc", "files", "gone"].map(|id| AppFacts::unsandboxed(id, id, Source::BuiltIn));
+        let names = names_in(&apps, &[dir.path().to_owned()], "Name[el]=");
+        assert_eq!(names, BTreeMap::from([("org.x.Calc".to_owned(), "Αριθμομηχανή".to_owned())]));
+        // Apps from agora have theirs in a folder of their own.
+        assert!(entry_folders(None).contains(&"/var/lib/iliada-desktop".into()));
+    }
+
+    #[test]
+    fn a_value_not_understood_is_denied_in_any_language() {
+        for greek in [false, true] {
+            let read =
+                lang::with(greek, || parse("[apps.x]\ncamera = \"perhaps\"\nlocation = \"allow\"\n", "f", Layer::User));
+            assert_eq!(read.invalid, BTreeSet::from([("x".to_owned(), Key::Camera)]));
+        }
+    }
+
+    #[test]
+    fn the_file_is_the_same_whoever_writes_it() {
+        let app = AppFacts::unsandboxed("x", "X", Source::BuiltIn);
+        let dir = tempfile::tempdir().unwrap();
+        let p = policy(dir.path(), None, None);
+        let file = |greek| lang::with(greek, || p.render(std::slice::from_ref(&app)));
+        assert_eq!(file(true), file(false));
+    }
+
+    #[test]
+    fn an_app_that_writes_code_asks_for_projects_once() {
+        let mut app = gimp();
+        app.declared = BTreeMap::from([(Key::Developer, crate::DEVELOPER_PURPOSE.to_owned())]);
+        let mut p = Policy::preview(&app);
+        assert!(p.summary.iter().any(|s| s == "Projects (read-write)"), "{:?}", p.summary);
+        assert!(p.worst_case.contains("your Projects folder"), "{}", p.worst_case);
+        // Not given anything until the person says so.
+        let dir = tempfile::tempdir().unwrap();
+        p = policy(dir.path(), None, None).report(&app);
+        assert_eq!(p.get(Key::Developer).value, Value::Ask);
+        assert_eq!(p.asks, [Key::Developer]);
+        // Apps that don't write code can't have it.
+        assert_eq!(policy(dir.path(), None, None).report(&gimp()).get(Key::Developer).value, Value::NotRequested);
     }
 
     #[test]

@@ -2,6 +2,50 @@
 
 ## Unreleased
 
+- On a Greek computer, notifications, what apps may use, Homer's steps and
+  questions, the administrator password window and most messages about
+  installing, updating and backups are in Greek. They were in English.
+- Homer's Activity page says what he did in words. It showed names such as
+  "answer_at_once" for simple answers.
+- Esc cancels the administrator password window. It only left the field.
+- Files counts items and names its Applications folder in Greek, app names in
+  Applications are no longer cut short, and Privacy lists apps by their Greek
+  names.
+- Visual Studio Code, Cursor and ChatGPT (with Codex) are in agora, under
+  Coding. This computer downloads each from its maker and keeps it up to date.
+  The first time one opens, it asks for your Projects folder and for tools such
+  as git. They run inside the app's sandbox, and your other files stay closed.
+- An app that closes right after you open it says so, wherever you opened it.
+  Nothing happened before.
+- Esc closes the window in which an app asks for something, and it asks again
+  next time. Enter closes a message. Neither did anything before.
+- Homer answers "what day is Christmas", "how many days until 25 March", "flip a
+  coin" and "roll a dice" at once, and says so when no clock shows the hour you
+  asked an alarm for. "Open ChatGPT" opens the app when you have it. "Battery
+  settings" and "open notification settings" open the page.
+- The hours of Do Not Disturb are written as your clock writes them, and you can
+  type "11 PM" or "23:00".
+- agora shows that Chrome, or another app from its maker, is on its way, also
+  when you closed agora meanwhile or asked Homer for it.
+- A web link in an app, such as "Sign in", opens in your browser.
+- Apps that use the computer's list of trusted web sites reach them. The list
+  was missing in every app.
+- "Wake me up at 7" and "set an alarm for 7:30" work at once, also without an
+  API key. An alarm rings until you click it or say "stop the alarm", for ten
+  minutes at most, and wakes the computer when it sleeps. "What alarms do I
+  have", "how long is left on the timer" and "cancel all alarms" work too.
+- An alarm or a timer you set rings during Do Not Disturb too, and when the
+  Calendar's notifications are off.
+- A timer rings until it is stopped too. It rang once. It takes seconds, "half
+  an hour" and "1 hour and 30 minutes", and is no longer up to five seconds
+  late.
+- A click on a message in the corner stays there. It also counted for what was
+  behind it, and the window in use lost the keyboard.
+- Homer answers "help", "how much memory do I have", "what's my IP" and "am I
+  online" at once, also when he is off. "What's the weather" searches the web
+  for it, and "take a note" opens Text Editor.
+- "Add dentist tomorrow at 9" and "put lunch with Maria in my calendar for
+  Friday at 13:00" work at once, also without an API key.
 - Reminders, Do Not Disturb and Homer's answers write the time as your clock
   does: "5:00 PM" where it counts 12 hours. They always said "17:00".
 

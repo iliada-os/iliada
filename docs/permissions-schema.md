@@ -79,6 +79,7 @@ widen. Change it with `iliada permissions limit <app|all> <capability>
 |---|---|---|
 | `network` | allow, deny, ask | decided (default allow) |
 | `files.documents`, `files.downloads`, `files.music`, `files.pictures`, `files.videos` | read-write, read-only, deny, ask | decided (default ask) |
+| `developer` | allow, deny, ask | decided (default ask): `~/Projects` (read, change, delete) and this computer's programs, which run inside the app's own sandbox. Only apps for writing code declare it. |
 | `camera` | allow, deny, ask | decided (default ask) |
 | `microphone` | allow, deny, ask | decided (default ask) |
 | `sound` | allow, deny | decided (default allow) |

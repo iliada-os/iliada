@@ -32,8 +32,10 @@ use iliada_types::AppId;
 use tokio::process::{Child, Command};
 
 use crate::appdir::{self, Folder};
+use crate::links::GUEST_LINKS;
 use crate::look::{self, Look};
 use crate::together::GUEST_BUS;
+use crate::tools::GUEST_TOOLS;
 use crate::{HostIsolationConfig, IsolationBackend, NetworkPolicy, SandboxHandle, SandboxSpec};
 
 pub const GUEST_BROKER_SOCKET: &str = "/run/iliada/broker.sock";
@@ -51,6 +53,8 @@ pub struct HostDesktop {
     /// Many apps come without it, and then can't read that it is dark.
     pub schemas: PathBuf,
     pub opengl_driver: PathBuf,
+    /// The web sites' certificates this computer trusts.
+    pub certificates: PathBuf,
     /// The person's language; without it apps run in `C.UTF-8` (English).
     pub locale: Option<HostLocale>,
     /// Dark or light and the window buttons' side, for GTK apps.
@@ -79,6 +83,7 @@ impl Default for HostDesktop {
             mime: "/run/current-system/sw/share/mime".into(),
             schemas: "/run/current-system/sw/share/iliada/app-schemas".into(),
             opengl_driver: "/run/opengl-driver".into(),
+            certificates: "/etc/ssl/certs".into(),
             locale: None,
             look: None,
             in_vm: false,
@@ -152,6 +157,7 @@ fn bwrap_prefix(spec: &SandboxSpec, host: &HostIsolationConfig, desktop: &HostDe
         let inside = PathBuf::from(crate::browser::extensions_folder(spec.app_id.as_str())?);
         Some((inside, line.join("extensions")))
     });
+    let env_tool = spec.grants.tools.as_ref().map(|t| t.join("env")).filter(|_| !root.join("usr/bin/env").exists());
     for name in top_level_entries(&root) {
         match name.as_str() {
             "lib" | "lib64" => has_lib = true,
@@ -163,16 +169,22 @@ fn bwrap_prefix(spec: &SandboxSpec, host: &HostIsolationConfig, desktop: &HostDe
         // cannot be written to: that one is put together from its parts.
         match &extensions {
             Some((inside, _)) if inside.starts_with(&name) => bind_around(&root, inside, &mut push),
+            // Scripts start with "#!/usr/bin/env bash".
+            _ if name == "usr" && env_tool.is_some() => bind_around(&root, Path::new("usr/bin/env"), &mut push),
             _ => push(&["--ro-bind", &p(&root.join(&name)), &format!("/{name}")]),
         }
     }
     if let Some((inside, from)) = &extensions {
         push(&["--ro-bind", &p(from), &format!("/{}", inside.display())]);
     }
+    if let Some(env) = &env_tool {
+        push(&["--ro-bind", &p(env), "/usr/bin/env"]);
+    }
     // /etc is composed: upstream entries plus host fonts.
     push(&["--dir", "/etc"]);
     for name in top_level_entries(&root.join("etc")) {
-        if name != "fonts" {
+        let replaced = name == "fonts" || (name == "ssl" && spec.network == NetworkPolicy::Nat);
+        if !replaced {
             push(&["--ro-bind", &p(&root.join("etc").join(&name)), &format!("/etc/{name}")]);
         }
     }
@@ -199,8 +211,15 @@ fn bwrap_prefix(spec: &SandboxSpec, host: &HostIsolationConfig, desktop: &HostDe
     }
     if spec.network == NetworkPolicy::Nat {
         // Name resolution and TLS roots from the host, read-only.
-        for f in ["resolv.conf", "hosts", "ssl"] {
+        for f in ["resolv.conf", "hosts"] {
             push(&["--ro-bind-try", &format!("/etc/{f}"), &format!("/etc/{f}")]);
+        }
+        // The files themselves: in /etc they are links to a place the app
+        // doesn't have, and it trusted no web site.
+        for f in ["ca-certificates.crt", "ca-bundle.crt"] {
+            if let Ok(real) = desktop.certificates.join(f).canonicalize() {
+                push(&["--ro-bind-try", &p(&real), &format!("/etc/ssl/certs/{f}")]);
+            }
         }
     }
 
@@ -279,6 +298,13 @@ fn bwrap_prefix(spec: &SandboxSpec, host: &HostIsolationConfig, desktop: &HostDe
     if let Some(line) = &spec.grants.homer_line {
         push(&["--ro-bind", &p(line), crate::browser::GUEST_LINE]);
     }
+    if let Some(tools) = &spec.grants.tools {
+        push(&["--ro-bind", &p(tools), GUEST_TOOLS]);
+        push(&["--setenv", "SHELL", &format!("{GUEST_TOOLS}/bash")]);
+    }
+    if let Some(links) = &spec.grants.links {
+        push(&["--ro-bind", &p(links), GUEST_LINKS]);
+    }
     // Files opened with the app: exactly those, at their own paths.
     for f in &spec.files {
         let source = spec.file_sources.get(f).unwrap_or(f);
@@ -288,13 +314,22 @@ fn bwrap_prefix(spec: &SandboxSpec, host: &HostIsolationConfig, desktop: &HostDe
     let lang = desktop.locale.as_ref().map_or("C.UTF-8", |l| l.lang.as_str());
     let triplet = host_triplet();
     let ld_path = format!("/app/lib:/usr/lib/{triplet}:/usr/lib:{GUEST_RUNTIME_DIR}/lib");
+    let mut path = String::from("/usr/bin:/bin");
+    let mut data = String::from("/usr/share:/run/host/share");
+    if spec.grants.tools.is_some() {
+        path = format!("/usr/bin:{GUEST_TOOLS}:/bin");
+    }
+    if spec.grants.links.is_some() {
+        path = format!("{GUEST_LINKS}/bin:{path}");
+        data = format!("{GUEST_LINKS}/share:{data}");
+    }
     let env: [(&str, &str); 9] = [
         ("HOME", "/home/app"),
         ("XDG_RUNTIME_DIR", GUEST_XDG_RUNTIME_DIR),
-        ("XDG_DATA_DIRS", "/usr/share:/run/host/share"),
+        ("XDG_DATA_DIRS", &data),
         ("GSETTINGS_SCHEMA_DIR", "/usr/share/glib-2.0/schemas"),
         ("LD_LIBRARY_PATH", &ld_path),
-        ("PATH", "/usr/bin:/bin"),
+        ("PATH", &path),
         ("LANG", lang),
         ("ILIADA_BROKER", GUEST_BROKER_SOCKET),
         ("ILIADA_APP_ID", spec.app_id.as_str()),
@@ -320,14 +355,14 @@ fn bwrap_prefix(spec: &SandboxSpec, host: &HostIsolationConfig, desktop: &HostDe
 }
 
 /// Binds everything on the way to `inside` and beside it, but not `inside`
-/// itself, which is made as an empty place for something else.
+/// itself: whatever is bound there next, a file or a folder, makes its place.
 fn bind_around(root: &Path, inside: &Path, push: &mut impl FnMut(&[&str])) {
     let mut at = PathBuf::new();
     let mut parts = inside.components().peekable();
     while let Some(part) = parts.next() {
         at.push(part);
-        push(&["--dir", &format!("/{}", at.display())]);
         let Some(next) = parts.peek() else { break };
+        push(&["--dir", &format!("/{}", at.display())]);
         for name in top_level_entries(&root.join(&at)) {
             if next.as_os_str() != name.as_str() {
                 let one = at.join(&name);
@@ -532,7 +567,6 @@ mod tests {
                 "--dir /opt/google/chrome",
                 "--symlink /opt/google/chrome/link",
                 "--ro-bind /opt/google/chrome/locales",
-                "--dir /opt/google/chrome/extensions",
             ]
         );
     }
@@ -576,6 +610,52 @@ mod tests {
         assert_eq!(after(&a, "--setenv", "DBUS_SESSION_BUS_ADDRESS"), Some("unix:path=/run/user/app/bus"));
         // The desktop's own bus stays out.
         assert!(!a.iter().any(|x| x.starts_with("/run/user/1000/bus")));
+    }
+
+    #[test]
+    fn an_app_that_writes_code_gets_projects_and_tools() {
+        let (_dir, mut spec) = fixture(NetworkPolicy::None, true);
+        let host = HostIsolationConfig::example();
+        let args = |spec: &SandboxSpec| bwrap_args(spec, &host, &HostDesktop::default());
+        assert_eq!(after(&args(&spec), "--setenv", "PATH"), Some("/usr/bin:/bin"));
+        spec.grants.folders.push(("/home/alex/Projects".into(), "Projects".into()));
+        spec.grants.tools = Some("/h/tools".into());
+        let a = args(&spec);
+        assert_eq!(after(&a, "--bind", "/home/alex/Projects"), Some("/home/app/Projects"));
+        assert_eq!(after(&a, "--ro-bind", "/h/tools"), Some(GUEST_TOOLS));
+        assert_eq!(after(&a, "--ro-bind", "/h/tools/env"), Some("/usr/bin/env"));
+        // A folder in the file's place kept every editor from starting.
+        assert!(!a.windows(2).any(|w| w == ["--dir", "/usr/bin/env"]), "{a:?}");
+        assert_eq!(after(&a, "--setenv", "PATH"), Some("/usr/bin:/run/iliada/tools:/bin"));
+        // The rest of the home stays closed.
+        assert!(!a.iter().any(|x| x == "/home/alex"));
+    }
+
+    #[test]
+    fn links_go_through_a_pipe() {
+        let (_dir, mut spec) = fixture(NetworkPolicy::Nat, true);
+        spec.grants.links = Some("/r/links/7".into());
+        let a = bwrap_args(&spec, &HostIsolationConfig::example(), &HostDesktop::default());
+        assert_eq!(after(&a, "--ro-bind", "/r/links/7"), Some(GUEST_LINKS));
+        assert_eq!(after(&a, "--setenv", "PATH"), Some("/run/iliada/links/bin:/usr/bin:/bin"));
+        assert_eq!(after(&a, "--setenv", "XDG_DATA_DIRS"), Some("/run/iliada/links/share:/usr/share:/run/host/share"));
+    }
+
+    #[test]
+    fn certificates_are_there_and_not_links_to_nowhere() {
+        // As on NixOS: a link in /etc to a file in the store.
+        let t = tempfile::tempdir().unwrap();
+        let here = t.path().canonicalize().unwrap();
+        std::fs::write(here.join("store.crt"), "x").unwrap();
+        std::fs::create_dir(here.join("certs")).unwrap();
+        std::os::unix::fs::symlink(here.join("store.crt"), here.join("certs/ca-certificates.crt")).unwrap();
+        let desktop = HostDesktop { certificates: here.join("certs"), ..HostDesktop::default() };
+        let real = here.join("store.crt").display().to_string();
+        let args = |network| bwrap_args(&fixture(network, false).1, &HostIsolationConfig::example(), &desktop);
+        let online = args(NetworkPolicy::Nat);
+        assert_eq!(after(&online, "--ro-bind-try", &real), Some("/etc/ssl/certs/ca-certificates.crt"));
+        assert!(!online.iter().any(|x| x == "/etc/ssl"));
+        assert!(!args(NetworkPolicy::None).contains(&real));
     }
 
     #[test]

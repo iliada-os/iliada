@@ -109,6 +109,7 @@ fn resolved_desktop() -> HostDesktop {
         mime: r(d.mime),
         schemas: r(d.schemas),
         opengl_driver: r(d.opengl_driver),
+        certificates: d.certificates,
         locale: d.locale,
         look: d.look,
         in_vm: true,
@@ -191,6 +192,9 @@ pub fn plan(
         inner.network = NetworkPolicy::None;
     }
     inner.grants.camera = false;
+    // Neither the programs nor the pipe are in the micro-VM.
+    inner.grants.tools = None;
+    inner.grants.links = None;
     // Sound: the guest's relay socket stands in for the host's.
     let sound = spec.grants.sound.as_ref().and_then(|s| s.pulse.clone());
     inner.grants.sound =

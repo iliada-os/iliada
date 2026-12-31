@@ -5,6 +5,7 @@ name = "Text Editor"
 [[intent]]
 name = "open_file"
 title = "Open a text file"
+title_el = "Άνοιγμα αρχείου κειμένου"
 run = ["cosmic-edit", "{file}"]
 [intent.params.file]
 type = "path"
@@ -14,6 +15,7 @@ required = true
 [[intent]]
 name = "new_note"
 title = "Write a note"
+title_el = "Νέα σημείωση"
 description = "Saves the text as a new note in ~/Documents/Notes (never over another one) and opens it in Text Editor."
 run = ["iliada-control", "note", "--", "{title}", "{text}"]
 [intent.params.title]
@@ -26,6 +28,7 @@ required = true
 [[intent]]
 name = "read"
 title = "Read a text file"
+title_el = "Ανάγνωση αρχείου κειμένου"
 description = "What a text file says (notes, lists, CSV, code). Long ones come in pages. Not for PDF or office documents."
 run = ["iliada-control", "files", "read", "--", "{file}", "{page}"]
 wait = true
@@ -40,6 +43,7 @@ description = "Which page, from 1"
 [[intent]]
 name = "write"
 title = "Save a text file"
+title_el = "Αποθήκευση αρχείου κειμένου"
 description = "Saves the text as a file, without opening it. If there is one already, that version goes to the Trash."
 run = ["iliada-control", "files", "write", "--", "{file}", "{text}"]
 wait = true
@@ -52,6 +56,7 @@ required = true
 [[intent]]
 name = "append"
 title = "Add to a text file"
+title_el = "Προσθήκη σε αρχείο κειμένου"
 description = "Adds lines at the end of a text file, like one more thing on a list."
 run = ["iliada-control", "files", "append", "--", "{file}", "{text}"]
 wait = true

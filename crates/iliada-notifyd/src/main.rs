@@ -247,8 +247,11 @@ impl Service {
         };
         let urgency =
             hints.get("urgency").and_then(|v| u8::try_from(v).ok()).map(Urgency::from_byte).unwrap_or_default();
-        let flags =
-            Hints { transient: hint_bool(&hints, "transient"), suppress_sound: hint_bool(&hints, "suppress-sound") };
+        let flags = Hints {
+            transient: hint_bool(&hints, "transient"),
+            suppress_sound: hint_bool(&hints, "suppress-sound"),
+            alarm: hint_bool(&hints, "x-iliada-alarm"),
+        };
 
         let (id, decision, replaces_banner, n) = {
             let mut st = self.state.lock().await;
@@ -277,6 +280,7 @@ impl Service {
             }
             let decision = rules::decide(&st.settings, &Clock::now(), &n, flags);
             if !decision.allowed {
+                self.gone_already(id);
                 return id;
             }
             if decision.keep {
@@ -295,7 +299,7 @@ impl Service {
                 Some(b) => {
                     match b
                         .notify(
-                            &app_name,
+                            iliada_notify::lang::app_name(&app_name),
                             replaces_banner,
                             &app_icon,
                             &summary,
@@ -326,12 +330,20 @@ impl Service {
         }
         if !decision.keep && !decision.banner {
             // Nothing shows it and nothing keeps it: it is gone already.
-            if let Some(e) = self.emitter() {
-                let _ = Service::notification_closed(&e, id, DISMISSED).await;
-            }
+            self.gone_already(id);
         }
         tracing::debug!(id, app = n.app_key(), ?decision, "notification");
         id
+    }
+
+    /// Said after the answer to `Notify`: before it, the app does not know
+    /// this id yet, and would wait for ever.
+    fn gone_already(&self, id: u32) {
+        let Some(e) = self.emitter() else { return };
+        tokio::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+            let _ = Service::notification_closed(&e, id, DISMISSED).await;
+        });
     }
 
     /// Take notifications out of the Notification Center (and off the

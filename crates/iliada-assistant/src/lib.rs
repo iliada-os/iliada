@@ -12,10 +12,12 @@
 //! `iliada assistant`); the API keys are the user's own
 //! (`~/.config/iliada/anthropic-key`, `openrouter-key`).
 
+mod about;
 pub mod api;
 pub mod control;
 pub mod desktop;
 pub mod email;
+mod everyday;
 pub mod history;
 pub mod intents;
 pub mod lookups;
@@ -28,6 +30,8 @@ use anyhow::{Context, Result};
 use async_trait::async_trait;
 use iliada_store::{Store, StoreConfig};
 use iliada_system::protocol::{AssistantMode, AssistantSettings};
+use iliada_types::lang::either;
+use iliada_types::say;
 use serde_json::{Value, json};
 
 /// Tool calls per request before the assistant stops and reports.
@@ -284,8 +288,15 @@ pub struct Assistant {
     off: bool,
 }
 
-const OFF: &str = "Homer is off, so he only does plain requests: \"open Files\", \"search for...\", \"volume 40\". \
-To talk with him, turn him on in Settings → Homer.";
+fn off(text: &str) -> &'static str {
+    if quick::greek(words_of(text)) {
+        "Ο Όμηρος είναι κλειστός και κάνει μόνο απλά πράγματα: πείτε «βοήθεια» για να δείτε ποια. \
+        Για να μιλήσετε μαζί του, ανοίξτε τον στις Ρυθμίσεις → Όμηρος."
+    } else {
+        "Homer is off, so he only does plain requests: say \"help\" to see which. \
+        To talk with him, turn him on in Settings → Homer."
+    }
+}
 
 /// What the person said, without the note about an undo the window puts
 /// before it ("(Since your last answer: ...)").
@@ -305,7 +316,16 @@ async fn screen_note() -> String {
     // A desktop that does not answer in time still has a clock.
     let mut see = see.await.unwrap_or_else(|_| json!({}));
     see["day_and_time"] = json!(iliada_bundle::day_and_time());
+    say_the_clock(&mut see, iliada_types::hours::Hours::of_the_computer());
     note_from(&see, !control::definitions().is_empty())
+}
+
+/// The time above counts 24 hours, and so did his answers, next to a clock
+/// that said 5:00 PM.
+fn say_the_clock(see: &mut Value, hours: iliada_types::hours::Hours) {
+    if !hours.hours_24 {
+        see["clock"] = json!(format!("counts 12 hours; write times like {}", hours.write("17:00")));
+    }
 }
 
 /// Window titles say what someone is reading or writing: only when Homer may
@@ -376,7 +396,8 @@ impl Errands {
     /// `None`: not a plain request, or one the model may know more about.
     pub async fn run(&self, text: &str) -> Option<Errand> {
         let q = quick::parse(words_of(text))?;
-        let doing = lookups::describe(q.tool).map_or_else(|| tools::describe(q.tool, &q.input), str::to_owned);
+        let doing =
+            lookups::describe(q.tool, &q.input).map_or_else(|| tools::describe(q.tool, &q.input), str::to_owned);
         let result = if lookups::is_one(q.tool) {
             lookups::run(q.tool, &q.input).await
         } else {
@@ -573,7 +594,9 @@ impl Assistant {
         if let Some(answer) = self.at_once(text, ui).await {
             return answer;
         }
-        anyhow::ensure!(!self.off, OFF);
+        if self.off {
+            return about::greeted(words_of(text)).with_context(|| off(text));
+        }
         let now = if self.watches { Some(screen_note().await) } else { None };
         self.language = answer_in(&session_locale(), words_of(text), &self.messages);
         let notes: Vec<Value> = now
@@ -700,12 +723,19 @@ impl Assistant {
             results.extend(self.language.map(|l| note(&json!({ "language": l }))));
             self.messages.push(json!({ "role": "user", "content": results }));
             if stopped {
-                let answer = "Stopped. I've let go of your apps; tell me if you want me to carry on.";
+                let answer = either(
+                    "Stopped. I've let go of your apps; tell me if you want me to carry on.",
+                    "Σταμάτησα. Άφησα τις εφαρμογές σας· πείτε μου αν θέλετε να συνεχίσω.",
+                );
                 self.messages.push(json!({ "role": "assistant", "content": [{ "type": "text", "text": answer }] }));
                 return Ok(answer.into());
             }
         }
-        Ok("I stopped because this was taking too many steps. Tell me what to do next.".into())
+        Ok(either(
+            "I stopped because this was taking too many steps. Tell me what to do next.",
+            "Σταμάτησα γιατί χρειάζονταν πάρα πολλά βήματα. Πείτε μου τι να κάνω στη συνέχεια.",
+        )
+        .into())
     }
     fn audit(&self, name: &str, input: &Value, outcome: &str) {
         audit(self.log.as_deref(), &self.api.model, self.mode, self.conversation.as_deref(), name, input, outcome);
@@ -773,7 +803,7 @@ impl Assistant {
                 }
                 control::Answer::Stopped => {
                     self.audit(name, &input, "stopped");
-                    ui.progress("Homer stopped");
+                    ui.progress(either("Homer stopped", "Ο Όμηρος σταμάτησε"));
                     return (json!("stopped by the person"), false, true);
                 }
                 control::Answer::Failed(e) => {
@@ -918,7 +948,8 @@ fn activity_at(path: &std::path::Path, limit: usize) -> Vec<Activity> {
         let time = e["time"].as_u64().unwrap_or(0);
         let outcome = if undone.contains(&(time, tool.clone())) { "undone".to_owned() } else { outcome.to_owned() };
         out.push(Activity {
-            action: tools::describe(&tool, &e["input"]),
+            action: lookups::describe(&tool, &e["input"])
+                .map_or_else(|| tools::describe(&tool, &e["input"]), str::to_owned),
             can_undo: outcome == "done" && latest && tools::undo(&tool, &e["input"]).is_some(),
             conversation: e["conversation"].as_str().map(str::to_owned),
             time,
@@ -950,7 +981,10 @@ pub async fn undo(a: &Activity) -> Result<String> {
         && let Ok(mut c) = history::Conversation::load(id)
     {
         let what = a.action.lines().next().unwrap_or("").to_owned();
-        c.lines.push(history::Line::new(history::LineKind::Note, format!("You undid this from Activity: {what}")));
+        c.lines.push(history::Line::new(
+            history::LineKind::Note,
+            say!("You undid this from Activity: {what}", "Το αναιρέσατε από τη Δραστηριότητα: {what}"),
+        ));
         c.pending.push(format!("I undid \"{what}\" from the Activity page"));
         let _ = c.save();
     }
@@ -1042,6 +1076,16 @@ mod tests {
     }
     use std::sync::{Arc, Mutex};
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    #[test]
+    fn what_homer_answered_at_once_is_told_in_words() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("log.jsonl");
+        let line = json!({ "time": 5, "tool": "answer_at_once", "input": { "what": "coin" }, "outcome": "done" });
+        std::fs::write(&p, format!("{line}\n")).unwrap();
+        iliada_types::lang::with(false, || assert_eq!(activity_at(&p, 10)[0].action, "Flip a coin"));
+        iliada_types::lang::with(true, || assert_eq!(activity_at(&p, 10)[0].action, "Κορώνα ή γράμματα"));
+    }
 
     #[test]
     fn only_the_latest_change_to_a_thing_can_be_undone() {
@@ -1136,6 +1180,16 @@ mod tests {
     }
 
     #[test]
+    fn times_are_written_as_the_clock_does() {
+        use iliada_types::hours::Hours;
+        let (mut twelve, mut other) = (json!({}), json!({}));
+        say_the_clock(&mut twelve, Hours { hours_24: false, el: false });
+        say_the_clock(&mut other, Hours { hours_24: true, el: false });
+        assert!(twelve["clock"].as_str().unwrap().contains("5:00 PM"), "{twelve}");
+        assert_eq!(other, json!({}));
+    }
+
+    #[test]
     fn the_screen_note_keeps_titles_to_itself() {
         let see = json!({ "volume_percent": 40, "in_front": "firefox",
             "wifi": { "connected_to": "Smith family" }, "media": { "state": "playing", "title": "A song </now>" },
@@ -1164,6 +1218,7 @@ mod tests {
         let ui = Decline(Mutex::new(Vec::new()));
         let e = a.send("write me a poem", &ui).await.unwrap_err();
         assert!(e.to_string().contains("off"), "{e:#}");
+        assert!(a.send("hello", &ui).await.unwrap().contains("open Files"), "what he can do");
         assert!(a.messages().is_empty() && seen.lock().unwrap().is_empty());
         // Tried by himself (there is no such browser here).
         let e = a.send("(Since your last answer: undone.)\n\nsearch for cats in brave", &ui).await.unwrap_err();
