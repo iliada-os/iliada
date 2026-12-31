@@ -15,6 +15,10 @@
   and Search's hint fits its box in Greek.
 - In Greek, the top bar and Settings both say "Μπλουτούθ", and the headings in
   Files no longer touch.
+- Homer closes or minimizes every window at once: "close all windows", "show
+  the desktop", "κλείσε όλα τα παράθυρα".
+- An app that is opened twice at the same moment always clears up after itself
+  when its last window closes.
 - When an app asks for a permission on a Greek computer, the question names it
   as Applications does, and messages say "Αγορά", "Όμηρος" and "μπάρα
   εφαρμογών" everywhere.

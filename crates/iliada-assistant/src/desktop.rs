@@ -62,6 +62,13 @@ pub fn tools() -> Vec<Tool> {
             &["do"],
         ),
         tool(
+            "all_windows",
+            "Minimize every open window, which shows the desktop, or close them all but your own. An app with \
+             unsaved work asks the person first.",
+            json!({ "do": { "type": "string", "enum": ["minimize", "close"] } }),
+            &["do"],
+        ),
+        tool(
             "take_screenshot",
             "Take a picture of the screen for the person, saved in Pictures. With choose, they pick what is in it. \
              It is for them: you do not see it.",
@@ -87,7 +94,7 @@ pub fn describe(name: &str, input: &Value) -> Option<String> {
     };
     Some(match name {
         "set_wifi" => turn("Wi-Fi"),
-        "set_bluetooth" => turn("Bluetooth"),
+        "set_bluetooth" => turn(either("Bluetooth", "Μπλουτούθ")),
         "set_brightness" => match (input["percent"].as_i64(), input["change"].as_i64()) {
             (Some(p), _) => say!("Set the brightness to {p}%", "Φωτεινότητα στο {p}%"),
             (_, Some(c)) if c < 0 => either("Make the screen darker", "Πιο σκούρα οθόνη").into(),
@@ -124,6 +131,10 @@ pub fn describe(name: &str, input: &Value) -> Option<String> {
                 _ => say!("Restore {app} to an ordinary window", "Επαναφορά σε κανονικό παράθυρο: {app}"),
             }
         }
+        "all_windows" => match what {
+            "minimize" => either("Minimize every window", "Ελαχιστοποίηση όλων των παραθύρων").into(),
+            _ => either("Close every window", "Κλείσιμο όλων των παραθύρων").into(),
+        },
         "take_screenshot" => either("Take a screenshot", "Στιγμιότυπο οθόνης").into(),
         "session" => match what {
             "lock" => either("Lock the screen", "Κλείδωμα οθόνης").into(),
@@ -351,6 +362,7 @@ pub async fn run(name: &str, input: &Value) -> Option<Result<Value>> {
         "media" => media(input).await,
         "set_search_engine" => set_search_engine(input),
         "change_window" => change_window(input).await,
+        "all_windows" => all_windows(input).await,
         "take_screenshot" => {
             let mut argv = vec!["iliada-screenshot".to_owned()];
             argv.extend((input["choose"] == true).then(|| "--choose".to_owned()));
@@ -374,7 +386,7 @@ async fn set_wifi(input: &Value) -> Result<Value> {
 
 async fn set_bluetooth(input: &Value) -> Result<Value> {
     let on = wanted(input)?;
-    ensure!(has_bluetooth(), either("this computer has no Bluetooth", "αυτός ο υπολογιστής δεν έχει Bluetooth"));
+    ensure!(has_bluetooth(), either("this computer has no Bluetooth", "αυτός ο υπολογιστής δεν έχει Μπλουτούθ"));
     if on {
         // Switched off by a key or another program: it must be let first.
         let _ = output("rfkill", &["unblock", "bluetooth"]).await;
@@ -457,6 +469,32 @@ async fn change_window(input: &Value) -> Result<Value> {
     Ok(json!({ "window": if title.is_empty() { picked[0]["title"].clone() } else { json!(title) }, "now": change }))
 }
 
+/// The windows to minimize or close together. Homer's own stays when closing,
+/// as his answer is in it.
+fn together<'a>(windows: &'a [Value], what: &str) -> Vec<&'a Value> {
+    let homers = |w: &Value| OWN.contains(&w["app"].as_str().unwrap_or_default());
+    windows.iter().filter(|w| if what == "close" { !homers(w) } else { w["minimized"] != true }).collect()
+}
+
+async fn all_windows(input: &Value) -> Result<Value> {
+    let what = input["do"].as_str().unwrap_or_default();
+    ensure!(["minimize", "close"].contains(&what), "it can minimize or close them");
+    let open = windows().await;
+    let picked = together(&open, what);
+    for w in &picked {
+        let id = &w["identifier"];
+        let asked = match what {
+            "close" => json!({ "op": "close_window", "identifier": id }),
+            _ => json!({ "op": "change_window", "identifier": id, "change": "minimize" }),
+        };
+        // One that has just gone by itself must not keep the rest open.
+        if let Err(e) = ask_search(asked).await {
+            ensure!(!windows().await.iter().any(|w| &w["identifier"] == id), e);
+        }
+    }
+    Ok(json!({ "all_windows": what, "windows": picked.len() }))
+}
+
 async fn session(input: &Value) -> Result<Value> {
     let what = input["do"].as_str().unwrap_or_default();
     match what {
@@ -519,6 +557,16 @@ mod tests {
             [s("Mains", "", "", ""), s("Battery", "Device", "20", "Discharging"), s("Battery", "", "81", "Charging")];
         assert_eq!(battery_from(found.into_iter()), Some(json!({ "percent": 81, "charging": true })));
         assert_eq!(battery_from([s("Battery", "Device", "20", "")].into_iter()), None);
+    }
+
+    #[test]
+    fn closing_everything_leaves_homer_open() {
+        let w = |app: &str, id: &str, minimized: bool| json!({ "app": app, "identifier": id, "minimized": minimized });
+        let open = [w("org.iliada.Assistant", "1", false), w("edit", "2", true), w("Files", "3", false)];
+        let ids = |v: Vec<&Value>| v.iter().map(|w| w["identifier"].as_str().unwrap().to_owned()).collect::<Vec<_>>();
+        assert_eq!(ids(together(&open, "close")), ["2", "3"]);
+        assert_eq!(ids(together(&open, "minimize")), ["1", "3"]);
+        assert!(together(&[], "close").is_empty());
     }
 
     #[test]

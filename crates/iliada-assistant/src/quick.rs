@@ -879,6 +879,53 @@ fn screenshot(text: &str) -> Option<Quick> {
     if is(text, &SAID) { quick("take_screenshot", json!({ "choose": true })) } else { None }
 }
 
+/// "close all windows", "minimize everything", "show the desktop".
+fn all_windows(text: &str) -> Option<Quick> {
+    const ALL: [&str; 20] = [
+        "everything",
+        "all",
+        "all windows",
+        "all the windows",
+        "all my windows",
+        "all open windows",
+        "every window",
+        "all apps",
+        "all the apps",
+        "all my apps",
+        "all open apps",
+        "every app",
+        "όλα",
+        "τα όλα",
+        "όλα τα παράθυρα",
+        "τα παράθυρα",
+        "όλα τα ανοιχτά παράθυρα",
+        "όλες τις εφαρμογές",
+        "τις εφαρμογές",
+        "όλες τις ανοιχτές εφαρμογές",
+    ];
+    const DESKTOP: [&str; 9] = [
+        "show desktop",
+        "show the desktop",
+        "show my desktop",
+        "show me the desktop",
+        "go to the desktop",
+        "δείξε την επιφάνεια εργασίας",
+        "δείξε μου την επιφάνεια εργασίας",
+        "εμφάνισε την επιφάνεια εργασίας",
+        "εμφάνιση επιφάνειας εργασίας",
+    ];
+    if is(text, &DESKTOP) {
+        return quick("all_windows", json!({ "do": "minimize" }));
+    }
+    let (what, rest) = [
+        ("close", &["close", "quit", "κλείσε"][..]),
+        ("minimize", &["minimize", "minimise", "hide", "ελαχιστοποίησε", "κρύψε"]),
+    ]
+    .into_iter()
+    .find_map(|(what, said)| Some((what, first(text, said)?)))?;
+    is(rest.trim(), &ALL).then(|| quick("all_windows", json!({ "do": what })))?
+}
+
 /// "minimize Files", "full screen", "maximize this window".
 fn window(text: &str) -> Option<Quick> {
     if is(text, &["exit full screen", "leave full screen", "exit fullscreen", "έξοδος από πλήρη οθόνη"])
@@ -939,6 +986,7 @@ pub fn parse(text: &str) -> Option<Quick> {
         .or_else(|| media(t))
         .or_else(|| session(t))
         .or_else(|| screenshot(t))
+        .or_else(|| all_windows(t))
         .or_else(|| window(t))
         .or_else(|| search_engine(t))
         .or_else(|| web_search(t))
@@ -1009,7 +1057,11 @@ pub fn answer(asked: &str, q: &Quick, result: &Value) -> String {
         }
         "set_do_not_disturb" => say("Do Not Disturb is off.".into(), "Το «Μην ενοχλείτε» είναι ανενεργό.".into()),
         "set_wifi" | "set_bluetooth" => {
-            let x = if q.tool == "set_wifi" { "Wi-Fi" } else { "Bluetooth" };
+            let x = match q.tool {
+                "set_wifi" => "Wi-Fi",
+                _ if el => "Μπλουτούθ",
+                _ => "Bluetooth",
+            };
             if q.input["on"] == true {
                 say(format!("{x} is on."), format!("Το {x} είναι ενεργό."))
             } else {
@@ -1024,6 +1076,11 @@ pub fn answer(asked: &str, q: &Quick, result: &Value) -> String {
             Some("lock") => say("Locking the screen.".into(), "Κλειδώνω την οθόνη.".into()),
             Some("sleep") => say("Good night.".into(), "Καληνύχτα.".into()),
             _ => say("Please confirm on the screen.".into(), "Επιβεβαιώστε το στην οθόνη.".into()),
+        },
+        "all_windows" => match (q.input["do"].as_str(), result["windows"].as_u64()) {
+            (_, Some(0)) => say("No window is open.".into(), "Δεν υπάρχει ανοιχτό παράθυρο.".into()),
+            (Some("close"), _) => say("Closing every window.".into(), "Κλείνω όλα τα παράθυρα.".into()),
+            _ => say("Here is the desktop.".into(), "Ορίστε η επιφάνεια εργασίας.".into()),
         },
         "take_screenshot" => say("Choose what to capture.".into(), "Επιλέξτε τι θα περιέχει το στιγμιότυπο.".into()),
         _ => say("Done.".into(), "Έγινε.".into()),
@@ -1175,6 +1232,12 @@ mod tests {
             ("minimise the Files window", "change_window", json!({ "do": "minimize", "app": "Files" })),
             ("full screen", "change_window", json!({ "do": "full_screen" })),
             ("exit full screen", "change_window", json!({ "do": "restore" })),
+            ("close all windows", "all_windows", json!({ "do": "close" })),
+            ("Close everything", "all_windows", json!({ "do": "close" })),
+            ("κλείσε όλα τα παράθυρα", "all_windows", json!({ "do": "close" })),
+            ("show the desktop", "all_windows", json!({ "do": "minimize" })),
+            ("Minimize everything", "all_windows", json!({ "do": "minimize" })),
+            ("Δείξε μου την επιφάνεια εργασίας", "all_windows", json!({ "do": "minimize" })),
             ("install Firefox", "install_app", json!({ "app": "Firefox" })),
             ("uninstall Sudoku", "remove_app", json!({ "app": "Sudoku" })),
             // What Homer's window suggests in Greek.
@@ -1197,7 +1260,9 @@ mod tests {
             "search it",
             "open it",
             "close this window",
-            "close everything",
+            "close all my tabs",
+            "κλείσε όλα τα φώτα",
+            "hide my files",
             "search my files for the contract",
             "search in agora for a game",
             "search for a video editor in agora",
@@ -1212,7 +1277,6 @@ mod tests {
             "turn off the lights",
             "restart the router",
             "lock the front door",
-            "minimize everything",
             "install a video editor",
             "install updates",
             "how do I open Files?",
@@ -1271,6 +1335,11 @@ mod tests {
         }
         let q = parse("mute").unwrap();
         assert_eq!(answer("mute", &q, &json!({ "muted": true, "volume_percent": 40 })), "The sound is off.");
+        let on = "άνοιξε το bluetooth";
+        assert_eq!(answer(on, &parse(on).unwrap(), &json!({})), "Το Μπλουτούθ είναι ενεργό.");
+        let all = "κλείσε όλα τα παράθυρα";
+        assert_eq!(answer(all, &parse(all).unwrap(), &json!({ "windows": 2 })), "Κλείνω όλα τα παράθυρα.");
+        assert_eq!(answer(all, &parse(all).unwrap(), &json!({ "windows": 0 })), "Δεν υπάρχει ανοιχτό παράθυρο.");
         let dark = "σκούρα εμφάνιση";
         assert_eq!(answer(dark, &parse(dark).unwrap(), &json!({})), "Σκούρα εμφάνιση.");
     }
