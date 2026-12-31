@@ -928,7 +928,7 @@ in
         done
         # Chrome is offered before it is installed, and the catalog has no
         # icon for it. Google's logo, so agora and Welcome show Chrome.
-        chrome=${../branding/google-chrome.svg}
+        chrome=${../branding/google-chrome-tile.svg}
         install -Dm644 "$chrome" $out/share/icons/hicolor/scalable/apps/google-chrome.svg
         for sz in 16 24 32 48 64 128 256 512; do
           mkdir -p $out/share/icons/hicolor/''${sz}x''${sz}/apps

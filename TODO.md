@@ -120,6 +120,21 @@ they belong; keep each one short enough to act on.
 19. **The terminal commands in Greek.** `iliada install`, `iliada permissions`
     and the rest, with their help, are English only. The apps are not.
 
+20. **Choose how icons look.** Settings, Appearance, Icons. The set for dark
+    mode (`IliadaDark`) is installed; nothing picks it yet. In this order:
+    - Icons follow dark mode by themselves, also when it changes on a
+      schedule or through Homer.
+    - "Colour" (the default), "Dark" (always the dark set) and "One colour":
+      the accent colour or another one, graphite too. The colours are made
+      on the computer when they are chosen, from the same drawings.
+    - What "One colour" covers: Iliada's apps only, or every app. Then a
+      list of apps where each can keep its own colours, so Iliada's apps can
+      be orange while Chrome stays as Google drew it. Iliada's apps only is
+      the default: other makers' logos are theirs.
+    - Apps from other makers get the same tile and size as ours, black in
+      dark mode. A logo that one colour turns into a blob keeps its own.
+    - Homer and `iliada` can do all of it ("make my icons graphite").
+
 ## To check
 
 - A file outside the folders an app may use opens in a second copy of the
@@ -303,9 +318,6 @@ they belong; keep each one short enough to act on.
 
 - On the Greek sign-in screen, the last line of the menu with the people of
   the computer ("Εισαγάγετε το όνομα χειροκίνητα") is cut off.
-
-- Chrome's icon looks bigger than the others in the dock: it fills its
-  whole square, the others have a margin.
 
 - Renaming the computer: COSMIC's own field did nothing on Iliada and is
   gone. Add one to Settings, About that changes Iliada's configuration.

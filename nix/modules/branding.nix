@@ -23,18 +23,22 @@ let
   # The Iliada style's own icons, as an icon theme: bronze and red, after the
   # Greeks. Every other style shows the plain ones. An app of ours without
   # one here would be the only plain icon among them, so the build stops.
-  greekIcons = pkgs.runCommand "iliada-icons" {
+  greekIcons = iconTheme "Iliada" "Icons after the Greeks" ../branding/iliada-icons;
+  # The plain icons for dark mode: black where the others are white, and
+  # deeper colours.
+  darkIcons = iconTheme "IliadaDark" "Iliada's icons for dark mode" ../branding/dark-icons;
+  iconTheme = name: comment: icons: pkgs.runCommand "iliada-icons-${name}" {
     nativeBuildInputs = [ pkgs.librsvg ];
   } ''
-    icons=${../branding/iliada-icons}
+    icons=${icons}
     for plain in ${../branding/cosmic-icons}/*.svg ${../../apps}/*/res/org.iliada.*.svg; do
       name=$(basename "$plain")
       [ -f "$icons/$name" ] || {
-        echo "nix/branding/iliada-icons has no $name" >&2
+        echo "the ${name} icons have no $name" >&2
         exit 1
       }
     done
-    theme=$out/share/icons/Iliada
+    theme=$out/share/icons/${name}
     install -Dm644 -t $theme/scalable/apps $icons/*.svg
     ln -s org.iliada.Agora.svg $theme/scalable/apps/org.iliada.Store.svg
     folders=scalable/apps
@@ -46,7 +50,7 @@ let
       done
     done
     {
-      printf '[Icon Theme]\nName=Iliada\nComment=Icons after the Greeks\nInherits=Cosmic,Pop,hicolor\nDirectories=%s\n' $folders
+      printf '[Icon Theme]\nName=${name}\nComment=${comment}\nInherits=Cosmic,Pop,hicolor\nDirectories=%s\n' $folders
       printf '\n[scalable/apps]\nSize=128\nMinSize=8\nMaxSize=512\nContext=Applications\nType=Scalable\n'
       for sz in 16 24 32 48 64 128 256 512; do
         printf '\n[%s/apps]\nSize=%s\nContext=Applications\nType=Fixed\n' ''${sz}x''${sz} $sz
@@ -67,6 +71,6 @@ in
     HOME_URL = "https://iliada-os.com";
     BUG_REPORT_URL = "https://github.com/iliada-os/iliada/issues";
   };
-  environment.systemPackages = [ branding greekIcons pkgs.fastfetch neofetch ];
+  environment.systemPackages = [ branding greekIcons darkIcons pkgs.fastfetch neofetch ];
   environment.etc."xdg/fastfetch/config.jsonc".source = "${branding}/share/iliada/fastfetch.jsonc";
 }
