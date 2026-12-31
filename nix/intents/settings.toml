@@ -84,7 +84,6 @@ type = "enum"
 required = true
 values = ["keep", "change"]
 [intent.params.app]
-type = "text"
 required = true
 description = "The app's name, as in Applications"
 

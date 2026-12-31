@@ -30,8 +30,12 @@ pub fn tinted(svg: &str, colour: Colour) -> Option<String> {
     );
     // The tile and its rim have their colours already: only the drawing goes
     // through the filter, which is all between them.
-    let (tile_at, tile_end) = path_with(svg, body, "fill=\"url(#t)\"")?;
+    let (_, tile_end) = path_with(svg, body, "fill=\"url(#t)\"")?;
     let (rim_at, _) = path_with(svg, tile_end, "stroke=\"url(#e)\"")?;
+    // Something else between them that only looks like Iliada's tile.
+    if rim_at < tile_end || close < rim_at {
+        return None;
+    }
     // From dark to light: black, the colour, and the colour nearly white.
     let table = |i: usize| format!("0 {:.3} {:.3}", colour[i] * 0.92, 0.72 + 0.28 * colour[i]);
     let filter = format!(
@@ -53,7 +57,6 @@ pub fn tinted(svg: &str, colour: Colour) -> Option<String> {
         &svg[tile_end..rim_at],
         &svg[rim_at..close + "</svg>".len()],
     ))
-    .filter(|_| tile_at < rim_at)
 }
 
 /// Where the `<path …/>` with this attribute starts and ends, after `from`.
@@ -98,5 +101,11 @@ mod tests {
     fn an_icon_that_is_not_on_the_tile_stays() {
         assert_eq!(tinted("<svg><circle r=\"4\"/></svg>", ORANGE), None);
         assert_eq!(tinted("", ORANGE), None);
+        // One path with both the tile's colour and the rim's.
+        let odd = concat!(
+            r#"<svg><defs><linearGradient id="t"></linearGradient></defs>"#,
+            r#"<path fill="url(#t)" d="M0 0/>" stroke="url(#e)"/></svg>"#
+        );
+        assert_eq!(tinted(odd, ORANGE), None);
     }
 }
