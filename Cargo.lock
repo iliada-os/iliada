@@ -1307,6 +1307,7 @@ dependencies = [
  "iliada-notify",
  "iliada-store",
  "iliada-system",
+ "iliada-types",
  "rustix",
  "serde_json",
  "tokio",

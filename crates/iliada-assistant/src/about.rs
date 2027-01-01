@@ -64,6 +64,22 @@ const ONLINE: &[&str] = &[
     "δουλεύει το ίντερνετ",
 ];
 
+const WINDOWS: &[&str] = &[
+    "what is open",
+    "what's open",
+    "what apps are open",
+    "which apps are open",
+    "what apps are running",
+    "which apps are running",
+    "what windows are open",
+    "which windows are open",
+    "show open windows",
+    "τι είναι ανοιχτό",
+    "τι έχω ανοιχτό",
+    "ποιες εφαρμογές είναι ανοιχτές",
+    "ποια παράθυρα είναι ανοιχτά",
+];
+
 /// The answer to a greeting while he is off.
 pub(crate) fn greeted(text: &str) -> Option<String> {
     let text = crate::quick::without_politeness(text);
@@ -72,7 +88,7 @@ pub(crate) fn greeted(text: &str) -> Option<String> {
 }
 
 pub(crate) fn parse(text: &str) -> Option<&'static str> {
-    [("help", HELP), ("memory", MEMORY), ("address", ADDRESS), ("online", ONLINE)]
+    [("help", HELP), ("memory", MEMORY), ("address", ADDRESS), ("online", ONLINE), ("windows", WINDOWS)]
         .iter()
         .find(|(_, said)| is(text, said))
         .map(|(what, _)| *what)
@@ -114,6 +130,14 @@ pub(crate) async fn look(what: &str) -> Result<Value> {
             let out = out.context("the network did not answer")?.context("could not ask the network")?;
             json!(String::from_utf8_lossy(&out.stdout).trim())
         }
+        "windows" => {
+            let named = |w: &Value| {
+                let title =
+                    [&w["title"], &w["app"]].into_iter().filter_map(Value::as_str).find(|t| !t.trim().is_empty());
+                title.map(|t| t.trim().to_owned())
+            };
+            json!(crate::desktop::windows().await.iter().filter_map(named).collect::<Vec<_>>())
+        }
         _ => Value::Null,
     })
 }
@@ -139,6 +163,15 @@ pub(crate) fn answer(el: bool, what: &str, found: &Value) -> String {
             (None, false) => "This computer is not in a network.".into(),
             (None, true) => "Ο υπολογιστής δεν είναι σε δίκτυο.".into(),
         },
+        ("windows", _) => {
+            let open: Vec<&str> = found.as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+            match (open.is_empty(), el) {
+                (true, false) => "No window is open.".into(),
+                (true, true) => "Δεν υπάρχει ανοιχτό παράθυρο.".into(),
+                (_, false) => format!("These windows are open:\n- {}", open.join("\n- ")),
+                (_, true) => format!("Είναι ανοιχτά αυτά τα παράθυρα:\n- {}", open.join("\n- ")),
+            }
+        }
         ("online", false) => match found.as_str().unwrap_or_default() {
             "full" => "Yes, the internet works.",
             "portal" => "Almost: this network wants you to sign in first. Open a web page to do it.",
@@ -186,6 +219,8 @@ mod tests {
             ("what's my IP address?", "address"),
             ("am I online?", "online"),
             ("έχω ιντερνετ;", "online"),
+            ("what apps are open?", "windows"),
+            ("ποιες εφαρμογές είναι ανοιχτές;", "windows"),
         ] {
             let q = crate::quick::parse(said).unwrap_or_else(|| panic!("{said}"));
             assert_eq!((q.tool, &q.input["what"]), ("look_at_computer", &json!(what)), "{said}");
@@ -221,6 +256,8 @@ mod tests {
         assert!(answer(true, "memory", &found).ends_with("ελεύθερα 4,0."));
         assert_eq!(answer(false, "address", &Value::Null), "This computer is not in a network.");
         assert_eq!(answer(false, "address", &json!("10.0.0.2")), "Your address in this network is 10.0.0.2.");
+        assert_eq!(answer(false, "windows", &json!([])), "No window is open.");
+        assert_eq!(answer(false, "windows", &json!(["Settings"])), "These windows are open:\n- Settings");
         for state in ["full", "portal", "limited", "none", "unknown"] {
             assert_ne!(answer(false, "online", &json!(state)), answer(true, "online", &json!(state)));
         }

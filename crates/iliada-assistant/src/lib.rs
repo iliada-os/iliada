@@ -402,7 +402,12 @@ impl Errand {
 
 impl Errands {
     /// `None`: not a plain request, or one the model may know more about.
+    /// All of it in the language of the request, what went wrong too.
     pub async fn run(&self, text: &str) -> Option<Errand> {
+        iliada_types::lang::within(quick::greek(words_of(text)), self.run_it(text)).await
+    }
+
+    async fn run_it(&self, text: &str) -> Option<Errand> {
         let q = quick::parse(words_of(text))?;
         // A question: the model answers it, without opening the browser.
         if self.converses && quick::is_a_question(words_of(text), &q) {
@@ -1299,6 +1304,19 @@ mod tests {
         let _busy = a.lock().await;
         let done = errands.run("search for cats in brave").await.unwrap();
         assert!(done.note().starts_with("✗ Search the web for cats: "), "{}", done.note());
+        // In the language he was asked in, whatever the computer's: what he
+        // does and what went wrong.
+        for greek in [false, true] {
+            iliada_types::lang::within(greek, async {
+                let english = errands.run("search for cats in brave").await.unwrap().note();
+                assert!(english.is_ascii() || !quick::greek(&english), "{english}");
+                let note = errands.run("ψάξε για γάτες στο brave").await.unwrap().note();
+                assert!(quick::greek(note.trim_start_matches('✗')) && note.contains("γάτες: "), "{note}");
+                let why = note.split_once("γάτες: ").unwrap().1;
+                assert!(quick::greek(why), "{note}");
+            })
+            .await;
+        }
         // Not plain, or a name the model may know: they wait for him.
         assert!(errands.run("write me a poem").await.is_none());
         assert!(errands.run("open the garage plan").await.is_none());

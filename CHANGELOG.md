@@ -5,6 +5,11 @@
 - The sign-in screen shows up to 5 seconds sooner on a slow computer.
 - Closing an app right after it opened, such as Google Chrome at its terms, no
   longer says that it did not open properly.
+- On a computer in Greek, apps save downloads in Λήψεις. They went to a second
+  folder called Downloads; what is in it stays there.
+- Homer says what went wrong in the language you asked in, not in the
+  computer's. Ask him also which windows are open, to empty the Trash or to
+  make the text bigger.
 - Settings, Printers has a button that turns printing on when it is off, and then
   looks for printers by itself. Computers installed with an older version can
   still have it off.

@@ -144,11 +144,15 @@ pub async fn run(store: &Store, action: &str, details: &[String]) -> Result<Stri
         }
         Asked::Named(tool, input) => tools::run(store, tool, &input).await,
         Asked::Words(words, q) => {
-            let out = if lookups::is_one(q.tool) {
-                lookups::run(q.tool, &q.input).await?
-            } else {
-                tools::run(store, q.tool, &q.input).await?
-            };
+            // In the language of the words, what went wrong too.
+            let out = iliada_types::lang::within(quick::greek(&words), async {
+                if lookups::is_one(q.tool) {
+                    lookups::run(q.tool, &q.input).await
+                } else {
+                    tools::run(store, q.tool, &q.input).await
+                }
+            })
+            .await?;
             Ok(quick::answer(&words, &q, &serde_json::from_str(&out).unwrap_or(Value::Null)))
         }
     }

@@ -980,7 +980,7 @@ impl AppReport {
 /// `~/<Name>`). A folder outside the home (or the home itself) is never
 /// handed out.
 pub fn user_dir(home: &Path, config_home: &Path, d: KnownDir) -> Option<PathBuf> {
-    let key = format!("XDG_{}_DIR=", d.name().to_uppercase());
+    let key = format!("{}=", d.xdg_key());
     let configured = std::fs::read_to_string(config_home.join("user-dirs.dirs"))
         .ok()
         .and_then(|t| t.lines().find_map(|l| l.trim().strip_prefix(&key).map(|v| v.trim_matches('"').to_owned())));
@@ -2182,6 +2182,24 @@ mod tests {
             std::fs::write(&s, t).unwrap();
         }
         Policy::load_from(Some(u), s, None, Some(dir.join("home")), Some(dir.join("home/.config")))
+    }
+
+    /// On a Greek computer Chrome saved to a second folder, "Downloads", and
+    /// Λήψεις stayed empty.
+    #[test]
+    fn a_folder_is_where_this_computers_language_has_it() {
+        let t = tempfile::tempdir().unwrap();
+        let (home, config) = (t.path().join("home"), t.path().join("config"));
+        std::fs::create_dir_all(&config).unwrap();
+        // As xdg-user-dirs writes it.
+        let dirs = "# made by xdg-user-dirs\nXDG_DESKTOP_DIR=\"$HOME/Επιφάνεια εργασίας\"\nXDG_DOWNLOAD_DIR=\"$HOME/Λήψεις\"\nXDG_MUSIC_DIR=\"$HOME/Μουσική\"\nXDG_DOCUMENTS_DIR=\"$HOME/Έγγραφα\"\nXDG_PICTURES_DIR=\"$HOME/Εικόνες\"\nXDG_VIDEOS_DIR=\"$HOME/Βίντεο\"\n";
+        std::fs::write(config.join("user-dirs.dirs"), dirs).unwrap();
+        let greek = ["Έγγραφα", "Λήψεις", "Μουσική", "Εικόνες", "Βίντεο"];
+        for (d, name) in KnownDir::ALL.into_iter().zip(greek) {
+            assert_eq!(user_dir(&home, &config, d), Some(home.join(name)), "{}", d.name());
+        }
+        std::fs::remove_file(config.join("user-dirs.dirs")).unwrap();
+        assert_eq!(user_dir(&home, &config, KnownDir::Downloads), Some(home.join("Downloads")));
     }
 
     /// Runs of Latin letters in Greek text, but for names that stay as they are.

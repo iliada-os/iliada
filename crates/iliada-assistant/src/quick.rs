@@ -888,6 +888,31 @@ fn session(text: &str) -> Option<Quick> {
     quick("session", json!({ "do": what }))
 }
 
+/// Only the person empties the Trash: Homer brings them to it.
+fn empties_trash(text: &str) -> bool {
+    let what = first(without_politeness(text), &["empty", "άδειασε"]);
+    let trash = ["trash", "trash bin", "trash can", "bin", "recycle bin", "απορρίμματα", "κάδο", "κάδο απορριμμάτων"];
+    what.is_some_and(|w| is(first(w, &["the", "my", "τα", "τον"]).unwrap_or(w), &trash))
+}
+
+fn everything_bigger(text: &str) -> bool {
+    const SAID: [&str; 12] = [
+        "make the text bigger",
+        "make text bigger",
+        "make the letters bigger",
+        "make everything bigger",
+        "bigger text",
+        "increase the text size",
+        "the text is too small",
+        "everything is too small",
+        "μεγάλωσε τα γράμματα",
+        "κάνε τα γράμματα μεγαλύτερα",
+        "κάνε πιο μεγάλα τα γράμματα",
+        "τα γράμματα είναι μικρά",
+    ];
+    is(without_politeness(text), &SAID)
+}
+
 fn screenshot(text: &str) -> Option<Quick> {
     const SAID: [&str; 9] = [
         "screenshot",
@@ -1003,6 +1028,12 @@ pub fn parse(text: &str) -> Option<Quick> {
     if t.is_empty() || has_another_step(t) {
         return None;
     }
+    if empties_trash(t) {
+        return quick("open", json!({ "what": "Trash" }));
+    }
+    if everything_bigger(t) {
+        return quick("open", json!({ "what": "Displays" }));
+    }
     volume(t)
         .or_else(|| do_not_disturb(t))
         .or_else(|| appearance(t))
@@ -1024,7 +1055,7 @@ pub fn parse(text: &str) -> Option<Quick> {
 
 /// Whether the request is in Greek: by its first word, as names and apps in
 /// it may be in the other letters ("what is Μαρία's number").
-pub(crate) fn greek(text: &str) -> bool {
+pub fn greek(text: &str) -> bool {
     let first = without_politeness(text).chars().find(|c| c.is_alphabetic());
     first.is_some_and(|c| matches!(plain(&c.to_string())[..], ['α'..='ω']))
 }
@@ -1054,6 +1085,14 @@ pub fn answer(asked: &str, q: &Quick, result: &Value) -> String {
             let x = x.trim_start_matches("https://").trim_start_matches("http://").trim_start_matches("www.");
             say(format!("Opening {x}."), format!("Ανοίγω το {x}."))
         }
+        "open" if empties_trash(asked) => say(
+            "Here is the Trash. Empty it with the button at the top: that cannot be undone.".into(),
+            "Ορίστε τα Απορρίμματα. Αδειάστε τα με το κουμπί επάνω: αυτό δεν αναιρείται.".into(),
+        ),
+        "open" if everything_bigger(asked) => say(
+            "Choose a larger scale here, and everything on the screen gets bigger.".into(),
+            "Επιλέξτε εδώ μεγαλύτερη κλίμακα και όλα στην οθόνη μεγαλώνουν.".into(),
+        ),
         "open" => {
             let x = text(&result["opened"]);
             say(format!("Opening {x}."), format!("Ανοίγω: {x}."))
@@ -1352,6 +1391,20 @@ mod tests {
             let input = json!({ "query": query, "engine": engine });
             assert_eq!(does(said), Some(("search_in_browser", input)), "{said}");
         }
+    }
+
+    #[test]
+    fn emptying_the_trash_is_left_to_the_person() {
+        for said in
+            ["empty the trash", "Empty my trash bin.", "can you empty the recycle bin?", "άδειασε τα απορρίμματα"]
+        {
+            let q = parse(said).unwrap_or_else(|| panic!("{said}"));
+            assert_eq!((q.tool, &q.input["what"]), ("open", &json!("Trash")), "{said}");
+            assert_ne!(answer(said, &q, &json!({ "opened": "Trash" })), "Opening Trash.", "it says what to do there");
+        }
+        assert!(parse("empty the dishwasher").is_none());
+        assert_eq!(does("make the text bigger"), Some(("open", json!({ "what": "Displays" }))));
+        assert_eq!(does("τα γράμματα είναι μικρά"), Some(("open", json!({ "what": "Displays" }))));
     }
 
     #[test]
