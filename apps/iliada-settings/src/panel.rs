@@ -1905,6 +1905,7 @@ fn not_sent(why: &NotSent) -> String {
     match why {
         NotSent::Empty => fl!("feedback-empty"),
         NotSent::TooLong => fl!("feedback-too-long"),
+        NotSent::WrongEmail => fl!("feedback-wrong-email"),
         NotSent::TooMany => fl!("feedback-too-many"),
         NotSent::NoConnection => fl!("feedback-no-connection"),
         NotSent::Failed => fl!("feedback-failed"),

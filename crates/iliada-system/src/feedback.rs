@@ -19,6 +19,8 @@ const ERROR_CHARS: usize = 12_000;
 pub enum NotSent {
     Empty,
     TooLong,
+    /// The answer would reach nobody.
+    WrongEmail,
     /// Many in an hour from here.
     TooMany,
     NoConnection,
@@ -31,6 +33,7 @@ impl std::fmt::Display for NotSent {
         f.write_str(match self {
             NotSent::Empty => "there is nothing to send: write what is wrong or missing",
             NotSent::TooLong => "that is too long to send: keep it under 4000 letters",
+            NotSent::WrongEmail => "that is no email address to answer to: correct it, or leave it out",
             NotSent::TooMany => "a lot was sent from here already: try again in an hour",
             NotSent::NoConnection => "it was not sent: no connection to iliada-os.com",
             NotSent::Failed => "it was not sent: iliada-os.com could not take it. Try again later",
@@ -54,7 +57,10 @@ async fn send_to(to: &str, text: &str, contact: Option<&str>, errors: Option<&st
     if text.encode_utf16().count() > LONGEST {
         return Err(NotSent::TooLong);
     }
-    let contact: String = contact.unwrap_or_default().trim().chars().take(100).collect();
+    let contact = contact.unwrap_or_default().trim();
+    if !contact.is_empty() && !is_email(contact) {
+        return Err(NotSent::WrongEmail);
+    }
     let body = json!({ "text": text, "version": version(), "contact": contact, "log": errors.unwrap_or_default() });
     let client = reqwest::Client::builder()
         .user_agent("iliada")
@@ -67,6 +73,18 @@ async fn send_to(to: &str, text: &str, contact: Option<&str>, errors: Option<&st
         429 => Err(NotSent::TooMany),
         _ => Err(NotSent::Failed),
     }
+}
+
+/// "me@example.com". The website keeps 100 letters of it.
+fn is_email(w: &str) -> bool {
+    let Some((who, at)) = w.split_once('@') else { return false };
+    let parts: Vec<&str> = at.split('.').collect();
+    !who.is_empty()
+        && parts.len() > 1
+        && parts.iter().all(|p| !p.is_empty())
+        && !at.contains('@')
+        && w.chars().count() <= 100
+        && !w.chars().any(char::is_whitespace)
 }
 
 /// Iliada's version, as About shows it.
@@ -96,7 +114,7 @@ fn errors_in(journal: &str, names: &[String]) -> String {
     for entry in journal.lines().filter_map(|l| serde_json::from_str::<Value>(l).ok()) {
         let Some(message) = entry["MESSAGE"].as_str() else { continue };
         let program = entry["SYSLOG_IDENTIFIER"].as_str().unwrap_or("?");
-        for line in message.lines().filter(|l| !l.trim().is_empty()).take(8) {
+        for line in message.lines().filter(|l| !l.trim().is_empty() && !is_noise(l)).take(8) {
             let line: String = format!("{program}: {line}").chars().take(400).collect();
             let line = without_names(&line, names);
             // The same one again and again says nothing new.
@@ -115,13 +133,20 @@ fn errors_in(journal: &str, names: &[String]) -> String {
     kept.join("\n")
 }
 
+/// D-Bus says this some twenty times at every sign-in, and means nothing.
+fn is_noise(line: &str) -> bool {
+    line.starts_with("Ignoring duplicate name '")
+}
+
 /// What people here and the computer are called, in small letters. "iliada"
 /// is every new computer's name, and the start of our programs' names.
 fn names(passwd: &str, hostname: &str) -> Vec<String> {
     let mut names = vec![hostname.trim().to_lowercase()];
     for line in passwd.lines() {
         let f: Vec<&str> = line.split(':').collect();
-        let person = f.get(2).and_then(|uid| uid.parse::<u32>().ok()).is_some_and(|uid| (1000..60_000).contains(&uid));
+        // Nix's 32 "Nix build user" cannot sign in: no people.
+        let person = f.get(2).and_then(|uid| uid.parse::<u32>().ok()).is_some_and(|uid| (1000..60_000).contains(&uid))
+            && !f.get(6).is_some_and(|shell| shell.ends_with("/nologin") || shell.ends_with("/false"));
         if let (true, Some(name), Some(full)) = (person, f.first(), f.get(4)) {
             names.push(name.to_lowercase());
             names.extend(full.split([' ', ',']).filter(|w| w.chars().count() > 2).map(str::to_lowercase));
@@ -260,6 +285,7 @@ mod tests {
     const PASSWD: &str = "root:x:0:0:System administrator:/root:/bin/sh\n\
         anna:x:1000:100:Anna-Maria Pappa,,,:/home/anna:/bin/sh\n\
         iliada:x:1001:100::/home/iliada:/bin/sh\n\
+        nixbld1:x:30001:30000:Nix build user 1:/var/empty:/run/current-system/sw/bin/nologin\n\
         nobody:x:65534:65534:Unprivileged account:/var/empty:/bin/sh";
 
     #[test]
@@ -288,6 +314,7 @@ mod tests {
             "user@1000.service: Failed with result 'exit-code'.",
             "iliada-searchd: panicked at crates/iliada-search/src/lib.rs:263:9:",
             "/nix/store/abc-cosmic-comp-1.11.0/bin/cosmic-comp: at 12:30:05",
+            "a user could not build /nix/store/abc-x",
             "annals of i915 0000:00:02.0: [drm] *ERROR* CPU pipe A",
         ] {
             assert_eq!(without_names(line, &names), line);
@@ -300,6 +327,7 @@ mod tests {
         let mut journal = vec![entry("again"), "{broken".into(), json!({ "MESSAGE": [1, 2] }).to_string()];
         journal.extend((0..60).map(|i| entry(&format!("problem {i}"))));
         journal.push(entry("again"));
+        journal.push(entry("Ignoring duplicate name 'org.a11y.Bus' in service file '/nix/store/x'"));
         let errors = errors_in(&journal.join("\n"), &[]);
         let lines: Vec<&str> = errors.lines().collect();
         assert_eq!((lines.len(), lines[0], lines[39]), (40, "app: problem 21", "app: again"));
@@ -351,6 +379,9 @@ mod tests {
         };
         assert_eq!(send_to(&closed, "hi", None, None).await, Err(NotSent::NoConnection));
         assert_eq!(send_to(&closed, " \n", None, None).await, Err(NotSent::Empty));
+        for wrong in ["not-an-email", "@example.com", "me@example", "me@example.", "me@a@b.com", "me and@b.com"] {
+            assert_eq!(send_to(&closed, "hi", Some(wrong), None).await, Err(NotSent::WrongEmail), "{wrong}");
+        }
         assert_eq!(send_to(&closed, &"😀".repeat(2001), None, None).await, Err(NotSent::TooLong));
     }
 }

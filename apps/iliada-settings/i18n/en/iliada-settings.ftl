@@ -400,6 +400,7 @@ feedback-sent-desc = It helps to make Iliada better.
 feedback-again = Write another
 feedback-empty = There is nothing to send yet.
 feedback-too-long = This is too long to send. Keep it under 4000 letters.
+feedback-wrong-email = This is not an email address. Correct it, or leave it empty.
 feedback-too-many = A lot was sent from here already. Try again in an hour.
 feedback-no-connection = It was not sent: there is no connection to iliada-os.com.
 feedback-failed = It was not sent, because of a problem on our side. Try again later.
