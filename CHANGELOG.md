@@ -17,6 +17,8 @@
 - OBS Studio made from Debian opens, as do other apps with Python inside. agora
   shows an app's own icon once it is made.
 - agora's "is in the Trash" stays in sight, however far down the app was.
+- Homer says what time it is elsewhere ("what time is it in Tokyo?").
+- Homer answers at once when a browser first has to ask for a permission.
 - Homer knows an open app by part of its name ("close obs").
 - agora has Spotify and Signal. They come from their makers and update by
   themselves, like Google Chrome.

@@ -859,6 +859,27 @@ pub(crate) fn start(argv: &[String]) -> Result<()> {
     Ok(())
 }
 
+/// Gives `link` to `program`. True: it took it. False: after `patience` it is
+/// still at it (a browser that runs, or first asks for a permission), and
+/// nobody waits for that.
+async fn hand_over(program: &[String], link: &str, patience: std::time::Duration) -> Result<bool> {
+    let (name, args) = program.split_first().context("nothing to start")?;
+    let mut child = tokio::process::Command::new(name)
+        .args(args)
+        .arg(link)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .with_context(|| format!("starting {name}"))?;
+    if let Ok(ended) = tokio::time::timeout(patience, child.wait()).await {
+        anyhow::ensure!(ended?.success(), either("no app opened the link", "καμία εφαρμογή δεν άνοιξε τον σύνδεσμο"));
+        return Ok(true);
+    }
+    tokio::spawn(async move { child.wait().await });
+    Ok(false)
+}
+
 /// The page in "bluetooth settings", "settings for the sound" and
 /// "ρυθμίσεις για τον ήχο", in plain letters.
 fn page_asked_for(name: &str) -> Option<String> {
@@ -1513,62 +1534,31 @@ pub async fn run_in(store: &Store, name: &str, input: &Value, cwd: Option<&std::
                 "only http, https and mailto links can be opened"
             );
             let browser = s(input, "browser").trim();
+            let program = match browser {
+                "" => vec!["xdg-open".to_owned()],
+                b => vec!["iliada-run".into(), find_browser(b)?.layout.root().display().to_string(), "--".into()],
+            };
+            let done = hand_over(&program, url, std::time::Duration::from_secs(2)).await?;
             if url.starts_with("mailto:") {
-                let st = tokio::process::Command::new("xdg-open")
-                    .arg(url)
-                    .stdin(std::process::Stdio::null())
-                    .stdout(std::process::Stdio::null())
-                    .stderr(std::process::Stdio::null())
-                    .status()
-                    .await
-                    .context("opening the mail link")?;
-                anyhow::ensure!(
-                    st.success(),
-                    either("the mail app did not open the link", "η εφαρμογή email δεν άνοιξε τον σύνδεσμο")
-                );
                 json!({ "opened": url })
+            } else if browser.is_empty() && !has_browser() {
+                json!({ "no_browser": NO_BROWSER })
             } else {
-                if !browser.is_empty() {
-                    let b = find_browser(browser)?;
-                    tokio::process::Command::new("iliada-run")
-                        .arg(b.layout.root())
-                        .arg("--")
-                        .arg(url)
-                        .stdin(std::process::Stdio::null())
-                        .stdout(std::process::Stdio::null())
-                        .stderr(std::process::Stdio::null())
-                        .spawn()
-                        .context("starting the browser")?;
-                } else {
-                    let st = tokio::process::Command::new("xdg-open")
-                        .arg(url)
-                        .stdin(std::process::Stdio::null())
-                        .stdout(std::process::Stdio::null())
-                        .stderr(std::process::Stdio::null())
-                        .status()
-                        .await
-                        .context("opening the link")?;
-                    anyhow::ensure!(
-                        st.success(),
-                        either(
-                            "the default browser did not open the link",
-                            "το πρόγραμμα περιήγησης δεν άνοιξε τον σύνδεσμο"
-                        )
-                    );
-                    if !has_browser() {
-                        return Ok(json!({ "no_browser": NO_BROWSER }).to_string());
-                    }
-                }
-                let window = wait_for_browser(browser).await;
-                anyhow::ensure!(
-                    window.is_some(),
-                    either(
+                let now = list_windows().await.into_iter().find(|t| is_browser_window(&t.app_id, browser));
+                let window = match now {
+                    None if done => wait_for_browser(browser).await,
+                    now => now,
+                };
+                match window {
+                    Some(w) => json!({ "opened": url, "browser": w.app_id, "window": w.title }),
+                    None if done => bail!(either(
                         "the link was handed over, but no browser window appeared",
                         "ο σύνδεσμος στάλθηκε, αλλά δεν εμφανίστηκε παράθυρο του προγράμματος περιήγησης"
-                    )
-                );
-                let w = window.unwrap();
-                json!({ "opened": url, "browser": w.app_id, "window": w.title })
+                    )),
+                    None => {
+                        json!({ "opened": url, "note": "the browser is still starting, or asks the person something first" })
+                    }
+                }
             }
         }
         "send_email" => {
@@ -1756,6 +1746,18 @@ pub async fn run_command_in(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn a_browser_that_asks_something_first_keeps_nobody_waiting() {
+        let patience = std::time::Duration::from_millis(300);
+        let sh = |script: &str| ["sh", "-c", script].map(str::to_owned);
+        let began = std::time::Instant::now();
+        assert!(!hand_over(&sh("exec sleep 20"), "https://example.org", patience).await.unwrap());
+        assert!(began.elapsed().as_secs() < 5, "it waited");
+        let long = std::time::Duration::from_secs(20);
+        assert!(hand_over(&sh("true"), "https://example.org", long).await.unwrap());
+        assert!(hand_over(&sh("exit 3"), "https://example.org", long).await.is_err());
+    }
 
     #[test]
     fn part_of_a_name_is_enough_for_the_one_app_that_is_open() {

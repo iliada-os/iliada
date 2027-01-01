@@ -826,6 +826,9 @@ pub fn parse(text: &str) -> Option<Quick> {
     if is(text, &TIME) {
         return quick(CLOCK, json!({}));
     }
+    if let Some(there) = crate::world::asked(text) {
+        return quick(CLOCK, there);
+    }
     if let Some((what, when)) = reminder(text).or_else(|| timer(text)).or_else(|| alarm(text)) {
         return quick(REMIND, json!({ "what": what, "when": when }));
     }
@@ -896,6 +899,7 @@ pub fn parse(text: &str) -> Option<Quick> {
 pub async fn run(tool: &str, input: &Value) -> Result<String> {
     let of = |key: &str| input[key].as_str().unwrap_or_default().to_owned();
     match tool {
+        CLOCK if !input["zone"].is_null() => Ok(crate::world::look(&of("zone")).to_string()),
         CLOCK => Ok(json!(iliada_bundle::day_and_time()).to_string()),
         CALENDAR => ask("org.iliada.Calendar", &["calendar", "json", &of("day")]).await,
         REMIND => ask("org.iliada.Calendar", &["calendar", "json-remind", "--", &of("what"), &of("when")]).await,
@@ -1292,6 +1296,9 @@ fn playing(el: bool, now: &Value) -> String {
 pub fn answer(el: bool, q: &Quick, result: &Value) -> String {
     let list = result.as_array().map(Vec::as_slice).unwrap_or_default();
     match q.tool {
+        CLOCK if !q.input["zone"].is_null() => {
+            crate::world::answer(Hours::chosen(el), q.input["place"].as_str().unwrap_or_default(), result)
+        }
         CLOCK => {
             let now = result.as_str().unwrap_or_default();
             clock(Hours::chosen(el), now).unwrap_or_else(|| now.to_owned())

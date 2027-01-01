@@ -25,6 +25,7 @@ pub mod mcp;
 pub mod quick;
 pub mod space;
 pub mod tools;
+mod world;
 
 use anyhow::{Context, Result};
 use async_trait::async_trait;
