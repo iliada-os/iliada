@@ -31,6 +31,12 @@ they belong; keep each one short enough to act on.
    Settings taking several seconds to appear, the first sign-in, and a
    4 GB computer with a spinning disk (issue #33: the login screen's
    start, two people logged in at once).
+   Measured on such a computer with 0.2.23, other apps open: Settings and
+   Files each took more than 8 seconds to show a window the first time,
+   then about 1 second; the other apps 0.5 to 1.7 seconds. The sign-in
+   screen's service started 45 seconds after the start: it waits for
+   NetworkManager (9.6 seconds), which it does not need, and for
+   `cosmic-greeter-daemon` (11.9 seconds).
 
 5. **Blurry icons, and a screen stuck at 1024x768.** Issue #31: icons
    look blurry on a 1080p screen. Search and Applications in the dock
@@ -326,3 +332,7 @@ they belong; keep each one short enough to act on.
   is whole.
 - Opening a file shows nothing while its app starts. Let the app's icon hop
   in the dock, as when it is opened from there.
+
+- Printers on the network are not noticed while the printing service is
+  off, which it is at first: nothing tells the person to turn it on. Offer
+  it when a printer is found.
