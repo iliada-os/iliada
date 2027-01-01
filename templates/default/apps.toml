@@ -10,6 +10,3 @@ interval_secs = 21600   # check for updates every 6 hours
 
 [[watch]]
 debian = "gnome-calculator"
-
-[[watch]]
-debian = "gnome-text-editor"

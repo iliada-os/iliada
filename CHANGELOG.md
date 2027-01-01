@@ -30,6 +30,7 @@
   so can `iliada feedback`.
 - A double click on an app in Applications opens it once, not twice.
 - agora no longer marks a category on the left while you search every app.
+- A new computer gets one text editor. GNOME's came too, next to Iliada's.
 - Dark mode is darker: windows, the bar and the dock are nearly black.
 - The menu with the people on the sign-in screen is whole in Greek.
 - Settings shows the language the computer is really in, also when it was not

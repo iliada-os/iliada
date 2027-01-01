@@ -44,6 +44,9 @@ pub const COLOURS: [&str; 10] =
 /// Other makers' logos that come with Iliada, shown before their apps are
 /// installed (nix/branding/maker-icons).
 const MAKERS: [&str; 4] = ["chatgpt", "cursor-editor", "google-chrome", "vscode"];
+/// From agora, but on every new computer (templates/default/apps.toml): to them
+/// it is as much Iliada's as Files.
+const COMES_WITH: [&str; 1] = ["iliada-org.debian.gnome-calculator"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Look {
@@ -129,9 +132,9 @@ impl Choice {
     }
 }
 
-/// Iliada's own icon, not another maker's?
+/// Iliada's own icon, or of an app that comes with it, not another maker's?
 pub fn is_iliadas(icon: &str) -> bool {
-    !icon.starts_with("iliada-") && !MAKERS.contains(&icon)
+    COMES_WITH.contains(&icon) || !icon.starts_with("iliada-") && !MAKERS.contains(&icon)
 }
 
 const FILE: &str = "org.iliada.Style/v1/icons";
@@ -305,7 +308,11 @@ mod tests {
             own: dir.join("own"),
         };
         let tile = std::fs::read_to_string(places.iliada.join("vscode.svg")).unwrap().replace("256 256", "256  256");
-        for at in ["IliadaDark/scalable/apps/iliada-org.vlc.svg", "app-bundles-dark/VLC.app.svg"] {
+        for at in [
+            "IliadaDark/scalable/apps/iliada-org.vlc.svg",
+            "app-bundles-dark/VLC.app.svg",
+            "IliadaDark/scalable/apps/iliada-org.debian.gnome-calculator.svg",
+        ] {
             let at = places.apps.join(at);
             std::fs::create_dir_all(at.parent().unwrap()).unwrap();
             std::fs::write(at, &tile).unwrap();
@@ -339,7 +346,10 @@ mod tests {
         let is_one = |svg: &str| svg.contains("url(#one)");
 
         let theme = places.make(&c, ORANGE, Some("IliadaDark")).unwrap();
-        assert!(is_one(&read(theme, "scalable/apps/com.system76.CosmicFiles.svg")));
+        // Calculator comes from agora, and with every new computer.
+        for ours in ["com.system76.CosmicFiles", "iliada-org.debian.gnome-calculator"] {
+            assert!(is_one(&read(theme, &format!("scalable/apps/{ours}.svg"))), "{ours}");
+        }
         for other in ["scalable/apps/google-chrome.svg", "scalable/apps/iliada-org.vlc.svg", "app-bundles/VLC.app.svg"]
         {
             assert!(!is_one(&read(theme, other)), "{other} is another maker's");
@@ -362,6 +372,17 @@ mod tests {
         let theme = places.make(&c, ORANGE, Some(next)).unwrap();
         assert!(!is_one(&read(theme, "app-bundles/VLC.app.svg")));
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// It had GNOME's Text Editor too: a second one, next to Iliada's.
+    #[test]
+    fn a_new_computer_gets_the_apps_known_here_and_no_other() {
+        let list = concat!(env!("CARGO_MANIFEST_DIR"), "/../../templates/default/apps.toml");
+        let list = std::fs::read_to_string(list).unwrap();
+        let from = |line: &str| Some(line.strip_prefix("debian = \"")?.trim_end_matches('"').to_owned());
+        let apps: Vec<String> = list.lines().filter_map(from).map(|p| format!("iliada-org.debian.{p}")).collect();
+        assert_eq!(apps, COMES_WITH);
+        assert!(!list.lines().any(|l| l.starts_with("url")), "a maker's own app comes with no computer");
     }
 
     /// Open apps keep the pictures they read: in blue after graphite, orange
