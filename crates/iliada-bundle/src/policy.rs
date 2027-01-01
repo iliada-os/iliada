@@ -1605,12 +1605,16 @@ fn adjust_for_how_sandboxes_work(caps: &mut BTreeMap<&'static str, Entry>, tier:
     }
     if get(caps, Key::Network).value == Value::Allow {
         get(caps, Key::Network).scope = Some(match tier {
-            IsolationTier::Namespace => {
-                "any address: the internet, your local network, and programs listening on this computer".into()
-            }
-            IsolationTier::MicroVm => {
-                "any address on the internet and your local network (not this computer's own services)".into()
-            }
+            IsolationTier::Namespace => either(
+                "any address: the internet, your local network, and programs listening on this computer",
+                "κάθε διεύθυνση: το διαδίκτυο, το τοπικό σας δίκτυο και προγράμματα που ακούν σε αυτόν τον υπολογιστή",
+            )
+            .into(),
+            IsolationTier::MicroVm => either(
+                "any address on the internet and your local network (not this computer's own services)",
+                "κάθε διεύθυνση στο διαδίκτυο και στο τοπικό σας δίκτυο (όχι οι υπηρεσίες αυτού του υπολογιστή)",
+            )
+            .into(),
         });
         if tier == IsolationTier::Namespace {
             let e = get(caps, Key::OtherApps);
@@ -2228,6 +2232,17 @@ mod tests {
             said.push(Policy::preview(&app));
             app.declared = all;
             said.push(Policy::preview(&app));
+            // With everything allowed, by both ways an app is kept apart.
+            let t = tempfile::tempdir().unwrap();
+            let allowed = "[apps.x]\nnetwork = \"allow\"\nmicrophone = \"allow\"\nsound = \"allow\"\n";
+            let p = policy(t.path(), Some(allowed), None);
+            for tier in [IsolationTier::Namespace, IsolationTier::MicroVm] {
+                app.isolation = Some(tier);
+                let r = p.report(&app);
+                let scope = r.capabilities[&Key::Network].scope.as_deref();
+                assert_eq!(english_in(scope.expect("where the app may connect")), [""; 0]);
+                said.push(r);
+            }
             for r in said {
                 for line in r.summary.iter().chain(&r.risk).chain([&r.worst_case]) {
                     assert_eq!(english_in(line), [""; 0], "{line}");

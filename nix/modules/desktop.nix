@@ -556,6 +556,8 @@ in
             ../patches/cosmic-settings-accent-in-use.patch
             # The wallpaper in the search results was black until its page was open.
             ../patches/cosmic-settings-search-shows-pages.patch
+            # Bluetooth says when the computer has none: "Turn on" did nothing.
+            ../patches/cosmic-settings-no-bluetooth.patch
           ];
           postPatch = (old.postPatch or "") + ''
             cp -r ${iliadaSource} iliada

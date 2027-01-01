@@ -161,6 +161,39 @@ fn a_date(text: &str) -> Option<(usize, u32, Option<i64>)> {
     there.then_some((m + 1, d, year))
 }
 
+/// "what is the date tomorrow": how many days from today.
+fn days_from_today(text: &str) -> Option<i64> {
+    const ASKS: [&str; 15] = [
+        "what is the date",
+        "what's the date",
+        "what will the date be",
+        "what was the date",
+        "what date is",
+        "what date is it",
+        "what date was",
+        "what day is",
+        "what day is it",
+        "what day was",
+        "what day was it",
+        "τι μέρα είναι",
+        "τι μέρα έχουμε",
+        "τι ημερομηνία είναι",
+        "τι ημερομηνία έχουμε",
+    ];
+    const WHOSE: [(&str, i64); 4] = [
+        ("what is tomorrow's date", 1),
+        ("what's tomorrow's date", 1),
+        ("what is yesterday's date", -1),
+        ("what was yesterday's date", -1),
+    ];
+    const THEN: [(&str, i64); 4] = [("tomorrow", 1), ("yesterday", -1), ("αύριο", 1), ("χθες", -1)];
+    WHOSE
+        .iter()
+        .find(|(said, _)| is(text, &[*said]))
+        .map(|(_, days)| *days)
+        .or_else(|| THEN.iter().find(|(day, _)| before(text, day).is_some_and(|t| is(t, &ASKS))).map(|(_, days)| *days))
+}
+
 /// What is asked, as `answer` reads it.
 pub fn parse(text: &str) -> Option<Value> {
     if is(text, &COIN) {
@@ -168,6 +201,9 @@ pub fn parse(text: &str) -> Option<Value> {
     }
     if is(text, &DICE) {
         return Some(json!({ "what": "dice" }));
+    }
+    if let Some(days) = days_from_today(text) {
+        return Some(json!({ "what": "day", "in": days }));
     }
     let day = first(text, &ASKS)?;
     let day = before(day, "this year").or_else(|| before(day, "φέτος")).unwrap_or(day);
@@ -209,16 +245,18 @@ fn today(now: &str) -> Option<i64> {
     Some(number((date.next()?.parse().ok()?, date.next()?.parse().ok()?, date.next()?.parse().ok()?)))
 }
 
+/// "Thursday 25 March", with the year when it is not this one.
+fn named(el: bool, day: i64, today: i64) -> String {
+    let (y, m, d) = date(day);
+    let weekday = WEEKDAYS[(day + 3).rem_euclid(7) as usize];
+    let year = if y == date(today).0 { String::new() } else { format!(" {y}") };
+    let (weekday, month) = if el { (weekday.1, MONTHS[m - 1].1) } else { (weekday.0, MONTHS[m - 1].0) };
+    format!("{weekday} {d} {month}{year}")
+}
+
 /// Which day it is and how long until then, after `subject`.
 fn on(el: bool, subject: &str, is: i64, today: i64) -> String {
-    let (y, m, d) = date(is);
-    let weekday = WEEKDAYS[(is + 3).rem_euclid(7) as usize];
-    let year = if y == date(today).0 { String::new() } else { format!(" {y}") };
-    let day = if el {
-        format!("{} {d} {}{year}", weekday.1, MONTHS[m - 1].1)
-    } else {
-        format!("{} {d} {}{year}", weekday.0, MONTHS[m - 1].0)
-    };
+    let day = named(el, is, today);
     match (is - today, el) {
         (0, false) => format!("{subject} is today, {day}."),
         (0, true) => format!("{subject} σήμερα, {day}."),
@@ -253,6 +291,16 @@ pub fn answer(el: bool, input: &Value, result: &Value) -> String {
         _ => {}
     }
     let Some(today) = result.as_str().and_then(today) else { return String::new() };
+    if input["what"] == "day" {
+        let days = input["in"].as_i64().unwrap_or_default();
+        let day = named(el, today + days, today);
+        return match (days > 0, el) {
+            (true, false) => format!("Tomorrow is {day}."),
+            (true, true) => format!("Αύριο είναι {day}."),
+            (false, false) => format!("Yesterday was {day}."),
+            (false, true) => format!("Χθες ήταν {day}."),
+        };
+    }
     let year = date(today).0;
     // The next one: this year's may be over.
     let next = |of: &dyn Fn(i64) -> i64| if of(year) < today { of(year + 1) } else { of(year) };
@@ -317,6 +365,9 @@ mod tests {
             ("what day is 25 march", "That is on Thursday 25 March 2027, in 84 days."),
             ("what day is the 25th of March", "That is on Thursday 25 March 2027, in 84 days."),
             ("what day of the week is march 25, 2020", "That was on Wednesday 25 March 2020."),
+            ("what is the date tomorrow", "Tomorrow is Friday 1 January 2027."),
+            ("what's tomorrow's date", "Tomorrow is Friday 1 January 2027."),
+            ("what day was yesterday", "Yesterday was Wednesday 30 December."),
             ("when is 29 february", "That is on Tuesday 29 February 2028, in 425 days."),
         ] {
             assert_eq!(said(false, text).as_deref(), Some(words), "{text}");
@@ -324,6 +375,7 @@ mod tests {
         for (text, words) in [
             ("πότε είναι το Πάσχα", "Το Πάσχα είναι Κυριακή 2 Μαΐου 2027, σε 122 ημέρες."),
             ("πόσες μέρες μέχρι τα Χριστούγεννα", "Τα Χριστούγεννα είναι Σάββατο 25 Δεκεμβρίου 2027, σε 359 ημέρες."),
+            ("τι μέρα είναι αύριο", "Αύριο είναι Παρασκευή 1 Ιανουαρίου 2027."),
             ("τι μέρα πέφτει η 25η Μαρτίου", "Είναι Πέμπτη 25 Μαρτίου 2027, σε 84 ημέρες."),
         ] {
             assert_eq!(said(true, text).as_deref(), Some(words), "{text}");

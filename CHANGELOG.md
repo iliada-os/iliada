@@ -10,6 +10,10 @@
 - Homer says what went wrong in the language you asked in, not in the
   computer's. Ask him also which windows are open, to empty the Trash or to
   make the text bigger.
+- Settings, Bluetooth says when the computer has no Bluetooth. Its button to
+  turn it on did nothing there.
+- Homer clears your notifications, and answers "what is the date tomorrow".
+- Settings, Privacy describes the internet permission in Greek too.
 - The windows of Photos and Media Player have a name in lists of open windows:
   the song or video that plays, or else the app's.
 - On a computer in Greek, screenshots go in Εικόνες, Στιγμιότυπα. A screenshot

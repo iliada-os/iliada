@@ -755,6 +755,15 @@ fn do_not_disturb(text: &str) -> Option<Quick> {
     }
 }
 
+/// "clear my notifications".
+fn clears_notifications(text: &str) -> Option<Quick> {
+    let what = first(text, &["clear", "dismiss", "delete", "remove", "καθάρισε", "σβήσε", "διάγραψε"])?;
+    let what = first(what, &["all my", "all the", "all", "my", "the", "όλες τις", "τις"]).unwrap_or(what);
+    is(what, &["notifications", "notices", "ειδοποιήσεις", "ειδοποιήσεις μου"])
+        .then(|| quick("clear_notifications", json!({})))
+        .flatten()
+}
+
 /// "turn on Wi-Fi", "bluetooth off".
 fn switches(text: &str) -> Option<Quick> {
     const ON: [&str; 6] = ["turn on", "switch on", "enable", "ενεργοποίησε", "άνοιξε", "άναψε"];
@@ -779,8 +788,11 @@ fn switches(text: &str) -> Option<Quick> {
 }
 
 fn brightness(text: &str) -> Option<Quick> {
-    const UP: [&str; 9] = [
+    const UP: [&str; 12] = [
         "brighter",
+        "increase brightness",
+        "raise brightness",
+        "αύξησε τη φωτεινότητα",
         "brightness up",
         "turn up the brightness",
         "turn the brightness up",
@@ -790,8 +802,12 @@ fn brightness(text: &str) -> Option<Quick> {
         "πιο φωτεινά",
         "δυνάμωσε τη φωτεινότητα",
     ];
-    const DOWN: [&str; 10] = [
+    const DOWN: [&str; 14] = [
         "dimmer",
+        "decrease brightness",
+        "lower brightness",
+        "reduce brightness",
+        "μείωσε τη φωτεινότητα",
         "brightness down",
         "turn down the brightness",
         "turn the brightness down",
@@ -1039,6 +1055,7 @@ pub fn parse(text: &str) -> Option<Quick> {
     }
     volume(t)
         .or_else(|| do_not_disturb(t))
+        .or_else(|| clears_notifications(t))
         .or_else(|| appearance(t))
         .or_else(|| switches(t))
         .or_else(|| brightness(t))
@@ -1123,6 +1140,10 @@ pub fn answer(asked: &str, q: &Quick, result: &Value) -> String {
             say("Do Not Disturb is on.".into(), "Το «Μην ενοχλείτε» είναι ενεργό.".into())
         }
         "set_do_not_disturb" => say("Do Not Disturb is off.".into(), "Το «Μην ενοχλείτε» είναι ανενεργό.".into()),
+        "clear_notifications" => match result["cleared"].as_u64() {
+            Some(0) => say("There are no notifications.".into(), "Δεν υπάρχουν ειδοποιήσεις.".into()),
+            _ => say("The notifications are cleared.".into(), "Οι ειδοποιήσεις καθαρίστηκαν.".into()),
+        },
         "set_wifi" | "set_bluetooth" => {
             let x = match q.tool {
                 "set_wifi" => "Wi-Fi",
@@ -1286,6 +1307,10 @@ mod tests {
             ("φωτεινη εμφανιση", "set_appearance", json!({ "dark": false })),
             ("βάλε σκούρα εμφάνιση", "set_appearance", json!({ "dark": true })),
             ("turn on do not disturb", "set_do_not_disturb", json!({ "on": true })),
+            ("clear my notifications", "clear_notifications", json!({})),
+            ("καθάρισε τις ειδοποιήσεις", "clear_notifications", json!({})),
+            ("increase brightness", "set_brightness", json!({ "change": 10 })),
+            ("μείωσε τη φωτεινότητα", "set_brightness", json!({ "change": -10 })),
             ("turn do not disturb off", "set_do_not_disturb", json!({ "on": false })),
             ("απενεργοποίησε το μην ενοχλείτε", "set_do_not_disturb", json!({ "on": false })),
         ] {
