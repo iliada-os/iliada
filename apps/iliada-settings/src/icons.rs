@@ -315,7 +315,10 @@ mod tests {
         ] {
             let at = places.apps.join(at);
             std::fs::create_dir_all(at.parent().unwrap()).unwrap();
-            std::fs::write(at, &tile).unwrap();
+            // Each app has its own picture: a bundle finds its icon by it.
+            let of_calculator = at.to_string_lossy().contains("calculator");
+            let tile = if of_calculator { tile.replace("256  256", "256   256") } else { tile.clone() };
+            std::fs::write(at, tile).unwrap();
         }
         (dir, places)
     }
