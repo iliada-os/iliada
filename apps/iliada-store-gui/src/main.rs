@@ -400,6 +400,15 @@ fn icon_handle(bytes: Vec<u8>, svg: bool) -> widget::icon::Handle {
 }
 
 /// The icon inside an installed bundle.
+/// An app's own icon once it is on this computer; until then, the one of the
+/// icon theme called `name`.
+fn picture<'a>(installed: Option<&Installed>, name: &'static str) -> Element<'a, Message> {
+    match installed.and_then(|i| bundle_icon(&i.path)) {
+        Some(path) => widget::icon::icon(widget::icon::from_path(path)).size(56).into(),
+        None => widget::icon::from_name(name).size(56).icon().into(),
+    }
+}
+
 fn bundle_icon(path: &Path) -> Option<PathBuf> {
     let bundle = iliada_bundle::Bundle::open(path).ok()?;
     let icon = bundle.layout.contents().join(bundle.info.icon.as_ref()?);
@@ -412,11 +421,7 @@ impl App {
     fn maker_row<'a>(&'a self, m: &'static translate::FromMaker) -> Element<'a, Message> {
         let spacing = cosmic::theme::spacing();
         let installed = self.installed.values().find(|i| i.name == m.name);
-        // Its own icon once it is on this computer; until then, Iliada's copy.
-        let icon: Element<_> = match installed.and_then(|i| bundle_icon(&i.path)) {
-            Some(path) => widget::icon::icon(widget::icon::from_path(path)).size(56).into(),
-            None => widget::icon::from_name(m.icon).size(56).icon().into(),
-        };
+        let icon = picture(installed, m.icon);
         let installed = installed.map(|i| i.id.clone());
         let here = installed.is_some();
         let open_failed = installed.as_ref().and_then(|id| self.status.get(id));
@@ -543,11 +548,10 @@ impl App {
     fn debian_row<'a>(&'a self, d: &'a DebianApp) -> Element<'a, Message> {
         let spacing = cosmic::theme::spacing();
         let suffix = format!(".{}", d.package);
-        let installed = self
-            .installed
-            .values()
-            .find(|i| i.id.ends_with(&suffix) || i.name.eq_ignore_ascii_case(&d.name))
-            .map(|i| i.id.clone());
+        let installed =
+            self.installed.values().find(|i| i.id.ends_with(&suffix) || i.name.eq_ignore_ascii_case(&d.name));
+        let icon = picture(installed, "package-x-generic");
+        let installed = installed.map(|i| i.id.clone());
         let open_failed = installed.as_ref().and_then(|id| self.status.get(id));
         let action: Element<_> = match (self.status.get(&d.package), installed) {
             (Some(Status::Working(what)), _) => widget::row::with_capacity(2)
@@ -567,7 +571,7 @@ impl App {
             .width(Length::Fill);
         let mut col = widget::column::with_capacity(2).push(
             widget::row::with_capacity(3)
-                .push(widget::icon::from_name("package-x-generic").size(56).icon())
+                .push(icon)
                 .push(text)
                 .push(action)
                 .spacing(spacing.space_m)

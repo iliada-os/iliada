@@ -150,6 +150,13 @@ if [ -d "$sys_comp" ]; then
   done
   put_files "$comp" "${files[@]}"
 fi
+# Until 0.2.25 apps that leave their title bar to the desktop (Qt's: VLC, OBS
+# Studio) were told to draw their own, with another kind of buttons. Settings
+# has no switch for it, so put it right once.
+if [ ! -e "$saved/window-frames" ] && [ "$(cat "$comp/decoration_preference" 2>/dev/null)" = ClientSide ]; then
+  put_value com.system76.CosmicComp decoration_preference ServerSide
+fi
+touch "$saved/window-frames"
 [ -e "$comp/mac_shortcuts" ] || put_value com.system76.CosmicComp mac_shortcuts false
 # Until 0.2.19 the Mac-like style left the workspaces one above the
 # other on most computers, and Ctrl+Left and Right only work side by

@@ -498,7 +498,7 @@ const WHICH_ALARMS: [&str; 19] = [
     "τι ώρα είναι το ξυπνητήρι",
     "ξυπνητήρια",
 ];
-const WHICH_TIMERS: [&str; 18] = [
+const WHICH_TIMERS: [&str; 21] = [
     "how long is left on the timer",
     "how long is left on my timer",
     "how much time is left on the timer",
@@ -510,6 +510,9 @@ const WHICH_TIMERS: [&str; 18] = [
     "when does the timer ring",
     "when does the timer end",
     "what timers do i have",
+    "what timers are set",
+    "which timers are set",
+    "what timers are running",
     "do i have a timer",
     "is there a timer",
     "timers",
@@ -1440,7 +1443,7 @@ mod tests {
         for said in ["What alarms do I have?", "do I have an alarm", "τι ξυπνητηρια εχω"] {
             assert_eq!(asked(said), Some((RINGING, json!({ "alarm": true }))), "{said}");
         }
-        for said in ["how long is left on the timer?", "πόση ώρα μένει;"] {
+        for said in ["what timers are set?", "how long is left on the timer?", "πόση ώρα μένει;"] {
             assert_eq!(asked(said), Some((RINGING, json!({}))), "{said}");
         }
         assert_eq!(asked("cancel all my alarms"), Some((STOP_TIMER, json!({ "alarm": true, "all": true }))));

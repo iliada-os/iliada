@@ -1114,6 +1114,12 @@ mod tests {
         let mut includes = Vec::new();
         add_companions(&mut includes, &deps(&["libqt6gui6"]));
         assert_eq!(includes, [("qt6-wayland".to_string(), false)]);
+        // OBS Studio runs scripts in Python: its modules are packages of their own.
+        let mut includes = Vec::new();
+        add_companions(&mut includes, &deps(&["libpython3.13", "libc6"]));
+        add_companions(&mut includes, &deps(&["libpython3.13", "libpython3.13-minimal", "media-types"]));
+        let names: Vec<_> = includes.iter().map(|(n, _)| n.as_str()).collect();
+        assert_eq!(names, ["libpython3.13-minimal", "libpython3.13-stdlib"]);
     }
 
     #[test]
@@ -1230,7 +1236,8 @@ mod write_tests {
 
 /// What Debian would also have installed on a desktop, though nothing says
 /// it is needed: the SVG picture loader for GTK apps (icons, game tiles,
-/// artwork) and the Wayland plugin for Qt apps. Added to `includes` once,
+/// artwork), the Wayland plugin for Qt apps, and Python's own modules for
+/// apps with Python inside (OBS Studio quits without them). Added to `includes` once,
 /// and skipped when the index has no such package.
 fn add_companions(includes: &mut Vec<(String, bool)>, depends: &[Vec<String>]) {
     for (library, companion) in [
@@ -1243,6 +1250,14 @@ fn add_companions(includes: &mut Vec<(String, bool)>, depends: &[Vec<String>]) {
         let uses = depends.iter().flatten().any(|d| d.starts_with(library));
         if uses && !includes.iter().any(|(n, _)| n == companion) {
             includes.push((companion.into(), false));
+        }
+    }
+    let python = |d: &&String| d.strip_prefix("libpython3.").is_some_and(|v| v.bytes().all(|b| b.is_ascii_digit()));
+    for library in depends.iter().flatten().filter(python) {
+        for companion in ["minimal", "stdlib"].map(|part| format!("{library}-{part}")) {
+            if !includes.iter().any(|(n, _)| *n == companion) {
+                includes.push((companion, false));
+            }
         }
     }
 }

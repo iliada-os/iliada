@@ -1143,10 +1143,33 @@ fn window_ids(name: &str, key: &str) -> Vec<String> {
     ids
 }
 
+/// The one open app that part of a name fits: "obs" is OBS Studio. With two
+/// of them open ("libreoffice") it is not known which, so none.
+fn open_and_partly_called<'a>(hits: &'a Value, name: &str, open: &[String]) -> Option<&'a Value> {
+    let (name, hits) = (plain(name), hits.as_array()?);
+    let words: Vec<&str> = name.split_whitespace().collect();
+    let fits = |h: &&Value| {
+        let title = plain(s(h, "title"));
+        let has = |w: &&str| title.split_whitespace().any(|t| t == *w);
+        s(h, "kind") == "App" && !words.is_empty() && words.iter().all(has)
+    };
+    let is_open = |h: &&Value| {
+        let ids = window_ids(s(h, "title"), s(h, "key"));
+        ids.iter().any(|i| open.iter().any(|o| o.eq_ignore_ascii_case(i)))
+    };
+    let mut found = hits.iter().filter(fits).filter(is_open);
+    found.next().filter(|_| found.next().is_none())
+}
+
 /// The app people call `name`: its title, and the ids of its windows.
 pub(crate) async fn names_of(name: &str) -> (String, Vec<String>) {
     let hits = search_hits(name).await.unwrap_or_default();
-    let (title, key) = match called(&hits, name, &["App"]) {
+    let mut hit = called(&hits, name, &["App"]);
+    if hit.is_none() {
+        let open: Vec<String> = list_windows().await.into_iter().map(|t| t.app_id).collect();
+        hit = open_and_partly_called(&hits, name, &open);
+    }
+    let (title, key) = match hit {
         Some(h) => (s(h, "title").to_owned(), s(h, "key").to_owned()),
         None => (name.to_owned(), String::new()),
     };
@@ -1733,6 +1756,27 @@ pub async fn run_command_in(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn part_of_a_name_is_enough_for_the_one_app_that_is_open() {
+        let app = |title: &str, id: &str| json!({ "kind": "App", "title": title, "key": format!("app:{id}") });
+        let hits = json!([
+            app("OBS Studio", "obs"),
+            app("LibreOffice Writer", "writer"),
+            app("LibreOffice Calc", "calc"),
+            { "kind": "Setting", "title": "Obs", "key": "settings:x" },
+        ]);
+        let found = |name: &str, open: &[&str]| {
+            let open: Vec<String> = open.iter().map(|o| o.to_string()).collect();
+            open_and_partly_called(&hits, name, &open).map(|h| s(h, "title").to_owned())
+        };
+        assert_eq!(found("obs", &["obs", "writer"]).as_deref(), Some("OBS Studio"));
+        assert_eq!(found("libreoffice", &["writer"]).as_deref(), Some("LibreOffice Writer"));
+        assert_eq!(found("libreoffice", &["writer", "calc"]), None, "which of them?");
+        assert_eq!(found("obs", &["writer"]), None, "it is not open");
+        assert_eq!(found("ob", &["obs"]), None, "not a word of its name");
+        assert_eq!(found("", &["obs"]), None);
+    }
 
     #[test]
     fn steps_are_told_in_greek_on_a_greek_computer() {

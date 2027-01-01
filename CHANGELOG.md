@@ -10,6 +10,13 @@
 - Homer says what went wrong in the language you asked in, not in the
   computer's. Ask him also which windows are open, to empty the Trash or to
   make the text bigger.
+- A timer that rang for ten minutes with nobody there leaves an ordinary notice,
+  not one that still says "Click to stop".
+- VLC, OBS Studio and other Qt apps have the same window buttons as the rest, on
+  the side your style has them.
+- OBS Studio made from Debian opens, as do other apps with Python inside. agora
+  shows an app's own icon once it is made.
+- Homer knows an open app by part of its name ("close obs").
 - agora has Spotify and Signal. They come from their makers and update by
   themselves, like Google Chrome.
 - agora's Services have Greek names on a Greek computer, and its list of
