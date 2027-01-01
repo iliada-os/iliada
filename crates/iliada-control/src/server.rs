@@ -823,9 +823,8 @@ impl Server {
                 Some(_) => None,
                 None => {
                     let windows: Vec<String> = screen::toplevels().await.into_iter().map(|w| w.app_id).collect();
-                    let list = config_home().and_then(|c| std::fs::read_to_string(c.join("mimeapps.list")).ok());
-                    let default = list.as_deref().and_then(everyday::opens_links);
-                    everyday::wanted_browser(&installed_apps(), wanted, &windows, default)
+                    let default = iliada_search::links::default_for("https://");
+                    everyday::wanted_browser(&installed_apps(), wanted, &windows, default.as_deref())
                 }
             };
             let b = all
@@ -1049,12 +1048,6 @@ pub fn page_text(v: &Value) -> String {
         text.push('\n');
     }
     text
-}
-
-fn config_home() -> Option<PathBuf> {
-    std::env::var_os("XDG_CONFIG_HOME")
-        .map(PathBuf::from)
-        .or_else(|| Some(PathBuf::from(std::env::var_os("HOME")?).join(".config")))
 }
 
 /// Every app in Applications: its id and its name.

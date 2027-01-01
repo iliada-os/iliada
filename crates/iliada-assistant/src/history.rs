@@ -416,6 +416,26 @@ fn list_in(dir: &std::path::Path) -> Vec<Summary> {
 pub const NOW_OPEN: &str = "<now>";
 pub const NOW_CLOSE: &str = "</now>";
 
+/// The text in a message. An answer that quotes web pages comes in pieces, a
+/// new one in the middle of a sentence; those belong together.
+pub(crate) fn words<'a>(blocks: impl Iterator<Item = &'a Value>) -> String {
+    let mut out = String::new();
+    let mut joins = false;
+    for b in blocks {
+        let quotes = !b["citations"].is_null();
+        if let Some(t) = b["text"].as_str().filter(|_| b["type"] == "text") {
+            if !out.is_empty() && !(joins || quotes) {
+                out.push('\n');
+            }
+            out.push_str(t);
+            joins = quotes;
+        } else {
+            joins = false;
+        }
+    }
+    out
+}
+
 /// The conversation as plain text turns, for a model from another provider
 /// (thinking blocks and tool calls are provider-specific).
 pub fn portable(messages: &[Value]) -> Vec<Value> {
@@ -424,13 +444,9 @@ pub fn portable(messages: &[Value]) -> Vec<Value> {
         let role = m["role"].as_str().unwrap_or("");
         let text = match &m["content"] {
             Value::String(s) => s.clone(),
-            Value::Array(blocks) => blocks
-                .iter()
-                .filter(|b| b["type"] == "text")
-                .filter_map(|b| b["text"].as_str())
-                .filter(|t| !t.starts_with(NOW_OPEN))
-                .collect::<Vec<_>>()
-                .join("\n"),
+            Value::Array(blocks) => {
+                words(blocks.iter().filter(|b| b["text"].as_str().is_none_or(|t| !t.starts_with(NOW_OPEN))))
+            }
             _ => String::new(),
         };
         if text.trim().is_empty() || !matches!(role, "user" | "assistant") {

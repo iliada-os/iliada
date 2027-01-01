@@ -61,6 +61,33 @@ required = true
 values = ["blue", "indigo", "purple", "pink", "red", "orange", "yellow", "green", "grey", "default"]
 
 [[intent]]
+name = "change_icons"
+title = "Change how icons look"
+title_el = "Αλλαγή εμφάνισης εικονιδίων"
+description = "colour: each app's own colours. dark: dark in light mode too. A colour: all in that one (accent: the accent colour). every-app or iliada-apps: which apps one colour is for."
+run = ["iliada-control", "settings", "icons", "{how}"]
+wait = true
+[intent.params.how]
+type = "enum"
+required = true
+values = ["colour", "dark", "accent", "blue", "indigo", "purple", "pink", "red", "orange", "yellow", "green", "graphite", "every-app", "iliada-apps"]
+
+[[intent]]
+name = "app_icon_colours"
+title = "An app's icon and the one colour"
+title_el = "Το εικονίδιο μιας εφαρμογής και το ένα χρώμα"
+description = "With icons in one colour: keep an app's own colours, or change it with the others."
+run = ["iliada-control", "settings", "icons", "{how}", "{app}"]
+wait = true
+[intent.params.how]
+type = "enum"
+required = true
+values = ["keep", "change"]
+[intent.params.app]
+required = true
+description = "The app's name, as in Applications"
+
+[[intent]]
 name = "change_dock"
 title = "Change the dock"
 title_el = "Αλλαγή του Dock"
@@ -119,4 +146,16 @@ run = ["iliada-control", "settings", "sound", "--", "{name}"]
 wait = true
 [intent.params.name]
 description = "Its name, or a part only it has"
+required = true
+
+[[intent]]
+name = "send_feedback"
+title = "Send feedback to the people who make Iliada"
+title_el = "Αποστολή σχολίων στους δημιουργούς της Ιλιάδας"
+description = "When the person wants to tell them that something in Iliada is broken or missing. Only this text and the version are sent, to a private list. Leave out names and anything personal."
+run = ["iliada", "feedback", "--", "{text}"]
+wait = true
+important = "send"
+[intent.params.text]
+description = "What is wrong or missing, in the person's own words and language"
 required = true

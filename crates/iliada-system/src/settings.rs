@@ -201,6 +201,15 @@ pub fn language(doc: &DocumentMut) -> String {
         .to_owned()
 }
 
+/// The language this computer speaks: the one chosen, else the one it
+/// started in (`computer` is /etc/locale.conf). A computer set to Greek some
+/// other way must not say it is in English.
+pub fn language_now(doc: &DocumentMut, computer: &str) -> String {
+    let chosen = doc.get("language").and_then(|t| t.get("locale")).and_then(Item::as_str);
+    let started = computer.lines().find_map(|l| l.trim().strip_prefix("LANG=")).map(|l| l.trim_matches('"'));
+    [chosen, started].into_iter().flatten().find(|l| valid_language(l)).unwrap_or(DEFAULT_LANGUAGE).to_owned()
+}
+
 /// One of [`LANGUAGES`] (other locales are not built into the system).
 pub fn valid_language(locale: &str) -> bool {
     LANGUAGES.iter().any(|(l, _)| *l == locale)
@@ -304,6 +313,11 @@ mod tests {
         assert!(set_language(&mut doc, "fr_FR.UTF-8").is_err());
         assert!(doc.to_string().contains("[language]\nlocale = \"el_GR.UTF-8\""));
         let odd: DocumentMut = "[language]\nlocale = \"xx\"\n".parse().unwrap();
+        // Nothing chosen: what the computer started in, and a choice wins.
+        assert_eq!(language_now(&DocumentMut::new(), "LANG=el_GR.UTF-8\n"), "el_GR.UTF-8");
+        assert_eq!(language_now(&odd, "LC_TIME=C\nLANG=\"el_GR.UTF-8\"\n"), "el_GR.UTF-8");
+        assert_eq!(language_now(&doc, "LANG=en_US.UTF-8\n"), "el_GR.UTF-8");
+        assert_eq!(language_now(&DocumentMut::new(), "LANG=C.UTF-8\n"), "en_US.UTF-8");
         assert_eq!(language(&odd), "en_US.UTF-8");
     }
 

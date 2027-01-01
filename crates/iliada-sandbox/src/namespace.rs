@@ -486,6 +486,9 @@ impl IsolationBackend for NamespaceBackend {
         appdir::write_user_dirs(&spec.data_dir, spec.grants.folder_names())?;
         if let Some(look) = &self.desktop.look {
             look.write(&shown, &spec.bundle.join("Contents/Root"))?;
+            if spec.display.is_some() {
+                look.dress(&spec.data_dir, &shown, spec.app_id.as_str())?;
+            }
         }
         let mut spec = spec.clone();
         run_triggers(&mut spec, &self.host, &self.desktop)?;
@@ -753,6 +756,7 @@ mod tests {
         let look = Look {
             dark: true,
             buttons: "close,minimize,maximize:".into(),
+            mac: true,
             font: "Open Sans".into(),
             mono: "Noto Sans Mono".into(),
         };

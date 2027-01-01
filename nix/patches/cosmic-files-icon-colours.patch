@@ -1,0 +1,146 @@
+diff --git a/src/app.rs b/src/app.rs
+index aef4148..13c0716 100644
+--- a/src/app.rs
++++ b/src/app.rs
+@@ -440,6 +440,8 @@ pub enum Message {
+     SetShowRecents(bool),
+     SetTypeToSearch(TypeToSearch),
+     SystemThemeModeChange,
++    /// Iliada: the icon theme, when it changes.
++    IconTheme(String),
+     Size(window::Id, Size),
+     TabActivate(Entity),
+     TabNext,
+@@ -4435,6 +4437,21 @@ impl Application for App {
+                 config_set!(type_to_search, type_to_search);
+                 return self.update_config();
+             }
++            Message::IconTheme(theme) => {
++                let sizes = self.config.tab.icon_sizes;
++                let entities: Vec<_> = self.tab_model.iter().collect();
++                for entity in entities {
++                    if let Some(items) = self
++                        .tab_model
++                        .data_mut::<Tab>(entity)
++                        .and_then(Tab::items_opt_mut)
++                    {
++                        for item in items {
++                            item.follow_icon_theme(&theme, dirs::data_dir(), sizes);
++                        }
++                    }
++                }
++            }
+             Message::SystemThemeModeChange => {
+                 return self.update_config();
+             }
+@@ -6701,6 +6718,7 @@ impl Application for App {
+         struct WatcherSubscription;
+         struct TrashWatcherSubscription;
+         struct TimeSubscription;
++        struct IconThemeSubscription;
+         #[cfg(all(
+             not(feature = "desktop-applet"),
+             not(target_os = "ios"),
+@@ -6764,6 +6782,12 @@ impl Application for App {
+                 }
+                 Message::Config(update.config)
+             }),
++            cosmic_config::config_subscription::<_, cosmic::config::CosmicTk>(
++                TypeId::of::<IconThemeSubscription>(),
++                cosmic::config::ID.into(),
++                1,
++            )
++            .map(|update| Message::IconTheme(update.config.icon_theme)),
+             cosmic_config::config_subscription::<_, TimeConfig>(
+                 TypeId::of::<TimeSubscription>(),
+                 TIME_CONFIG_ID.into(),
+diff --git a/src/tab.rs b/src/tab.rs
+index 0ba04c6..f6c5cc8 100644
+--- a/src/tab.rs
++++ b/src/tab.rs
+@@ -613,8 +613,17 @@ fn app_bundle_tiles(theme: &str, data: Option<PathBuf>) -> PathBuf {
+ /// Iliada: the app's tile, the bundle's own icon, or a generic application
+ /// icon.
+ fn app_bundle_icon(path: &Path, size: u16) -> widget::icon::Handle {
++    app_bundle_icon_in(&cosmic::icon_theme::default(), dirs::data_dir(), path, size)
++}
++
++fn app_bundle_icon_in(
++    theme: &str,
++    data: Option<PathBuf>,
++    path: &Path,
++    size: u16,
++) -> widget::icon::Handle {
+     if let Some(name) = path.file_name() {
+-        let wrapped = app_bundle_tiles(&cosmic::icon_theme::default(), dirs::data_dir())
++        let wrapped = app_bundle_tiles(theme, data)
+             .join(format!("{}.svg", name.to_string_lossy()));
+         if wrapped.is_file() {
+             return widget::icon::from_path(wrapped);
+@@ -2419,6 +2428,21 @@ impl Item {
+         self.mime == "application/x-iliada-app"
+     }
+ 
++    /// Iliada: an app's picture for another icon theme. An open window kept
++    /// the old one until the folder was opened again.
++    pub fn follow_icon_theme(&mut self, theme: &str, data: Option<PathBuf>, sizes: IconSizes) {
++        if !self.is_app_bundle() {
++            return;
++        }
++        let Some(path) = self.path_opt().cloned() else {
++            return;
++        };
++        let icon = |size| app_bundle_icon_in(theme, data.clone(), &path, size);
++        self.icon_handle_grid = icon(sizes.grid());
++        self.icon_handle_list = icon(sizes.list());
++        self.icon_handle_list_condensed = icon(sizes.list_condensed());
++    }
++
+     fn display_name(name: &str) -> String {
+         // In order to wrap at periods and underscores, add a zero width space after each one
+         name.replace('.', ".\u{200B}").replace('_', "_\u{200B}")
+@@ -7559,6 +7583,44 @@ fn text_editor_class(
+     }
+ }
+ 
++#[cfg(test)]
++mod iliada_icon_tests {
++    use super::scan_path;
++    use crate::config::IconSizes;
++    use cosmic::widget::icon;
++    use std::fs;
++
++    #[test]
++    fn an_open_window_follows_the_color_of_the_icons() {
++        let dir = tempfile::tempdir().unwrap();
++        let (apps, data) = (dir.path().join("Applications"), dir.path().join("data"));
++        fs::create_dir_all(apps.join("Calculator.app/Contents")).unwrap();
++        fs::write(apps.join("Calculator.app/Contents/Info.toml"), "").unwrap();
++        fs::create_dir(apps.join("Papers")).unwrap();
++        let tile = |theme: &str| data.join("icons").join(theme).join("app-bundles/Calculator.app.svg");
++        for theme in ["IliadaOneA", "IliadaOneB"] {
++            fs::create_dir_all(tile(theme).parent().unwrap()).unwrap();
++            fs::write(tile(theme), "<svg/>").unwrap();
++        }
++        // Handles cannot be compared; their description has the path.
++        let shown = |handle: &icon::Handle| format!("{handle:?}");
++        let sizes = IconSizes::default();
++        let mut items = scan_path(&apps, sizes);
++        let folder = items.iter().find(|i| i.name == "Papers").unwrap();
++        let folder = shown(&folder.icon_handle_grid);
++        for theme in ["IliadaOneA", "IliadaOneB"] {
++            for item in &mut items {
++                item.follow_icon_theme(theme, Some(data.clone()), sizes);
++            }
++            let app = items.iter().find(|i| i.is_app_bundle()).unwrap();
++            assert_eq!(shown(&app.icon_handle_grid), shown(&icon::from_path(tile(theme))));
++            assert_eq!(shown(&app.icon_handle_list), shown(&icon::from_path(tile(theme))));
++        }
++        let after = items.iter().find(|i| i.name == "Papers").unwrap();
++        assert_eq!(shown(&after.icon_handle_grid), folder);
++    }
++}
++
+ #[cfg(test)]
+ mod tests {
+     use std::path::PathBuf;

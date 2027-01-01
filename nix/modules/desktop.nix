@@ -88,7 +88,7 @@ let
     preview iliada $w/calm-sea.png '#1B1B1BF2' '#D6A257' dock
     preview cosmic ${pkgs.cosmic-wallpapers}/share/backgrounds/cosmic/orion_nebula_nasa_heic0601a.jpg '#1B1B1BF2' '#63D0DF' dock
     preview classic $w/ribbons.png '#202020F2' '#4CA0E0' taskbar
-    preview mac $w/dunes.png '#1E1E1EF2' '#0A84FF' dock
+    preview mac $w/dunes.png '#121212F2' '#0A84FF' dock
   '';
   themeIds = "com.system76.CosmicTheme.Dark com.system76.CosmicTheme.Light com.system76.CosmicTheme.Dark.Builder com.system76.CosmicTheme.Light.Builder";
   # COSMIC's apps under plain names, in English and Greek (left out when a
@@ -169,6 +169,15 @@ in
         # A button lights up when the pointer is on it and goes out when it
         # leaves, also when a menu above it closed. The bar's icons stayed lit.
         patchHover = patchLibcosmicWith ../patches/libcosmic-button-hover.patch;
+        # Keyboard layouts by their names in the session's language, for a
+        # program that lists them: the lines for the end of its postPatch.
+        keyboardNames = pkgs: file: ''
+            translations=${pkgs.xkeyboard_config}/share/locale
+            [ -e "$translations/el/LC_MESSAGES/xkeyboard-config.mo" ]
+            sed -i -E 's/(xkb_(layout|variant)\.description\(\))\.to_owned\(\)/iliada_keyboard_name(\1)/' ${file}
+            [ "$(grep -c iliada_keyboard_name ${file})" = 2 ]
+            sed "s|@translations@|$translations|" ${../keyboard-names.rs} >> ${file}
+        '';
         # Apps now and then crashed as they closed, or as their last window did,
         # and filled the log when the desktop was gone. Every program with this
         # toolkit needs it (the system-desktop test looks for one without).
@@ -226,7 +235,14 @@ in
             ../patches/cosmic-files-empty-trash.patch
             # "3 items" and Applications in Greek too.
             ../patches/cosmic-files-greek.patch
+            # An open window follows the colour of the icons.
+            ../patches/cosmic-files-icon-colours.patch
           ];
+          # The heading over the dates touched the next one.
+          postPatch = (old.postPatch or "") + ''
+            substituteInPlace i18n/el/cosmic_files.ftl \
+              --replace-fail $'\nmodified = Ημερομηνία τροποποίησης\n' $'\nmodified = Τροποποίηση\n'
+          '';
         })));
         # A new document is offered a name to save it under, and Esc cancels
         # the question about saving. The left and right arrows leave selected
@@ -385,6 +401,10 @@ in
             substituteInPlace cosmic-applet-power/i18n/el/cosmic_applet_power.ftl \
               --replace-fail "log-out-shortcut = Super + Shift + Escape" "log-out-shortcut = Win/⌘ + Shift + Esc" \
               --replace-fail "lock-screen-shortcut = Super + Escape" "lock-screen-shortcut = Win/⌘ + Esc"
+            # The name it has in Settings.
+            substituteInPlace cosmic-applet-bluetooth/i18n/el/cosmic_applet_bluetooth.ftl \
+              --replace-fail Bluetooth Μπλουτούθ
+            ${keyboardNames final "cosmic-applet-input-sources/src/lib.rs"}
           '';
         })));
         # Applications in the order of the alphabet: "agora" first, not last.
@@ -393,6 +413,8 @@ in
             ../patches/cosmic-app-library-alphabet.patch
             # A name is as long as its letters: Greek ones were cut early.
             ../patches/cosmic-app-library-whole-names.patch
+            # A double click on an app started it twice.
+            ../patches/cosmic-app-library-one-start.patch
           ];
         })));
         cosmic-launcher = patchQuietExit prev.cosmic-launcher;
@@ -628,6 +650,8 @@ in
             ../patches/cosmic-greeter-try-again.patch
             # "Password" in the box in the person's language.
             ../patches/cosmic-greeter-password-word.patch
+            # Esc or a click elsewhere closes a menu.
+            ../patches/cosmic-greeter-menus.patch
           ];
           postPatch = (old.postPatch or "") + ''
             # res/background.jpg in 1.11, .png upstream; the image is read by
@@ -635,6 +659,14 @@ in
             ${final.librsvg}/bin/rsvg-convert -w 2560 ${../branding/wallpaper/calm-sea.svg} -o iliada-login.png
             for f in res/background.*; do cp iliada-login.png "$f"; done
             rm iliada-login.png
+            # The menu with the people of the computer: its last line wrapped
+            # in Greek and was cut off, and stood left of the names.
+            substituteInPlace i18n/el/cosmic_greeter.ftl \
+              --replace-fail 'enter-user = Εισαγάγετε το όνομα χειροκίνητα...' 'enter-user = Άλλος χρήστης…'
+            substituteInPlace src/greeter.rs \
+              --replace-fail 'Length::Fixed(240.0)' 'Length::Fixed(280.0)' \
+              --replace-fail 'horizontal().width(Length::Fixed(10.0))' 'horizontal().width(Length::Fixed(25.0))'
+            ${keyboardNames final "src/common.rs"}
           '';
         }));
       })
@@ -918,18 +950,17 @@ in
               -o $out/share/icons/hicolor/''${sz}x''${sz}/apps/$id.png
           done
         done
-        # Chrome is offered before it is installed, and the catalog has no
-        # icon for it. Google's logo, so agora and Welcome show Chrome.
-        chrome=${../branding/google-chrome.svg}
-        install -Dm644 "$chrome" $out/share/icons/hicolor/scalable/apps/google-chrome.svg
-        for sz in 16 24 32 48 64 128 256 512; do
-          mkdir -p $out/share/icons/hicolor/''${sz}x''${sz}/apps
-          rsvg-convert -w $sz -h $sz "$chrome" \
-            -o $out/share/icons/hicolor/''${sz}x''${sz}/apps/google-chrome.png
-        done
-        # The same for the other apps that come from their makers.
-        for icon in ${../branding/makers}/*.png; do
-          install -Dm644 "$icon" $out/share/icons/hicolor/256x256/apps/$(basename "$icon")
+        # Chrome and other apps from their makers are offered before they are
+        # installed, and the catalog has no icon for them. Their logos on the
+        # tile every icon has, so agora and Welcome show them.
+        for icon in ${../branding/maker-icons}/*.svg; do
+          id=$(basename "$icon" .svg)
+          install -Dm644 "$icon" $out/share/icons/hicolor/scalable/apps/$id.svg
+          for sz in 16 24 32 48 64 128 256 512; do
+            mkdir -p $out/share/icons/hicolor/''${sz}x''${sz}/apps
+            rsvg-convert -w $sz -h $sz "$icon" \
+              -o $out/share/icons/hicolor/''${sz}x''${sz}/apps/$id.png
+          done
         done
         # The screenshot permission dialog asks for applets-screenshooter-symbolic.
         # COSMIC's icon lookup does not follow Pop on to Adwaita, where that
@@ -1124,6 +1155,36 @@ in
       };
       environment.ILIADA_THEME_IDS = themeIds;
       script = builtins.readFile ./look.sh;
+    };
+    # The icons for dark or light mode, whoever changes it (Settings, Homer,
+    # Search, the sunset): black tiles must not stay behind in light mode.
+    systemd.user.services.iliada-icons = {
+      description = "The icons for dark or light mode";
+      wantedBy = [ "default.target" ];
+      after = [ "iliada-look.service" ];
+      serviceConfig = {
+        Type = "oneshot";
+        ExecStart = "${desktopApps}/bin/iliada-theme --icons";
+        # An update waits for it: never for ever.
+        TimeoutStartSec = "1min";
+      };
+      # Several changes in a row are no fault: systemd would stop watching.
+      unitConfig.StartLimitIntervalSec = 0;
+    };
+    # Apps find an icon theme only if its folder was there when they started,
+    # so the ones for icons in one colour are there from the start.
+    systemd.user.tmpfiles.rules = map (theme: "d %h/.local/share/icons/IliadaOne${theme}/scalable/apps 0755 - - -")
+      (lib.stringToCharacters "ABCDEFGHIJKLMNOP");
+    systemd.user.paths.iliada-icons = {
+      description = "Dark or light mode, the accent colour or the apps change";
+      wantedBy = [ "default.target" ];
+      pathConfig.PathChanged = [
+        "%h/.config/cosmic/com.system76.CosmicTheme.Mode/v1/is_dark"
+        # Icons in one colour can have the accent colour, and a new app's icon
+        # gets it too.
+        "%h/.config/cosmic/com.system76.CosmicTheme.Dark/v2/accent"
+        "/var/lib/iliada-desktop/icons/IliadaDark/scalable/apps"
+      ];
     };
     services.displayManager.cosmic-greeter.enable = true;
     # Its helper reads each person's theme; for someone who never signed in

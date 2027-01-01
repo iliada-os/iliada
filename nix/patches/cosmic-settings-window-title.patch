@@ -1,8 +1,19 @@
 diff --git a/cosmic-settings/src/app.rs b/cosmic-settings/src/app.rs
-index 59d72c7..dfdc040 100644
+index b77f643..4fff101 100644
 --- a/cosmic-settings/src/app.rs
 +++ b/cosmic-settings/src/app.rs
-@@ -1030,8 +1030,9 @@ impl SettingsApp {
+@@ -313,6 +313,10 @@ impl cosmic::Application for SettingsApp {
+                 )))
+             }),
+             event::listen_with(|event, status, _id| match event {
++                // The first title is lost when the window takes long to open.
++                iced::Event::Window(iced::window::Event::Opened { .. }) => {
++                    Some(Message::SetWindowTitle)
++                }
+                 #[cfg(feature = "wayland")]
+                 iced::Event::PlatformSpecific(PlatformSpecific::Wayland(
+                     wayland::Event::Output(wayland::OutputEvent::Created(Some(info)), o),
+@@ -1007,8 +1011,9 @@ impl SettingsApp {
      fn set_title(&mut self) -> Task<crate::Message> {
          self.set_window_title(
              format!(

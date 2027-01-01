@@ -767,6 +767,40 @@ fn setting(text: &str) -> Option<[&'static str; 2]> {
         ];
         return STYLES.iter().find(|(said, _)| is(style, said)).map(|(_, id)| ["style", *id]);
     }
+    let icons = [
+        "make my icons",
+        "make the icons",
+        "make all my icons",
+        "make all icons",
+        "make icons",
+        "change my icons to",
+        "change the icons to",
+        "set my icons to",
+        "set the icons to",
+        "turn my icons",
+        "κάνε τα εικονίδιά μου",
+        "κάνε τα εικονίδια",
+        "κάνε όλα τα εικονίδια",
+        "άλλαξε τα εικονίδια σε",
+    ];
+    if let Some(look) = first(text, &icons) {
+        const LOOKS: [(&[&str], &str); 4] = [
+            (&["dark", "black", "σκούρα", "μαύρα"], "dark"),
+            (&["colourful", "colorful", "in colour", "in color", "normal", "έγχρωμα", "κανονικά"], "colour"),
+            (&["graphite", "grey", "gray", "γκρι", "γραφίτη", "γραφίτης"], "graphite"),
+            (&["the accent colour", "the accent color", "στο χρώμα έμφασης"], "accent"),
+        ];
+        if let Some((_, how)) = LOOKS.iter().find(|(said, _)| is(look, said)) {
+            return Some(["icons", *how]);
+        }
+        let colours = COLOURS.iter().filter(|(_, _, c)| !["grey", "default"].contains(c));
+        // In Greek icons are neuter plural: "μπλε", "πράσινα", "κόκκινα".
+        let plural = |el: &str| el.strip_suffix('ο').map(|stem| format!("{stem}α")).unwrap_or_else(|| el.to_owned());
+        return colours
+            .into_iter()
+            .find(|(en, el, _)| is(look, &[*en, *el, &plural(el)]))
+            .map(|(_, _, c)| ["icons", *c]);
+    }
     let accent = [
         "make the accent colour",
         "make the accent color",
@@ -1530,6 +1564,14 @@ mod tests {
             ("change the style to classic", "style", "classic"),
             ("άλλαξε το στυλ σε Mac", "style", "mac"),
             ("κάνε το χρώμα έμφασης πράσινο", "accent", "green"),
+            ("make my icons graphite", "icons", "graphite"),
+            ("make the icons orange", "icons", "orange"),
+            ("change my icons to blue", "icons", "blue"),
+            ("make my icons dark", "icons", "dark"),
+            ("make the icons colourful", "icons", "colour"),
+            ("κάνε τα εικονίδια πράσινα", "icons", "green"),
+            ("κάνε τα εικονίδια πορτοκαλί", "icons", "orange"),
+            ("κάνε τα εικονίδια σκούρα", "icons", "dark"),
             ("κρύψε το dock", "dock", "hide"),
             ("δείξε το dock", "dock", "show"),
             ("κρύψε τη μπάρα εφαρμογών", "dock", "hide"),
@@ -1537,7 +1579,14 @@ mod tests {
         ] {
             assert_eq!(asked(said), Some((SETTING, json!({ "what": what, "how": how }))), "{said}");
         }
-        for said in ["hide the dock and open Files", "accent colour", "make the dock sing", "blue", "set the table"] {
+        for said in [
+            "hide the dock and open Files",
+            "accent colour",
+            "make the dock sing",
+            "blue",
+            "set the table",
+            "make the icons bigger",
+        ] {
             assert_ne!(asked(said).map(|q| q.0), Some(SETTING), "{said}");
         }
     }

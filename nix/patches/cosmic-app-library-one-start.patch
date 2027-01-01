@@ -1,0 +1,51 @@
+diff --git a/src/app.rs b/src/app.rs
+index c80198b..fb5733c 100644
+--- a/src/app.rs
++++ b/src/app.rs
+@@ -256,6 +256,8 @@ struct CosmicAppLibrary {
+     group_to_delete: Option<usize>,
+     gpus: Option<Vec<gpu::Descriptor>>,
+     last_hide: Option<Instant>,
++    /// An app was chosen since this window came up: a double click is one.
++    started: bool,
+     duplicates: HashMap<PathBuf, (AppSource, Option<widget::icon::Handle>)>,
+     app_list_config: AppListConfig,
+     overlap: HashMap<String, Rectangle>,
+@@ -294,6 +296,7 @@ impl Default for CosmicAppLibrary {
+             group_to_delete: Default::default(),
+             gpus: Default::default(),
+             last_hide: Default::default(),
++            started: false,
+             duplicates: Default::default(),
+             app_list_config: Default::default(),
+             overlap: Default::default(),
+@@ -414,6 +417,7 @@ impl CosmicAppLibrary {
+                 .is_none_or(|i| !same_click(i.elapsed()))
+         {
+             self.surface_state = SurfaceState::WaitingToBeShown;
++            self.started = false;
+             self.edit_name = None;
+             self.search_value = "".to_string();
+             self.scroll_offset = 0.0;
+@@ -719,7 +723,13 @@ impl CosmicAppLibrary {
+         gpu_idx: Option<usize>,
+     ) -> Task<<Self as cosmic::Application>::Message> {
+         self.edit_name = None;
++        // The window is there until the desktop let the app start, and took
++        // the second click of a double click for another one.
++        if self.started {
++            return Task::none();
++        }
+         if let Some(de) = self.entry_path_input.get(i) {
++            self.started = true;
+             let app_id = de.id.clone();
+             let exec = de.exec.clone().unwrap();
+             let terminal = de.terminal;
+@@ -1938,6 +1948,7 @@ impl cosmic::Application for CosmicAppLibrary {
+             core,
+             helper,
+             last_hide: None,
++            started: false,
+             margin: 0.,
+             overlap: HashMap::new(),
+             size: Size::new(1920., 1080.),

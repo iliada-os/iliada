@@ -20,6 +20,8 @@ the same hand-authored helmet and crest paths, so they always match.
 | `tools/generate.py` | Regenerates all SVGs, PNGs and `logo.txt` (needs `cairosvg` and `pillow`). |
 | `cosmic-icons/`, `apps/*/res/` | The app icons, drawn by `tools/app_icons.py`. |
 | `iliada-icons/` | The Iliada style's own icons, bronze and red after the Greeks: an icon theme (`nix/modules/branding.nix`). Each app icon above needs one here too, or the build stops. |
+| `dark-icons/` | The same icons for dark mode, as the icon theme `IliadaDark`: black tiles where the others are white, deeper colours. Drawn by `tools/app_icons.py`. |
+| `maker-icons/` | Logos of apps offered before they are installed (`google-chrome.svg`, `makers/`), on the tile every icon has, so all are one size. Drawn by `tools/app_icons.py`. |
 | `tools/app_icons.py` | Draws every app icon (needs nothing but Python). |
 
 The wordmark is drawn as geometric outlines, so no font is needed.

@@ -138,7 +138,7 @@ enum Cmd {
     },
     /// Do one thing now, as Homer would ("iliada do open Files", "iliada do set_volume percent=40"); alone: everything there is.
     Do {
-        /// The action, e.g. open, web_search, set_volume; or plain words, e.g. light mode.
+        /// The action, e.g. open, search_in_browser, set_volume; or plain words, e.g. light mode.
         action: Option<String>,
         /// Its details, as name=value (or the rest of the words).
         details: Vec<String>,
@@ -160,6 +160,22 @@ enum Cmd {
         /// Where to save it (default: the Desktop, or your home folder).
         #[arg(short, long)]
         output: Option<std::path::PathBuf>,
+    },
+    /// Tell the people who make Iliada what is wrong or missing. Only what you
+    /// write and the version are sent, to a private list.
+    Feedback {
+        /// What to say.
+        #[arg(required_unless_present = "show_errors")]
+        text: Vec<String>,
+        /// Add the recent errors, without names, files or addresses.
+        #[arg(long)]
+        errors: bool,
+        /// Show the errors that --errors would add, and send nothing.
+        #[arg(long, conflicts_with_all = ["errors", "contact"])]
+        show_errors: bool,
+        /// An email address, if you would like an answer.
+        #[arg(long)]
+        contact: Option<String>,
     },
 }
 
@@ -390,6 +406,12 @@ async fn main() -> Result<()> {
             let path = report::write(output).await?;
             println!("{}", path.display());
             eprintln!("Saved. It is plain text: read it before you share it.");
+        }
+        Cmd::Feedback { show_errors: true, .. } => println!("{}", iliada_system::feedback::recent_errors().await),
+        Cmd::Feedback { text, errors, contact, .. } => {
+            let errors = if errors { Some(iliada_system::feedback::recent_errors().await) } else { None };
+            iliada_system::feedback::send(&text.join(" "), contact.as_deref(), errors.as_deref()).await?;
+            println!("Sent. Thank you.");
         }
         Cmd::Install { names, build, keep_going: false, notify: false, default_browser: None } => {
             install(names, build, v).await?;

@@ -3,12 +3,14 @@
 
 pub mod account;
 pub mod i18n;
+pub mod icons;
 pub mod one_window;
 pub mod panel;
 pub mod phone;
 pub mod printers;
 pub mod progress;
 pub mod style;
+pub mod tint;
 
 use futures_util::Stream;
 use iliada_system::client;

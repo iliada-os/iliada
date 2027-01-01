@@ -288,6 +288,57 @@
         session("iliada do set_appearance dark=no")
         assert session(f"cat {mode}/auto_switch {mode}/is_dark") == "falsefalse"
 
+    with subtest("the icons follow dark and light by themselves"):
+        icons = lambda: session("cat ~/.config/cosmic/com.system76.CosmicTk/v1/icon_theme")
+        until(lambda: icons() == '"Cosmic"', 30)
+        session("iliada do set_appearance dark=yes")
+        until(lambda: icons() == '"IliadaDark"', 30)
+        session("iliada do set_appearance dark=no")
+        until(lambda: icons() == '"Cosmic"', 30)
+
+    with subtest("icons in one colour, as chosen, and new ones when it changes"):
+        files = lambda: session(f"cat ~/.local/share/icons/{icons().strip(chr(34))}/scalable/apps/com.system76.CosmicFiles.svg")
+        session("iliada do settings_change_icons how=orange")
+        orange = icons()
+        assert orange.startswith('"IliadaOne'), orange
+        drawn = files()
+        assert "url(#one)" in drawn
+        session("iliada do settings_change_icons how=accent")
+        until(lambda: icons() != orange and files() != drawn, 30)
+        # Open apps remember a picture by its file: orange is where it was.
+        session("iliada do settings_change_icons how=green")
+        session("iliada do settings_change_icons how=orange")
+        assert (icons(), files()) == (orange, drawn)
+        session("iliada do settings_change_icons how=accent")
+        # Apps find a theme only if it was there when they started.
+        made = session("cd ~/.local/share/icons; ls -d IliadaOne*").split()
+        known = session("cd /run/current-system/sw/share/icons; ls -d IliadaOne*").split()
+        assert made == known and len(made) == 16, made
+        # The accent colour changes, and they follow.
+        was = icons()
+        session("iliada do settings_set_accent_colour colour=pink")
+        until(lambda: icons() != was, 30)
+        session("iliada do settings_app_icon_colours how=keep app=Files")
+        until(lambda: "url(#one)" not in files(), 30)
+        session("iliada do settings_app_icon_colours how=change app=Files")
+        session("iliada do settings_set_accent_colour colour=default")
+        session("iliada do settings_change_icons how=colour")
+        until(lambda: icons() == '"Cosmic"', 30)
+
+    with subtest("chosen twice at once in Applications, an app opens once"):
+        terminals = lambda: [w for w in see()["windows"] if w["app"] == "com.system76.CosmicTerm"]
+        assert not terminals(), see()
+        session("setsid cosmic-app-library >/dev/null 2>&1 &")
+        machine.sleep(5)
+        machine.send_chars("terminal")
+        machine.sleep(3)
+        machine.send_chars("\n\n")
+        until(terminals, 60)
+        machine.sleep(8)
+        assert len(terminals()) == 1, see()
+        stop("^(/[^ ]*/)?cosmic-term")
+        until(lambda: not terminals(), 30)
+
     with subtest("no app crashes as it closes"):
         # It happened now and then, so more than once each.
         for app in ["cosmic-settings displays", "iliada-store-gui", "cosmic-player"] * 3:

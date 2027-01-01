@@ -6,17 +6,20 @@
 
 use crate::account::{self, Account};
 use crate::i18n::{LANGUAGE_NAMES, ago, describe, language_name, session_has_language};
+use crate::icons::{self, Look};
 use crate::phone;
 use crate::printers::{self, Found, Printer};
 use crate::style::{self as looks, Style};
+use crate::tint::Colour;
 use crate::{Progress, fl, open_url, run};
 use cosmic::Element;
 use cosmic::app::Task;
-use cosmic::iced::{Alignment, Length};
+use cosmic::iced::{Alignment, Background, Border, Color, Length};
 use cosmic::widget::{self, settings};
 use futures_util::StreamExt;
 use iliada_bundle::policy::{self, AppFacts, Entry, Key, Policy, Rule, Value};
 use iliada_system::client;
+use iliada_system::feedback::{self, NotSent};
 use iliada_system::protocol::{
     AssistantMode, AssistantSettings, Backup, Event, Provider, Request, ServiceInfo, Status, model_name,
 };
@@ -278,6 +281,25 @@ enum KeyCheck {
     Failed(String),
 }
 
+/// Settings → Style, Icons: the names of `Look::ALL` and
+/// `icons::COLOURS`.
+static ICON_LOOKS: std::sync::LazyLock<[String; 3]> =
+    std::sync::LazyLock::new(|| [fl!("icons-colour"), fl!("icons-dark"), fl!("icons-one")]);
+static ICON_COLOURS: std::sync::LazyLock<[String; 10]> = std::sync::LazyLock::new(|| {
+    [
+        fl!("colour-accent"),
+        fl!("colour-blue"),
+        fl!("colour-indigo"),
+        fl!("colour-purple"),
+        fl!("colour-pink"),
+        fl!("colour-red"),
+        fl!("colour-orange"),
+        fl!("colour-yellow"),
+        fl!("colour-green"),
+        fl!("colour-graphite"),
+    ]
+});
+
 #[derive(Debug, Clone)]
 pub enum Confirm {
     Restore(String),
@@ -301,6 +323,14 @@ pub enum Message {
     StyleWallpaper(bool),
     /// Settings → Style: "Also use Mac behaviour" with the Mac-like style.
     StyleMacBehaviour(bool),
+    /// Settings → Style, Icons: how they look, by place in the lists.
+    IconsLook(usize),
+    IconsColour(usize),
+    IconsApps(bool),
+    /// This icon changes with the others, or keeps its own colours.
+    IconsChange(String, bool),
+    IconApps(Vec<icons::App>),
+    IconsApplied(Result<(), String>),
     Account(account::Msg),
     Status(Result<Status, String>),
     Run(Request),
@@ -332,6 +362,13 @@ pub enum Message {
     SaveEmail,
     RemoveEmail,
     SaveReport,
+    FeedbackWrite(widget::text_editor::Action),
+    FeedbackContact(String),
+    FeedbackErrors(bool),
+    FeedbackErrorsRead(String),
+    FeedbackSend,
+    FeedbackSent(Result<(), NotSent>),
+    FeedbackAgain,
     ReportSaved(Result<String, String>),
     OpenReport,
     /// Open Homer's voice file (made from the default the first time).
@@ -424,6 +461,7 @@ pub struct Panel {
     key_check: Option<KeyCheck>,
     /// The hardware report: None before one is asked for, Some(None) while it is made.
     report: Option<Option<Result<String, String>>>,
+    feedback: Feedback,
     email: EmailForm,
     account: Account,
     /// Homer keeps conversations (`~/.config/iliada/homer.toml`).
@@ -451,6 +489,13 @@ pub struct Panel {
     /// A style is being applied; the last one picked meanwhile comes next.
     style_busy: bool,
     style_next: Option<Style>,
+    icons: icons::Choice,
+    /// The colours to choose from, as they are now: one is the accent's.
+    icon_dots: Vec<Colour>,
+    icon_apps: Vec<icons::App>,
+    /// Icons are being made; the last choice meanwhile comes next.
+    icons_busy: bool,
+    icons_again: bool,
     /// Settings → Homer: the site that searches the web.
     web_search: SearchEngine,
     /// Settings → Phone: the phone link's status, and the current round of
@@ -1773,7 +1818,110 @@ impl Panel {
         let help = settings::section()
             .title(fl!("help"))
             .add(settings::item::builder(fl!("hardware-report")).description(description).control(control));
-        settings::view_column(vec![section.into(), help.into()]).into()
+        settings::view_column(vec![section.into(), self.feedback_section(), help.into()]).into()
+    }
+
+    /// Settings → About: a few words to the people who make Iliada.
+    fn feedback_section(&self) -> Element<'_, Message> {
+        let f = &self.feedback;
+        let section = settings::section().title(fl!("feedback"));
+        if f.sent {
+            let again = widget::button::standard(fl!("feedback-again")).on_press(Message::FeedbackAgain);
+            return section
+                .add(
+                    settings::item::builder(fl!("feedback-sent")).description(fl!("feedback-sent-desc")).control(again),
+                )
+                .into();
+        }
+        let spacing = cosmic::theme::spacing();
+        let mut write = feedback_box(&f.text);
+        if !f.sending {
+            write = write.on_action(Message::FeedbackWrite);
+        }
+        let intro = widget::column::with_capacity(2)
+            .push(widget::text::caption(fl!("feedback-desc")))
+            .push(write)
+            .spacing(spacing.space_xs)
+            .width(Length::Fill);
+        let contact = widget::text_input(fl!("feedback-contact-placeholder"), &f.contact)
+            .on_input(Message::FeedbackContact)
+            .width(Length::Fixed(240.0));
+        let mut section = section
+            .add(settings::item_row(vec![intro.into()]))
+            .add(
+                settings::item::builder(fl!("feedback-contact"))
+                    .description(fl!("feedback-contact-desc"))
+                    .control(contact),
+            )
+            .add(
+                settings::item::builder(fl!("feedback-errors"))
+                    .description(fl!("feedback-errors-desc"))
+                    .toggler(f.with_errors, Message::FeedbackErrors),
+            );
+        if f.with_errors {
+            // Exactly what goes along, before it does.
+            section = section.add(match f.errors.as_deref() {
+                None => info(fl!("looking-at-computer"), None),
+                Some("") => info(fl!("feedback-no-errors"), None),
+                Some(errors) => {
+                    let text = widget::text::monotext(errors).size(11.0).width(Length::Fill);
+                    let shown = widget::scrollable(text).height(Length::Fixed(160.0)).width(Length::Fill);
+                    settings::item_row(vec![shown.into()]).into()
+                }
+            });
+        }
+        let ready = !f.sending && !f.text.text().trim().is_empty() && !(f.with_errors && f.errors.is_none());
+        let send = widget::button::suggested(if f.sending { fl!("feedback-sending") } else { fl!("feedback-send") })
+            .on_press_maybe(ready.then_some(Message::FeedbackSend));
+        section.add(settings::item(f.failed.clone().unwrap_or_default(), send)).into()
+    }
+}
+
+/// The most rows the feedback's box grows to before it scrolls by itself.
+const FEEDBACK_ROWS: usize = 12;
+
+/// The box to write feedback in. It grows with the text: a box of a fixed
+/// height keeps the wheel for itself, so the page stood still while the
+/// pointer was on it. A long text scrolls in the box, where the cursor stays
+/// in sight.
+fn feedback_box(text: &widget::text_editor::Content<cosmic::Renderer>) -> widget::TextEditor<'_, Message> {
+    let rows: usize = text.text().lines().map(|line| 1 + line.chars().count() / 70).sum();
+    widget::TextEditor::new(text)
+        .placeholder(fl!("feedback-placeholder"))
+        .padding(cosmic::theme::spacing().space_xs)
+        .min_height(96.0)
+        .height(if rows > FEEDBACK_ROWS { Length::Fixed(276.0) } else { Length::Shrink })
+        .style(|theme, status| {
+            use widget::text_editor::{Catalog, Status};
+            let own = theme.style(&<cosmic::Theme as Catalog>::default(), status);
+            let width = if matches!(status, Status::Focused { .. }) { 2.0 } else { 1.0 };
+            let radius = theme.cosmic().corner_radii.radius_s.into();
+            widget::text_editor::Style { border: Border { radius, width, ..own.border }, ..own }
+        })
+}
+
+/// What someone writes in Settings → About, Feedback.
+#[derive(Debug, Default)]
+struct Feedback {
+    text: widget::text_editor::Content<cosmic::Renderer>,
+    contact: String,
+    with_errors: bool,
+    /// The recent errors, once they were looked up.
+    errors: Option<String>,
+    sending: bool,
+    sent: bool,
+    /// Why it was not sent.
+    failed: Option<String>,
+}
+
+fn not_sent(why: &NotSent) -> String {
+    match why {
+        NotSent::Empty => fl!("feedback-empty"),
+        NotSent::TooLong => fl!("feedback-too-long"),
+        NotSent::WrongEmail => fl!("feedback-wrong-email"),
+        NotSent::TooMany => fl!("feedback-too-many"),
+        NotSent::NoConnection => fl!("feedback-no-connection"),
+        NotSent::Failed => fl!("feedback-failed"),
     }
 }
 
@@ -1819,7 +1967,79 @@ impl Panel {
                     .toggler(self.style_wallpaper, Message::StyleWallpaper),
             )
             .add(info(if self.style_busy { fl!("style-applying") } else { fl!("style-mode-note") }, None));
-        settings::view_column(vec![section.into()]).into()
+        settings::view_column(vec![section.into(), self.icons_section()]).into()
+    }
+
+    /// How icons look, and which apps change their colour.
+    fn icons_section(&self) -> Element<'_, Message> {
+        let section = settings::section().title(fl!("icons"));
+        if self.style == Some(Style::Iliada) {
+            return section.add(info(fl!("icons-of-the-style"), None)).into();
+        }
+        let look = Look::ALL.iter().position(|l| *l == self.icons.look);
+        let section = section.add(
+            settings::item::builder(fl!("icons-look"))
+                .description(match self.icons.look {
+                    Look::Colour => fl!("icons-colour-desc"),
+                    Look::Dark => fl!("icons-dark-desc"),
+                    Look::One => fl!("icons-one-desc"),
+                })
+                .control(widget::dropdown(&ICON_LOOKS[..], look, Message::IconsLook)),
+        );
+        if self.icons.look != Look::One {
+            return section.into();
+        }
+        let colour = icons::COLOURS.iter().position(|c| *c == self.icons.colour).unwrap_or(0);
+        let dots = self.icon_dots.iter().enumerate().map(|(i, dot)| {
+            let button = widget::button::custom(colour_dot(*dot, i == colour))
+                .on_press(Message::IconsColour(i))
+                .class(widget::button::ButtonClass::Icon)
+                .padding(4);
+            let name = widget::text::caption(ICON_COLOURS[i].as_str());
+            widget::tooltip(button, name, widget::tooltip::Position::Bottom).into()
+        });
+        let section = section
+            .add(
+                settings::item::builder(fl!("icons-which-colour"))
+                    .description(ICON_COLOURS[colour].as_str())
+                    .control(widget::row::with_children(dots.collect::<Vec<_>>())),
+            )
+            .add(
+                settings::item::builder(fl!("icons-every-app"))
+                    .description(fl!("icons-every-app-desc"))
+                    .toggler(self.icons.every_app, Message::IconsApps),
+            );
+        // The apps the choice above is about, each with its switch.
+        let about = self.icon_apps.iter().filter(|a| self.icons.every_app || icons::is_iliadas(&a.icon));
+        let list = about.fold(settings::section().title(fl!("icons-each-app")), |list, app| {
+            let icon = app.icon.clone();
+            list.add(
+                settings::item::builder(app.name.clone())
+                    .icon(widget::icon::from_name(app.icon.clone()).size(32))
+                    .toggler(self.icons.covers(&app.icon), move |on| Message::IconsChange(icon.clone(), on)),
+            )
+        });
+        let gap = cosmic::theme::spacing().space_m;
+        widget::column::with_capacity(2).push(section).push(list).spacing(gap).into()
+    }
+
+    /// Shows the choice of icons, away from the window: it stays responsive
+    /// while they are made.
+    fn apply_icons(&mut self) -> Task<Message> {
+        if self.icons_busy {
+            self.icons_again = true;
+            return Task::none();
+        }
+        self.icons_busy = true;
+        let choice = self.icons.clone();
+        cosmic::task::future(async move {
+            let applied = tokio::task::spawn_blocking(move || {
+                looks::choose_icons(&looks::user_config_root(), &choice).map_err(|e| e.to_string())
+            })
+            .await
+            .unwrap_or_else(|e| Err(e.to_string()));
+            Message::IconsApplied(applied)
+        })
     }
 
     fn language(&self, s: &Status) -> Element<'_, Message> {
@@ -1850,6 +2070,23 @@ impl Panel {
         );
         settings::view_column(vec![section.into(), keyboard.into()]).into()
     }
+}
+
+/// A colour to choose; the chosen one has a white middle.
+fn colour_dot<'a>([r, g, b]: Colour, chosen: bool) -> Element<'a, Message> {
+    let disc = |size: f32, colour: Color, inside: Element<'a, Message>| -> Element<'a, Message> {
+        widget::container(inside)
+            .center(Length::Fixed(size))
+            .class(cosmic::theme::Container::custom(move |_| widget::container::Style {
+                background: Some(Background::Color(colour)),
+                border: Border { radius: (size / 2.0).into(), ..Border::default() },
+                ..Default::default()
+            }))
+            .into()
+    };
+    let nothing = || -> Element<'a, Message> { widget::text::body("").into() };
+    let middle = if chosen { disc(8.0, Color::WHITE, nothing()) } else { nothing() };
+    disc(20.0, Color::from_rgb(r, g, b), middle)
 }
 
 /// A settings row that only informs.
@@ -1973,6 +2210,7 @@ impl Panel {
             replacing_key: false,
             key_check: None,
             report: None,
+            feedback: Feedback::default(),
             email: EmailForm::load(),
             account: Account::default(),
             keep_history: iliada_assistant::history::history_enabled(),
@@ -1990,6 +2228,11 @@ impl Panel {
             style_mac_behaviour: true,
             style_busy: false,
             style_next: None,
+            icons: icons::Choice::default(),
+            icon_dots: Vec::new(),
+            icon_apps: Vec::new(),
+            icons_busy: false,
+            icons_again: false,
             web_search: SearchEngine::chosen(),
             phone: None,
             phone_round: 0,
@@ -2039,6 +2282,12 @@ impl Panel {
             // A wallpaper of the person's own stays unless they ask.
             self.style_wallpaper = looks::wallpaper_is_from_a_style(&root);
             self.style_mac_behaviour = looks::mac_behaviour_wanted(&root);
+            self.icons = icons::choice(&root);
+            self.icon_dots = icons::COLOURS.iter().map(|c| looks::icon_colour(&root, c)).collect();
+            let apps = cosmic::task::future(async {
+                Message::IconApps(tokio::task::spawn_blocking(icons::apps).await.unwrap_or_default())
+            });
+            return Task::batch([load_status(), apps]);
         }
         if self.page() == Page::Notifications {
             self.load_notify();
@@ -2137,6 +2386,37 @@ impl Panel {
                 }
             }
             Message::StyleWallpaper(on) => self.style_wallpaper = on,
+            Message::IconApps(apps) => self.icon_apps = apps,
+            Message::IconsLook(i) => {
+                self.icons.look = Look::ALL.get(i).copied().unwrap_or_default();
+                return self.apply_icons();
+            }
+            Message::IconsColour(i) => {
+                self.icons.colour = icons::COLOURS.get(i).copied().unwrap_or(icons::COLOURS[0]);
+                return self.apply_icons();
+            }
+            Message::IconsApps(every) => {
+                self.icons.every_app = every;
+                return self.apply_icons();
+            }
+            Message::IconsChange(icon, on) => {
+                if on {
+                    self.icons.keep.remove(&icon);
+                } else {
+                    self.icons.keep.insert(icon);
+                }
+                return self.apply_icons();
+            }
+            Message::IconsApplied(result) => {
+                self.icons_busy = false;
+                if let Err(e) = result {
+                    self.icons_again = false;
+                    self.icons = icons::choice(&looks::user_config_root());
+                    self.error = Some(fl!("icons-failed", error = e));
+                } else if std::mem::take(&mut self.icons_again) {
+                    return self.apply_icons();
+                }
+            }
             Message::StyleMacBehaviour(on) => match looks::choose_mac_behaviour(&looks::user_config_root(), on) {
                 Ok(()) => self.style_mac_behaviour = on,
                 Err(e) => self.error = Some(fl!("style-failed", error = e.to_string())),
@@ -2399,6 +2679,38 @@ impl Panel {
                 self.error = None;
                 self.notice = None;
             }
+            Message::FeedbackWrite(action) => {
+                self.feedback.text.perform(action);
+                self.feedback.failed = None;
+            }
+            Message::FeedbackContact(contact) => self.feedback.contact = contact,
+            Message::FeedbackErrors(on) => {
+                self.feedback.with_errors = on;
+                self.feedback.errors = None;
+                if on {
+                    return cosmic::task::future(async {
+                        Message::FeedbackErrorsRead(feedback::recent_errors().await)
+                    });
+                }
+            }
+            Message::FeedbackErrorsRead(errors) => self.feedback.errors = Some(errors),
+            Message::FeedbackSend => {
+                let f = &mut self.feedback;
+                (f.sending, f.failed) = (true, None);
+                let (text, contact) = (f.text.text(), f.contact.clone());
+                let errors = f.errors.clone().filter(|_| f.with_errors);
+                return cosmic::task::future(async move {
+                    Message::FeedbackSent(feedback::send(&text, Some(&contact), errors.as_deref()).await)
+                });
+            }
+            Message::FeedbackSent(Ok(())) => {
+                self.feedback = Feedback { sent: true, contact: self.feedback.contact.clone(), ..Default::default() };
+            }
+            // What they wrote stays, to try again.
+            Message::FeedbackSent(Err(why)) => {
+                (self.feedback.sending, self.feedback.failed) = (false, Some(not_sent(&why)));
+            }
+            Message::FeedbackAgain => self.feedback.sent = false,
             Message::SaveReport => {
                 self.report = Some(None);
                 return cosmic::task::future(async {
@@ -2827,6 +3139,38 @@ fn clear_clipboard_history() -> anyhow::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Turns the wheel over the feedback's box on a long page, and says
+    /// whether the box kept it for its own text.
+    fn box_keeps_the_wheel(text: &str) -> bool {
+        use cosmic::iced::core::{Font, Pixels, Size, clipboard, renderer::Headless};
+        use cosmic::iced::runtime::user_interface::{Cache, UserInterface};
+        use cosmic::iced::{Event, Point, mouse};
+        let content = widget::text_editor::Content::with_text(text);
+        let page = widget::column::with_capacity(2)
+            .push(
+                settings::section()
+                    .add(settings::item_row(vec![feedback_box(&content).on_action(Message::FeedbackWrite).into()])),
+            )
+            .push(widget::space::vertical().height(Length::Fixed(2000.0)));
+        let page: Element<'_, Message> = widget::scrollable(page).into();
+        let renderer = <cosmic::Renderer as Headless>::new(Font::default(), Pixels(14.0), Some("tiny-skia"));
+        let mut renderer = futures_util::FutureExt::now_or_never(renderer).flatten().expect("draws without a screen");
+        let mut window = UserInterface::build(page, Size::new(700.0, 400.0), Cache::new(), &mut renderer);
+        let wheel = Event::Mouse(mouse::Event::WheelScrolled { delta: mouse::ScrollDelta::Lines { x: 0.0, y: -1.0 } });
+        let mut messages = Vec::new();
+        let pointer = mouse::Cursor::Available(Point::new(300.0, 60.0));
+        let (_, used) = window.update(&[wheel], pointer, &mut renderer, &mut clipboard::Null, &mut messages);
+        assert_eq!(used, [cosmic::iced::event::Status::Captured], "neither the page nor the box moved");
+        messages.iter().any(|m| matches!(m, Message::FeedbackWrite(widget::text_editor::Action::Scroll { .. })))
+    }
+
+    #[test]
+    fn the_wheel_moves_the_page_from_the_feedback_box_too() {
+        assert!(!box_keeps_the_wheel(""));
+        assert!(!box_keeps_the_wheel("The sound stopped.\nIt came back after a restart."));
+        assert!(box_keeps_the_wheel(&"one more row\n".repeat(40)), "a long text scrolls in its box");
+    }
 
     #[test]
     fn notes_read_as_sentences() {

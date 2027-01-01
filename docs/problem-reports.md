@@ -1,7 +1,16 @@
 # Sending problem reports to Iliada (design, for later)
 
-Status: **idea, not built.** Today `iliada report` (Settings → About →
-Save report) writes a text file the person can read and share by hand.
+Status: **partly built.**
+
+* **Built: feedback.** Settings → About This Computer → Send feedback, or
+  `iliada feedback "…"`. The person writes the message, and can add the recent
+  errors after reading them (`crates/iliada-system/src/feedback.rs` takes out
+  names, folders and addresses first) and a way to reach them. It goes to the
+  website (`/api/feedback`), which opens an issue in a **private** repository.
+* **Built: the report as a file.** `iliada report` (Settings → About → Save
+  report) writes a text file the person can read and share by hand.
+* **Not built:** everything below, which is the design for reports that Iliada
+  offers by itself after a problem.
 
 ## What a person gets
 

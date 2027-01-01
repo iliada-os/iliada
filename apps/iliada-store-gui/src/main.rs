@@ -15,6 +15,7 @@ use cosmic::app::{CosmicFlags, Settings, Task};
 use cosmic::dbus_activation::{self, Details};
 use cosmic::iced::platform_specific::shell::commands::activation;
 use cosmic::iced::{self, Alignment, Length, Size, Subscription, event, keyboard};
+use cosmic::widget::segmented_button::Selectable;
 use cosmic::widget::{self, nav_bar};
 use cosmic::{ApplicationExt, Core, Element, executor};
 use futures_util::{Stream, StreamExt};
@@ -174,6 +175,8 @@ enum Message {
 struct App {
     core: Core,
     nav: nav_bar::Model,
+    /// The page on the left they are on, also while a search covers it.
+    chosen: nav_bar::Id,
     store: Arc<Store>,
     catalog: Option<Result<Catalog, String>>,
     installed: BTreeMap<String, Installed>,
@@ -210,9 +213,26 @@ fn watch(dir: &Path) -> impl Stream<Item = Message> + use<> {
     })
 }
 
+/// A search looks everywhere, so no page on the left is marked while its
+/// results show. Without it, the page they were on is marked again.
+fn mark_page(nav: &mut nav_bar::Model, page: nav_bar::Id, search: &str) {
+    if search.trim().is_empty() {
+        nav.activate(page);
+    } else {
+        // The model's own `deactivate()` leaves it as it is.
+        Selectable::deactivate(nav, page);
+    }
+}
+
 impl App {
     fn page(&self) -> Page {
-        self.nav.active_data::<Page>().cloned().unwrap_or(Page::Discover)
+        self.nav.data::<Page>(self.chosen).cloned().unwrap_or(Page::Discover)
+    }
+
+    /// What is searched for now, or nothing.
+    fn search_for(&mut self, text: String) {
+        self.search = text;
+        mark_page(&mut self.nav, self.chosen, &self.search);
     }
 
     fn load_catalog(&self) -> Task<Message> {
@@ -738,6 +758,7 @@ impl cosmic::Application for App {
         let store = Arc::new(Store::new(cfg).expect("store"));
         let mut app = App {
             core,
+            chosen: nav.active(),
             nav,
             installed: store.installed(),
             apps_dir,
@@ -753,6 +774,7 @@ impl cosmic::Application for App {
             system: None,
             trashed: None,
         };
+        mark_page(&mut app.nav, app.chosen, &app.search);
         app.set_header_title(fl!("agora"));
         let title = match app.core.main_window_id() {
             Some(id) => app.set_window_title(fl!("agora"), id),
@@ -769,7 +791,7 @@ impl cosmic::Application for App {
     /// Started again: come forward, with the search it was started for.
     fn dbus_activation(&mut self, msg: dbus_activation::Message) -> Task<Message> {
         if let Details::ActivateAction { action, .. } = msg.msg {
-            self.search = action;
+            self.search_for(action);
         }
         match (self.core.main_window_id(), msg.activation_token) {
             (Some(id), Some(token)) => activation::activate(id, token),
@@ -797,14 +819,14 @@ impl cosmic::Application for App {
     }
 
     fn on_escape(&mut self) -> Task<Message> {
-        self.search.clear();
+        self.search_for(String::new());
         Task::none()
     }
 
     fn on_nav_select(&mut self, id: nav_bar::Id) -> Task<Message> {
-        self.nav.activate(id);
+        self.chosen = id;
         // The page that was chosen, not the results that covered it.
-        self.search.clear();
+        self.search_for(String::new());
         if matches!(self.page(), Page::System(_)) {
             return load_system();
         }
@@ -851,10 +873,10 @@ impl cosmic::Application for App {
                 self.icons.insert(id, icon_handle(bytes, svg));
             }
             Message::Icon(_, None, _) => {}
-            Message::Search(s) => self.search = s,
-            Message::SearchKey(SearchKey::Clear) => self.search.clear(),
+            Message::Search(s) => self.search_for(s),
+            Message::SearchKey(SearchKey::Clear) => self.search_for(String::new()),
             Message::SearchKey(SearchKey::Start(letters)) => {
-                self.search.push_str(&letters);
+                self.search_for(format!("{}{letters}", self.search));
                 return widget::text_input::focus(SEARCH_BOX.clone());
             }
             Message::Details(id) => self.details = if self.details.as_ref() == Some(&id) { None } else { Some(id) },
@@ -1114,6 +1136,18 @@ mod tests {
         assert!(opened(2, 3, false, soon));
         assert!(opened(2, 2, true, soon), "it was open already, or could not start");
         assert!(opened(2, 2, false, OPENING), "not for ever");
+    }
+
+    #[test]
+    fn no_page_is_marked_while_a_search_shows() {
+        let mut nav = nav_bar::Model::default();
+        nav.insert().data(Page::Discover).activate();
+        let games = nav.insert().data(Page::Installed).id();
+        nav.activate(games);
+        mark_page(&mut nav, games, "chess");
+        assert!(nav.active_data::<Page>().is_none());
+        mark_page(&mut nav, games, " ");
+        assert_eq!(nav.active(), games);
     }
 
     #[test]

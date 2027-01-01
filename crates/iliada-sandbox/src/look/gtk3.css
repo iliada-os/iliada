@@ -1,0 +1,7 @@
+/* Iliada: the red, yellow and green window buttons of the Mac-like style. */
+button.titlebutton { min-width: 14px; min-height: 14px; padding: 0; margin: 0 4px; border: none; border-radius: 50%; background-image: none; background-color: alpha(currentColor, 0.22); box-shadow: none; outline: none; color: transparent; text-shadow: none; -gtk-icon-shadow: none; }
+button.titlebutton.close:not(:backdrop), headerbar:hover button.titlebutton.close { background-color: #ff5f57; }
+button.titlebutton.minimize:not(:backdrop), headerbar:hover button.titlebutton.minimize { background-color: #febc2e; }
+button.titlebutton.maximize:not(:backdrop), headerbar:hover button.titlebutton.maximize { background-color: #28c840; }
+button.titlebutton.close:hover { color: #4d0000; } button.titlebutton.minimize:hover { color: #995700; } button.titlebutton.maximize:hover { color: #006500; }
+button.titlebutton:active { background-image: image(alpha(black, 0.2)); }

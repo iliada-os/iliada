@@ -18,6 +18,8 @@ use cosmic::cosmic_theme::{
     ThemeMode,
 };
 
+use crate::icons;
+
 /// Where Iliada installs its wallpapers (through /run/current-system, so a
 /// saved path survives updates).
 pub const WALLPAPERS: &str = "/run/current-system/sw/share/backgrounds";
@@ -103,9 +105,9 @@ impl Style {
                 Style::Iliada => b.accent(rgb(0xD6A257)),
                 Style::Cosmic => return b,
                 Style::Classic => b.accent(rgb(0x4CA0E0)).bg_color(rgba(0x202020)),
-                Style::Mac => b.accent(rgb(0x0A84FF)).bg_color(rgba(0x1E1E1E)),
+                Style::Mac => b.accent(rgb(0x0A84FF)).bg_color(rgba(0x121212)),
             },
-            0x5A5A5A,
+            0x4A4A4A,
         )
     }
 
@@ -210,7 +212,7 @@ fn rgba(hex: u32) -> Srgba {
     Srgba::new(c.red, c.green, c.blue, 1.0)
 }
 
-type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+pub(crate) type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 /// A RON list of strings: `["a", "b"]`.
 fn ron_list(items: &[&str]) -> String {
@@ -221,15 +223,91 @@ fn ron_list(items: &[&str]) -> String {
 /// COSMIC's theme, which has the plain ones.
 const GREEK_ICONS: &str = "Iliada";
 const PLAIN_ICONS: &str = "Cosmic";
+/// The plain ones for dark mode: black tiles where the others are white.
+const DARK_ICONS: &str = "IliadaDark";
 
-/// The icon theme `style` brings: its own for Iliada's style, and the plain
-/// one when that style is left. `None`: another theme someone chose stays.
-fn icons_for(style: Style, now: Option<&str>) -> Option<&'static str> {
-    match style {
-        Style::Iliada => Some(GREEK_ICONS),
-        _ if now.is_some_and(|now| now.trim().trim_matches('"') == GREEK_ICONS) => Some(PLAIN_ICONS),
-        _ => None,
+/// Is this icon theme one of Iliada's? Another one someone chose stays.
+fn ours(theme: Option<&str>) -> bool {
+    theme.is_none_or(|t| [GREEK_ICONS, PLAIN_ICONS, DARK_ICONS].contains(&t) || icons::ONE.contains(&t))
+}
+
+fn is_dark(root: &Path) -> bool {
+    read_key(root, THEME_MODE_ID, "is_dark").is_none_or(|v| v.trim() != "false")
+}
+
+/// The icons `style` brings: its own for Iliada's style, for the others the
+/// ones the person chose (see [`icons`]), which can depend on dark mode.
+fn write_icons(style: Style, root: &Path, places: &icons::Places) -> Result<()> {
+    let now = icon_theme(root);
+    let choice = icons::choice(root);
+    let theme = match (style, choice.look) {
+        (Style::Iliada, _) => GREEK_ICONS,
+        _ if !ours(now.as_deref()) => return Ok(()),
+        (_, icons::Look::Colour) if !is_dark(root) => PLAIN_ICONS,
+        (_, icons::Look::Colour | icons::Look::Dark) => DARK_ICONS,
+        (_, icons::Look::One) => places.make(&choice, icon_colour(root, choice.colour), now.as_deref())?,
+    };
+    if now.as_deref() != Some(theme) {
+        write_key(root, "com.system76.CosmicTk", 1, "icon_theme", &format!("{theme:?}"))?;
     }
+    Ok(())
+}
+
+fn icon_theme(root: &Path) -> Option<String> {
+    read_key(root, "com.system76.CosmicTk", "icon_theme").map(|t| t.trim_matches('"').to_owned())
+}
+
+/// The colour for one-colour icons, by its name in [`icons::COLOURS`]. Their
+/// tiles are black, so it is the one for dark mode.
+pub fn icon_colour(root: &Path, name: &str) -> crate::tint::Colour {
+    let own = Style::Mac.dark();
+    let colour = match name {
+        "graphite" => return [0.62, 0.65, 0.70],
+        "accent" => accent_now(root),
+        name => with_accent(own.clone(), name, None).and_then(|b| b.accent),
+    };
+    let colour = colour.or(own.accent).unwrap_or_else(|| rgb(0x0A84FF));
+    [colour.red, colour.green, colour.blue]
+}
+
+/// The accent colour on this person's desktop in dark mode.
+fn accent_now(root: &Path) -> Option<Srgb> {
+    let theme = root.join(DARK_THEME_ID).join(format!("v{}", Theme::VERSION));
+    if !theme.join("accent").exists() {
+        return current(root).unwrap_or(Style::DEFAULT).dark().accent;
+    }
+    let config = Config::with_custom_path(DARK_THEME_ID, Theme::VERSION, root.parent()?.to_owned()).ok()?;
+    let c = Theme::get_entry(&config).unwrap_or_else(|(_, theme)| theme).accent.base;
+    Some(Srgb::new(c.red, c.green, c.blue))
+}
+
+/// The icons as they should be now, whoever changed dark mode, the accent
+/// colour or the apps: Settings, Homer, Search or the sunset (the
+/// iliada-icons service). Iliada's style has one set for all, and an icon
+/// theme picked over it stays.
+pub fn refresh_icons(root: &Path) -> Result<()> {
+    match current(root).unwrap_or(Style::DEFAULT) {
+        Style::Iliada => Ok(()),
+        style => write_icons(style, root, &icons::Places::of_this_person()),
+    }
+}
+
+/// Remember how icons should look, and show it.
+pub fn choose_icons(root: &Path, choice: &icons::Choice) -> Result<()> {
+    choose_icons_in(root, choice, &icons::Places::of_this_person())
+}
+
+fn choose_icons_in(root: &Path, choice: &icons::Choice, places: &icons::Places) -> Result<()> {
+    let style = current(root).unwrap_or(Style::DEFAULT);
+    if style == Style::Iliada {
+        return Err("the Iliada style has icons of its own; choose another style first".into());
+    }
+    icons::save(root, choice)?;
+    // They ask for Iliada's icons, so another theme does not stay.
+    if !ours(icon_theme(root).as_deref()) {
+        write_key(root, "com.system76.CosmicTk", 1, "icon_theme", &format!("{DARK_ICONS:?}"))?;
+    }
+    write_icons(style, root, places)
 }
 
 /// The files a layout consists of: (config id, version, key, RON value).
@@ -288,7 +366,7 @@ fn write_themes(dark: ThemeBuilder, light: ThemeBuilder, root: &Path) -> Result<
     let made = root.join(format!(".iliada-style-{}", std::process::id()));
     let dark = (dark, DARK_THEME_BUILDER_ID, DARK_THEME_ID);
     let light = (light, LIGHT_THEME_BUILDER_ID, LIGHT_THEME_ID);
-    let dark_now = read_key(&cosmic, THEME_MODE_ID, "is_dark").is_none_or(|v| v != "false");
+    let dark_now = is_dark(&cosmic);
     let written = (|| {
         for (builder, builder_id, theme_id) in if dark_now { [dark, light] } else { [light, dark] } {
             readable(builder.clone().build()).write_entry(&Config::with_custom_path(
@@ -378,6 +456,7 @@ pub fn write_defaults(dir: &Path, wallpapers: &Path) -> Result<()> {
     for (id, version, key, value) in layout_files(&Style::DEFAULT.layout()) {
         write_key(&root, id, version, key, &value)?;
     }
+    write_icons(Style::DEFAULT, &root, &icons::Places::of_this_person())?;
     let wallpaper = iliada_types::cosmic::wallpaper_entry(&wallpapers.join(Style::DEFAULT.wallpaper()));
     write_key(&root, "com.system76.CosmicBackground", 1, "all", &wallpaper)?;
     // The volume ends at 100: the bar, the keys and Settings, Sound, where a
@@ -584,7 +663,9 @@ pub fn apply_accent(colour: &str, root: &Path) -> Result<()> {
     let unknown = || format!("the accent colours are {} and default", ACCENTS.join(", "));
     let dark = with_accent(now(ThemeBuilder::dark_config())?, colour, style.dark().accent).ok_or_else(unknown)?;
     let light = with_accent(now(ThemeBuilder::light_config())?, colour, style.light().accent).ok_or_else(unknown)?;
-    write_themes(dark, light, root.parent().unwrap_or(root))
+    write_themes(dark, light, root.parent().unwrap_or(root))?;
+    // One-colour icons can have the accent colour.
+    refresh_icons(root)
 }
 
 /// Apply `style` to this person's desktop (under `root`, normally
@@ -606,9 +687,7 @@ pub fn apply(style: Style, root: &Path, wallpaper: bool, mac_behaviour: bool) ->
     for (id, version, key, value) in layout_files(&style.layout()) {
         write_key(root, id, version, key, &value)?;
     }
-    if let Some(icons) = icons_for(style, read_key(root, "com.system76.CosmicTk", "icon_theme").as_deref()) {
-        write_key(root, "com.system76.CosmicTk", 1, "icon_theme", &format!("{icons:?}"))?;
-    }
+    write_icons(style, root, &icons::Places::of_this_person())?;
     set_mac_behaviour(root, style == Style::Mac && mac_behaviour)?;
     if wallpaper {
         let entry = iliada_types::cosmic::wallpaper_entry(&Path::new(WALLPAPERS).join(style.wallpaper()));
@@ -798,15 +877,88 @@ mod tests {
         let root = config.join("cosmic");
         let icons = || read_key(&root, "com.system76.CosmicTk", "icon_theme");
         apply(Style::Mac, &root, false, true).unwrap();
-        assert_eq!(icons(), None);
+        assert_eq!(icons().as_deref(), Some("\"IliadaDark\""), "dark is the default");
         apply(Style::Iliada, &root, false, true).unwrap();
         assert_eq!(icons().as_deref(), Some("\"Iliada\""));
         apply(Style::Classic, &root, false, true).unwrap();
-        assert_eq!(icons().as_deref(), Some("\"Cosmic\""));
+        assert_eq!(icons().as_deref(), Some("\"IliadaDark\""));
         // A theme of one's own stays when a style without icons is picked.
         write_key(&root, "com.system76.CosmicTk", 1, "icon_theme", "\"Papirus\"").unwrap();
         apply(Style::Mac, &root, false, true).unwrap();
         assert_eq!(icons().as_deref(), Some("\"Papirus\""));
+        std::fs::remove_dir_all(&config).unwrap();
+    }
+
+    #[test]
+    fn icons_follow_dark_and_light() {
+        let config = temp("icons-mode");
+        let root = config.join("cosmic");
+        let icons = || read_key(&root, "com.system76.CosmicTk", "icon_theme");
+        // Someone who never picked a style has the default one.
+        for (dark, theme) in [(false, "\"Cosmic\""), (true, "\"IliadaDark\""), (false, "\"Cosmic\"")] {
+            set_dark(&root, dark).unwrap();
+            refresh_icons(&root).unwrap();
+            assert_eq!(icons().as_deref(), Some(theme));
+        }
+        // The Greek icons are for both, and a theme of one's own stays.
+        for (style, theme) in [(Style::Iliada, "\"Iliada\""), (Style::Mac, "\"Papirus\"")] {
+            apply(style, &root, false, true).unwrap();
+            write_key(&root, "com.system76.CosmicTk", 1, "icon_theme", theme).unwrap();
+            set_dark(&root, true).unwrap();
+            refresh_icons(&root).unwrap();
+            assert_eq!(icons().as_deref(), Some(theme));
+        }
+        std::fs::remove_dir_all(&config).unwrap();
+    }
+
+    #[test]
+    fn icons_look_as_chosen() {
+        let config = temp("icons-chosen");
+        let root = config.join("cosmic");
+        let places = icons::Places {
+            iliada: concat!(env!("CARGO_MANIFEST_DIR"), "/../../nix/branding/dark-icons").into(),
+            apps: config.join("none"),
+            own: config.join("icons"),
+        };
+        let now = || icon_theme(&root).unwrap();
+        let mut choice = icons::Choice::default();
+        let mut say = |word: &str| {
+            assert!(choice.say(word));
+            choose_icons_in(&root, &choice, &places).unwrap();
+            now()
+        };
+        set_dark(&root, false).unwrap();
+        assert_eq!(say("dark"), DARK_ICONS, "in light mode too");
+        // An icon theme from elsewhere gives way when they choose.
+        write_key(&root, "com.system76.CosmicTk", 1, "icon_theme", "\"Papirus\"").unwrap();
+        assert_eq!(say("colour"), PLAIN_ICONS);
+        let orange = say("orange");
+        assert!(icons::ONE.contains(&orange.as_str()));
+        let blue = say("blue");
+        assert!(icons::ONE.contains(&blue.as_str()) && blue != orange);
+        // Dark mode changes nothing about them.
+        set_dark(&root, true).unwrap();
+        write_icons(Style::Mac, &root, &places).unwrap();
+        assert_eq!(now(), blue);
+        // Iliada's style has its own icons.
+        apply(Style::Iliada, &root, false, true).unwrap();
+        assert_eq!(now(), GREEK_ICONS);
+        assert!(choose_icons_in(&root, &icons::Choice::default(), &places).is_err());
+        std::fs::remove_dir_all(&config).unwrap();
+    }
+
+    #[test]
+    fn one_colour_icons_have_the_accent_colour() {
+        let config = temp("icons-accent");
+        let root = config.join("cosmic");
+        let own = Style::DEFAULT.dark().accent.unwrap();
+        assert_eq!(icon_colour(&root, "accent"), [own.red, own.green, own.blue]);
+        let green = with_accent(Style::Mac.dark(), "green", None).unwrap();
+        write_themes(green.clone(), Style::Mac.light(), &config).unwrap();
+        let (is, want) = (icon_colour(&root, "accent"), green.accent.unwrap());
+        assert!((is[0] - want.red).abs() + (is[1] - want.green).abs() + (is[2] - want.blue).abs() < 0.02, "{is:?}");
+        let all: Vec<_> = icons::COLOURS[1..].iter().map(|c| icon_colour(&root, c)).collect();
+        assert!((1..all.len()).all(|i| !all[..i].contains(&all[i])), "each is another colour");
         std::fs::remove_dir_all(&config).unwrap();
     }
 

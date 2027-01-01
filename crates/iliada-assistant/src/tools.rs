@@ -96,9 +96,9 @@ pub fn all() -> Vec<Tool> {
             full_access: false,
         },
         Tool {
-            name: "web_search",
-            description: "Search the web in the person's browser and show them the results. You do not see the \
-                results; to read pages yourself, use your own browser window instead.",
+            name: "search_in_browser",
+            description: "Open the person's browser with the results of a web search. Only when they ask to search, \
+                or to see results or pages. Never to answer a question: you do not see the results.",
             schema: obj(
                 json!({
                     "query": { "type": "string" },
@@ -499,7 +499,10 @@ pub fn describe(name: &str, input: &Value) -> String {
         "open_app" => say!("Open {}", "Άνοιγμα: {}", app_name(s(input, "app"))),
         "open" => say!("Open {}", "Άνοιγμα: {}", app_name(s(input, "what"))),
         "close_app" => say!("Close {}", "Κλείσιμο: {}", app_name(s(input, "app"))),
-        "web_search" => say!("Search the web for {}", "Αναζήτηση στο διαδίκτυο: {}", s(input, "query")),
+        // (Its name before 0.2.24, in the activity list.)
+        "search_in_browser" | "web_search" => {
+            say!("Search the web for {}", "Αναζήτηση στο διαδίκτυο: {}", s(input, "query"))
+        }
         "update_apps" => either("Update all apps", "Ενημέρωση όλων των εφαρμογών").into(),
         "add_tools" => say!(
             "Install the command-line tools {}",
@@ -1314,7 +1317,7 @@ pub async fn run_in(store: &Store, name: &str, input: &Value, cwd: Option<&std::
         }
         "open" => open_by_name(s(input, "what")).await?,
         "close_app" => close_app(s(input, "app")).await?,
-        "web_search" => {
+        "search_in_browser" => {
             let query = s(input, "query").trim();
             anyhow::ensure!(!query.is_empty(), either("nothing to search for", "δεν δόθηκε κάτι για αναζήτηση"));
             let url = SearchEngine::from_name(s(input, "engine")).unwrap_or_else(SearchEngine::chosen).address(query);

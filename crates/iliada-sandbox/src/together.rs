@@ -72,11 +72,19 @@ impl Together {
 impl Drop for Together {
     fn drop(&mut self) {
         let Ok(_gate) = gate(&self.dir) else { return };
-        self.users.take();
+        // Said, not only closed: a program that is being started at this
+        // moment has a copy of the open file, which would keep the place.
+        let leave = |users: &File| {
+            let _ = flock(users, FlockOperation::Unlock);
+        };
+        if let Some(users) = self.users.take() {
+            leave(&users);
+        }
         if let Ok(users) = File::create(self.dir.join("users"))
             && flock(&users, FlockOperation::NonBlockingLockExclusive).is_ok()
         {
             clear(&self.dir, &self.tmp);
+            leave(&users);
         }
     }
 }
@@ -220,6 +228,18 @@ mod tests {
         drop(second);
         assert!(!tmp.exists(), "the last one clears up");
         assert!(join(&camera, false).is_some(), "and anyone can be the first again");
+    }
+
+    #[test]
+    fn a_program_that_is_starting_does_not_keep_the_place() {
+        let d = tempfile::tempdir().unwrap();
+        let tmp = d.path().join("tmp");
+        let join = || Together::join(&d.path().join("run"), &tmp, "org.example.web", "x", true).unwrap();
+        let only = join().unwrap();
+        // What a program has between its start and its first instruction.
+        let _starting = only.users.as_ref().unwrap().try_clone().unwrap();
+        drop(only);
+        assert!(!tmp.exists(), "the last one clears up");
     }
 
     #[test]

@@ -65,11 +65,6 @@ they belong; keep each one short enough to act on.
     answers, a yes before anything that sends or deletes, the Stop key, the
     banner and the log. Off until the person turns it on in Settings, Homer.
 
-12. **Send feedback.** In Settings, About and through Homer ("this is
-    broken"): a short text, and if the person agrees, the recent error log
-    with names and paths taken out. A small service receives it (a
-    Cloudflare Worker next to the website) and files a private issue.
-
 13. **Error reports, if the person agrees.** Asked once in the Setup
     Assistant, off until then, changeable in Settings, Privacy. When an
     app or part of the system crashes, send what crashed, the version and
@@ -122,6 +117,12 @@ they belong; keep each one short enough to act on.
 
 ## To check
 
+- When a program of the session (`cosmic-settings-daemon`, which handles the
+  volume and brightness keys) is closed on purpose, nothing starts it again
+  until the next sign-in. After a crash the session does start it again, but
+  waits twice as long each time and never counts from zero again (`launch-pad`:
+  `!ret.success()` and `ExponentialBackoff`). Restart it in both cases while
+  the session runs, and limit the wait.
 - A file outside the folders an app may use opens in a second copy of the
   app when one is open already (LibreOffice, Firefox). Hand it over through
   the document portal (`/run/user/<id>/doc/by-app/<app>`), so the open copy
@@ -301,16 +302,15 @@ they belong; keep each one short enough to act on.
 - The dock is hard to see over a dark full-screen window. Give it a thin
   light edge.
 
-- Chrome's icon looks bigger than the others in the dock: it fills its
-  whole square, the others have a margin.
-
 - Renaming the computer: COSMIC's own field did nothing on Iliada and is
   gone. Add one to Settings, About that changes Iliada's configuration.
 
-- In the Mac-like style, GNOME's apps (Calculator) have grey window buttons
-  on the left, not the red, yellow and green ones. GTK takes them from a
-  style sheet that the sandbox could lend, as it does the desktop's
-  settings.
+- In the Mac-like style, VS Code, Cursor and other apps made with Electron draw
+  their own window buttons, on the right and grey.
+
+- Chromium, and so probably Google Chrome, opens a little smaller each time it
+  is started (about 12 points narrower and 22 shorter): it saves its size
+  without its frame.
 
 - Classic: on a screen up to 1600 wide some icons of the taskbar go behind
   "•••". Smaller icons, or the apps on the left.

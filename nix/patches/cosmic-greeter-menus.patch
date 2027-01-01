@@ -1,0 +1,159 @@
+diff --git a/src/common.rs b/src/common.rs
+index b4321de..ff8a207 100644
+--- a/src/common.rs
++++ b/src/common.rs
+@@ -549,6 +549,34 @@ pub fn error_class() -> cosmic::theme::Text {
+     cosmic::theme::Text::Color(color.into())
+ }
+ 
++/// Whether this closes an open menu: Esc, or a press that nothing under it
++/// used, such as on the wallpaper. Menus stayed open until their button was
++/// pressed again.
++pub fn closes_menu(event: &iced::Event, status: event::Status) -> bool {
++    use cosmic::iced::keyboard::key::Named;
++    match event {
++        iced::Event::Keyboard(KeyEvent::KeyPressed { key, .. }) => *key == Key::Named(Named::Escape),
++        iced::Event::Mouse(iced::mouse::Event::ButtonPressed(_))
++        | iced::Event::Touch(iced::touch::Event::FingerPressed { .. }) => status == event::Status::Ignored,
++        _ => false,
++    }
++}
++
++#[cfg(test)]
++mod iliada_menu_tests {
++    use super::closes_menu;
++    use cosmic::iced::event::Status::{Captured, Ignored};
++    use cosmic::iced::{Event, mouse};
++
++    #[test]
++    fn a_press_elsewhere_closes_a_menu_and_one_on_a_line_does_not() {
++        let press = Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left));
++        assert!(closes_menu(&press, Ignored));
++        assert!(!closes_menu(&press, Captured), "the line would never be chosen");
++        assert!(!closes_menu(&Event::Mouse(mouse::Event::CursorEntered), Ignored));
++    }
++}
++
+ #[cfg(test)]
+ mod iliada_tests {
+     use super::{asks_afresh, in_plain_words};
+diff --git a/src/greeter.rs b/src/greeter.rs
+index fcab8a2..5ba203c 100644
+--- a/src/greeter.rs
++++ b/src/greeter.rs
+@@ -388,6 +388,8 @@ pub enum Message {
+     DialogCancel,
+     DialogConfirm,
+     DropdownToggle(Dropdown),
++    /// Closes the open menu: a click elsewhere, or Esc.
++    DropdownClose,
+     Error(String),
+     Exit,
+     // Sets channel used to communicate with the greetd IPC subscription.
+@@ -619,7 +621,8 @@ impl App {
+                 )
+                 .max_width(80),
+             )
+-            .position(widget::popover::Position::Bottom);
++            .position(widget::popover::Position::Bottom)
++            .on_close(Message::DropdownClose);
+             if matches!(self.dropdown_opt, Some(Dropdown::Keyboard)) {
+                 let mut items = Vec::with_capacity(self.common.active_layouts.len());
+                 for (i, layout) in self.common.active_layouts.iter().enumerate() {
+@@ -637,7 +640,8 @@ impl App {
+                     .padding(12.0)
+                     .on_press(Message::DropdownToggle(Dropdown::User)),
+             )
+-            .position(widget::popover::Position::Bottom);
++            .position(widget::popover::Position::Bottom)
++            .on_close(Message::DropdownClose);
+             if matches!(self.dropdown_opt, Some(Dropdown::User)) {
+                 let mut items = Vec::with_capacity(self.usernames.len());
+                 for (name, full_name) in self.usernames.iter() {
+@@ -677,7 +681,8 @@ impl App {
+                     .padding(12.0)
+                     .on_press(Message::DropdownToggle(Dropdown::Session)),
+             )
+-            .position(widget::popover::Position::Bottom);
++            .position(widget::popover::Position::Bottom)
++            .on_close(Message::DropdownClose);
+             if matches!(self.dropdown_opt, Some(Dropdown::Session)) {
+                 let mut items = Vec::with_capacity(self.session_names.len());
+                 for session_name in self.session_names.iter() {
+@@ -698,7 +703,8 @@ impl App {
+                 .padding(12.0)
+                 .on_press(Message::DropdownToggle(Dropdown::Accessibility)),
+             )
+-            .position(widget::popover::Position::Bottom);
++            .position(widget::popover::Position::Bottom)
++            .on_close(Message::DropdownClose);
+ 
+             if matches!(self.dropdown_opt, Some(Dropdown::Accessibility)) {
+                 let mut items = Vec::new();
+@@ -1654,6 +1660,11 @@ impl cosmic::Application for App {
+                     }
+                 }
+             },
++            Message::DropdownClose => {
++                if self.dropdown_opt.take().is_some() {
++                    return self.common.dropdown_blur_rects(false);
++                }
++            }
+             Message::DropdownToggle(dropdown) => {
+                 if self.dropdown_opt == Some(dropdown) {
+                     self.dropdown_opt = None;
+@@ -1973,6 +1984,9 @@ impl cosmic::Application for App {
+     fn subscription(&self) -> Subscription<Self::Message> {
+         Subscription::batch([
+             self.common.subscription().map(Message::from),
++            listen_with(|event, status, _| {
++                common::closes_menu(&event, status).then_some(Message::DropdownClose)
++            }),
+             ipc::subscription(),
+             wayland::a11y_subscription().map(Message::WaylandUpdate),
+             listen_with(|event, _status, id| match event {
+diff --git a/src/locker.rs b/src/locker.rs
+index 9c2bcc8..159d12b 100644
+--- a/src/locker.rs
++++ b/src/locker.rs
+@@ -272,6 +272,8 @@ pub enum Message {
+     Channel(mpsc::Sender<String>),
+     BackgroundState(cosmic_bg_config::state::State),
+     DropdownToggle(Dropdown),
++    /// Closes the open menu: a click elsewhere, or Esc.
++    DropdownClose,
+     KeyboardLayout(usize),
+     Inhibit(Arc<OwnedFd>),
+     Submit(String),
+@@ -436,7 +438,8 @@ impl App {
+                 )
+                 .max_width(80),
+             )
+-            .position(widget::popover::Position::Bottom);
++            .position(widget::popover::Position::Bottom)
++            .on_close(Message::DropdownClose);
+             if matches!(self.dropdown_opt, Some(Dropdown::Keyboard)) {
+                 let mut items = Vec::with_capacity(self.common.active_layouts.len());
+                 for (i, layout) in self.common.active_layouts.iter().enumerate() {
+@@ -1083,6 +1086,11 @@ impl cosmic::Application for App {
+                 self.common.surface_images.clear();
+                 self.common.update_wallpapers(&self.flags.user_data);
+             }
++            Message::DropdownClose => {
++                if self.dropdown_opt.take().is_some() {
++                    return self.common.dropdown_blur_rects(false);
++                }
++            }
+             Message::DropdownToggle(dropdown) => {
+                 if self.dropdown_opt == Some(dropdown) {
+                     self.dropdown_opt = None;
+@@ -1230,6 +1238,9 @@ impl cosmic::Application for App {
+         let mut subscriptions = Vec::with_capacity(7);
+ 
+         subscriptions.push(self.common.subscription().map(Message::from));
++        subscriptions.push(cosmic::iced::event::listen_with(|event, status, _| {
++            common::closes_menu(&event, status).then_some(Message::DropdownClose)
++        }));
+ 
+         struct BackgroundSubscription;
+         subscriptions.push(

@@ -2,17 +2,55 @@
 
 ## Unreleased
 
+- Homer answers questions himself, and looks up what he is not sure of, such as
+  the weather or the news, without opening a browser. He says where he found
+  it. The browser opens only when you ask to search for or open something.
+- Links and files open in the app you chose, such as Google Chrome. With
+  another browser installed, links could open in that one.
+- In the Mac-like style, the window buttons of apps from agora (Calculator,
+  Firefox, Google Chrome) are red, yellow and green too.
+- The wheel moves the page in Settings, About also while the pointer is on the
+  feedback box, which now grows with the text.
+- On the sign-in and lock screens, Esc or a click elsewhere closes an open menu.
+- An open Files window shows apps in the new colour as soon as it is chosen in
+  Settings, Style. It kept the old one until the folder was opened again.
 - On a Greek computer, agora and Search say in Greek what each app is for, and
   apps such as Calculator, Chess and Clocks have the same Greek names there as
   in Applications. "File Roller" is now "Συμπιεσμένα αρχεία".
 - Homer opens the right page for "settings for sound", "ρυθμίσεις ήχου" and
   "ρυθμίσεις μπαταρίας".
-- Settings lists keyboard layouts by their Greek names on a Greek computer.
+- Settings, the top bar and the sign-in screen list keyboard layouts by their
+  Greek names on a Greek computer.
 - The password box on the sign-in and lock screens says "Κωδικός" in Greek.
 - The clock keeps counting 24 hours on a Greek computer. It changed to "1:37
   μ.μ." the first time Settings opened, and the lock screen always said so.
 - Welcome shows the whole "Log out" button after another language is chosen,
   and Search's hint fits its box in Greek.
+- In Greek, the top bar and Settings both say "Μπλουτούθ", and the headings in
+  Files no longer touch.
+- New app icons with more depth and richer colours, all the same size, Chrome's
+  too. In dark mode they are darker, black instead of white, and they change
+  with it by themselves. Apps from other makers are on the same tile, white or
+  black.
+- Choose how icons look in Settings, Style: in colour, always dark, or all in
+  one colour, such as orange, graphite or your accent colour. It can be for
+  Iliada's apps only or for every app, and any app can keep its own colours.
+  Homer does it too: "make my icons graphite", "κάνε τα εικονίδια μπλε".
+- Send feedback in Settings, About: a few words on what is broken or missing go
+  to the people who make Iliada. You can add the recent errors, which you see
+  first, without names, files or addresses. Homer can send it for you too, and
+  so can `iliada feedback`.
+- A double click on an app in Applications opens it once, not twice.
+- agora no longer marks a category on the left while you search every app.
+- A new computer gets one text editor. GNOME's came too, next to Iliada's.
+- Dark mode is darker: windows, the bar and the dock are nearly black.
+- The menu with the people on the sign-in screen is whole in Greek.
+- Settings shows the language the computer is really in, also when it was not
+  chosen there. A Greek computer could say "English".
+- Homer closes or minimizes every window at once: "close all windows", "show
+  the desktop", "κλείσε όλα τα παράθυρα".
+- An app that is opened twice at the same moment always clears up after itself
+  when its last window closes.
 - When an app asks for a permission on a Greek computer, the question names it
   as Applications does, and messages say "Αγορά", "Όμηρος" and "μπάρα
   εφαρμογών" everywhere.

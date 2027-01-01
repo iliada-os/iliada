@@ -1,0 +1,20 @@
+/* Iliada: the red, yellow and green window buttons of the Mac-like style.
+   Firefox draws its own; its iliada.cfg (in agora) loads this. */
+@-moz-document url("chrome://browser/content/browser.xhtml") {
+  .titlebar-buttonbox { align-items: center !important; gap: 8px !important; padding-inline: 10px 6px !important; }
+  .titlebar-button {
+    appearance: none !important; align-self: center !important; box-sizing: border-box !important;
+    width: 14px !important; min-width: 14px !important; height: 14px !important; min-height: 14px !important;
+    margin: 0 !important; padding: 0 !important; border-radius: 50% !important;
+    background: color-mix(in srgb, currentColor 22%, transparent) !important;
+  }
+  .titlebar-button > .toolbarbutton-icon {
+    appearance: none !important; box-sizing: border-box !important; visibility: hidden;
+    width: 14px !important; height: 14px !important; margin: 0 !important; padding: 3px !important; background: none !important;
+  }
+  .titlebar-buttonbox:hover .toolbarbutton-icon { visibility: visible; }
+  :root:not(:-moz-window-inactive) .titlebar-close, .titlebar-buttonbox:hover > .titlebar-close { background: #ff5f57 !important; color: #4d0000 !important; }
+  :root:not(:-moz-window-inactive) .titlebar-min, .titlebar-buttonbox:hover > .titlebar-min { background: #febc2e !important; color: #995700 !important; }
+  :root:not(:-moz-window-inactive) :is(.titlebar-max, .titlebar-restore), .titlebar-buttonbox:hover > :is(.titlebar-max, .titlebar-restore) { background: #28c840 !important; color: #006500 !important; }
+  .titlebar-button:active { filter: brightness(0.8); }
+}

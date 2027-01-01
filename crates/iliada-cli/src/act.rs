@@ -90,7 +90,9 @@ enum Asked {
 
 fn asked(action: &str, details: &[String], apps: &[Intent]) -> Result<Asked> {
     if let Some(n) = apps.iter().position(|i| typed(i) == action.replace('-', "_")) {
-        let title = apps[n].def.title.to_lowercase();
+        // "to send feedback to the people who make Iliada": the name keeps its capital.
+        let title = &apps[n].def.title;
+        let title = title.chars().take(1).flat_map(char::to_lowercase).chain(title.chars().skip(1)).collect::<String>();
         anyhow::ensure!(apps[n].def.important.is_none(), "to {title}, ask Homer: he asks you first");
         let schema = &intents::definitions(&apps[n..=n])[0]["input_schema"];
         return Ok(Asked::App(n, input(action, schema, details)?));
@@ -193,7 +195,7 @@ mod tests {
         assert_eq!(tool_for("light mode"), Some(("set_appearance", true)));
         assert_eq!(tool_for("volume 30"), Some(("set_volume", true)));
         assert_eq!(tool_for("close files"), Some(("close_app", true)));
-        assert_eq!(tool_for("search for 1+1=2"), Some(("web_search", true)));
+        assert_eq!(tool_for("search for 1+1=2"), Some(("search_in_browser", true)));
         // An action's name with the detail named, or in words.
         assert_eq!(tool_for("open what=Files"), Some(("open", false)));
         assert_eq!(tool_for("open Files"), Some(("open", true)));

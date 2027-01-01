@@ -66,10 +66,10 @@ index 77aa67d..8d3ac10 100644
  
          // Associate all paths to its MIME type
 diff --git a/src/tab.rs b/src/tab.rs
-index d462c11..ccc1aed 100644
+index d462c11..89c920c 100644
 --- a/src/tab.rs
 +++ b/src/tab.rs
-@@ -591,6 +591,34 @@ fn get_desktop_file_icon(path: &Path) -> Option<String> {
+@@ -591,6 +591,47 @@ fn get_desktop_file_icon(path: &Path) -> Option<String> {
  
  /// Creates an icon handle from a desktop file's Icon field value.
  /// Supports both icon names (looked up in theme) and absolute paths (used directly).
@@ -79,11 +79,24 @@ index d462c11..ccc1aed 100644
 +    path.extension().is_some_and(|e| e == "app") && path.join("Contents/Info.toml").is_file()
 +}
 +
-+/// Iliada: the fallback tile `iliada-appd` wrote, the bundle's own icon,
-+/// or a generic application icon.
++/// Iliada: where the apps' tiles are for this icon theme: the ones in one
++/// color are the person's own (Settings, Style, Icons), and `iliada-appd`
++/// wrote a dark and a light one for each app.
++fn app_bundle_tiles(theme: &str, data: Option<PathBuf>) -> PathBuf {
++    match (theme, data) {
++        (one, Some(data)) if one.starts_with("IliadaOne") => {
++            data.join("icons").join(one).join("app-bundles")
++        }
++        ("IliadaDark", _) => "/var/lib/iliada-desktop/icons/app-bundles-dark".into(),
++        _ => "/var/lib/iliada-desktop/icons/app-bundles".into(),
++    }
++}
++
++/// Iliada: the app's tile, the bundle's own icon, or a generic application
++/// icon.
 +fn app_bundle_icon(path: &Path, size: u16) -> widget::icon::Handle {
 +    if let Some(name) = path.file_name() {
-+        let wrapped = Path::new("/var/lib/iliada-desktop/icons/app-bundles")
++        let wrapped = app_bundle_tiles(&cosmic::icon_theme::default(), dirs::data_dir())
 +            .join(format!("{}.svg", name.to_string_lossy()));
 +        if wrapped.is_file() {
 +            return widget::icon::from_path(wrapped);
@@ -104,7 +117,7 @@ index d462c11..ccc1aed 100644
  fn desktop_icon_handle(icon: &str, size: u16) -> widget::icon::Handle {
      let icon_path = Path::new(icon);
      if icon_path.is_absolute() && icon_path.exists() {
-@@ -816,8 +844,16 @@ pub fn item_from_entry(
+@@ -816,8 +857,16 @@ pub fn item_from_entry(
          }
      };
  
@@ -122,7 +135,7 @@ index d462c11..ccc1aed 100644
              (
                  //TODO: make this a static
                  "inode/directory".parse().unwrap(),
-@@ -853,7 +889,7 @@ pub fn item_from_entry(
+@@ -853,7 +902,7 @@ pub fn item_from_entry(
  
      let mut children_opt = None;
      let mut dir_size = DirSize::NotDirectory;
@@ -131,7 +144,7 @@ index d462c11..ccc1aed 100644
          dir_size = DirSize::Calculating(Controller::default());
          //TODO: calculate children in the background (and make it cancellable?)
          match fs::read_dir(&path) {
-@@ -866,7 +902,12 @@ pub fn item_from_entry(
+@@ -866,7 +915,12 @@ pub fn item_from_entry(
          }
      }
  
@@ -145,7 +158,7 @@ index d462c11..ccc1aed 100644
  
      Item {
          name,
-@@ -903,12 +944,28 @@ pub fn item_from_trash_entry(
+@@ -903,12 +957,28 @@ pub fn item_from_trash_entry(
  ) -> Item {
      let original_path = entry.original_path();
      let name = entry.name.to_string_lossy().into_owned();
@@ -176,7 +189,7 @@ index d462c11..ccc1aed 100644
          trash::TrashItemSize::Entries(_) => (
              //TODO: make this a static
              "inode/directory".parse().unwrap(),
-@@ -2344,6 +2401,11 @@ pub struct Item {
+@@ -2344,6 +2414,11 @@ pub struct Item {
  }
  
  impl Item {
@@ -188,7 +201,7 @@ index d462c11..ccc1aed 100644
      fn display_name(name: &str) -> String {
          // In order to wrap at periods and underscores, add a zero width space after each one
          name.replace('.', ".\u{200B}").replace('_', "_\u{200B}")
-@@ -2894,6 +2956,11 @@ fn folder_name<P: AsRef<Path>>(path: P) -> (String, bool) {
+@@ -2894,6 +2969,11 @@ fn folder_name<P: AsRef<Path>>(path: P) -> (String, bool) {
              if path == crate::home_dir() {
                  found_home = true;
                  fl!("home")
@@ -200,7 +213,7 @@ index d462c11..ccc1aed 100644
              } else {
                  match (get_filename_from_path(path), fs::metadata(path)) {
                      (Ok(name), Ok(metadata)) => {
-@@ -3549,7 +3616,7 @@ impl Tab {
+@@ -3549,7 +3629,7 @@ impl Tab {
                          for (i, item) in items.iter_mut().enumerate() {
                              if Some(i) == click_i_opt {
                                  if let Some(location) = &item.location_opt {
@@ -209,7 +222,7 @@ index d462c11..ccc1aed 100644
                                          cd = Some(location.clone());
                                      } else if let Some(path) = location.path_opt() {
                                          paths_to_open.push(path.clone());
-@@ -3592,7 +3659,7 @@ impl Tab {
+@@ -3592,7 +3672,7 @@ impl Tab {
                      .and_then(|items| click_i_opt.and_then(|click_i| items.get(click_i)))
                  {
                      if let Some(location) = &clicked_item.location_opt {
@@ -218,7 +231,7 @@ index d462c11..ccc1aed 100644
                              cd = Some(location.clone());
                          } else if let Some(path) = location.path_opt() {
                              commands.push(Command::OpenFile(vec![path.clone()]));
-@@ -4297,7 +4364,7 @@ impl Tab {
+@@ -4297,7 +4377,7 @@ impl Tab {
                  // Workaround to support favorited files
                  match &location {
                      Location::Path(path) => {
@@ -227,7 +240,7 @@ index d462c11..ccc1aed 100644
                              cd = Some(location);
                          } else {
                              commands.push(Command::OpenFile(vec![path.clone()]));
-@@ -4320,7 +4387,7 @@ impl Tab {
+@@ -4320,7 +4400,7 @@ impl Tab {
              Message::Open(path_opt) => {
                  match path_opt {
                      Some(path) => {
@@ -236,7 +249,7 @@ index d462c11..ccc1aed 100644
                              cd = Some(Location::Path(path));
                          } else {
                              commands.push(Command::OpenFile(vec![path]));
-@@ -4352,7 +4419,7 @@ impl Tab {
+@@ -4352,7 +4432,7 @@ impl Tab {
  
                              let path_opt = location.path_opt();
  
@@ -245,7 +258,7 @@ index d462c11..ccc1aed 100644
                                  match mode {
                                      Mode::App => {
                                          if is_only_one_selected {
-@@ -4445,7 +4512,7 @@ impl Tab {
+@@ -4445,7 +4525,7 @@ impl Tab {
                          self.items_opt.as_ref().and_then(|items| items.get(click_i))
                      {
                          if let Some(path) = clicked_item.path_opt() {
@@ -254,7 +267,7 @@ index d462c11..ccc1aed 100644
                                  //cd = Some(Location::Path(path.clone()));
                                  commands.push(Command::OpenInNewTab(path.clone()));
                              } else {
-@@ -5833,7 +5900,7 @@ impl Tab {
+@@ -5833,7 +5913,7 @@ impl Tab {
                      }
  
                      let column: Element<Message> =
@@ -263,7 +276,7 @@ index d462c11..ccc1aed 100644
                              self.dnd_dest(&item.location_opt.clone().unwrap(), column)
                          } else {
                              column.into()
-@@ -6269,6 +6336,7 @@ impl Tab {
+@@ -6269,6 +6349,7 @@ impl Tab {
  
                      let button_row = button(row.into());
                      let button_row: Element<_> = if item.metadata.is_dir()
