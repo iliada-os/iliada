@@ -308,6 +308,16 @@ fn search_engine(text: &str) -> Option<Quick> {
     })
 }
 
+/// Asked to know something ("look up the weather"), not to see a search:
+/// Homer answers, if he can hold a conversation. Without a model these open
+/// the browser, which is better than nothing.
+pub(crate) fn is_a_question(text: &str, q: &Quick) -> bool {
+    let t = without_politeness(text);
+    q.tool == "search_in_browser"
+        && q.input["browser"].is_null()
+        && (is_weather(t.trim_end_matches(['?', ';', ' '])) || after(t, "look up").is_some())
+}
+
 fn web_search(text: &str) -> Option<Quick> {
     let (text, engine) = with_engine(text);
     let rest = first(
@@ -402,7 +412,7 @@ fn web_search(text: &str) -> Option<Quick> {
     if let Some(e) = engine {
         input["engine"] = json!(e.id());
     }
-    quick("web_search", input)
+    quick("search_in_browser", input)
 }
 
 fn open(text: &str) -> Option<Quick> {
@@ -460,9 +470,7 @@ fn open_from(text: &str, has_app: &dyn Fn(&str) -> bool) -> Option<Quick> {
     quick("open", json!({ "what": what }))
 }
 
-/// What is asked for in other words than "open": the updates, which version
-/// this is, all the apps.
-fn page(text: &str) -> Option<Quick> {
+fn is_weather(text: &str) -> bool {
     const WEATHER: [&str; 11] = [
         "weather",
         "the weather",
@@ -476,9 +484,15 @@ fn page(text: &str) -> Option<Quick> {
         "τι καιρό κάνει",
         "ο καιρός",
     ];
-    if is(text, &WEATHER) {
+    is(text, &WEATHER)
+}
+
+/// What is asked for in other words than "open": the updates, which version
+/// this is, all the apps.
+fn page(text: &str) -> Option<Quick> {
+    if is_weather(text) {
         let query = if greek(text) { "καιρός" } else { "weather" };
-        return quick("web_search", json!({ "query": query }));
+        return quick("search_in_browser", json!({ "query": query }));
     }
     const PAGES: [(&str, &[&str]); 4] = [
         (
@@ -1023,11 +1037,11 @@ pub fn answer(asked: &str, q: &Quick, result: &Value) -> String {
     let text = |v: &Value| v.as_str().unwrap_or_default().to_owned();
     match q.tool {
         t if crate::lookups::is_one(t) => crate::lookups::answer(el, q, result),
-        "web_search" | "open_link" if !result["no_browser"].is_null() => say(
+        "search_in_browser" | "open_link" if !result["no_browser"].is_null() => say(
             "There is no browser yet. Pick one in agora, then ask me again.".into(),
             "Δεν υπάρχει ακόμα πρόγραμμα περιήγησης. Διάλεξε ένα στην Αγορά και ζήτησέ το μου ξανά.".into(),
         ),
-        "web_search" => {
+        "search_in_browser" => {
             let x = text(&q.input["query"]);
             say(format!("Searching the web for “{x}”."), format!("Αναζήτηση στο διαδίκτυο για «{x}».",))
         }
@@ -1143,12 +1157,25 @@ mod tests {
             ("Ψάξε για συνταγές μουσακά", "συνταγές μουσακά"),
             ("αναζήτησε «Ιλιάδα»", "Ιλιάδα"),
         ] {
-            assert_eq!(does(said), Some(("web_search", json!({ "query": query }))), "{said}");
+            assert_eq!(does(said), Some(("search_in_browser", json!({ "query": query }))), "{said}");
         }
         assert_eq!(
             does("search for trains in Firefox"),
-            Some(("web_search", json!({ "query": "trains", "browser": "firefox" })))
+            Some(("search_in_browser", json!({ "query": "trains", "browser": "firefox" })))
         );
+    }
+
+    #[test]
+    fn only_a_search_is_for_the_browser() {
+        let question = |said: &str| is_a_question(said, &parse(said).unwrap());
+        for said in ["What's the weather like?", "τι καιρό κάνει;", "Can you look up the weather in Patra?"]
+        {
+            assert!(question(said), "{said}");
+        }
+        for said in ["search for rust iced", "google cats", "Ψάξε για συνταγές μουσακά", "look up trains in Firefox"]
+        {
+            assert!(!question(said), "{said}");
+        }
     }
 
     #[test]
@@ -1190,7 +1217,7 @@ mod tests {
         }
         for (said, query) in [("What's the weather like?", "weather"), ("τι καιρό κάνει;", "καιρός")]
         {
-            assert_eq!(does(said), Some(("web_search", json!({ "query": query }))), "{said}");
+            assert_eq!(does(said), Some(("search_in_browser", json!({ "query": query }))), "{said}");
         }
         // Which picture is for Homer to find.
         assert_eq!(does("change the wallpaper to a mountain"), None);
@@ -1323,7 +1350,7 @@ mod tests {
             ("Ψάξε στο Google για ελιές", "ελιές", "google"),
         ] {
             let input = json!({ "query": query, "engine": engine });
-            assert_eq!(does(said), Some(("web_search", input)), "{said}");
+            assert_eq!(does(said), Some(("search_in_browser", input)), "{said}");
         }
     }
 

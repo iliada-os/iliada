@@ -305,10 +305,12 @@ they belong; keep each one short enough to act on.
 - Renaming the computer: COSMIC's own field did nothing on Iliada and is
   gone. Add one to Settings, About that changes Iliada's configuration.
 
-- In the Mac-like style, GNOME's apps (Calculator) have grey window buttons
-  on the left, not the red, yellow and green ones. GTK takes them from a
-  style sheet that the sandbox could lend, as it does the desktop's
-  settings.
+- In the Mac-like style, VS Code, Cursor and other apps made with Electron draw
+  their own window buttons, on the right and grey.
+
+- Chromium, and so probably Google Chrome, opens a little smaller each time it
+  is started (about 12 points narrower and 22 shorter): it saves its size
+  without its frame.
 
 - Classic: on a screen up to 1600 wide some icons of the taskbar go behind
   "•••". Smaller icons, or the apps on the left.

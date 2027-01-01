@@ -98,18 +98,6 @@ pub fn can_be_added(app: &str) -> bool {
     matches!(short_name(app).as_str(), "chrome" | "chromium")
 }
 
-/// What opens links, from a `mimeapps.list`.
-pub fn opens_links(mimeapps: &str) -> Option<&str> {
-    mimeapps
-        .lines()
-        .skip_while(|l| l.trim() != "[Default Applications]")
-        .skip(1)
-        .take_while(|l| !l.starts_with('['))
-        .find_map(|l| l.strip_prefix("x-scheme-handler/https="))
-        .and_then(|v| v.split(';').next())
-        .filter(|v| !v.is_empty())
-}
-
 /// Whether a request is about the person's own browser: by its tab, or
 /// because it says so.
 pub fn meant(input: &Value) -> bool {
@@ -426,15 +414,6 @@ mod tests {
         assert_eq!(of(1, "chrome", &windows, None), None);
         assert!(can_be_added(chrome) && can_be_added(chromium) && !can_be_added(firefox));
         assert_eq!(short_name(chromium), "chromium");
-    }
-
-    #[test]
-    fn the_app_for_links_is_read_from_the_persons_settings() {
-        let list = "[Added Associations]\nx-scheme-handler/https=a.desktop;\n\n[Default Applications]\n\
-                    text/html=c.desktop\nx-scheme-handler/https=b.desktop;a.desktop;\n";
-        assert_eq!(opens_links(list), Some("b.desktop"));
-        assert_eq!(opens_links("[Default Applications]\ntext/html=c.desktop\n[X]\nx-scheme-handler/https=a"), None);
-        assert_eq!(opens_links(""), None);
     }
 
     #[test]

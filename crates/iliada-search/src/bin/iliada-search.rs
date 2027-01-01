@@ -95,7 +95,8 @@ fn main() -> ExitCode {
         }
         Some("link" | "email") if args.len() == 2 => {
             let apps = iliada_search::apps::load(&iliada_search::apps::entry_dirs(), &[]);
-            match iliada_search::actions::spawn(&iliada_search::links::command(&apps, &args[1])) {
+            let default = iliada_search::links::default_for(&args[1]);
+            match iliada_search::actions::spawn(&iliada_search::links::command(&apps, &args[1], default.as_deref())) {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(e) => {
                     eprintln!("iliada-search: {e:#}");

@@ -138,7 +138,7 @@ enum Cmd {
     },
     /// Do one thing now, as Homer would ("iliada do open Files", "iliada do set_volume percent=40"); alone: everything there is.
     Do {
-        /// The action, e.g. open, web_search, set_volume; or plain words, e.g. light mode.
+        /// The action, e.g. open, search_in_browser, set_volume; or plain words, e.g. light mode.
         action: Option<String>,
         /// Its details, as name=value (or the rest of the words).
         details: Vec<String>,

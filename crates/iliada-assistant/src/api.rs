@@ -164,6 +164,8 @@ pub struct Api {
     url: String,
     provider: Provider,
     pub model: String,
+    /// The account does not allow looking things up on the web.
+    no_web: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 
 /// Never prints the key.
@@ -191,7 +193,7 @@ impl Api {
             .timeout(Duration::from_secs(600))
             .build()
             .expect("http client");
-        Api { http, key, url, provider: Provider::of(&model), model }
+        Api { http, key, url, provider: Provider::of(&model), model, no_web: Default::default() }
     }
 
     pub fn provider(&self) -> Provider {
@@ -219,10 +221,29 @@ impl Api {
         messages: &[Value],
         on_text: &(dyn Fn(&str) + Send + Sync),
     ) -> Result<Value> {
+        use std::sync::atomic::Ordering::Relaxed;
+        let web = !self.no_web.load(Relaxed);
+        let r = self.ask(system, tools, messages, web, on_text).await;
+        if !web || !r.as_ref().is_err_and(may_be_the_web) {
+            return r;
+        }
+        let without = self.ask(system, tools, messages, false, on_text).await;
+        self.no_web.store(without.is_ok(), Relaxed);
+        without
+    }
+
+    async fn ask(
+        &self,
+        system: &str,
+        tools: &Value,
+        messages: &[Value],
+        web: bool,
+        on_text: &(dyn Fn(&str) + Send + Sync),
+    ) -> Result<Value> {
         anyhow::ensure!(self.has_key(), NEEDS_KEY);
         let (body, req) = match self.provider {
             Provider::Anthropic => {
-                let body = to_messages(&self.model, system, tools, messages);
+                let body = to_messages(&self.model, system, tools, messages, web);
                 let mut req =
                     self.http.post(&self.url).header("x-api-key", &self.key).header("anthropic-version", VERSION);
                 if body.get("thinking").is_some() {
@@ -232,6 +253,11 @@ impl Api {
             }
             Provider::OpenRouter => {
                 let mut body = to_chat(system, tools, messages);
+                if web && let Some(all) = body["tools"].as_array_mut() {
+                    all.push(json!({
+                        "type": "openrouter:web_search", "parameters": { "max_results": 5, "max_total_results": 15 },
+                    }));
+                }
                 body["model"] = json!(self.model);
                 body["max_tokens"] = json!(MAX_TOKENS);
                 body["usage"] = json!({ "include": true });
@@ -336,6 +362,13 @@ enum Stream {
     Chat(ChatStream),
 }
 
+/// Whether a request may have been refused for looking things up on the web:
+/// the account's owner can turn that off, and not every model has it.
+fn may_be_the_web(e: &anyhow::Error) -> bool {
+    let e = format!("{e:#}").to_lowercase();
+    ["(400", "(403", "(404", "web search", "web_search"].iter().any(|s| e.contains(s))
+}
+
 /// A Messages API answer as it streams in.
 #[derive(Default)]
 struct MessagesStream {
@@ -357,6 +390,14 @@ impl MessagesStream {
                     self.input.resize(i + 1, String::new());
                 }
                 self.content[i] = v["content_block"].clone();
+                // Said before looking something up, and after it.
+                let before = &self.content[..i];
+                if self.content[i]["type"] == "text"
+                    && before.last().is_some_and(|b| b["type"] == "web_search_tool_result")
+                    && before.iter().any(|b| b["type"] == "text")
+                {
+                    on_text("\n");
+                }
             }
             "content_block_delta" => {
                 let (Some(block), d) = (self.content.get_mut(i), &v["delta"]) else { return };
@@ -372,13 +413,17 @@ impl MessagesStream {
                     }
                     ("input_json_delta", _) => self.input[i].push_str(d["partial_json"].as_str().unwrap_or("")),
                     ("thinking_delta", _) => append(block, "thinking", d["thinking"].as_str().unwrap_or("")),
+                    ("citations_delta", _) => match block["citations"].as_array_mut() {
+                        Some(all) => all.push(d["citation"].clone()),
+                        None => block["citations"] = json!([d["citation"]]),
+                    },
                     ("signature_delta", _) => block["signature"] = d["signature"].clone(),
                     _ => {}
                 }
             }
             "content_block_stop" => {
                 if let Some(block) = self.content.get_mut(i)
-                    && block["type"] == "tool_use"
+                    && (block["type"] == "tool_use" || block["type"] == "server_tool_use")
                 {
                     let raw = self.input[i].trim();
                     if !raw.is_empty() {
@@ -423,6 +468,8 @@ struct ChatStream {
     /// (id, name, arguments) by position.
     calls: Vec<(Value, String, String)>,
     reasoning: Vec<Value>,
+    /// The pages it quotes.
+    annotations: Vec<Value>,
     finish_reason: Value,
     usage: Value,
 }
@@ -456,6 +503,7 @@ impl ChatStream {
         for r in d["reasoning_details"].as_array().into_iter().flatten() {
             self.add_reasoning(r);
         }
+        self.annotations.extend(d["annotations"].as_array().into_iter().flatten().cloned());
     }
 
     /// Reasoning arrives in pieces with the same `index`: their text joins up.
@@ -490,6 +538,9 @@ impl ChatStream {
         if !calls.is_empty() {
             message["tool_calls"] = json!(calls);
         }
+        if !self.annotations.is_empty() {
+            message["annotations"] = json!(self.annotations);
+        }
         if !self.reasoning.is_empty() {
             message["reasoning_details"] = json!(self.reasoning);
         }
@@ -501,7 +552,14 @@ impl ChatStream {
 /// The request for Claude. What stays the same from one step to the next (the
 /// tools, the instructions, the conversation so far) is marked to be kept
 /// ready there, so each step only waits for what is new.
-fn to_messages(model: &str, system: &str, tools: &Value, messages: &[Value]) -> Value {
+fn to_messages(model: &str, system: &str, tools: &Value, messages: &[Value], web: bool) -> Value {
+    let mut tools = tools.clone();
+    // Claude looks things up on its own side, and answers: no browser opens.
+    if let Some(all) = tools.as_array_mut().filter(|_| web) {
+        all.push(json!({
+            "type": "web_search_20260318", "name": "web_search", "max_uses": 5, "allowed_callers": ["direct"],
+        }));
+    }
     let mut body = json!({
         "model": model, "max_tokens": MAX_TOKENS, "stream": true,
         "cache_control": { "type": "ephemeral" },
@@ -622,9 +680,23 @@ fn from_chat(v: &Value) -> Result<Value> {
         content.push(json!({ "type": "reasoning", "details": d }));
     }
     if let Some(t) = m["content"].as_str().filter(|t| !t.trim().is_empty()) {
-        content.push(json!({ "type": "text", "text": t }));
+        let mut block = json!({ "type": "text", "text": t });
+        // As Claude says it.
+        let quoted: Vec<Value> = m["annotations"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|a| a["type"] == "url_citation")
+            .map(|a| json!({ "url": a["url_citation"]["url"], "title": a["url_citation"]["title"] }))
+            .collect();
+        if !quoted.is_empty() {
+            block["citations"] = json!(quoted);
+        }
+        content.push(block);
     }
-    let calls = m["tool_calls"].as_array().cloned().unwrap_or_default();
+    // What OpenRouter does on its own side is not for us to run.
+    let mut calls = m["tool_calls"].as_array().cloned().unwrap_or_default();
+    calls.retain(|c| !c["function"]["name"].as_str().is_some_and(|n| n.starts_with("openrouter:")));
     for c in &calls {
         let args = c["function"]["arguments"].as_str().unwrap_or("{}");
         // Arguments that aren't a JSON object reach the tool as nothing, so it
@@ -660,7 +732,9 @@ mod tests {
     fn claude_keeps_what_stays_the_same_ready() {
         let tools = json!([{ "name": "open" }]);
         let messages = [json!({ "role": "user", "content": "hi" })];
-        let b = to_messages("claude-opus-5-5", "Be kind.", &tools, &messages);
+        let b = to_messages("claude-opus-5-5", "Be kind.", &tools, &messages, true);
+        assert_eq!(b["tools"][1]["name"], "web_search");
+        assert_eq!(to_messages("claude-opus-5-5", "", &tools, &messages, false)["tools"], tools);
         assert_eq!(b["system"][0]["text"], "Be kind.");
         assert_eq!(b["system"][0]["cache_control"]["type"], "ephemeral");
         assert_eq!(b["cache_control"]["type"], "ephemeral");
@@ -668,7 +742,7 @@ mod tests {
         assert_eq!(b["thinking"]["block_binding"]["prefix_mismatch_behavior"], "drop_block");
         // Older models know nothing of it.
         for old in ["claude-haiku-4-5", "claude-3-5-haiku-20241022", "deepseek/deepseek-v4-flash"] {
-            assert!(to_messages(old, "", &tools, &messages).get("thinking").is_none(), "{old}");
+            assert!(to_messages(old, "", &tools, &messages, true).get("thinking").is_none(), "{old}");
         }
     }
 

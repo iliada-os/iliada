@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Homer answers questions himself, and looks up what he is not sure of, such as
+  the weather or the news, without opening a browser. He says where he found
+  it. The browser opens only when you ask to search for or open something.
+- Links and files open in the app you chose, such as Google Chrome. With
+  another browser installed, links could open in that one.
+- In the Mac-like style, the window buttons of apps from agora (Calculator,
+  Firefox, Google Chrome) are red, yellow and green too.
 - The wheel moves the page in Settings, About also while the pointer is on the
   feedback box, which now grows with the text.
 - On the sign-in and lock screens, Esc or a click elsewhere closes an open menu.

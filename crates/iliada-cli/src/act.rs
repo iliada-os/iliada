@@ -195,7 +195,7 @@ mod tests {
         assert_eq!(tool_for("light mode"), Some(("set_appearance", true)));
         assert_eq!(tool_for("volume 30"), Some(("set_volume", true)));
         assert_eq!(tool_for("close files"), Some(("close_app", true)));
-        assert_eq!(tool_for("search for 1+1=2"), Some(("web_search", true)));
+        assert_eq!(tool_for("search for 1+1=2"), Some(("search_in_browser", true)));
         // An action's name with the detail named, or in words.
         assert_eq!(tool_for("open what=Files"), Some(("open", false)));
         assert_eq!(tool_for("open Files"), Some(("open", true)));

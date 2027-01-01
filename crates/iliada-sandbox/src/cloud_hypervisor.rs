@@ -430,6 +430,7 @@ impl IsolationBackend for CloudHypervisorBackend {
         crate::appdir::write_user_dirs(&spec.data_dir, spec.grants.folder_names())?;
         if let Some(look) = crate::look::Look::for_session() {
             look.write(&spec.data_dir, &spec.bundle.join("Contents/Root"))?;
+            look.dress(&spec.data_dir, &spec.data_dir, spec.app_id.as_str())?;
         }
         // The user running the app owns its data directory. Inside the VM
         // the app runs as that user too, not as root: an app's own sandbox

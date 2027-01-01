@@ -37,6 +37,14 @@ pub fn exec_quote(arg: &str) -> String {
     q.replace('\\', "\\\\")
 }
 
+/// Like [`exec_quote`], without quotes where none are needed. `xdg-open` and
+/// `xdg-mime` split an `Exec` at its spaces and take the quotes for part of
+/// the names: with them, no app of Iliada's counted as anybody's default.
+fn exec_word(arg: &str) -> String {
+    let plain = |c: char| c.is_ascii_alphanumeric() || "/._-+".contains(c);
+    if !arg.is_empty() && arg.chars().all(plain) { arg.to_owned() } else { exec_quote(arg) }
+}
+
 /// Strip characters that would break the key=value line format.
 fn value(s: &str) -> String {
     s.chars().filter(|c| !c.is_control()).collect()
@@ -98,11 +106,18 @@ pub fn upstream_entry(b: &Bundle) -> Upstream {
 pub fn desktop_entry(b: &Bundle, iliada_run: &Path, icon: Option<&str>) -> String {
     let mut out = String::from("[Desktop Entry]\nType=Application\n");
     out += &format!("Name={}\n", value(&b.info.name));
+    // By its id when there is a space in its path ("Google Chrome.app"):
+    // see `exec_word`.
+    let path = b.layout.root().display().to_string();
+    let app = if exec_word(&path) == path { path } else { b.info.id.to_string() };
+    // The files opened with the app; iliada-run gives it exactly those. %U
+    // for one that opens links, as `xdg-open` gives no link to a %F.
+    let links = b.info.mime_types.iter().any(|m| m.starts_with("x-scheme-handler/"));
     out += &format!(
-        // %F: files opened with the app; iliada-run gives it exactly those.
-        "Exec={} {} %F\n",
-        exec_quote(&iliada_run.display().to_string()),
-        exec_quote(&b.layout.root().display().to_string())
+        "Exec={} {} {}\n",
+        exec_word(&iliada_run.display().to_string()),
+        exec_word(&app),
+        if links { "%U" } else { "%F" }
     );
     if let Some(icon) = icon {
         out += &format!("Icon={}\n", value(icon));
@@ -309,7 +324,10 @@ mod tests {
         let r = sync(&apps, &export, run).unwrap();
         assert_eq!(r.written, ["iliada-org.debian.gnome-calculator.desktop"]);
         let text = fs::read_to_string(export.join("applications/iliada-org.debian.gnome-calculator.desktop")).unwrap();
-        assert!(text.contains(&format!("Exec=\"/run/current-system/sw/bin/iliada-run\" \"{}\"", calc.display())));
+        assert!(
+            text.contains(&format!("Exec=/run/current-system/sw/bin/iliada-run {} %F\n", calc.display())),
+            "{text}"
+        );
         assert!(text.contains("Categories=Utility;"));
         assert!(text.contains("Comment=Perform arithmetic\n"), "only [Desktop Entry] keys are copied");
         assert!(text.contains("Keywords=math;sum;"));
@@ -355,6 +373,22 @@ mod tests {
         assert!(text.contains("Icon=iliada-org.debian.vlc-bin\n"), "{text}");
         assert!(icon::looks_tiled(&fs::read(&tile).unwrap()));
         assert_eq!(sync(&apps, &export, run).unwrap(), SyncReport::default());
+    }
+
+    /// `xdg-mime` takes the first word as it stands for the program, and
+    /// `xdg-open` splits the rest at spaces and gives a link only to a `%U`.
+    #[test]
+    fn xdg_open_can_start_the_persons_browser() {
+        let d = tempfile::tempdir().unwrap();
+        let path = make(d.path(), "Google Chrome", "org.debian.google-chrome-stable", true);
+        let run = Path::new("/run/current-system/sw/bin/iliada-run");
+        let mut b = Bundle::open(&path).unwrap();
+        b.info.mime_types = vec!["text/html".into(), "x-scheme-handler/https".into()];
+        let text = desktop_entry(&b, run, None);
+        let exec: Vec<_> = text.lines().find_map(|l| l.strip_prefix("Exec=")).unwrap().split(' ').collect();
+        assert_eq!(exec, ["/run/current-system/sw/bin/iliada-run", "org.debian.google-chrome-stable", "%U"]);
+        assert!(text.contains("X-Iliada-Bundle=") && text.contains("Google Chrome.app\n"));
+        assert_eq!(exec_word("/a b"), "\"/a b\"");
     }
 
     #[test]
