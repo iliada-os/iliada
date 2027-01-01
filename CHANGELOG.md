@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.24 (2027-01-01)
+
 - Homer answers questions himself, and looks up what he is not sure of, such as
   the weather or the news, without opening a browser. He says where he found
   it. The browser opens only when you ask to search for or open something.
