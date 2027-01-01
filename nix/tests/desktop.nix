@@ -179,6 +179,17 @@
             machine.sleep(3)
         stop("^(/[^ ]*/)?iliada-assistant-app")
 
+    with subtest("a window has a title before anything is open in it"):
+        for app, title in [("cosmic-viewer", "Photos"), ("cosmic-player", "Media Player")]:
+            session(f"setsid {app} >/tmp/{app}.log 2>&1 &")
+            wait_running(f"^(/[^ ]*/)?{app}", 120)
+            machine.wait_until_succeeds(
+                "runuser -u iliada -- env XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY=wayland-1 "
+                f"DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus iliada see | grep -qF '\"title\": \"{title}\"'",
+                timeout=60,
+            )
+            stop(f"^(/[^ ]*/)?{app}")
+
     with subtest("everyday files have an app that opens them"):
         kinds = "image/jpeg image/png text/plain application/pdf video/mp4 inode/directory"
         kinds += " x-scheme-handler/mailto x-scheme-handler/http x-scheme-handler/https"

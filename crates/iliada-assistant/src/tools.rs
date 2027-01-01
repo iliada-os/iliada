@@ -716,7 +716,7 @@ fn find_installed(app: &str) -> Result<iliada_bundle::Bundle> {
     installed_bundles()
         .into_iter()
         .find(|b| is_named(b.info.id.as_str(), &b.info.name, app))
-        .with_context(|| format!("{app:?} is not installed"))
+        .with_context(|| say!("{app} is not installed", "δεν είναι εγκατεστημένη η εφαρμογή {app}"))
 }
 
 pub(crate) fn has_app(said: &str) -> bool {
@@ -761,7 +761,7 @@ fn find_browser(name: &str) -> Result<iliada_bundle::Bundle> {
                     || title.contains(&needle)
                     || needle.contains("chrome") && id.contains("chrome"))
         })
-        .with_context(|| format!("{name:?} is not installed"))
+        .with_context(|| say!("{name} is not installed", "δεν είναι εγκατεστημένη η εφαρμογή {name}"))
 }
 
 fn is_browser_window(app_id: &str, wanted: &str) -> bool {
@@ -1296,19 +1296,28 @@ pub async fn run_in(store: &Store, name: &str, input: &Value, cwd: Option<&std::
                 let limit = std::time::Duration::from_secs(30 * 60);
                 iliada_store::translate::install(store.apps_dir(), &list, from, limit, &|_| {})
                     .await
-                    .with_context(|| format!("{} could not be installed", m.name))?;
+                    .with_context(|| say!("{} could not be installed", "δεν έγινε η εγκατάσταση: {}", m.name))?;
                 return Ok(json!({ "installed": m.name, "from": "its maker's download" }).to_string());
             }
             // Not in agora: Debian's package, built on this computer.
             let debian = iliada_store::translate::debian_apps();
             let d = iliada_store::translate::find(&debian, app)
-                .with_context(|| format!("there is no app called {app:?} in agora or in Debian"))?
+                .with_context(|| {
+                    say!(
+                        "there is no app called {app} in agora or in Debian",
+                        "δεν υπάρχει εφαρμογή με το όνομα {app} στην Αγορά ή στο Debian"
+                    )
+                })?
                 .clone();
             let from = iliada_store::translate::BuiltFrom::Debian(&d.package);
             let limit = std::time::Duration::from_secs(10 * 60);
             match iliada_store::translate::install(store.apps_dir(), &list, from, limit, &|_| {}).await {
                 Ok(()) => json!({ "installed": d.name, "built_from_debian": d.package }),
-                Err(e) => anyhow::bail!("{} could not be built from Debian's package: {e:#}", d.name),
+                Err(e) => anyhow::bail!(say!(
+                    "{} could not be built from Debian's package: {e:#}",
+                    "η εφαρμογή {} δεν μπόρεσε να ετοιμαστεί από το πακέτο του Debian: {e:#}",
+                    d.name
+                )),
             }
         }
         "remove_app" => {

@@ -10,6 +10,10 @@
 - Homer says what went wrong in the language you asked in, not in the
   computer's. Ask him also which windows are open, to empty the Trash or to
   make the text bigger.
+- The windows of Photos and Media Player have a name in lists of open windows:
+  the song or video that plays, or else the app's.
+- On a computer in Greek, screenshots go in Εικόνες, Στιγμιότυπα. A screenshot
+  that is cancelled leaves no empty folder behind.
 - Settings, Printers has a button that turns printing on when it is off, and then
   looks for printers by itself. Computers installed with an older version can
   still have it off.

@@ -888,9 +888,12 @@ fn session(text: &str) -> Option<Quick> {
     quick("session", json!({ "do": what }))
 }
 
+/// How a request may end.
+const ENDS: [char; 5] = ['.', '!', '?', ';', ' '];
+
 /// Only the person empties the Trash: Homer brings them to it.
 fn empties_trash(text: &str) -> bool {
-    let what = first(without_politeness(text), &["empty", "άδειασε"]);
+    let what = first(without_politeness(text).trim_end_matches(ENDS), &["empty", "άδειασε"]);
     let trash = ["trash", "trash bin", "trash can", "bin", "recycle bin", "απορρίμματα", "κάδο", "κάδο απορριμμάτων"];
     what.is_some_and(|w| is(first(w, &["the", "my", "τα", "τον"]).unwrap_or(w), &trash))
 }
@@ -910,7 +913,7 @@ fn everything_bigger(text: &str) -> bool {
         "κάνε πιο μεγάλα τα γράμματα",
         "τα γράμματα είναι μικρά",
     ];
-    is(without_politeness(text), &SAID)
+    is(without_politeness(text).trim_end_matches(ENDS), &SAID)
 }
 
 fn screenshot(text: &str) -> Option<Quick> {

@@ -37,14 +37,21 @@ let
       if [ "''${1:-}" = "--choose" ]; then interactive=true; fi
       pictures=$(xdg-user-dir PICTURES 2>/dev/null || true)
       dir="''${pictures:-$HOME/Pictures}/Screenshots"
-      mkdir -p "$dir"
-      path=$(cosmic-screenshot --interactive="$interactive" --notify=false --save-dir "$dir") || exit 0
-      # Nothing saved: cancelled, or copied to the clipboard instead.
-      if [ -z "$path" ] || [ ! -e "$path" ]; then exit 0; fi
       case "''${LC_ALL:-''${LC_MESSAGES:-''${LANG:-}}}" in
-        el*) app="Στιγμιότυπο οθόνης"; saved="Αποθηκεύτηκε στις Εικόνες"; open="Άνοιγμα" ;;
+        el*)
+          app="Στιγμιότυπο οθόνης"; saved="Αποθηκεύτηκε στις Εικόνες"; open="Άνοιγμα"
+          # Where there are some already, the next one goes with them.
+          rmdir "$dir" 2>/dev/null || true
+          if [ ! -d "$dir" ]; then dir="''${dir%/*}/Στιγμιότυπα"; fi ;;
         *) app="Screenshot"; saved="Saved in Pictures"; open="Open" ;;
       esac
+      mkdir -p "$dir"
+      path=$(cosmic-screenshot --interactive="$interactive" --notify=false --save-dir "$dir") || path=
+      # Nothing saved: cancelled, or copied to the clipboard instead.
+      if [ -z "$path" ] || [ ! -e "$path" ]; then
+        rmdir "$dir" 2>/dev/null || true
+        exit 0
+      fi
       action=$(notify-send --app-name="$app" --icon=com.system76.CosmicScreenshot --action="default=$open" "$saved" || true)
       if [ "$action" = default ]; then xdg-open "$path"; fi
     '';
@@ -271,6 +278,8 @@ in
             ../patches/cosmic-player-slow-start-and-full-screen.patch
             # Another song asked for plays in the same window.
             ../patches/cosmic-player-open-uri.patch
+            # Its window is called after what plays, or else after the app.
+            ../patches/cosmic-player-window-title.patch
           ];
         })));
         cosmic-viewer = patchLibcosmic (plainName "s/COSMIC Viewer/Photos/; s/την Προβολή εικόνων COSMIC/τις Φωτογραφίες/; s/Προβολή εικόνων COSMIC/Φωτογραφίες/;" (prev.cosmic-viewer.overrideAttrs (old: {
@@ -281,6 +290,8 @@ in
             ../patches/cosmic-viewer-empty-and-undo.patch
             # A damaged picture is named, not "No pictures here yet".
             ../patches/cosmic-viewer-damaged-picture.patch
+            # Its window has a name without a picture too.
+            ../patches/cosmic-viewer-window-title.patch
           ];
         })));
         cosmic-monitor = patchLibcosmic (plainName "s/COSMIC Monitor/System Monitor/; s/Εποπτεία COSMIC/Εποπτεία συστήματος/;" prev.cosmic-monitor);

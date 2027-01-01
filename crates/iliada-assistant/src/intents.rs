@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
 use iliada_bundle::intents::{IntentDef, IntentsFile, Param, Part, check, parts};
-use iliada_types::lang::{app_name, in_greek};
+use iliada_types::lang::{app_name, either, in_greek};
 use serde_json::{Value, json};
 
 /// One intent, ready to offer.
@@ -379,7 +379,7 @@ async fn turn(runtime: &Path, app: &str) -> Result<std::fs::File> {
         }
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     }
-    bail!("it is still busy with something else")
+    bail!(either("it is still busy with something else", "είναι ακόμα απασχολημένη με κάτι άλλο"))
 }
 
 /// Runs an intent; what the app answered (nothing, if it is not waited for).
@@ -424,7 +424,7 @@ pub async fn output(i: &Intent, input: &Value) -> Result<String> {
     if i.def.wait || i.def.dbus.is_some() {
         let out = tokio::time::timeout(std::time::Duration::from_secs(60), cmd.output())
             .await
-            .context("it took longer than a minute")??;
+            .context(either("it took longer than a minute", "χρειάστηκε περισσότερο από ένα λεπτό"))??;
         let text: String = String::from_utf8_lossy(&out.stdout).chars().take(ANSWER).collect();
         if !out.status.success() {
             bail!("{} failed: {}", i.def.title, said(&String::from_utf8_lossy(&out.stderr)));
