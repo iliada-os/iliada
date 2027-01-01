@@ -1191,6 +1191,9 @@ in
     # that is the system's defaults (the Iliad theme), which it finds only
     # through XDG_DATA_DIRS (a system service has none).
     systemd.services.cosmic-greeter-daemon.environment.XDG_DATA_DIRS = "/run/current-system/sw/share";
+    # "idle" (NixOS's choice) waits up to 5 more seconds while anything else
+    # is still starting, such as a slow network: the sign-in screen must not.
+    systemd.services.greetd.serviceConfig.Type = lib.mkForce "simple";
     services.displayManager.autoLogin = lib.mkIf (cfg.autoLoginUser != null) {
       enable = true;
       user = cfg.autoLoginUser;

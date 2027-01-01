@@ -142,6 +142,10 @@
         assert running("^(/[^ ]*/)?iliada-contacts") == 1, "Tab and Enter closed Contacts"
         stop("^(/[^ ]*/)?iliada-contacts")
 
+    with subtest("the sign-in screen does not wait for the rest to start"):
+        kind = machine.succeed("systemctl show -P Type greetd.service").strip()
+        assert kind == "simple", f"greetd is {kind}: idle waits up to 5 seconds"
+
     with subtest("printers are in Settings, and the person can change them"):
         machine.succeed("grep -qx NoDisplay=true /run/current-system/sw/share/applications/cups.desktop")
         # What the page runs, without a password.

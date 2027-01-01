@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The sign-in screen shows up to 5 seconds sooner on a slow computer.
+
 ## 0.2.24 (2027-01-01)
 
 - Homer answers questions himself, and looks up what he is not sure of, such as

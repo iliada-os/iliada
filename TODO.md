@@ -36,7 +36,8 @@ they belong; keep each one short enough to act on.
    then about 1 second; the other apps 0.5 to 1.7 seconds. The sign-in
    screen's service started 45 seconds after the start: it waits for
    NetworkManager (9.6 seconds), which it does not need, and for
-   `cosmic-greeter-daemon` (11.9 seconds).
+   `cosmic-greeter-daemon` (11.9 seconds, next to everything else that
+   starts then).
 
 5. **Blurry icons, and a screen stuck at 1024x768.** Issue #31: icons
    look blurry on a 1080p screen. Search and Applications in the dock
