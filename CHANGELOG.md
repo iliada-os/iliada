@@ -19,8 +19,8 @@
 - System Monitor calls programs by their own names ("cosmic-comp", not
   ".cosmic-comp-wrapped").
 - The Terminal opens without an English greeting.
-- The windows of Photos and Media Player have a name in lists of open windows:
-  the song or video that plays, or else the app's.
+- The windows of Photos, Media Player and Document Reader have a name in lists
+  of open windows: the file that is open, or else the app's.
 - On a computer in Greek, screenshots go in Εικόνες, Στιγμιότυπα. A screenshot
   that is cancelled leaves no empty folder behind.
 - Settings, Printers has a button that turns printing on when it is off, and then

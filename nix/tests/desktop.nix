@@ -180,7 +180,7 @@
         stop("^(/[^ ]*/)?iliada-assistant-app")
 
     with subtest("a window has a title before anything is open in it"):
-        for app, title in [("cosmic-viewer", "Photos"), ("cosmic-player", "Media Player")]:
+        for app, title in [("cosmic-viewer", "Photos"), ("cosmic-player", "Media Player"), ("cosmic-reader", "Document Reader")]:
             session(f"setsid {app} >/tmp/{app}.log 2>&1 &")
             wait_running(f"^(/[^ ]*/)?{app}", 120)
             machine.wait_until_succeeds(
