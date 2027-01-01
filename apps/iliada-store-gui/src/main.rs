@@ -1107,9 +1107,6 @@ impl cosmic::Application for App {
                 } else {
                     let mut list =
                         widget::column::with_capacity(apps.len() + others.len() + 3).spacing(spacing.space_s);
-                    if let Some(name) = trashed {
-                        list = list.push(widget::text::body(fl!("moved-to-trash", name = app_name(name))));
-                    }
                     if apps.iter().any(|a| a.permissions.is_none()) {
                         list = list.push(widget::text::caption(fl!("apps-ask-first")));
                     }
@@ -1130,7 +1127,14 @@ impl cosmic::Application for App {
                     for app in others {
                         list = list.push(self.installed_row(app));
                     }
-                    widget::scrollable(list.padding([0, SCROLLBAR_ROOM, 0, 0])).height(Length::Fill).into()
+                    let list = widget::scrollable(list.padding([0, SCROLLBAR_ROOM, 0, 0])).height(Length::Fill);
+                    // Above the list, not in it: seen however far down the
+                    // removed app was.
+                    let said =
+                        trashed.map(|name| widget::text::body(fl!("moved-to-trash", name = app_name(name))).into());
+                    widget::column::with_children(said.into_iter().chain([list.into()]).collect::<Vec<_>>())
+                        .spacing(spacing.space_s)
+                        .into()
                 }
             }
         };
