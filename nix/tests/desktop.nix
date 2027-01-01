@@ -148,6 +148,15 @@
 
     with subtest("printers are in Settings, and the person can change them"):
         machine.succeed("grep -qx NoDisplay=true /run/current-system/sw/share/applications/cups.desktop")
+        # CUPS only starts helpers that belong to root. Where the store belongs
+        # to the person building (a Nix without its daemon) it would refuse
+        # its notifier and try again without end, so it gets root's own copy.
+        machine.succeed(
+            "bin=$(awk '$1 == \"ServerBin\" { print $2 }' /etc/cups/cups-files.conf) && "
+            "dir=$(readlink -f \"$bin/notifier\") && test -d \"$dir\" && "
+            "cp -rL \"$dir\" /run/cups-notifier && chown -R root:root /run/cups-notifier && "
+            "mount --bind /run/cups-notifier \"$dir\""
+        )
         # What the page runs, without a password.
         session("lpadmin -p Test_Printer -D 'Test Printer' -v file:/dev/null -E </dev/null")
         session("lpadmin -d Test_Printer </dev/null")
