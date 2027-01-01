@@ -1,0 +1,117 @@
+diff --git a/i18n/el/cosmic_monitor.ftl b/i18n/el/cosmic_monitor.ftl
+index 9a5fe00..d2d8286 100644
+--- a/i18n/el/cosmic_monitor.ftl
++++ b/i18n/el/cosmic_monitor.ftl
+@@ -48,7 +48,7 @@ disk-read = Ανάγνωση δίσκου
+ disk-write = Εγγραφή δίσκου
+ gpu-index = GPU { $index }
+ gpu-vram-index = VRAM GPU { $index }
+-search-processes = Αναζήτηση με όνομα, PID ή όνομα χρήστη
++search-processes = Όνομα, PID ή χρήστης
+ overall-utilization = Συνολική αξιοποίηση
+ utilization-per-core = Αξιοποίηση ανά πυρήνα
+ total-utilization = Συνολική αξιοποίηση
+@@ -75,3 +75,5 @@ very-high = Πολύ υψηλή
+ very-low = Πολύ χαμηλή
+ read = ανάγνωση
+ write = εγγραφή
++received = λήψη
++sent = αποστολή
+diff --git a/i18n/en/cosmic_monitor.ftl b/i18n/en/cosmic_monitor.ftl
+index ed90140..3596abf 100644
+--- a/i18n/en/cosmic_monitor.ftl
++++ b/i18n/en/cosmic_monitor.ftl
+@@ -109,3 +109,5 @@ quit-body = Do you want to end "{$name}"?
+ ## View
+ menu-settings = Settings...
+ menu-about = About COSMIC Monitor...
++received = in
++sent = out
+diff --git a/src/info/process.rs b/src/info/process.rs
+index 7be6b1b..0d4f5e0 100644
+--- a/src/info/process.rs
++++ b/src/info/process.rs
+@@ -16,6 +16,16 @@ use sysinfo::{Pid, Process, System, Users};
+ use super::{GpuId, GpuItem, Platform};
+ use crate::{SelectedItem, fl, info::AppEntry};
+ 
++/// Iliada: a program that NixOS starts through a small one of its own is
++/// called ".cosmic-comp-wrapped". People know it as "cosmic-comp".
++fn known_as(file: &str) -> &str {
++    let inner = file
++        .strip_prefix('.')
++        .map(|x| x.trim_end_matches('_'))
++        .and_then(|x| x.strip_suffix("-wrapped"));
++    inner.filter(|x| !x.is_empty()).unwrap_or(file)
++}
++
+ fn best_name(p: &Process) -> String {
+     // Name is truncated on Linux, try to fill in using cmdline or exe
+     let name = p.name().to_string_lossy().to_string();
+@@ -27,14 +37,14 @@ fn best_name(p: &Process) -> String {
+         .and_then(|x| x.to_str())
+     {
+         if cmd.starts_with(&name) {
+-            return cmd.to_string();
++            return known_as(cmd).to_string();
+         }
+     }
+     if let Some(exe_name) = p.exe().and_then(|x| x.file_name()).and_then(|x| x.to_str()) {
+         if exe_name.starts_with(&name) {
+-            return exe_name.to_string();
++            return known_as(exe_name).to_string();
+         } else {
+-            return format!("{} ({})", name, exe_name);
++            return format!("{} ({})", name, known_as(exe_name));
+         }
+     }
+     name
+@@ -175,7 +185,8 @@ impl fmt::Display for ProcessCategory {
+ impl ItemCategory for ProcessCategory {
+     fn width(&self) -> Length {
+         match self {
+-            Self::App => Length::Fixed(64.0),
++            // Iliada: room for "Εφαρμογή".
++            Self::App => Length::Fixed(80.0),
+             Self::Name => Length::Fill,
+             Self::User | Self::PID | Self::Priority => Length::Fixed(96.0),
+             Self::CPU | Self::GpuUsageTotal => Length::Fixed(64.0),
+@@ -496,3 +507,17 @@ impl ItemInterface<ProcessCategory> for ProcessItem {
+         }
+     }
+ }
++
++#[cfg(test)]
++mod iliada_tests {
++    use super::known_as;
++
++    #[test]
++    fn a_program_goes_by_its_own_name() {
++        assert_eq!(known_as(".cosmic-comp-wrapped"), "cosmic-comp");
++        assert_eq!(known_as(".cosmic-files-wrapped_"), "cosmic-files");
++        for name in ["acpid", ".hidden", "gift-wrapped", ".-wrapped"] {
++            assert_eq!(known_as(name), name);
++        }
++    }
++}
+diff --git a/src/main.rs b/src/main.rs
+index aced239..00084ee 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -863,12 +863,14 @@ impl App {
+             String::new(),
+             widget::column!(
+                 widget::text::body(format!(
+-                    "{}/s rx",
++                    "{}/s {}",
+                     humansize::format_size(network_io.0 as u64, humansize::DECIMAL),
++                    fl!("received"),
+                 )),
+                 widget::text::body(format!(
+-                    "{}/s tx",
++                    "{}/s {}",
+                     humansize::format_size((network_io.1) as u64, humansize::DECIMAL),
++                    fl!("sent"),
+                 ))
+             )
+             .spacing(space_xxxs)

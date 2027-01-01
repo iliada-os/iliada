@@ -16,6 +16,9 @@
 - Settings, Privacy describes the internet permission in Greek too.
 - In the Mac-like style, the window buttons of apps like Calculator turn grey
   when another window is in front. They disappeared.
+- System Monitor calls programs by their own names ("cosmic-comp", not
+  ".cosmic-comp-wrapped").
+- The Terminal opens without an English greeting.
 - The windows of Photos and Media Player have a name in lists of open windows:
   the song or video that plays, or else the app's.
 - On a computer in Greek, screenshots go in Εικόνες, Στιγμιότυπα. A screenshot

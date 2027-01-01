@@ -294,7 +294,13 @@ in
             ../patches/cosmic-viewer-window-title.patch
           ];
         })));
-        cosmic-monitor = patchLibcosmic (plainName "s/COSMIC Monitor/System Monitor/; s/Εποπτεία COSMIC/Εποπτεία συστήματος/;" prev.cosmic-monitor);
+        cosmic-monitor = patchLibcosmic (plainName "s/COSMIC Monitor/System Monitor/; s/Εποπτεία COSMIC/Εποπτεία συστήματος/;" (prev.cosmic-monitor.overrideAttrs (old: {
+          patches = (old.patches or [ ]) ++ [
+            # Programs by their own names, not ".cosmic-comp-wrapped", and
+            # the network in words, not "rx" and "tx".
+            ../patches/cosmic-monitor-names.patch
+          ];
+        })));
         # File dialogs (Open, Save) come from the desktop portal.
         # The screenshot permission question shows COSMIC's camera, not a blank square.
         xdg-desktop-portal-cosmic = patchLibcosmic (prev.xdg-desktop-portal-cosmic.overrideAttrs (old: {
