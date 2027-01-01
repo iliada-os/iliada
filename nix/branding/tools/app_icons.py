@@ -147,7 +147,7 @@ def chrome(dark=False):
 # The makers' own pictures (nix/branding/makers): the part of the 256 px
 # square that is drawn on, and whether it is a tile already. Once an app is
 # installed, iliada-appd (crates/iliada-appd/src/icon.rs) does the same.
-MAKERS = {"vscode": (15, 15, 241, 241, False), "cursor-editor": (0, 0, 256, 256, True), "chatgpt": (25, 25, 231, 231, True)}
+MAKERS = {"vscode": (15, 15, 241, 241, False), "cursor-editor": (0, 0, 256, 256, True), "chatgpt": (25, 25, 231, 231, True), "spotify": (21, 21, 235, 235, False)}
 
 
 def maker(name, dark=False):

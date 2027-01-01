@@ -3,12 +3,16 @@
 //! Their licences don't let agora hand out copies, so each computer
 //! downloads the maker's own package and makes the `.app` itself. The address
 //! always leads to the newest version: the app list looks there every few
-//! hours, and builds the app again when what is there has changed.
+//! hours, and builds the app again when what is there has changed. Spotify has
+//! no such address: what is followed is its list of packages, which names the
+//! newest one and its checksum.
 
+use anyhow::{Context, Result};
 use iliada_bundle::PermissionRequest;
 use iliada_types::Capability;
 
-use crate::pipeline::IngestConfig;
+use crate::index::PackageIndex;
+use crate::pipeline::{IngestConfig, Source};
 
 /// What an app is for, as agora sorts and describes them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -17,6 +21,7 @@ pub enum Kind {
     /// Writes programs: may ask for the Projects folder and the programs of
     /// this computer (`Capability::Developer`).
     Developer,
+    Music,
 }
 
 #[derive(Debug)]
@@ -25,6 +30,8 @@ pub struct FromMaker {
     /// What people type for it.
     pub names: &'static [&'static str],
     pub url: &'static str,
+    /// `url` is a list of packages (Debian's `Packages`): the one to take.
+    pub listed_as: Option<&'static str>,
     /// The start of its app id; the package's name follows.
     vendor: &'static str,
     pub kind: Kind,
@@ -42,6 +49,7 @@ pub const FROM_MAKER: &[FromMaker] = &[
         name: "Google Chrome",
         names: &["chrome", "google-chrome", "google chrome", "google-chrome-stable"],
         url: "https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb",
+        listed_as: None,
         // As it always was: another id would be another app, without its data.
         vendor: "org.debian",
         kind: Kind::Browser,
@@ -54,6 +62,7 @@ pub const FROM_MAKER: &[FromMaker] = &[
         name: "Visual Studio Code",
         names: &["vscode", "vs code", "visual studio code", "vs-code", "visual studio", "code editor"],
         url: "https://update.code.visualstudio.com/latest/linux-deb-x64/stable",
+        listed_as: None,
         vendor: "com.microsoft",
         kind: Kind::Developer,
         icon: "vscode",
@@ -65,6 +74,7 @@ pub const FROM_MAKER: &[FromMaker] = &[
         name: "Cursor",
         names: &["cursor", "cursor ai", "grok build"],
         url: "https://api2.cursor.sh/updates/download/golden/linux-x64-deb/cursor/latest",
+        listed_as: None,
         vendor: "co.anysphere",
         kind: Kind::Developer,
         icon: "cursor-editor",
@@ -76,6 +86,7 @@ pub const FROM_MAKER: &[FromMaker] = &[
         name: "ChatGPT",
         names: &["chatgpt", "chat gpt", "codex", "openai codex", "openai"],
         url: "https://persistent.oaistatic.com/codex-app-prod/linux/deb/latest/chatgpt_amd64.deb",
+        listed_as: None,
         vendor: "com.openai",
         kind: Kind::Developer,
         icon: "chatgpt",
@@ -83,10 +94,31 @@ pub const FROM_MAKER: &[FromMaker] = &[
         room: 1800,
         vscode: false,
     },
+    FromMaker {
+        name: "Spotify",
+        names: &["spotify", "spotify-client"],
+        url: "https://repository.spotify.com/dists/stable/non-free/binary-amd64/Packages",
+        listed_as: Some("spotify-client"),
+        vendor: "com.spotify",
+        kind: Kind::Music,
+        icon: "spotify",
+        download: 190,
+        room: 540,
+        vscode: false,
+    },
 ];
 
 pub fn by_url(url: &str) -> Option<&'static FromMaker> {
     FROM_MAKER.iter().find(|m| m.url == url)
+}
+
+/// The package called `name` in a maker's list at `url`: its address and
+/// checksum.
+pub(crate) fn in_list(url: &str, list: &str, name: &str) -> Result<Source> {
+    let (base, _) = url.split_once("/dists/").context("not the address of a list of packages")?;
+    let list = PackageIndex::parse(list, base);
+    let e = list.get(name).with_context(|| format!("{name} is not in the list at {url}"))?;
+    Ok(Source::Pinned { url: list.url_for(&e), sha256: e.sha256 })
 }
 
 impl FromMaker {
@@ -98,17 +130,19 @@ impl FromMaker {
             network: true,
             ..usual.clone()
         };
+        if self.kind != Kind::Browser {
+            cfg.args.push("--ozone-platform=wayland".into());
+            // There is no keyring in a sandbox; the app's folder is its own.
+            cfg.args.push("--password-store=basic".into());
+            // It plays, or it writes code: nobody speaks to it. (Sound brings
+            // the microphone with it for now, and Settings says so.)
+            cfg.not_needed.push(Capability::Microphone);
+        }
         if self.kind == Kind::Developer {
             cfg.permissions.push(PermissionRequest {
                 capability: Capability::Developer,
                 purpose: iliada_bundle::DEVELOPER_PURPOSE.into(),
             });
-            cfg.args.push("--ozone-platform=wayland".into());
-            // There is no keyring in a sandbox; the app's folder is its own.
-            cfg.args.push("--password-store=basic".into());
-            // One question when it first opens is enough. (Sound brings the
-            // microphone with it for now, and Settings says so.)
-            cfg.not_needed.push(Capability::Microphone);
             // ChatGPT says it is a browser and an office: a letter that is
             // opened must not go to it unless the person sends it there.
             cfg.not_offered_for = ["x-scheme-handler/http", "text/", "application/vnd."].map(String::from).into();
@@ -149,7 +183,15 @@ mod tests {
             assert_eq!(cfg.display_name.as_deref(), Some(m.name));
             let asks = cfg.permissions.iter().any(|p| p.capability == Capability::Developer);
             assert_eq!(asks, m.kind == Kind::Developer, "{}", m.name);
-            assert_eq!(cfg.not_needed.contains(&Capability::Microphone), asks, "asks one thing: {}", m.name);
+            let quiet = m.kind != Kind::Browser;
+            assert_eq!(cfg.not_needed.contains(&Capability::Microphone), quiet, "asks one thing: {}", m.name);
+            assert_eq!(
+                cfg.args.iter().any(|a| a == "--ozone-platform=wayland"),
+                quiet,
+                "it would not open: {}",
+                m.name
+            );
+            assert_eq!(m.listed_as.is_some(), m.url.ends_with("/Packages"), "{}", m.name);
             let offered = |kind: &str| !cfg.not_offered_for.iter().any(|no| kind.starts_with(no));
             assert_eq!(offered("x-scheme-handler/https"), !asks, "{}", m.name);
             assert!(!asks || !offered("application/vnd.ms-excel"), "{}", m.name);
@@ -160,5 +202,21 @@ mod tests {
         let chrome = FROM_MAKER[0].settings(&IngestConfig::default());
         assert_eq!(chrome.vendor_prefix, "org.debian", "it keeps its data");
         assert!(by_url("https://example.org/app.deb").is_none());
+    }
+
+    #[test]
+    fn the_newest_package_is_taken_from_the_makers_list() {
+        // As Spotify writes it, with an old one of a similar name.
+        let list = "Package: spotify-client\nVersion: 1:1.3.4.258\nDepends: libc6 (>= 2.39)\n\
+            Filename: pool/non-free/s/spotify-client/spotify-client_1.3.4.258_amd64.deb\nSize: 179241028\nSHA256: aa\n\n\
+            Package: spotify-client-0.9.17\nVersion: 0.9.17.8\nFilename: pool/old.deb\nSHA256: bb\n";
+        let m = FROM_MAKER.iter().find(|m| m.name == "Spotify").unwrap();
+        let Ok(Source::Pinned { url, sha256 }) = in_list(m.url, list, m.listed_as.unwrap()) else {
+            panic!("not found")
+        };
+        let pool = "https://repository.spotify.com/pool/non-free/s/spotify-client/";
+        assert_eq!((url, sha256.as_str()), (format!("{pool}spotify-client_1.3.4.258_amd64.deb"), "aa"));
+        assert!(in_list(m.url, list, "spotify").is_err());
+        assert!(in_list("https://example.org/Packages", list, "spotify-client").is_err());
     }
 }

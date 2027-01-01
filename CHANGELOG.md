@@ -10,6 +10,10 @@
 - Homer says what went wrong in the language you asked in, not in the
   computer's. Ask him also which windows are open, to empty the Trash or to
   make the text bigger.
+- agora has Spotify. It comes from Spotify itself and updates by itself, like
+  Google Chrome.
+- agora's Services have Greek names on a Greek computer, and its list of
+  installed apps is easier to read.
 - Settings, Bluetooth says when the computer has no Bluetooth. Its button to
   turn it on did nothing there.
 - Homer clears your notifications, and answers "what is the date tomorrow".

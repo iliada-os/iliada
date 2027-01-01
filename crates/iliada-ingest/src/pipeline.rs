@@ -242,13 +242,18 @@ impl Ingestor {
         // An app from its maker that Iliada knows has its own settings.
         match source {
             Source::Url(url) if let Some(maker) = crate::maker::by_url(url) => {
-                self.ingest_as(source, &maker.settings(&self.cfg)).await
+                let cfg = maker.settings(&self.cfg);
+                let Some(name) = maker.listed_as else { return self.ingest_as(source, &cfg, None).await };
+                let list = self.fetcher.fetch(url).await?;
+                let newest = crate::maker::in_list(url, &String::from_utf8_lossy(&list.bytes), name)?;
+                // It stays known by the address that is followed.
+                self.ingest_as(&newest, &cfg, Some(url)).await
             }
-            _ => self.ingest_as(source, &self.cfg).await,
+            _ => self.ingest_as(source, &self.cfg, None).await,
         }
     }
 
-    async fn ingest_as(&self, source: &Source, cfg: &IngestConfig) -> Result<IngestReport> {
+    async fn ingest_as(&self, source: &Source, cfg: &IngestConfig, followed: Option<&str>) -> Result<IngestReport> {
         // 1. Fetch the primary package.
         let (url, expected_sha) = match source {
             Source::Url(u) => (u.clone(), None),
@@ -536,7 +541,11 @@ impl Ingestor {
         let provenance = Provenance {
             generator: concat!("iliada-ingest ", env!("CARGO_PKG_VERSION")).into(),
             created_at: SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs(),
-            source: SourceRecord { url, sha256: primary.sha256, format: "deb".into() },
+            source: SourceRecord {
+                url: followed.map_or(url, str::to_owned),
+                sha256: primary.sha256,
+                format: "deb".into(),
+            },
             packages: packages.clone(),
             libraries: closure.records.clone(),
         };

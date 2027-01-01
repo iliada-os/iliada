@@ -198,6 +198,7 @@ pub fn is_looked_for(app: &FromMaker, query: &str) -> bool {
     let kind: &[&str] = match app.kind {
         Kind::Browser => &["browser"],
         Kind::Developer => &["code", "coding", "programming", "developer", "ide", "editor"],
+        Kind::Music => &["music", "songs", "podcast", "podcasts", "μουσικη", "τραγουδια"],
     };
     !q.is_empty()
         && (app.name.to_lowercase().contains(q) || app.names.iter().any(|n| n.contains(q)) || kind.contains(&q))
@@ -431,6 +432,8 @@ mod tests {
         let found = |q: &str| FROM_MAKER.iter().filter(|m| is_looked_for(m, q)).count();
         assert_eq!(found("programming"), 3);
         assert_eq!(found("browser"), 1);
+        assert_eq!((found("music"), found("μουσικη")), (1, 1));
+        assert_eq!(from_maker("Spotify").map(|m| m.name), Some("Spotify"));
     }
 
     #[test]

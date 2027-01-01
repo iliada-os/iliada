@@ -418,6 +418,7 @@ impl App {
             None => widget::icon::from_name(m.icon).size(56).icon().into(),
         };
         let installed = installed.map(|i| i.id.clone());
+        let here = installed.is_some();
         let open_failed = installed.as_ref().and_then(|id| self.status.get(id));
         let working = match self.status.get(m.url) {
             Some(Status::Working(what)) => Some(what.clone()),
@@ -434,20 +435,25 @@ impl App {
             (_, Some(id)) => self.open_buttons(&id),
             _ => widget::button::suggested(fl!("get")).on_press(Message::FromMaker(m.url)).into(),
         };
-        let text = widget::column::with_capacity(3)
-            .push(widget::text::title4(m.name))
-            .push(widget::text::body(match m.kind {
+        let mut text = widget::column::with_capacity(4).push(widget::text::title4(m.name)).push(widget::text::body(
+            match m.kind {
                 translate::Kind::Browser => fl!("browse-the-web"),
                 translate::Kind::Developer => fl!("write-code"),
-            }))
-            .push(widget::text::caption(format!(
-                "{}  ·  {}",
-                fl!("maker-size", download = m.download, room = format!("{:.1}", f64::from(m.room) / 1000.0)),
-                fl!("uses-internet")
-            )))
-            .push(widget::text::caption(fl!("from-maker")))
-            .spacing(spacing.space_xxxs)
-            .width(Length::Fill);
+                translate::Kind::Music => fl!("play-music"),
+            },
+        ));
+        // What to know before getting it. Once it is here it only took room
+        // from its name, next to Move to Trash.
+        if !here {
+            text = text
+                .push(widget::text::caption(format!(
+                    "{}  ·  {}",
+                    fl!("maker-size", download = m.download, room = format!("{:.1}", f64::from(m.room) / 1000.0)),
+                    fl!("uses-internet")
+                )))
+                .push(widget::text::caption(fl!("from-maker")));
+        }
+        let text = text.spacing(spacing.space_xxxs).width(Length::Fill);
         let mut col = widget::column::with_capacity(2).push(
             widget::row::with_capacity(3)
                 .push(icon)
@@ -648,11 +654,12 @@ impl App {
         if !s.admin {
             list = list.push(widget::text::caption(fl!("admin-only")));
         }
-        for item in SOFTWARE
-            .iter()
-            .filter(|i| i.kind == kind)
-            .filter(|i| needle.is_empty() || plain(i.name).contains(&needle) || plain(i.summary).contains(&needle))
-        {
+        for item in SOFTWARE.iter().filter(|i| i.kind == kind).filter(|i| {
+            needle.is_empty()
+                || plain(i.name).contains(&needle)
+                || plain(&i18n::name(i)).contains(&needle)
+                || plain(i.summary).contains(&needle)
+        }) {
             list = list.push(self.system_row(item, s));
         }
         widget::scrollable(list.padding([0, SCROLLBAR_ROOM, 0, 0])).height(Length::Fill).into()
@@ -688,7 +695,7 @@ impl App {
             _ => widget::button::standard(label).on_press_maybe(msg).into(),
         };
         let text = widget::column::with_capacity(3)
-            .push(widget::text::title4(item.name))
+            .push(widget::text::title4(i18n::name(item)))
             .push(widget::text::body(i18n::summary(item)))
             .push(widget::text::caption(format!("{badge} · {}", i18n::category(item.category))))
             .spacing(spacing.space_xxxs)
@@ -1061,6 +1068,7 @@ impl cosmic::Application for App {
                             *c == match m.kind {
                                 translate::Kind::Browser => "Internet",
                                 translate::Kind::Developer => "Development",
+                                translate::Kind::Music => "Media",
                             }
                         }
                         Page::Installed => self.installed.values().any(|i| i.name == m.name),
