@@ -333,7 +333,3 @@ they belong; keep each one short enough to act on.
   is whole.
 - Opening a file shows nothing while its app starts. Let the app's icon hop
   in the dock, as when it is opened from there.
-
-- Printers on the network are not noticed while the printing service is
-  off, which it is at first: nothing tells the person to turn it on. Offer
-  it when a printer is found.

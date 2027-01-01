@@ -5,6 +5,9 @@
 - The sign-in screen shows up to 5 seconds sooner on a slow computer.
 - Closing an app right after it opened, such as Google Chrome at its terms, no
   longer says that it did not open properly.
+- Settings, Printers has a button that turns printing on when it is off, and then
+  looks for printers by itself. Computers installed with an older version can
+  still have it off.
 
 ## 0.2.24 (2027-01-01)
 

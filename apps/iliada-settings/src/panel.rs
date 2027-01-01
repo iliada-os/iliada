@@ -538,6 +538,16 @@ fn everyday(service: &ServiceInfo) -> bool {
     service.name == "printing"
 }
 
+/// Printing was turned off, here or by an Iliada that came with it off.
+fn printing_off(services: &[ServiceInfo]) -> bool {
+    services.iter().any(|s| everyday(s) && !s.on)
+}
+
+/// CUPS answers, and did not the last time.
+fn printing_is_back(before: Option<&Result<Vec<Printer>, String>>, now: &Result<Vec<Printer>, String>) -> bool {
+    matches!(before, Some(Err(_))) && now.is_ok()
+}
+
 fn developer_service_on(services: &[ServiceInfo]) -> bool {
     services.iter().any(|s| s.on && !everyday(s))
 }
@@ -1453,6 +1463,16 @@ impl Panel {
         let mut mine = settings::section().title(fl!("printers-mine"));
         let have: &[Printer] = match &self.printers {
             None => return widget::text::body(fl!("loading")).into(),
+            Some(Err(e)) if self.status().is_some_and(|s| printing_off(&s.services)) => {
+                let on = Request::SetService { name: "printing".to_owned(), on: true };
+                let off = settings::item::builder(fl!("printers-turned-off"))
+                    .description(if self.can_change() { fl!("printers-turned-off-desc") } else { e.clone() })
+                    .control(
+                        widget::button::suggested(fl!("printers-turn-on"))
+                            .on_press_maybe(self.can_change().then_some(Message::Run(on))),
+                    );
+                return settings::section().add(off).into();
+            }
             Some(Err(e)) => return settings::section().add(info(e.as_str(), None)).into(),
             Some(Ok(p)) => p,
         };
@@ -2273,7 +2293,8 @@ impl Panel {
         }
         self.printers_round += 1;
         if self.page() == Page::Printers {
-            return Task::batch([load_printers(self.printers_round), self.look_for_printers()]);
+            // The status says whether printing is turned off.
+            return Task::batch([load_status(), load_printers(self.printers_round), self.look_for_printers()]);
         }
         if self.page() == Page::Style {
             let root = looks::user_config_root();
@@ -2891,11 +2912,14 @@ impl Panel {
                 if round != self.printers_round {
                     return Task::none();
                 }
+                let back = printing_is_back(self.printers.as_ref(), &printers);
                 self.printers = Some(printers);
-                return cosmic::task::future(async move {
+                let again = cosmic::task::future(async move {
                     tokio::time::sleep(PHONE_REFRESH).await;
                     Message::PrintersPoll(round)
                 });
+                // The first search found nothing: there was no CUPS to ask.
+                return if back { Task::batch([again, self.look_for_printers()]) } else { again };
             }
             Message::PrintersPoll(round) => {
                 if round == self.printers_round {
@@ -3170,6 +3194,19 @@ mod tests {
         assert!(!box_keeps_the_wheel(""));
         assert!(!box_keeps_the_wheel("The sound stopped.\nIt came back after a restart."));
         assert!(box_keeps_the_wheel(&"one more row\n".repeat(40)), "a long text scrolls in its box");
+    }
+
+    #[test]
+    fn printing_can_be_turned_on_where_it_is_missed() {
+        let service = |name: &str, on| ServiceInfo { name: name.into(), description: String::new(), on, boot: on };
+        assert!(printing_off(&[service("docker", true), service("printing", false)]));
+        assert!(!printing_off(&[service("docker", false), service("printing", true)]));
+        // Turned on, the page looks for printers by itself, once.
+        let (off, on) = (Err("off".to_owned()), Ok(vec![]));
+        assert!(printing_is_back(Some(&off), &on));
+        assert!(
+            !printing_is_back(Some(&on), &on) && !printing_is_back(Some(&off), &off) && !printing_is_back(None, &on)
+        );
     }
 
     #[test]
