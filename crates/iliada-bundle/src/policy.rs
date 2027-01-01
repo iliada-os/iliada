@@ -2239,7 +2239,7 @@ mod tests {
             for tier in [IsolationTier::Namespace, IsolationTier::MicroVm] {
                 app.isolation = Some(tier);
                 let r = p.report(&app);
-                let scope = r.capabilities[&Key::Network].scope.as_deref();
+                let scope = r.capabilities["network"].scope.as_deref();
                 assert_eq!(english_in(scope.expect("where the app may connect")), [""; 0]);
                 said.push(r);
             }
