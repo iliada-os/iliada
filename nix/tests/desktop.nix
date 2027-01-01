@@ -298,31 +298,31 @@
 
     with subtest("icons in one colour, as chosen, and new ones when it changes"):
         files = lambda: session(f"cat ~/.local/share/icons/{icons().strip(chr(34))}/scalable/apps/com.system76.CosmicFiles.svg")
-        session("iliada do change_icons how=orange")
+        session("iliada do settings_change_icons how=orange")
         orange = icons()
         assert orange.startswith('"IliadaOne'), orange
         drawn = files()
         assert "url(#one)" in drawn
-        session("iliada do change_icons how=accent")
+        session("iliada do settings_change_icons how=accent")
         until(lambda: icons() != orange and files() != drawn, 30)
         # Open apps remember a picture by its file: orange is where it was.
-        session("iliada do change_icons how=green")
-        session("iliada do change_icons how=orange")
+        session("iliada do settings_change_icons how=green")
+        session("iliada do settings_change_icons how=orange")
         assert (icons(), files()) == (orange, drawn)
-        session("iliada do change_icons how=accent")
+        session("iliada do settings_change_icons how=accent")
         # Apps find a theme only if it was there when they started.
         made = session("cd ~/.local/share/icons; ls -d IliadaOne*").split()
         known = session("cd /run/current-system/sw/share/icons; ls -d IliadaOne*").split()
         assert made == known and len(made) == 16, made
         # The accent colour changes, and they follow.
         was = icons()
-        session("iliada do set_accent_colour colour=pink")
+        session("iliada do settings_set_accent_colour colour=pink")
         until(lambda: icons() != was, 30)
-        session("iliada do app_icon_colours how=keep app=Files")
+        session("iliada do settings_app_icon_colours how=keep app=Files")
         until(lambda: "url(#one)" not in files(), 30)
-        session("iliada do app_icon_colours how=change app=Files")
-        session("iliada do set_accent_colour colour=default")
-        session("iliada do change_icons how=colour")
+        session("iliada do settings_app_icon_colours how=change app=Files")
+        session("iliada do settings_set_accent_colour colour=default")
+        session("iliada do settings_change_icons how=colour")
         until(lambda: icons() == '"Cosmic"', 30)
 
     with subtest("chosen twice at once in Applications, an app opens once"):

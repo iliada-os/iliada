@@ -259,6 +259,8 @@ fn pictures(folder: &Path) -> BTreeMap<String, String> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct App {
     pub name: String,
+    /// Its names in English and in Greek: both are understood.
+    names: [String; 2],
     pub icon: String,
 }
 
@@ -267,7 +269,11 @@ pub fn apps() -> Vec<App> {
     let known = Places::of_this_person().names();
     let found = iliada_search::apps::load(&iliada_search::apps::entry_dirs(), &[]).into_iter().filter_map(|a| {
         let Some(iliada_search::Icon::Name(icon)) = &a.icon else { return None };
-        known.contains(icon).then(|| App { name: a.shown_name().to_owned(), icon: icon.clone() })
+        known.contains(icon).then(|| App {
+            name: a.shown_name().to_owned(),
+            names: [a.name.clone(), a.name_el.clone()],
+            icon: icon.clone(),
+        })
     });
     listed(found.collect())
 }
@@ -286,9 +292,10 @@ pub fn named<'a>(apps: &'a [App], said: &str) -> Option<&'a App> {
     if said.is_empty() {
         return None;
     }
-    let same = apps.iter().find(|a| crate::plain(&a.name) == said);
+    let called = |a: &App, fits: &dyn Fn(&str) -> bool| a.names.iter().any(|n| fits(&crate::plain(n)));
+    let same = apps.iter().find(|a| called(a, &|n| n == said));
     same.or_else(|| {
-        let mut with = apps.iter().filter(|a| crate::plain(&a.name).contains(&said));
+        let mut with = apps.iter().filter(|a| called(a, &|n| n.contains(&said)));
         with.next().filter(|_| with.next().is_none())
     })
 }
@@ -434,9 +441,10 @@ mod tests {
 
     #[test]
     fn an_app_is_found_by_name() {
-        let app = |name: &str, icon: &str| App { name: name.into(), icon: icon.into() };
+        let app =
+            |name: &str, icon: &str| App { name: name.into(), names: [name.into(), String::new()], icon: icon.into() };
         let apps = listed(vec![
-            app("Αρχεία", "files"),
+            App { names: ["Files".into(), "Αρχεία".into()], ..app("Αρχεία", "files") },
             app("Google Chrome", "iliada-com.google.Chrome"),
             app("Chromium", "iliada-org.chromium"),
             app("Google Chrome again", "iliada-com.google.Chrome"),
@@ -444,6 +452,7 @@ mod tests {
         assert_eq!(apps.len(), 3, "each icon once");
         assert_eq!(named(&apps, "chrome").unwrap().name, "Google Chrome");
         assert_eq!(named(&apps, "αρχεια").unwrap().icon, "files");
+        assert_eq!(named(&apps, "Files").unwrap().icon, "files", "in English on a Greek computer");
         assert_eq!(named(&apps, "chrom"), None, "two have it");
         assert_eq!(named(&apps, " "), None);
     }
