@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The wheel moves the page in Settings, About also while the pointer is on the
+  feedback box, which now grows with the text.
+- On the sign-in and lock screens, Esc or a click elsewhere closes an open menu.
 - On a Greek computer, agora and Search say in Greek what each app is for, and
   apps such as Calculator, Chess and Clocks have the same Greek names there as
   in Applications. "File Roller" is now "Συμπιεσμένα αρχεία".

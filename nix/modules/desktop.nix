@@ -648,6 +648,8 @@ in
             ../patches/cosmic-greeter-try-again.patch
             # "Password" in the box in the person's language.
             ../patches/cosmic-greeter-password-word.patch
+            # Esc or a click elsewhere closes a menu.
+            ../patches/cosmic-greeter-menus.patch
           ];
           postPatch = (old.postPatch or "") + ''
             # res/background.jpg in 1.11, .png upstream; the image is read by

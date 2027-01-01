@@ -1834,17 +1834,7 @@ impl Panel {
                 .into();
         }
         let spacing = cosmic::theme::spacing();
-        let mut write = widget::TextEditor::new(&f.text)
-            .placeholder(fl!("feedback-placeholder"))
-            .padding(spacing.space_xs)
-            .height(Length::Fixed(120.0))
-            .style(|theme, status| {
-                use widget::text_editor::{Catalog, Status};
-                let own = theme.style(&<cosmic::Theme as Catalog>::default(), status);
-                let width = if matches!(status, Status::Focused { .. }) { 2.0 } else { 1.0 };
-                let radius = theme.cosmic().corner_radii.radius_s.into();
-                widget::text_editor::Style { border: Border { radius, width, ..own.border }, ..own }
-            });
+        let mut write = feedback_box(&f.text);
         if !f.sending {
             write = write.on_action(Message::FeedbackWrite);
         }
@@ -1885,6 +1875,29 @@ impl Panel {
             .on_press_maybe(ready.then_some(Message::FeedbackSend));
         section.add(settings::item(f.failed.clone().unwrap_or_default(), send)).into()
     }
+}
+
+/// The most rows the feedback's box grows to before it scrolls by itself.
+const FEEDBACK_ROWS: usize = 12;
+
+/// The box to write feedback in. It grows with the text: a box of a fixed
+/// height keeps the wheel for itself, so the page stood still while the
+/// pointer was on it. A long text scrolls in the box, where the cursor stays
+/// in sight.
+fn feedback_box(text: &widget::text_editor::Content<cosmic::Renderer>) -> widget::TextEditor<'_, Message> {
+    let rows: usize = text.text().lines().map(|line| 1 + line.chars().count() / 70).sum();
+    widget::TextEditor::new(text)
+        .placeholder(fl!("feedback-placeholder"))
+        .padding(cosmic::theme::spacing().space_xs)
+        .min_height(96.0)
+        .height(if rows > FEEDBACK_ROWS { Length::Fixed(276.0) } else { Length::Shrink })
+        .style(|theme, status| {
+            use widget::text_editor::{Catalog, Status};
+            let own = theme.style(&<cosmic::Theme as Catalog>::default(), status);
+            let width = if matches!(status, Status::Focused { .. }) { 2.0 } else { 1.0 };
+            let radius = theme.cosmic().corner_radii.radius_s.into();
+            widget::text_editor::Style { border: Border { radius, width, ..own.border }, ..own }
+        })
 }
 
 /// What someone writes in Settings → About, Feedback.
@@ -3126,6 +3139,38 @@ fn clear_clipboard_history() -> anyhow::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Turns the wheel over the feedback's box on a long page, and says
+    /// whether the box kept it for its own text.
+    fn box_keeps_the_wheel(text: &str) -> bool {
+        use cosmic::iced::core::{Font, Pixels, Size, clipboard, renderer::Headless};
+        use cosmic::iced::runtime::user_interface::{Cache, UserInterface};
+        use cosmic::iced::{Event, Point, mouse};
+        let content = widget::text_editor::Content::with_text(text);
+        let page = widget::column::with_capacity(2)
+            .push(
+                settings::section()
+                    .add(settings::item_row(vec![feedback_box(&content).on_action(Message::FeedbackWrite).into()])),
+            )
+            .push(widget::space::vertical().height(Length::Fixed(2000.0)));
+        let page: Element<'_, Message> = widget::scrollable(page).into();
+        let renderer = <cosmic::Renderer as Headless>::new(Font::default(), Pixels(14.0), Some("tiny-skia"));
+        let mut renderer = futures_util::FutureExt::now_or_never(renderer).flatten().expect("draws without a screen");
+        let mut window = UserInterface::build(page, Size::new(700.0, 400.0), Cache::new(), &mut renderer);
+        let wheel = Event::Mouse(mouse::Event::WheelScrolled { delta: mouse::ScrollDelta::Lines { x: 0.0, y: -1.0 } });
+        let mut messages = Vec::new();
+        let pointer = mouse::Cursor::Available(Point::new(300.0, 60.0));
+        let (_, used) = window.update(&[wheel], pointer, &mut renderer, &mut clipboard::Null, &mut messages);
+        assert_eq!(used, [cosmic::iced::event::Status::Captured], "neither the page nor the box moved");
+        messages.iter().any(|m| matches!(m, Message::FeedbackWrite(widget::text_editor::Action::Scroll { .. })))
+    }
+
+    #[test]
+    fn the_wheel_moves_the_page_from_the_feedback_box_too() {
+        assert!(!box_keeps_the_wheel(""));
+        assert!(!box_keeps_the_wheel("The sound stopped.\nIt came back after a restart."));
+        assert!(box_keeps_the_wheel(&"one more row\n".repeat(40)), "a long text scrolls in its box");
+    }
 
     #[test]
     fn notes_read_as_sentences() {
