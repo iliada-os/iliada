@@ -24,6 +24,7 @@ pub mod host;
 pub mod links;
 pub mod look;
 pub mod namespace;
+pub mod shown;
 pub mod together;
 pub mod tools;
 pub mod wayland;

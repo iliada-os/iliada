@@ -337,7 +337,3 @@ they belong; keep each one short enough to act on.
 - Printers on the network are not noticed while the printing service is
   off, which it is at first: nothing tells the person to turn it on. Offer
   it when a printer is found.
-
-- Closing Google Chrome within 10 seconds of opening it, at its terms, says
-  that it "closed right after it was opened" and to get it again. Say so only
-  when no window of the app was ever on the screen.

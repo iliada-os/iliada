@@ -182,10 +182,13 @@ fn tier_for(bundle: &Bundle, host: &HostIsolationConfig) -> IsolationTier {
     }
 }
 
+/// An app that fails sooner than this, without a window, never opened.
+const AT_ONCE: std::time::Duration = std::time::Duration::from_secs(10);
+
 /// Whether an app that ended never really opened. Not if it was told to end
 /// (128 and the signal).
 fn failed_at_once(code: Option<i32>, after: std::time::Duration) -> bool {
-    after < std::time::Duration::from_secs(10) && code.is_some_and(|c| ![0, 128 + 2, 128 + 9, 128 + 15].contains(&c))
+    after < AT_ONCE && code.is_some_and(|c| ![0, 128 + 2, 128 + 9, 128 + 15].contains(&c))
 }
 
 /// From the dock or agora there is no terminal: without a window, a click
@@ -548,6 +551,9 @@ async fn main() -> Result<()> {
     }
 
     let backend = backend_for(tier, &host);
+    let shown = wayland_socket()
+        .filter(|_| bundle.has_windows())
+        .map(|display| iliada_sandbox::shown::watch(&display, bundle.window_names(), AT_ONCE));
     let started = std::time::Instant::now();
     let mut handle = match backend.launch(&spec).await {
         Ok(h) => h,
@@ -557,7 +563,7 @@ async fn main() -> Result<()> {
         }
     };
     let code = handle.wait().await?;
-    if failed_at_once(code, started.elapsed()) {
+    if failed_at_once(code, started.elapsed()) && !shown.is_some_and(|s| s.any()) {
         say_it_closed(&bundle);
     }
     let code = code.unwrap_or(1);
