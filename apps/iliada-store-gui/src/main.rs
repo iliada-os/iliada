@@ -409,6 +409,14 @@ fn picture<'a>(installed: Option<&Installed>, name: &'static str) -> Element<'a,
     }
 }
 
+/// A version as its maker writes it, without Debian's "1:" in front.
+fn plain_version(version: &str) -> &str {
+    match version.split_once(':') {
+        Some((epoch, rest)) if epoch.bytes().all(|b| b.is_ascii_digit()) => rest,
+        _ => version,
+    }
+}
+
 fn bundle_icon(path: &Path) -> Option<PathBuf> {
     let bundle = iliada_bundle::Bundle::open(path).ok()?;
     let icon = bundle.layout.contents().join(bundle.info.icon.as_ref()?);
@@ -511,13 +519,10 @@ impl App {
     /// dragged in): on the Installed page, so it can be opened or removed.
     fn installed_row<'a>(&'a self, app: &'a Installed) -> Element<'a, Message> {
         let spacing = cosmic::theme::spacing();
-        let icon: Element<_> = match bundle_icon(&app.path) {
-            Some(path) => widget::icon::icon(widget::icon::from_path(path)).size(56).into(),
-            None => icon_placeholder(),
-        };
+        let icon = picture(Some(app), "application-x-executable");
         let text = widget::column::with_capacity(2)
             .push(widget::text::title4(app_name(&app.name)))
-            .push(widget::text::caption(fl!("version", version = app.version.as_str())))
+            .push(widget::text::caption(fl!("version", version = plain_version(&app.version))))
             .spacing(spacing.space_xxxs)
             .width(Length::Fill);
         let mut col = widget::column::with_capacity(2).push(
@@ -1141,6 +1146,13 @@ impl cosmic::Application for App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn versions_are_shown_as_their_makers_write_them() {
+        assert_eq!(plain_version("1:1.3.4.258"), "1.3.4.258");
+        assert_eq!(plain_version("8.39.3"), "8.39.3");
+        assert_eq!(plain_version("v:2"), "v:2");
+    }
 
     #[test]
     fn opening_ends_with_a_window_or_a_reason() {

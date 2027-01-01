@@ -111,6 +111,21 @@ pub fn find_icon(root: &Path, icon: &str) -> Option<PathBuf> {
         .map(|ext| root.join(format!("usr/share/pixmaps/{icon}.{ext}")))
         .find(|p| p.is_file())
         .or_else(|| opt_icon(root, icon))
+        .or_else(|| own_folder_icon(root, icon))
+}
+
+/// Spotify keeps its icons in a folder of its own, under names of their own:
+/// `usr/share/spotify/icons/spotify-linux-512.png` for "spotify-client".
+fn own_folder_icon(root: &Path, icon: &str) -> Option<PathBuf> {
+    let app = icon.split('-').next().filter(|a| !a.is_empty())?;
+    let mut found = Vec::new();
+    collect_files(&root.join("usr/share").join(app).join("icons"), 2, &mut found);
+    ["512.png", "256.png", "128.png"].iter().find_map(|size| {
+        let is_it = |p: &&PathBuf| {
+            p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with(app) && n.ends_with(size))
+        };
+        found.iter().find(is_it).cloned()
+    })
 }
 
 /// Vendor packages (Google Chrome, Brave, Edge…) keep their icon under /opt
@@ -210,5 +225,13 @@ mod tests {
         assert_eq!(find_icon(root.path(), "google-chrome"), Some(chrome.join("product_logo_256.png")));
         let empty = tempfile::tempdir().unwrap();
         assert_eq!(find_icon(empty.path(), "google-chrome"), None);
+        // Spotify's.
+        let own = empty.path().join("usr/share/spotify/icons");
+        fs::create_dir_all(&own).unwrap();
+        for file in ["spotify-linux-16.png", "spotify-linux-256.png", "spotify-linux-512.png", "spotify_icon.ico"] {
+            fs::write(own.join(file), "x").unwrap();
+        }
+        assert_eq!(find_icon(empty.path(), "spotify-client"), Some(own.join("spotify-linux-512.png")));
+        assert_eq!(find_icon(empty.path(), "other"), None);
     }
 }
