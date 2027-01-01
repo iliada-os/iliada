@@ -119,6 +119,19 @@ pub const FROM_MAKER: &[FromMaker] = &[
         room: 510,
         vscode: false,
     },
+    FromMaker {
+        name: "Discord",
+        names: &["discord"],
+        url: "https://discord.com/api/download?platform=linux&format=deb",
+        listed_as: None,
+        vendor: "com.discord",
+        kind: Kind::Chat,
+        icon: "discord",
+        // The app itself, which it fetches when it first opens, is most of it.
+        download: 150,
+        room: 500,
+        vscode: false,
+    },
 ];
 
 pub fn by_url(url: &str) -> Option<&'static FromMaker> {
@@ -141,6 +154,7 @@ impl FromMaker {
             vendor_prefix: self.vendor.into(),
             display_name: Some(self.name.into()),
             network: true,
+            fetches_itself: self.icon == "discord",
             ..usual.clone()
         };
         if self.kind != Kind::Browser {

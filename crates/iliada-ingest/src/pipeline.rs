@@ -92,6 +92,10 @@ pub struct IngestConfig {
     /// The start of file types and links the app says it opens but should not
     /// be offered for (ChatGPT would be one of the web browsers).
     pub not_offered_for: Vec<String>,
+    /// The package only fetches the app itself when it first runs (Discord):
+    /// nothing in it tells which libraries that one needs, so all the ones
+    /// the package names come along.
+    pub fetches_itself: bool,
     /// Iliada's build number for this package version (0: the first build).
     pub build: u32,
     pub max_download_bytes: u64,
@@ -129,6 +133,7 @@ impl Default for IngestConfig {
             permissions: vec![],
             not_needed: vec![],
             not_offered_for: vec![],
+            fetches_itself: false,
             build: 0,
             max_download_bytes: 1 << 30,
             max_unpacked_bytes: 4 << 30,
@@ -361,7 +366,8 @@ impl Ingestor {
 
         // 4. Resolve dependencies through the package index, then resolvers.
         let mut index = None;
-        let needs_more = roots.iter().any(|s| !provided.contains(s) && !self.runtime.provides_soname(s));
+        let needs_more =
+            cfg.fetches_itself || roots.iter().any(|s| !provided.contains(s) && !self.runtime.provides_soname(s));
         if needs_more && cfg.use_index {
             let idx = self.index(&arch).await?;
             self.walk_dependencies(&idx, dep_roots, None, false, staging.path(), &mut deps).await?;
@@ -369,6 +375,9 @@ impl Ingestor {
         }
         let mut roots = roots;
         roots.extend(loaded_while_running(&control.depends(), &deps.available));
+        if cfg.fetches_itself {
+            roots.extend(named_libraries(&control.depends(), &deps.available));
+        }
         let mut closure = compute_closure(&roots, &provided, &provided_needed, &self.runtime, &deps.available);
         if let Some(idx) = &index {
             // Second chance: some library packages are not named lib* (zlib1g).
@@ -1274,9 +1283,38 @@ fn loaded_while_running(depends: &[Vec<String>], available: &BTreeMap<String, Li
         .collect()
 }
 
+/// The libraries of every package in `depends`. Debian renamed many when time
+/// became 64 bits wide: "libgtk-3-0" is found as "libgtk-3-0t64".
+fn named_libraries(depends: &[Vec<String>], available: &BTreeMap<String, LibCandidate>) -> BTreeSet<String> {
+    let named = |package: &str| {
+        let plain = package.strip_suffix("t64").unwrap_or(package);
+        depends.iter().flatten().any(|d| d == package || d == plain)
+    };
+    available.iter().filter(|(_, lib)| named(&lib.package)).map(|(name, _)| name.clone()).collect()
+}
+
 #[cfg(test)]
 mod toolkit_tests {
     use super::*;
+
+    #[test]
+    fn an_app_that_fetches_itself_brings_all_its_package_names() {
+        let lib = |package: &str| LibCandidate {
+            package: package.into(),
+            path: PathBuf::from("/x"),
+            needed: vec![],
+            suggested_by: None,
+        };
+        let available = BTreeMap::from([
+            ("libnspr4.so".to_owned(), lib("libnspr4")),
+            ("libgtk-3.so.0".to_owned(), lib("libgtk-3-0t64")),
+            ("libepoxy.so.0".to_owned(), lib("libepoxy0")),
+        ]);
+        // Discord's.
+        let depends: Vec<Vec<String>> = ["libc6", "libgtk-3-0", "libnspr4"].map(|d| vec![d.to_owned()]).into();
+        let all = named_libraries(&depends, &available);
+        assert_eq!(all, ["libgtk-3.so.0".to_owned(), "libnspr4.so".to_owned()].into());
+    }
 
     #[test]
     fn chrome_brings_the_toolkit_its_package_names() {
