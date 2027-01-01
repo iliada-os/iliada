@@ -1761,7 +1761,7 @@ mod tests {
             "what is the number of the bus to town",
             "what is the number?",
             "what is the plural of phone",
-            "what time is it in Tokyo?",
+            "what time is it in the meeting room?",
             "what is the meaning of the number",
             "what's today's number",
             "email",

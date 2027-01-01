@@ -146,6 +146,12 @@ they belong; keep each one short enough to act on.
   a picture with it yet (needs a computer with a camera). OBS Studio
   opens, but it would need the desktop portal to record the screen, and its
   launcher doesn't say it uses the internet, so it gets none and can't stream.
+- Before the next release: open Discord from agora in a test computer. It is
+  in the list of apps from their makers, but nobody has seen it open there.
+- More of the apps people use most, from their makers: Brave, Microsoft Edge,
+  Vivaldi, Opera, ONLYOFFICE, Viber, Element, 1Password, Proton Mail. All have
+  an address or a list that can be followed for updates; each needs a try in
+  its sandbox. Telegram comes as a `.tar.xz`, which iliada-ingest cannot read.
 - Slack from its maker: it builds, but never shows a window in its sandbox
   (with and without the graphics card; it stops after "Starting Sentry").
 - Discord and Zoom from their makers, as agora offers Google Chrome. Both
