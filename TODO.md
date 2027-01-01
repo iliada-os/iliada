@@ -145,6 +145,8 @@ they belong; keep each one short enough to act on.
 - A camera app for agora: Cheese opens in the sandbox, but nobody has taken
   a picture with it yet (needs a computer with a camera). OBS Studio would
   need the desktop portal to record the screen.
+- Slack from its maker: it builds, but never shows a window in its sandbox
+  (with and without the graphics card; it stops after "Starting Sentry").
 - Discord and Zoom from their makers, as agora offers Google Chrome. Both
   can be packaged, but neither opens: Discord downloads its real app on the
   first start, and that one misses libraries (`libnspr4.so`); Zoom quits

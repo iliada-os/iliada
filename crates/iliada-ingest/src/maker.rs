@@ -3,8 +3,8 @@
 //! Their licences don't let agora hand out copies, so each computer
 //! downloads the maker's own package and makes the `.app` itself. The address
 //! always leads to the newest version: the app list looks there every few
-//! hours, and builds the app again when what is there has changed. Spotify has
-//! no such address: what is followed is its list of packages, which names the
+//! hours, and builds the app again when what is there has changed. Some makers
+//! have no such address: what is followed is their list of packages, which names the
 //! newest one and its checksum.
 
 use anyhow::{Context, Result};
@@ -22,6 +22,7 @@ pub enum Kind {
     /// this computer (`Capability::Developer`).
     Developer,
     Music,
+    Chat,
 }
 
 #[derive(Debug)]
@@ -106,18 +107,30 @@ pub const FROM_MAKER: &[FromMaker] = &[
         room: 540,
         vscode: false,
     },
+    FromMaker {
+        name: "Signal",
+        names: &["signal", "signal-desktop"],
+        url: "https://updates.signal.org/desktop/apt/dists/xenial/main/binary-amd64/Packages",
+        listed_as: Some("signal-desktop"),
+        vendor: "org.signal",
+        kind: Kind::Chat,
+        icon: "signal-desktop",
+        download: 135,
+        room: 510,
+        vscode: false,
+    },
 ];
 
 pub fn by_url(url: &str) -> Option<&'static FromMaker> {
     FROM_MAKER.iter().find(|m| m.url == url)
 }
 
-/// The package called `name` in a maker's list at `url`: its address and
+/// The newest package called `name` in a maker's list at `url`: its address and
 /// checksum.
 pub(crate) fn in_list(url: &str, list: &str, name: &str) -> Result<Source> {
     let (base, _) = url.split_once("/dists/").context("not the address of a list of packages")?;
     let list = PackageIndex::parse(list, base);
-    let e = list.get(name).with_context(|| format!("{name} is not in the list at {url}"))?;
+    let e = list.newest(name).with_context(|| format!("{name} is not in the list at {url}"))?;
     Ok(Source::Pinned { url: list.url_for(&e), sha256: e.sha256 })
 }
 
@@ -134,9 +147,11 @@ impl FromMaker {
             cfg.args.push("--ozone-platform=wayland".into());
             // There is no keyring in a sandbox; the app's folder is its own.
             cfg.args.push("--password-store=basic".into());
-            // It plays, or it writes code: nobody speaks to it. (Sound brings
+            // Nobody speaks to an editor or a music player. (Sound brings
             // the microphone with it for now, and Settings says so.)
-            cfg.not_needed.push(Capability::Microphone);
+            if self.kind != Kind::Chat {
+                cfg.not_needed.push(Capability::Microphone);
+            }
         }
         if self.kind == Kind::Developer {
             cfg.permissions.push(PermissionRequest {
@@ -183,11 +198,11 @@ mod tests {
             assert_eq!(cfg.display_name.as_deref(), Some(m.name));
             let asks = cfg.permissions.iter().any(|p| p.capability == Capability::Developer);
             assert_eq!(asks, m.kind == Kind::Developer, "{}", m.name);
-            let quiet = m.kind != Kind::Browser;
+            let quiet = !matches!(m.kind, Kind::Browser | Kind::Chat);
             assert_eq!(cfg.not_needed.contains(&Capability::Microphone), quiet, "asks one thing: {}", m.name);
             assert_eq!(
                 cfg.args.iter().any(|a| a == "--ozone-platform=wayland"),
-                quiet,
+                m.kind != Kind::Browser,
                 "it would not open: {}",
                 m.name
             );
@@ -206,9 +221,10 @@ mod tests {
 
     #[test]
     fn the_newest_package_is_taken_from_the_makers_list() {
-        // As Spotify writes it, with an old one of a similar name.
+        // As the makers write it: older versions too, in no order.
         let list = "Package: spotify-client\nVersion: 1:1.3.4.258\nDepends: libc6 (>= 2.39)\n\
             Filename: pool/non-free/s/spotify-client/spotify-client_1.3.4.258_amd64.deb\nSize: 179241028\nSHA256: aa\n\n\
+            Package: spotify-client\nVersion: 1:1.3.4.90\nFilename: pool/last.deb\nSHA256: cc\n\n\
             Package: spotify-client-0.9.17\nVersion: 0.9.17.8\nFilename: pool/old.deb\nSHA256: bb\n";
         let m = FROM_MAKER.iter().find(|m| m.name == "Spotify").unwrap();
         let Ok(Source::Pinned { url, sha256 }) = in_list(m.url, list, m.listed_as.unwrap()) else {

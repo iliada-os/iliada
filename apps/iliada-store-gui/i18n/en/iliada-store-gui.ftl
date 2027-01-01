@@ -81,6 +81,7 @@ change-failed = Could not change it: { $error }
 browse-the-web = Browse the web
 write-code = Write code, with help from AI
 play-music = Listen to music and podcasts
+send-messages = Private messages and calls, together with your phone
 from-maker = Downloaded from its maker and set up on this computer
 maker-size = About { $download } MB to download, { $room } GB on disk
 from-debian = From Debian · built on this computer · package { $package }
