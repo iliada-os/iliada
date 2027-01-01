@@ -5,6 +5,8 @@
 - The wheel moves the page in Settings, About also while the pointer is on the
   feedback box, which now grows with the text.
 - On the sign-in and lock screens, Esc or a click elsewhere closes an open menu.
+- An open Files window shows apps in the new colour as soon as it is chosen in
+  Settings, Style. It kept the old one until the folder was opened again.
 - On a Greek computer, agora and Search say in Greek what each app is for, and
   apps such as Calculator, Chess and Clocks have the same Greek names there as
   in Applications. "File Roller" is now "Συμπιεσμένα αρχεία".

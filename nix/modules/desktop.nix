@@ -235,6 +235,8 @@ in
             ../patches/cosmic-files-empty-trash.patch
             # "3 items" and Applications in Greek too.
             ../patches/cosmic-files-greek.patch
+            # An open window follows the colour of the icons.
+            ../patches/cosmic-files-icon-colours.patch
           ];
           # The heading over the dates touched the next one.
           postPatch = (old.postPatch or "") + ''
