@@ -914,22 +914,29 @@ fn empties_trash(text: &str) -> bool {
     what.is_some_and(|w| is(first(w, &["the", "my", "τα", "τον"]).unwrap_or(w), &trash))
 }
 
-fn everything_bigger(text: &str) -> bool {
-    const SAID: [&str; 12] = [
-        "make the text bigger",
-        "make text bigger",
-        "make the letters bigger",
-        "make everything bigger",
-        "bigger text",
+/// "Make the text bigger": Displays has the size of everything.
+fn size_of_everything(text: &str) -> bool {
+    const SAID: [&str; 11] = [
         "increase the text size",
-        "the text is too small",
-        "everything is too small",
+        "decrease the text size",
+        "reset the text size",
         "μεγάλωσε τα γράμματα",
+        "μίκρυνε τα γράμματα",
         "κάνε τα γράμματα μεγαλύτερα",
+        "κάνε τα γράμματα μικρότερα",
+        "κάνε τα γράμματα κανονικά",
         "κάνε πιο μεγάλα τα γράμματα",
+        "κάνε πιο μικρά τα γράμματα",
         "τα γράμματα είναι μικρά",
     ];
-    is(without_politeness(text).trim_end_matches(ENDS), &SAID)
+    const WHAT: [&str; 6] = ["the text", "text", "the letters", "everything", "the text size", "the font"];
+    const SIZES: [&str; 6] = ["bigger", "larger", "smaller", "normal", "normal again", "normal size"];
+    let text = without_politeness(text).trim_end_matches(ENDS);
+    let made = WHAT.iter().any(|what| {
+        SIZES.iter().any(|size| is(text, &[&format!("make {what} {size}"), &format!("{size} {what}")]))
+            || ["big", "small"].iter().any(|size| is(text, &[&format!("{what} is too {size}")]))
+    });
+    made || is(text, &SAID)
 }
 
 fn screenshot(text: &str) -> Option<Quick> {
@@ -1050,7 +1057,7 @@ pub fn parse(text: &str) -> Option<Quick> {
     if empties_trash(t) {
         return quick("open", json!({ "what": "Trash" }));
     }
-    if everything_bigger(t) {
+    if size_of_everything(t) {
         return quick("open", json!({ "what": "Displays" }));
     }
     volume(t)
@@ -1109,7 +1116,7 @@ pub fn answer(asked: &str, q: &Quick, result: &Value) -> String {
             "Here is the Trash. Empty it with the button at the top: that cannot be undone.".into(),
             "Ορίστε τα Απορρίμματα. Αδειάστε τα με το κουμπί επάνω: αυτό δεν αναιρείται.".into(),
         ),
-        "open" if everything_bigger(asked) => say(
+        "open" if size_of_everything(asked) => say(
             "Choose a larger scale here, and everything on the screen gets bigger.".into(),
             "Επιλέξτε εδώ μεγαλύτερη κλίμακα και όλα στην οθόνη μεγαλώνουν.".into(),
         ),
@@ -1433,6 +1440,10 @@ mod tests {
         assert!(parse("empty the dishwasher").is_none());
         assert_eq!(does("make the text bigger"), Some(("open", json!({ "what": "Displays" }))));
         assert_eq!(does("τα γράμματα είναι μικρά"), Some(("open", json!({ "what": "Displays" }))));
+        for said in ["make the text normal", "Make everything smaller.", "the text is too big", "μίκρυνε τα γράμματα"]
+        {
+            assert_eq!(does(said), Some(("open", json!({ "what": "Displays" }))), "{said}");
+        }
     }
 
     #[test]
