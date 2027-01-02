@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.25 (2027-01-02)
+
 - The sign-in screen shows up to 5 seconds sooner on a slow computer.
 - Closing an app right after it opened, such as Google Chrome at its terms, no
   longer says that it did not open properly.
