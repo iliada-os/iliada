@@ -213,7 +213,7 @@ fn export_icon(
     [light, dark, files, files_dark]: &[PathBuf; 4],
     keep: &mut BTreeSet<PathBuf>,
 ) -> Result<Option<String>> {
-    let src = b.info.icon.as_ref().map(|i| b.layout.contents().join(i)).filter(|p| p.is_file());
+    let src = iliada_bundle::own_picture(b);
     let tiles = match &src {
         // One that is on a tile, or that we cannot read, is used as it is.
         Some(src) => match icon::tiles(src) {

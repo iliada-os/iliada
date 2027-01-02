@@ -2,6 +2,53 @@
 
 ## Unreleased
 
+- The sign-in screen shows up to 5 seconds sooner on a slow computer.
+- Closing an app right after it opened, such as Google Chrome at its terms, no
+  longer says that it did not open properly.
+- On a computer in Greek, apps save downloads in Λήψεις. They went to a second
+  folder called Downloads; what is in it stays there.
+- Homer says what went wrong in the language you asked in, not in the
+  computer's. Ask him also which windows are open, to empty the Trash or to
+  make the text bigger or smaller.
+- A timer that rang for ten minutes with nobody there leaves an ordinary notice,
+  not one that still says "Click to stop".
+- VLC, OBS Studio and other Qt apps have the same window buttons as the rest, on
+  the side your style has them.
+- OBS Studio made from Debian opens, as do other apps with Python inside. agora
+  shows an app's own icon once it is made.
+- agora's "is in the Trash" stays in sight, however far down the app was.
+- Homer says what time it is elsewhere ("what time is it in Tokyo?").
+- Homer answers at once when a browser first has to ask for a permission.
+- Homer knows an open app by part of its name ("close obs").
+- agora has Spotify, Discord, Telegram, Viber, Signal, Brave, Microsoft
+  Edge, Opera, Vivaldi, Proton Mail and 1Password. They come from
+  their makers and update by themselves, like Google Chrome.
+- An app whose icon is not the kind of picture its name says (Proton Mail's)
+  has its icon in the dock.
+- Every app's icon is on the same tile in agora, Search, the welcome window and
+  questions like "may Discord use your camera", as in the dock. Apps from the
+  catalog, and any app once it was installed, had a bare one there.
+- VLC has its own icon in the dock, Applications and agora, not a plain window or
+  an empty space.
+- agora's Services have Greek names on a Greek computer, and its list of
+  installed apps is easier to read.
+- Settings, Bluetooth says when the computer has no Bluetooth. Its button to
+  turn it on did nothing there.
+- Homer clears your notifications, and answers "what is the date tomorrow".
+- Settings, Privacy describes the internet permission in Greek too.
+- In the Mac-like style, the window buttons of apps like Calculator turn grey
+  when another window is in front. They disappeared.
+- System Monitor calls programs by their own names ("cosmic-comp", not
+  ".cosmic-comp-wrapped").
+- The Terminal opens without an English greeting.
+- The windows of Photos, Media Player and Document Reader have a name in lists
+  of open windows: the file that is open, or else the app's.
+- On a computer in Greek, screenshots go in Εικόνες, Στιγμιότυπα. A screenshot
+  that is cancelled leaves no empty folder behind.
+- Settings, Printers has a button that turns printing on when it is off, and then
+  looks for printers by itself. Computers installed with an older version can
+  still have it off.
+
 ## 0.2.24 (2027-01-01)
 
 - Homer answers questions himself, and looks up what he is not sure of, such as

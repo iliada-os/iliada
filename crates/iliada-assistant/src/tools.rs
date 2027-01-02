@@ -716,7 +716,7 @@ fn find_installed(app: &str) -> Result<iliada_bundle::Bundle> {
     installed_bundles()
         .into_iter()
         .find(|b| is_named(b.info.id.as_str(), &b.info.name, app))
-        .with_context(|| format!("{app:?} is not installed"))
+        .with_context(|| say!("{app} is not installed", "δεν είναι εγκατεστημένη η εφαρμογή {app}"))
 }
 
 pub(crate) fn has_app(said: &str) -> bool {
@@ -761,7 +761,7 @@ fn find_browser(name: &str) -> Result<iliada_bundle::Bundle> {
                     || title.contains(&needle)
                     || needle.contains("chrome") && id.contains("chrome"))
         })
-        .with_context(|| format!("{name:?} is not installed"))
+        .with_context(|| say!("{name} is not installed", "δεν είναι εγκατεστημένη η εφαρμογή {name}"))
 }
 
 fn is_browser_window(app_id: &str, wanted: &str) -> bool {
@@ -857,6 +857,27 @@ pub(crate) fn start(argv: &[String]) -> Result<()> {
         .with_context(|| format!("starting {program}"))?;
     tokio::spawn(async move { child.wait().await });
     Ok(())
+}
+
+/// Gives `link` to `program`. True: it took it. False: after `patience` it is
+/// still at it (a browser that runs, or first asks for a permission), and
+/// nobody waits for that.
+async fn hand_over(program: &[String], link: &str, patience: std::time::Duration) -> Result<bool> {
+    let (name, args) = program.split_first().context("nothing to start")?;
+    let mut child = tokio::process::Command::new(name)
+        .args(args)
+        .arg(link)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .with_context(|| format!("starting {name}"))?;
+    if let Ok(ended) = tokio::time::timeout(patience, child.wait()).await {
+        anyhow::ensure!(ended?.success(), either("no app opened the link", "καμία εφαρμογή δεν άνοιξε τον σύνδεσμο"));
+        return Ok(true);
+    }
+    tokio::spawn(async move { child.wait().await });
+    Ok(false)
 }
 
 /// The page in "bluetooth settings", "settings for the sound" and
@@ -1143,10 +1164,33 @@ fn window_ids(name: &str, key: &str) -> Vec<String> {
     ids
 }
 
+/// The one open app that part of a name fits: "obs" is OBS Studio. With two
+/// of them open ("libreoffice") it is not known which, so none.
+fn open_and_partly_called<'a>(hits: &'a Value, name: &str, open: &[String]) -> Option<&'a Value> {
+    let (name, hits) = (plain(name), hits.as_array()?);
+    let words: Vec<&str> = name.split_whitespace().collect();
+    let fits = |h: &&Value| {
+        let title = plain(s(h, "title"));
+        let has = |w: &&str| title.split_whitespace().any(|t| t == *w);
+        s(h, "kind") == "App" && !words.is_empty() && words.iter().all(has)
+    };
+    let is_open = |h: &&Value| {
+        let ids = window_ids(s(h, "title"), s(h, "key"));
+        ids.iter().any(|i| open.iter().any(|o| o.eq_ignore_ascii_case(i)))
+    };
+    let mut found = hits.iter().filter(fits).filter(is_open);
+    found.next().filter(|_| found.next().is_none())
+}
+
 /// The app people call `name`: its title, and the ids of its windows.
 pub(crate) async fn names_of(name: &str) -> (String, Vec<String>) {
     let hits = search_hits(name).await.unwrap_or_default();
-    let (title, key) = match called(&hits, name, &["App"]) {
+    let mut hit = called(&hits, name, &["App"]);
+    if hit.is_none() {
+        let open: Vec<String> = list_windows().await.into_iter().map(|t| t.app_id).collect();
+        hit = open_and_partly_called(&hits, name, &open);
+    }
+    let (title, key) = match hit {
         Some(h) => (s(h, "title").to_owned(), s(h, "key").to_owned()),
         None => (name.to_owned(), String::new()),
     };
@@ -1296,19 +1340,28 @@ pub async fn run_in(store: &Store, name: &str, input: &Value, cwd: Option<&std::
                 let limit = std::time::Duration::from_secs(30 * 60);
                 iliada_store::translate::install(store.apps_dir(), &list, from, limit, &|_| {})
                     .await
-                    .with_context(|| format!("{} could not be installed", m.name))?;
+                    .with_context(|| say!("{} could not be installed", "δεν έγινε η εγκατάσταση: {}", m.name))?;
                 return Ok(json!({ "installed": m.name, "from": "its maker's download" }).to_string());
             }
             // Not in agora: Debian's package, built on this computer.
             let debian = iliada_store::translate::debian_apps();
             let d = iliada_store::translate::find(&debian, app)
-                .with_context(|| format!("there is no app called {app:?} in agora or in Debian"))?
+                .with_context(|| {
+                    say!(
+                        "there is no app called {app} in agora or in Debian",
+                        "δεν υπάρχει εφαρμογή με το όνομα {app} στην Αγορά ή στο Debian"
+                    )
+                })?
                 .clone();
             let from = iliada_store::translate::BuiltFrom::Debian(&d.package);
             let limit = std::time::Duration::from_secs(10 * 60);
             match iliada_store::translate::install(store.apps_dir(), &list, from, limit, &|_| {}).await {
                 Ok(()) => json!({ "installed": d.name, "built_from_debian": d.package }),
-                Err(e) => anyhow::bail!("{} could not be built from Debian's package: {e:#}", d.name),
+                Err(e) => anyhow::bail!(say!(
+                    "{} could not be built from Debian's package: {e:#}",
+                    "η εφαρμογή {} δεν μπόρεσε να ετοιμαστεί από το πακέτο του Debian: {e:#}",
+                    d.name
+                )),
             }
         }
         "remove_app" => {
@@ -1481,62 +1534,31 @@ pub async fn run_in(store: &Store, name: &str, input: &Value, cwd: Option<&std::
                 "only http, https and mailto links can be opened"
             );
             let browser = s(input, "browser").trim();
+            let program = match browser {
+                "" => vec!["xdg-open".to_owned()],
+                b => vec!["iliada-run".into(), find_browser(b)?.layout.root().display().to_string(), "--".into()],
+            };
+            let done = hand_over(&program, url, std::time::Duration::from_secs(2)).await?;
             if url.starts_with("mailto:") {
-                let st = tokio::process::Command::new("xdg-open")
-                    .arg(url)
-                    .stdin(std::process::Stdio::null())
-                    .stdout(std::process::Stdio::null())
-                    .stderr(std::process::Stdio::null())
-                    .status()
-                    .await
-                    .context("opening the mail link")?;
-                anyhow::ensure!(
-                    st.success(),
-                    either("the mail app did not open the link", "η εφαρμογή email δεν άνοιξε τον σύνδεσμο")
-                );
                 json!({ "opened": url })
+            } else if browser.is_empty() && !has_browser() {
+                json!({ "no_browser": NO_BROWSER })
             } else {
-                if !browser.is_empty() {
-                    let b = find_browser(browser)?;
-                    tokio::process::Command::new("iliada-run")
-                        .arg(b.layout.root())
-                        .arg("--")
-                        .arg(url)
-                        .stdin(std::process::Stdio::null())
-                        .stdout(std::process::Stdio::null())
-                        .stderr(std::process::Stdio::null())
-                        .spawn()
-                        .context("starting the browser")?;
-                } else {
-                    let st = tokio::process::Command::new("xdg-open")
-                        .arg(url)
-                        .stdin(std::process::Stdio::null())
-                        .stdout(std::process::Stdio::null())
-                        .stderr(std::process::Stdio::null())
-                        .status()
-                        .await
-                        .context("opening the link")?;
-                    anyhow::ensure!(
-                        st.success(),
-                        either(
-                            "the default browser did not open the link",
-                            "το πρόγραμμα περιήγησης δεν άνοιξε τον σύνδεσμο"
-                        )
-                    );
-                    if !has_browser() {
-                        return Ok(json!({ "no_browser": NO_BROWSER }).to_string());
-                    }
-                }
-                let window = wait_for_browser(browser).await;
-                anyhow::ensure!(
-                    window.is_some(),
-                    either(
+                let now = list_windows().await.into_iter().find(|t| is_browser_window(&t.app_id, browser));
+                let window = match now {
+                    None if done => wait_for_browser(browser).await,
+                    now => now,
+                };
+                match window {
+                    Some(w) => json!({ "opened": url, "browser": w.app_id, "window": w.title }),
+                    None if done => bail!(either(
                         "the link was handed over, but no browser window appeared",
                         "ο σύνδεσμος στάλθηκε, αλλά δεν εμφανίστηκε παράθυρο του προγράμματος περιήγησης"
-                    )
-                );
-                let w = window.unwrap();
-                json!({ "opened": url, "browser": w.app_id, "window": w.title })
+                    )),
+                    None => {
+                        json!({ "opened": url, "note": "the browser is still starting, or asks the person something first" })
+                    }
+                }
             }
         }
         "send_email" => {
@@ -1724,6 +1746,39 @@ pub async fn run_command_in(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn a_browser_that_asks_something_first_keeps_nobody_waiting() {
+        let patience = std::time::Duration::from_millis(300);
+        let sh = |script: &str| ["sh", "-c", script].map(str::to_owned);
+        let began = std::time::Instant::now();
+        assert!(!hand_over(&sh("exec sleep 20"), "https://example.org", patience).await.unwrap());
+        assert!(began.elapsed().as_secs() < 5, "it waited");
+        let long = std::time::Duration::from_secs(20);
+        assert!(hand_over(&sh("true"), "https://example.org", long).await.unwrap());
+        assert!(hand_over(&sh("exit 3"), "https://example.org", long).await.is_err());
+    }
+
+    #[test]
+    fn part_of_a_name_is_enough_for_the_one_app_that_is_open() {
+        let app = |title: &str, id: &str| json!({ "kind": "App", "title": title, "key": format!("app:{id}") });
+        let hits = json!([
+            app("OBS Studio", "obs"),
+            app("LibreOffice Writer", "writer"),
+            app("LibreOffice Calc", "calc"),
+            { "kind": "Setting", "title": "Obs", "key": "settings:x" },
+        ]);
+        let found = |name: &str, open: &[&str]| {
+            let open: Vec<String> = open.iter().map(|o| o.to_string()).collect();
+            open_and_partly_called(&hits, name, &open).map(|h| s(h, "title").to_owned())
+        };
+        assert_eq!(found("obs", &["obs", "writer"]).as_deref(), Some("OBS Studio"));
+        assert_eq!(found("libreoffice", &["writer"]).as_deref(), Some("LibreOffice Writer"));
+        assert_eq!(found("libreoffice", &["writer", "calc"]), None, "which of them?");
+        assert_eq!(found("obs", &["writer"]), None, "it is not open");
+        assert_eq!(found("ob", &["obs"]), None, "not a word of its name");
+        assert_eq!(found("", &["obs"]), None);
+    }
 
     #[test]
     fn steps_are_told_in_greek_on_a_greek_computer() {

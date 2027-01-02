@@ -266,6 +266,10 @@ mod tests {
         go(&mac);
         for gtk in ["gtk-3.0", "gtk-4.0"] {
             assert!(css(gtk).is_some_and(|c| c.starts_with(OURS) && c.contains("#ff5f57")), "{gtk}");
+            // Their own color is none, so that the signs in them show only
+            // under the pointer: grey made of it was no button at all when
+            // the window was not in front.
+            assert!(!css(gtk).unwrap().contains("currentColor"), "{gtk}");
         }
         go(&other);
         assert_eq!((css("gtk-3.0"), css("gtk-4.0")), (None, None));

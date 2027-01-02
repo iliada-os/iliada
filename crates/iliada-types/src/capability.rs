@@ -60,7 +60,19 @@ impl KnownDir {
     pub const ALL: [KnownDir; 5] =
         [KnownDir::Documents, KnownDir::Downloads, KnownDir::Music, KnownDir::Pictures, KnownDir::Videos];
 
-    /// The folder's name in a home directory (and in the XDG user-dirs key).
+    /// Its line in `user-dirs.dirs`, which says where the folder really is:
+    /// `DOWNLOAD`, not as the folder is called.
+    pub fn xdg_key(self) -> &'static str {
+        match self {
+            KnownDir::Documents => "XDG_DOCUMENTS_DIR",
+            KnownDir::Downloads => "XDG_DOWNLOAD_DIR",
+            KnownDir::Music => "XDG_MUSIC_DIR",
+            KnownDir::Pictures => "XDG_PICTURES_DIR",
+            KnownDir::Videos => "XDG_VIDEOS_DIR",
+        }
+    }
+
+    /// The folder's name in a home directory.
     pub fn name(self) -> &'static str {
         match self {
             KnownDir::Documents => "Documents",

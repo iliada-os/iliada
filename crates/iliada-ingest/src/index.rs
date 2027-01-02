@@ -5,6 +5,7 @@
 //! `InRelease` chain (and the `Packages.xz` hash it lists) is a Phase 2 item;
 //! until then the trust root is the TLS connection to the mirror.
 
+use std::cmp::Ordering;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
@@ -157,6 +158,13 @@ impl PackageIndex {
         Some(self.entry(p))
     }
 
+    /// The newest of a package that is listed in many versions, as a maker's
+    /// own list does.
+    pub fn newest(&self, name: &str) -> Option<IndexEntry> {
+        let all = self.entries.iter().filter(|p| self.str(p.name) == name);
+        all.max_by(|a, b| compare_versions(self.str(a.version), self.str(b.version))).map(|p| self.entry(p))
+    }
+
     pub fn url_for(&self, e: &IndexEntry) -> String {
         format!("{}/{}", self.mirror, e.filename)
     }
@@ -196,6 +204,44 @@ impl PackageIndex {
     }
 }
 
+/// Debian's order of versions: the epoch, then text and numbers in turn, with
+/// numbers by value and `~` before anything, even the end.
+pub fn compare_versions(a: &str, b: &str) -> Ordering {
+    fn epoch(v: &str) -> (u64, &str) {
+        v.split_once(':').and_then(|(e, rest)| Some((e.parse().ok()?, rest))).unwrap_or((0, v))
+    }
+    fn weight(c: Option<char>) -> i32 {
+        match c {
+            Some('~') => -1,
+            None | Some('0'..='9') => 0,
+            Some(c) if c.is_ascii_alphabetic() => c as i32,
+            Some(c) => c as i32 + 256,
+        }
+    }
+    fn number(s: &str) -> (&str, &str) {
+        let end = s.find(|c: char| !c.is_ascii_digit()).unwrap_or(s.len());
+        (s[..end].trim_start_matches('0'), &s[end..])
+    }
+    let ((ea, mut a), (eb, mut b)) = (epoch(a), epoch(b));
+    let mut order = ea.cmp(&eb);
+    while order == Ordering::Equal && !(a.is_empty() && b.is_empty()) {
+        let digit = |s: &str| s.chars().next().is_none_or(|c| c.is_ascii_digit());
+        if digit(a) && digit(b) {
+            let ((x, rest_a), (y, rest_b)) = (number(a), number(b));
+            order = x.len().cmp(&y.len()).then_with(|| x.cmp(y));
+            (a, b) = (rest_a, rest_b);
+        } else {
+            let (x, y) = (a.chars().next(), b.chars().next());
+            order = weight(x).cmp(&weight(y));
+            // The same weight here is the same sign.
+            if order == Ordering::Equal {
+                (a, b) = (&a[x.map_or(0, char::len_utf8)..], &b[y.map_or(0, char::len_utf8)..]);
+            }
+        }
+    }
+    order
+}
+
 async fn fresh(path: &Path, max_age: Duration) -> Option<Vec<u8>> {
     let meta = tokio::fs::metadata(path).await.ok()?;
     let age = SystemTime::now().duration_since(meta.modified().ok()?).ok()?;
@@ -210,6 +256,26 @@ mod tests {
     use super::*;
 
     const SAMPLE: &str = "Package: jq\nVersion: 1.7.1-6\nDepends: libjq1 (= 1.7.1-6), libc6 (>= 2.34)\nFilename: pool/main/j/jq/jq_1.7.1-6_arm64.deb\nSHA256: aa\nDescription: x\n more\n\nPackage: libonig5\nVersion: 6.9.9-1\nProvides: libonig\nFilename: pool/main/libo/libonig/libonig5_6.9.9-1_arm64.deb\nSHA256: bb\n";
+
+    #[test]
+    fn versions_are_ordered_as_debian_orders_them() {
+        for (older, newer) in [
+            ("8.9.0", "8.39.3"),
+            ("8.39.2", "8.39.3"),
+            ("5.11.0~beta.3", "5.11.0"),
+            ("5.11.0", "5.11.0-1"),
+            ("1.0", "1.0a"),
+            ("1.0a", "1.0+b1"),
+            ("9.0", "1:1.0"),
+            ("1.9", "1.10"),
+        ] {
+            assert_eq!(compare_versions(older, newer), Ordering::Less, "{older} < {newer}");
+            assert_eq!(compare_versions(newer, older), Ordering::Greater, "{newer} > {older}");
+        }
+        for (a, b) in [("1.0", "1.0"), ("0:1.0", "1.0"), ("1.01", "1.1"), ("", "")] {
+            assert_eq!(compare_versions(a, b), Ordering::Equal, "{a} = {b}");
+        }
+    }
 
     #[test]
     fn parses_and_resolves_virtuals() {

@@ -610,7 +610,10 @@ impl App {
     fn row<'a>(&self, i: usize, hit: &'a Hit) -> Element<'a, Message> {
         let spacing = cosmic::theme::spacing();
         let icon: Element<_> = match &hit.icon {
-            Some(Icon::Path(p)) => widget::icon(widget::icon::from_path(p.clone())).size(32).into(),
+            Some(Icon::Path(p)) => {
+                let p = iliada_search::agora::for_theme(p, &cosmic::icon_theme::default());
+                widget::icon(widget::icon::from_path(p)).size(32).into()
+            }
             Some(Icon::Name(n)) => widget::icon::from_name(n.as_str()).size(32).icon().into(),
             None => widget::icon::from_name("system-search-symbolic").size(32).icon().into(),
         };

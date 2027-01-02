@@ -43,12 +43,16 @@ const WHOLE: Shape = Shape { left: 0.0, top: 0.0, right: 1.0, bottom: 1.0, is_ti
 /// `src` on a tile, or `None` when it is on one already, is missing or too
 /// large, or is not a picture we can read.
 pub fn tiles(src: &Path) -> Option<Tiles> {
-    let bytes = std::fs::read(src).ok()?;
-    if bytes.is_empty() || bytes.len() > MAX_BYTES || looks_tiled(&bytes) {
+    tiles_of(src, &std::fs::read(src).ok()?)
+}
+
+/// The same for a picture that was read already; `name` says its kind.
+pub fn tiles_of(name: &Path, bytes: &[u8]) -> Option<Tiles> {
+    if bytes.is_empty() || bytes.len() > MAX_BYTES || looks_tiled(bytes) {
         return None;
     }
-    let mime = mime_of(src, &bytes)?;
-    Some(wrap_bytes(&bytes, mime, shape_of(&bytes, mime)))
+    let mime = mime_of(name, bytes)?;
+    Some(wrap_bytes(bytes, mime, shape_of(bytes, mime)))
 }
 
 fn shape_of(bytes: &[u8], mime: &str) -> Shape {

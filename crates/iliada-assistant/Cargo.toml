@@ -9,6 +9,9 @@ rust-version.workspace = true
 
 [dependencies]
 url = "2"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+# "What time is it in Tokyo?"
+chrono-tz = "0.10"
 iliada-system.workspace = true
 iliada-account.workspace = true
 iliada-store.workspace = true

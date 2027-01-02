@@ -42,6 +42,12 @@ pub fn summary(item: &iliada_system::software::Item) -> String {
     lookup_or(&format!("sw-{}", item.id), item.summary)
 }
 
+/// What people call it: a product keeps its name ("nginx"), and the rest are
+/// words of the person's language ("Printing").
+pub fn name(item: &iliada_system::software::Item) -> String {
+    lookup_or(&format!("name-{}", item.id), item.name)
+}
+
 #[cfg(test)]
 mod tests {
     use iliada_system::software::CATALOG;
@@ -57,6 +63,12 @@ mod tests {
             // In English, the catalog's own words.
             let line = format!("sw-{} = {}", i.id, i.summary);
             assert!(english.lines().any(|l| l == line), "{line:?} is not in the English messages");
+        }
+        let greek = include_str!("../i18n/el/iliada-store-gui.ftl");
+        for id in ["ssh", "printing"] {
+            let item = CATALOG.iter().find(|i| i.id == id).unwrap();
+            assert!(english.lines().any(|l| l == format!("name-{id} = {}", item.name)), "{id}");
+            assert!(greek.lines().any(|l| l.starts_with(&format!("name-{id} = "))), "{id} has a Greek name");
         }
     }
 }

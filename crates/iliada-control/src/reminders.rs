@@ -171,9 +171,9 @@ pub fn run(calendar: Calendar, note: &std::path::Path) {
             // The next one may come while this one rings.
             std::thread::spawn(move || {
                 match ring::ring(&title, &text, hours.el, &path) {
-                    Ok(Ended::Closed | Ended::Stopped | Ended::TooLong) => {}
-                    // It is in the Notification Center at least.
-                    Ok(Ended::NotShown) | Err(_) => show(&title, &text),
+                    Ok(Ended::Closed | Ended::Stopped) => {}
+                    // Nobody came, or it is in the Notification Center at least.
+                    Ok(Ended::TooLong | Ended::NotShown) | Err(_) => show(&title, &text),
                 }
                 let _ = std::fs::remove_file(&path);
             });

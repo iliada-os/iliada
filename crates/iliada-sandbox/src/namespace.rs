@@ -195,6 +195,7 @@ fn bwrap_prefix(spec: &SandboxSpec, host: &HostIsolationConfig, desktop: &HostDe
     let id = identity_dir(&shown);
     push(&["--ro-bind-try", &p(&id.join("passwd")), "/etc/passwd"]);
     push(&["--ro-bind-try", &p(&id.join("group")), "/etc/group"]);
+    push(&["--ro-bind-try", &p(&id.join("machine-id")), "/etc/machine-id"]);
     if desktop.look.is_some() && spec.display.is_some() {
         let look = Look::dir(&shown);
         push(&["--ro-bind-try", &p(&look.join("config")), look::GUEST_CONFIG]);
@@ -390,6 +391,9 @@ pub fn write_identity(base: &Path) -> Result<()> {
     let dir = Folder::make(base, ".cache/iliada")?;
     dir.write("passwd", format!("app:x:{}:{}:App:/home/app:/bin/sh\n", m.uid(), m.gid()).as_bytes())?;
     dir.write("group", format!("app:x:{}:\n", m.gid()).as_bytes())?;
+    // D-Bus ends a program where there is none (Viber). It is the same on
+    // every computer with Iliada, so nobody is known by it.
+    dir.write("machine-id", b"11ada11ada11ada11ada11ada11ada11\n")?;
     Ok(())
 }
 
@@ -784,8 +788,11 @@ mod tests {
         let passwd = std::fs::read_to_string(t.path().join(".cache/iliada/passwd")).unwrap();
         assert!(passwd.starts_with("app:x:") && passwd.contains(":/home/app:"), "{passwd}");
         assert_eq!(passwd.lines().count(), 1);
+        let id = std::fs::read_to_string(t.path().join(".cache/iliada/machine-id")).unwrap();
+        assert!(id.trim().len() == 32 && id.trim().bytes().all(|b| b.is_ascii_hexdigit()), "{id}");
         let (_d, spec) = fixture(NetworkPolicy::None, false);
         let a = bwrap_args(&spec, &HostIsolationConfig::example(), &HostDesktop::default());
+        assert!(a.iter().any(|x| x == "/etc/machine-id"), "D-Bus ends a program without it");
         assert!(
             a.windows(3)
                 .any(|w| w[0] == "--ro-bind-try" && w[1].ends_with(".cache/iliada/passwd") && w[2] == "/etc/passwd")

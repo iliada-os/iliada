@@ -49,6 +49,13 @@ pub fn with<T>(greek: bool, f: impl FnOnce() -> T) -> T {
     f()
 }
 
+/// The same for something that takes a while. Every time it goes on, it does
+/// so in this language, whichever thread it is on.
+pub async fn within<F: Future>(greek: bool, f: F) -> F::Output {
+    let mut f = std::pin::pin!(f);
+    std::future::poll_fn(|cx| with(greek, || f.as_mut().poll(cx))).await
+}
+
 /// The words in the session's language.
 pub fn either<T>(en: T, el: T) -> T {
     if in_greek() { el } else { en }
@@ -102,6 +109,8 @@ pub fn greek_name(name: &str) -> Option<&'static str> {
 
 #[cfg(test)]
 mod tests {
+    use std::task::{Context, Poll};
+
     use super::*;
 
     #[test]
@@ -124,6 +133,26 @@ mod tests {
         assert_eq!(with(false, || app_name("Calendar")), "Calendar");
         // Inside another choice, and back again.
         assert!(with(true, || !with(false, in_greek) && in_greek()));
+    }
+
+    #[test]
+    fn the_language_stays_while_it_waits() {
+        let mut waited = false;
+        let f = within(true, async {
+            let before = in_greek();
+            std::future::poll_fn(
+                |_| if std::mem::replace(&mut waited, true) { Poll::Ready(()) } else { Poll::Pending },
+            )
+            .await;
+            before && in_greek()
+        });
+        let mut f = std::pin::pin!(f);
+        let mut cx = Context::from_waker(std::task::Waker::noop());
+        with(false, || {
+            assert!(f.as_mut().poll(&mut cx).is_pending());
+            assert!(!in_greek(), "others go on in their own language");
+            assert_eq!(f.as_mut().poll(&mut cx), Poll::Ready(true));
+        });
     }
 
     /// Every Rust file under `dir`.

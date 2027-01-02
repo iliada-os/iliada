@@ -13,7 +13,7 @@
 //! dialog), not a window: it stays above every app, so it can't end up hidden
 //! behind another window, and no app can cover it.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use cosmic::app::{Settings, Task};
@@ -33,7 +33,8 @@ struct Ask {
     app: String,
     wants: String,
     purpose: String,
-    icon: Option<PathBuf>,
+    /// A name in the icon theme (the app's tile), or a picture's path.
+    icon: Option<String>,
     /// A message instead of a question.
     notice: String,
 }
@@ -57,7 +58,7 @@ fn parse() -> Option<Ask> {
             "--app" => a.app = clean(&v, 60),
             "--wants" => a.wants = clean(&v, 120),
             "--purpose" => a.purpose = clean(&v, 300),
-            "--icon" => a.icon = Some(PathBuf::from(v)),
+            "--icon" => a.icon = Some(v),
             "--notice" => a.notice = clean(&v, 400),
             _ => return None,
         }
@@ -166,7 +167,7 @@ fn wait_while(mut there: impl FnMut() -> bool, look_every: Duration) {
 
 fn main() {
     let Some(mut ask) = parse() else {
-        eprintln!("usage: iliada-prompt --app NAME (--wants TEXT [--purpose TEXT] | --notice TEXT) [--icon PATH]");
+        eprintln!("usage: iliada-prompt --app NAME (--wants TEXT [--purpose TEXT] | --notice TEXT) [--icon NAME|PATH]");
         std::process::exit(2);
     };
     ask = shown(ask);
@@ -270,7 +271,10 @@ impl App {
     fn prompt(&self) -> Element<'_, Message> {
         let spacing = cosmic::theme::spacing();
         let icon: Element<_> = match &self.ask.icon {
-            Some(p) if p.is_file() => widget::icon::icon(widget::icon::from_path(p.clone())).size(64).into(),
+            Some(p) if Path::new(p).is_file() => {
+                widget::icon::icon(widget::icon::from_path(PathBuf::from(p))).size(64).into()
+            }
+            Some(name) if !name.contains('/') => widget::icon::from_name(name.as_str()).size(64).icon().into(),
             _ => widget::icon::from_name("dialog-question").size(64).icon().into(),
         };
         if !self.ask.notice.is_empty() {

@@ -980,7 +980,7 @@ impl AppReport {
 /// `~/<Name>`). A folder outside the home (or the home itself) is never
 /// handed out.
 pub fn user_dir(home: &Path, config_home: &Path, d: KnownDir) -> Option<PathBuf> {
-    let key = format!("XDG_{}_DIR=", d.name().to_uppercase());
+    let key = format!("{}=", d.xdg_key());
     let configured = std::fs::read_to_string(config_home.join("user-dirs.dirs"))
         .ok()
         .and_then(|t| t.lines().find_map(|l| l.trim().strip_prefix(&key).map(|v| v.trim_matches('"').to_owned())));
@@ -1605,12 +1605,16 @@ fn adjust_for_how_sandboxes_work(caps: &mut BTreeMap<&'static str, Entry>, tier:
     }
     if get(caps, Key::Network).value == Value::Allow {
         get(caps, Key::Network).scope = Some(match tier {
-            IsolationTier::Namespace => {
-                "any address: the internet, your local network, and programs listening on this computer".into()
-            }
-            IsolationTier::MicroVm => {
-                "any address on the internet and your local network (not this computer's own services)".into()
-            }
+            IsolationTier::Namespace => either(
+                "any address: the internet, your local network, and programs listening on this computer",
+                "κάθε διεύθυνση: το διαδίκτυο, το τοπικό σας δίκτυο και προγράμματα που ακούν σε αυτόν τον υπολογιστή",
+            )
+            .into(),
+            IsolationTier::MicroVm => either(
+                "any address on the internet and your local network (not this computer's own services)",
+                "κάθε διεύθυνση στο διαδίκτυο και στο τοπικό σας δίκτυο (όχι οι υπηρεσίες αυτού του υπολογιστή)",
+            )
+            .into(),
         });
         if tier == IsolationTier::Namespace {
             let e = get(caps, Key::OtherApps);
@@ -2184,6 +2188,24 @@ mod tests {
         Policy::load_from(Some(u), s, None, Some(dir.join("home")), Some(dir.join("home/.config")))
     }
 
+    /// On a Greek computer Chrome saved to a second folder, "Downloads", and
+    /// Λήψεις stayed empty.
+    #[test]
+    fn a_folder_is_where_this_computers_language_has_it() {
+        let t = tempfile::tempdir().unwrap();
+        let (home, config) = (t.path().join("home"), t.path().join("config"));
+        std::fs::create_dir_all(&config).unwrap();
+        // As xdg-user-dirs writes it.
+        let dirs = "# made by xdg-user-dirs\nXDG_DESKTOP_DIR=\"$HOME/Επιφάνεια εργασίας\"\nXDG_DOWNLOAD_DIR=\"$HOME/Λήψεις\"\nXDG_MUSIC_DIR=\"$HOME/Μουσική\"\nXDG_DOCUMENTS_DIR=\"$HOME/Έγγραφα\"\nXDG_PICTURES_DIR=\"$HOME/Εικόνες\"\nXDG_VIDEOS_DIR=\"$HOME/Βίντεο\"\n";
+        std::fs::write(config.join("user-dirs.dirs"), dirs).unwrap();
+        let greek = ["Έγγραφα", "Λήψεις", "Μουσική", "Εικόνες", "Βίντεο"];
+        for (d, name) in KnownDir::ALL.into_iter().zip(greek) {
+            assert_eq!(user_dir(&home, &config, d), Some(home.join(name)), "{}", d.name());
+        }
+        std::fs::remove_file(config.join("user-dirs.dirs")).unwrap();
+        assert_eq!(user_dir(&home, &config, KnownDir::Downloads), Some(home.join("Downloads")));
+    }
+
     /// Runs of Latin letters in Greek text, but for names that stay as they are.
     fn english_in(text: &str) -> Vec<String> {
         let kept = ["Projects", "Bluetooth", "USB", "D-Bus", "micro-VM", "git"];
@@ -2210,6 +2232,17 @@ mod tests {
             said.push(Policy::preview(&app));
             app.declared = all;
             said.push(Policy::preview(&app));
+            // With everything allowed, by both ways an app is kept apart.
+            let t = tempfile::tempdir().unwrap();
+            let allowed = "[apps.x]\nnetwork = \"allow\"\nmicrophone = \"allow\"\nsound = \"allow\"\n";
+            let p = policy(t.path(), Some(allowed), None);
+            for tier in [IsolationTier::Namespace, IsolationTier::MicroVm] {
+                app.isolation = Some(tier);
+                let r = p.report(&app);
+                let scope = r.capabilities["network"].scope.as_deref();
+                assert_eq!(english_in(scope.expect("where the app may connect")), [""; 0]);
+                said.push(r);
+            }
             for r in said {
                 for line in r.summary.iter().chain(&r.risk).chain([&r.worst_case]) {
                     assert_eq!(english_in(line), [""; 0], "{line}");

@@ -43,7 +43,23 @@ pub const COLOURS: [&str; 10] =
     ["accent", "blue", "indigo", "purple", "pink", "red", "orange", "yellow", "green", "graphite"];
 /// Other makers' logos that come with Iliada, shown before their apps are
 /// installed (nix/branding/maker-icons).
-const MAKERS: [&str; 4] = ["chatgpt", "cursor-editor", "google-chrome", "vscode"];
+const MAKERS: [&str; 15] = [
+    "1password",
+    "brave-browser",
+    "chatgpt",
+    "cursor-editor",
+    "discord",
+    "google-chrome",
+    "microsoft-edge",
+    "opera",
+    "proton-mail",
+    "signal-desktop",
+    "spotify",
+    "telegram",
+    "viber",
+    "vivaldi",
+    "vscode",
+];
 /// From agora, but on every new computer (templates/default/apps.toml): to them
 /// it is as much Iliada's as Files.
 const COMES_WITH: [&str; 1] = ["iliada-org.debian.gnome-calculator"];

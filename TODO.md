@@ -31,6 +31,13 @@ they belong; keep each one short enough to act on.
    Settings taking several seconds to appear, the first sign-in, and a
    4 GB computer with a spinning disk (issue #33: the login screen's
    start, two people logged in at once).
+   Measured on such a computer with 0.2.23, other apps open: Settings and
+   Files each took more than 8 seconds to show a window the first time,
+   then about 1 second; the other apps 0.5 to 1.7 seconds. The sign-in
+   screen's service started 45 seconds after the start: it waits for
+   NetworkManager (9.6 seconds), which it does not need, and for
+   `cosmic-greeter-daemon` (11.9 seconds, next to everything else that
+   starts then).
 
 5. **Blurry icons, and a screen stuck at 1024x768.** Issue #31: icons
    look blurry on a 1080p screen. Search and Applications in the dock
@@ -136,12 +143,20 @@ they belong; keep each one short enough to act on.
   start from the script's interpreter and bring the libraries its typelibs
   name.
 - A camera app for agora: Cheese opens in the sandbox, but nobody has taken
-  a picture with it yet (needs a computer with a camera). OBS Studio would
-  need the desktop portal to record the screen.
-- Discord and Zoom from their makers, as agora offers Google Chrome. Both
-  can be packaged, but neither opens: Discord downloads its real app on the
-  first start, and that one misses libraries (`libnspr4.so`); Zoom quits
-  with no message. They work in the browser meanwhile.
+  a picture with it yet (needs a computer with a camera). OBS Studio
+  opens, but it would need the desktop portal to record the screen, and its
+  launcher doesn't say it uses the internet, so it gets none and can't stream.
+- ONLYOFFICE from its maker: it can be packaged, but only knows the older kind
+  of screen (X11), which apps in their sandbox do not get.
+- Window buttons in the Mac style: Telegram, VS Code, Cursor and ChatGPT draw
+  their own, grey and on the right. They would follow the desktop if they
+  could ask it (the desktop portal's settings, as for LibreOffice's dark mode).
+- Element from its maker: it needs `--storage-mode=allow-plaintext`, then runs
+  and says "Opening main window", but never shows one in its sandbox.
+- Slack from its maker: it builds, but never shows a window in its sandbox
+  (with and without the graphics card; it stops after "Starting Sentry").
+- Zoom from its maker, as agora offers Google Chrome. It can be packaged, but
+  quits with no message. It works in the browser meanwhile.
 
 - LibreOffice stays light in dark mode: it picks its dark icons only when
   the desktop portal says it is dark, and apps cannot reach the portal. A
@@ -231,8 +246,7 @@ they belong; keep each one short enough to act on.
   media) built its Qt window without Wayland, so in the sandbox, which
   gives apps no X11, it falls back to its text mode and exits. The catalog
   keeps 3.0.23 until VLC can open again: that also holds back build 2
-  (its icon and name in Applications and the dock; the apps repo's recipe
-  already says build 2). Ways out: give one app X11 through its own
+  (its launcher; the apps repo's recipe already says build 2). Ways out: give one app X11 through its own
   Xwayland inside the sandbox, or a player that speaks Wayland. Welcome
   no longer offers VLC. Put a player back in Welcome's picks once one
   works. A Celluloid recipe (mpv, Wayland) is on the apps repo's
@@ -305,8 +319,9 @@ they belong; keep each one short enough to act on.
 - Renaming the computer: COSMIC's own field did nothing on Iliada and is
   gone. Add one to Settings, About that changes Iliada's configuration.
 
-- In the Mac-like style, VS Code, Cursor and other apps made with Electron draw
-  their own window buttons, on the right and grey.
+- In the Mac-like style, some apps draw their own window buttons, on the right
+  and grey: VS Code, Cursor, Discord, Telegram, Brave, Microsoft Edge, Opera and
+  Vivaldi.
 
 - Chromium, and so probably Google Chrome, opens a little smaller each time it
   is started (about 12 points narrower and 22 shorter): it saves its size

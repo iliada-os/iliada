@@ -46,8 +46,9 @@ experience: calm defaults, plain words, nothing a normal person has to learn.
 ## Checks before a pull request
 
 - Core: `nix develop --command cargo fmt --all -- --check`, then
-  `cargo clippy --workspace --all-targets -- -D warnings` and
-  `cargo test --workspace` (this is what CI runs).
+  `cargo clippy --workspace --all-targets --features iliada-catalog/builder -- -D warnings`
+  and `cargo test --workspace --features iliada-catalog/builder` (this is what
+  CI runs).
 - Apps: the same in `nix develop .#apps`, from `apps/` (CI's `apps` job).
 - Anything people see (desktop, Settings, installer, boot menu): try it in
   the dev VM (`nixosConfigurations.dev-vm-x86_64.config.system.build.vm`)

@@ -454,6 +454,9 @@ fn assemble(out: &Path, include: &[String]) -> Result<()> {
     }
     let mut apps: Vec<AppEntry> = apps.into_values().collect();
     apps.sort_by_key(|a| a.name.to_lowercase());
+    if let Some(app) = apps.iter().find(|a| a.icon.is_none() && a.search.is_none()) {
+        bail!("{} has no icon; agora would show it without one", app.name);
+    }
     let catalog = Catalog { format: FORMAT, generated: SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs(), apps };
     fs::write(out.join(iliada_catalog::CATALOG_2), serde_json::to_vec_pretty(&catalog)?)?;
     let legacy = catalog.legacy();
@@ -703,6 +706,24 @@ mod tests {
         assert_eq!(seen[&format!("iliada-{v}/VERSION")], format!("{v}\n"));
         assert_eq!(seen[&format!("iliada-{v}/{long}")], "x");
         assert_eq!(seen[&format!("iliada-{v}/link")], "VERSION");
+    }
+
+    #[test]
+    fn an_app_without_an_icon_is_not_listed() {
+        let out = tempfile::tempdir().unwrap();
+        fs::create_dir_all(out.path().join("entries")).unwrap();
+        let entry = |icon: &str| {
+            let text = format!(
+                r#"{{"id": "org.x.player", "name": "Player", "summary": "Play", "category": "Media", "version": "1",
+                    "archive": {{"url": "https://x/player.app.tar.zst", "sha256": "00", "size": 1}}{icon}}}"#
+            );
+            fs::write(out.path().join("entries/player.json"), text).unwrap();
+            assemble(out.path(), &[])
+        };
+        assert!(entry("").unwrap_err().to_string().contains("Player has no icon"));
+        assert!(!out.path().join("catalog.json").exists());
+        entry(r#", "icon": "https://x/player.png""#).unwrap();
+        assert!(out.path().join("catalog.json").is_file());
     }
 
     #[test]

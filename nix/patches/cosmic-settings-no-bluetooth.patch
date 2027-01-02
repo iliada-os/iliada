@@ -1,0 +1,87 @@
+diff --git a/cosmic-settings/src/pages/bluetooth/mod.rs b/cosmic-settings/src/pages/bluetooth/mod.rs
+index 3cfcab5..e6aa07a 100644
+--- a/cosmic-settings/src/pages/bluetooth/mod.rs
++++ b/cosmic-settings/src/pages/bluetooth/mod.rs
+@@ -12,6 +12,7 @@ use futures::channel::oneshot;
+ use futures::{SinkExt, StreamExt};
+ use slotmap::SlotMap;
+ use std::collections::{HashMap, HashSet};
++use std::path::Path;
+ use std::sync::{Arc, LazyLock};
+ use std::time::Duration;
+ use zbus::zvariant::OwnedObjectPath;
+@@ -975,6 +976,18 @@ fn status() -> Section<crate::pages::Message> {
+                     .apply(|control| Element::from(widget::settings::section().add(control)))
+             }
+ 
++            // Iliada: without an adapter the service does not start, and the
++            // button to turn it on did nothing.
++            if page.model.adapters.is_empty() && !has_adapter(Path::new("/sys/class/bluetooth")) {
++                return widget::settings::section()
++                    .add(
++                        widget::settings::item::builder(fl!("bluetooth-missing"))
++                            .description(fl!("bluetooth-missing", "desc"))
++                            .control(horizontal_space().width(Length::Shrink)),
++                    )
++                    .into();
++            }
++
+             if page.bluez_service_unknown {
+                 let control = widget::text::body(fl!("bluetooth", "unknown"));
+ 
+@@ -1012,6 +1025,11 @@ fn status() -> Section<crate::pages::Message> {
+         })
+ }
+ 
++/// Whether the system knows of a Bluetooth adapter, also with Bluetooth off.
++fn has_adapter(class: &Path) -> bool {
++    std::fs::read_dir(class).is_ok_and(|mut adapters| adapters.next().is_some())
++}
++
+ fn is_valid_bluetooth_alias(name: &str) -> bool {
+     let trimmed = name.trim();
+     !trimmed.is_empty() && trimmed.len() <= 248
+@@ -1358,4 +1376,15 @@ mod tests {
+         let mut page = Page::with_service_manager(ServiceManagerHandle::new(Box::new(bluetooth)));
+         let _task = page.update(Message::ServiceEnable);
+     }
++
++    #[test]
++    fn a_computer_without_bluetooth_has_no_adapter() {
++        let class = std::env::temp_dir().join(format!("iliada-bluetooth-{}", std::process::id()));
++        assert!(!has_adapter(&class));
++        std::fs::create_dir_all(&class).unwrap();
++        assert!(!has_adapter(&class));
++        std::fs::create_dir(class.join("hci0")).unwrap();
++        assert!(has_adapter(&class));
++        std::fs::remove_dir_all(&class).unwrap();
++    }
+ }
+diff --git a/i18n/el/cosmic_settings.ftl b/i18n/el/cosmic_settings.ftl
+index 26e0e3f..0368346 100644
+--- a/i18n/el/cosmic_settings.ftl
++++ b/i18n/el/cosmic_settings.ftl
+@@ -190,6 +190,9 @@ wired = Ενσύρματη δικτύωση
+     .connections = Ενσύρματες συνδέσεις
+     .devices = Ενσύρματες συσκευές
+     .remove = Αφαίρεση προφίλ σύνδεσης
++bluetooth-missing = Δεν βρέθηκε Μπλουτούθ σε αυτόν τον υπολογιστή
++    .desc = Αν έχει πλήκτρο ή διακόπτη για τα ασύρματα, δοκιμάστε το. Λειτουργεί και ένας προσαρμογέας Μπλουτούθ USB.
++
+ bluetooth-available = Κοντινές συσκευές
+ cable-unplugged = Αποσυνδεδεμένο καλώδιο
+ color-picker = Εργαλείο επιλογής χρωμάτων
+diff --git a/i18n/en/cosmic_settings.ftl b/i18n/en/cosmic_settings.ftl
+index 177613b..9536875 100644
+--- a/i18n/en/cosmic_settings.ftl
++++ b/i18n/en/cosmic_settings.ftl
+@@ -268,6 +268,9 @@ bluetooth-display-pin = Bluetooth Pairing
+ 
+ bluetooth-rename-device = Rename Device
+ 
++bluetooth-missing = Bluetooth was not found on this computer
++    .desc = If it has a key or a switch for wireless, try that. A Bluetooth USB adapter works too.
++
+ bluetooth-available = Nearby devices
+ 
+ bluetooth-adapters = Bluetooth adapters

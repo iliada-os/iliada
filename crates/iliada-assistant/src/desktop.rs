@@ -153,8 +153,8 @@ async fn output(program: &str, args: &[&str]) -> Result<String> {
         tokio::process::Command::new(program).args(args).stdin(std::process::Stdio::null()).kill_on_drop(true).output();
     let out = tokio::time::timeout(std::time::Duration::from_secs(5), run)
         .await
-        .with_context(|| format!("{program} did not answer"))?
-        .with_context(|| format!("starting {program}"))?;
+        .with_context(|| say!("{program} did not answer", "δεν απάντησε: {program}"))?
+        .with_context(|| say!("{program} did not start", "δεν ξεκίνησε: {program}"))?;
     ensure!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr).trim());
     Ok(String::from_utf8_lossy(&out.stdout).trim().to_owned())
 }
@@ -238,6 +238,10 @@ fn media_from(line: &str) -> Option<Value> {
     let by = parts.next().unwrap_or_default();
     let mut v = json!({ "state": state, "title": title });
     if title.is_empty() {
+        // Media Player with nothing open says "paused" too.
+        if state != "playing" && parts.clone().next().unwrap_or_default().is_empty() {
+            return None;
+        }
         // A film often has no title inside: then the name of its file.
         let file = parts.next().and_then(|u| url::Url::parse(u).ok()).and_then(|u| u.to_file_path().ok());
         v["title"] = json!(file.as_deref().and_then(|f| f.file_stem()).map(|n| n.to_string_lossy()));
@@ -592,6 +596,7 @@ mod tests {
         let film = media_from("paused\t\t\tfile:///home/me/Videos/Heart%20of%20Stone.mkv").unwrap();
         assert_eq!(film, json!({ "state": "paused", "title": "Heart of Stone" }));
         assert_eq!(media_from(""), None);
+        assert_eq!(media_from("paused\t\t\t"), None, "a player with nothing open");
         // A song paused earlier and a film that plays.
         assert_eq!(heard("paused\tone\nplaying\ttwo"), "playing\ttwo");
         assert_eq!((heard("paused\tone\npaused\ttwo"), heard("")), ("paused\tone", ""));

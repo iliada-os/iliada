@@ -755,6 +755,15 @@ fn do_not_disturb(text: &str) -> Option<Quick> {
     }
 }
 
+/// "clear my notifications".
+fn clears_notifications(text: &str) -> Option<Quick> {
+    let what = first(text, &["clear", "dismiss", "delete", "remove", "καθάρισε", "σβήσε", "διάγραψε"])?;
+    let what = first(what, &["all my", "all the", "all", "my", "the", "όλες τις", "τις"]).unwrap_or(what);
+    is(what, &["notifications", "notices", "ειδοποιήσεις", "ειδοποιήσεις μου"])
+        .then(|| quick("clear_notifications", json!({})))
+        .flatten()
+}
+
 /// "turn on Wi-Fi", "bluetooth off".
 fn switches(text: &str) -> Option<Quick> {
     const ON: [&str; 6] = ["turn on", "switch on", "enable", "ενεργοποίησε", "άνοιξε", "άναψε"];
@@ -779,8 +788,11 @@ fn switches(text: &str) -> Option<Quick> {
 }
 
 fn brightness(text: &str) -> Option<Quick> {
-    const UP: [&str; 9] = [
+    const UP: [&str; 12] = [
         "brighter",
+        "increase brightness",
+        "raise brightness",
+        "αύξησε τη φωτεινότητα",
         "brightness up",
         "turn up the brightness",
         "turn the brightness up",
@@ -790,8 +802,12 @@ fn brightness(text: &str) -> Option<Quick> {
         "πιο φωτεινά",
         "δυνάμωσε τη φωτεινότητα",
     ];
-    const DOWN: [&str; 10] = [
+    const DOWN: [&str; 14] = [
         "dimmer",
+        "decrease brightness",
+        "lower brightness",
+        "reduce brightness",
+        "μείωσε τη φωτεινότητα",
         "brightness down",
         "turn down the brightness",
         "turn the brightness down",
@@ -886,6 +902,41 @@ fn session(text: &str) -> Option<Quick> {
         .into_iter()
         .find_map(|(what, said)| is(text, said).then_some(what))?;
     quick("session", json!({ "do": what }))
+}
+
+/// How a request may end.
+const ENDS: [char; 5] = ['.', '!', '?', ';', ' '];
+
+/// Only the person empties the Trash: Homer brings them to it.
+fn empties_trash(text: &str) -> bool {
+    let what = first(without_politeness(text).trim_end_matches(ENDS), &["empty", "άδειασε"]);
+    let trash = ["trash", "trash bin", "trash can", "bin", "recycle bin", "απορρίμματα", "κάδο", "κάδο απορριμμάτων"];
+    what.is_some_and(|w| is(first(w, &["the", "my", "τα", "τον"]).unwrap_or(w), &trash))
+}
+
+/// "Make the text bigger": Displays has the size of everything.
+fn size_of_everything(text: &str) -> bool {
+    const SAID: [&str; 11] = [
+        "increase the text size",
+        "decrease the text size",
+        "reset the text size",
+        "μεγάλωσε τα γράμματα",
+        "μίκρυνε τα γράμματα",
+        "κάνε τα γράμματα μεγαλύτερα",
+        "κάνε τα γράμματα μικρότερα",
+        "κάνε τα γράμματα κανονικά",
+        "κάνε πιο μεγάλα τα γράμματα",
+        "κάνε πιο μικρά τα γράμματα",
+        "τα γράμματα είναι μικρά",
+    ];
+    const WHAT: [&str; 6] = ["the text", "text", "the letters", "everything", "the text size", "the font"];
+    const SIZES: [&str; 6] = ["bigger", "larger", "smaller", "normal", "normal again", "normal size"];
+    let text = without_politeness(text).trim_end_matches(ENDS);
+    let made = WHAT.iter().any(|what| {
+        SIZES.iter().any(|size| is(text, &[&format!("make {what} {size}"), &format!("{size} {what}")]))
+            || ["big", "small"].iter().any(|size| is(text, &[&format!("{what} is too {size}")]))
+    });
+    made || is(text, &SAID)
 }
 
 fn screenshot(text: &str) -> Option<Quick> {
@@ -1003,8 +1054,15 @@ pub fn parse(text: &str) -> Option<Quick> {
     if t.is_empty() || has_another_step(t) {
         return None;
     }
+    if empties_trash(t) {
+        return quick("open", json!({ "what": "Trash" }));
+    }
+    if size_of_everything(t) {
+        return quick("open", json!({ "what": "Displays" }));
+    }
     volume(t)
         .or_else(|| do_not_disturb(t))
+        .or_else(|| clears_notifications(t))
         .or_else(|| appearance(t))
         .or_else(|| switches(t))
         .or_else(|| brightness(t))
@@ -1024,7 +1082,7 @@ pub fn parse(text: &str) -> Option<Quick> {
 
 /// Whether the request is in Greek: by its first word, as names and apps in
 /// it may be in the other letters ("what is Μαρία's number").
-pub(crate) fn greek(text: &str) -> bool {
+pub fn greek(text: &str) -> bool {
     let first = without_politeness(text).chars().find(|c| c.is_alphabetic());
     first.is_some_and(|c| matches!(plain(&c.to_string())[..], ['α'..='ω']))
 }
@@ -1054,6 +1112,14 @@ pub fn answer(asked: &str, q: &Quick, result: &Value) -> String {
             let x = x.trim_start_matches("https://").trim_start_matches("http://").trim_start_matches("www.");
             say(format!("Opening {x}."), format!("Ανοίγω το {x}."))
         }
+        "open" if empties_trash(asked) => say(
+            "Here is the Trash. Empty it with the button at the top: that cannot be undone.".into(),
+            "Ορίστε τα Απορρίμματα. Αδειάστε τα με το κουμπί επάνω: αυτό δεν αναιρείται.".into(),
+        ),
+        "open" if size_of_everything(asked) => say(
+            "Choose the size of everything here: a larger scale makes it bigger, a smaller one smaller.".into(),
+            "Επιλέξτε εδώ το μέγεθος όλων: μεγαλύτερη κλίμακα τα μεγαλώνει, μικρότερη τα μικραίνει.".into(),
+        ),
         "open" => {
             let x = text(&result["opened"]);
             say(format!("Opening {x}."), format!("Ανοίγω: {x}."))
@@ -1081,6 +1147,10 @@ pub fn answer(asked: &str, q: &Quick, result: &Value) -> String {
             say("Do Not Disturb is on.".into(), "Το «Μην ενοχλείτε» είναι ενεργό.".into())
         }
         "set_do_not_disturb" => say("Do Not Disturb is off.".into(), "Το «Μην ενοχλείτε» είναι ανενεργό.".into()),
+        "clear_notifications" => match result["cleared"].as_u64() {
+            Some(0) => say("There are no notifications.".into(), "Δεν υπάρχουν ειδοποιήσεις.".into()),
+            _ => say("The notifications are cleared.".into(), "Οι ειδοποιήσεις καθαρίστηκαν.".into()),
+        },
         "set_wifi" | "set_bluetooth" => {
             let x = match q.tool {
                 "set_wifi" => "Wi-Fi",
@@ -1244,6 +1314,10 @@ mod tests {
             ("φωτεινη εμφανιση", "set_appearance", json!({ "dark": false })),
             ("βάλε σκούρα εμφάνιση", "set_appearance", json!({ "dark": true })),
             ("turn on do not disturb", "set_do_not_disturb", json!({ "on": true })),
+            ("clear my notifications", "clear_notifications", json!({})),
+            ("καθάρισε τις ειδοποιήσεις", "clear_notifications", json!({})),
+            ("increase brightness", "set_brightness", json!({ "change": 10 })),
+            ("μείωσε τη φωτεινότητα", "set_brightness", json!({ "change": -10 })),
             ("turn do not disturb off", "set_do_not_disturb", json!({ "on": false })),
             ("απενεργοποίησε το μην ενοχλείτε", "set_do_not_disturb", json!({ "on": false })),
         ] {
@@ -1351,6 +1425,29 @@ mod tests {
         ] {
             let input = json!({ "query": query, "engine": engine });
             assert_eq!(does(said), Some(("search_in_browser", input)), "{said}");
+        }
+    }
+
+    #[test]
+    fn emptying_the_trash_is_left_to_the_person() {
+        for said in
+            ["empty the trash", "Empty my trash bin.", "can you empty the recycle bin?", "άδειασε τα απορρίμματα"]
+        {
+            let q = parse(said).unwrap_or_else(|| panic!("{said}"));
+            assert_eq!((q.tool, &q.input["what"]), ("open", &json!("Trash")), "{said}");
+            assert_ne!(answer(said, &q, &json!({ "opened": "Trash" })), "Opening Trash.", "it says what to do there");
+        }
+        assert!(parse("empty the dishwasher").is_none());
+        assert_eq!(does("make the text bigger"), Some(("open", json!({ "what": "Displays" }))));
+        assert_eq!(does("τα γράμματα είναι μικρά"), Some(("open", json!({ "what": "Displays" }))));
+        for said in ["make the text normal", "Make everything smaller.", "the text is too big", "μίκρυνε τα γράμματα"]
+        {
+            assert_eq!(does(said), Some(("open", json!({ "what": "Displays" }))), "{said}");
+        }
+        for (said, way) in [("make the text smaller", "smaller"), ("μίκρυνε τα γράμματα", "μικρότερη")]
+        {
+            let told = answer(said, &parse(said).unwrap(), &json!({ "opened": "Displays" }));
+            assert!(told.contains(way), "{said}: {told}");
         }
     }
 

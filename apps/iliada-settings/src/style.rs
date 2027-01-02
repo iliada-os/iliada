@@ -509,7 +509,9 @@ const COMP_DEFAULTS: &[(&str, &str)] = &[
     ("cursor_hide", "(idle_timeout:None,fullscreen_idle_timeout:Some(3),while_typing:false,after_touch:true)"),
     ("cursor_shake_to_find", "true"),
     ("activation_policy", "Focus"),
-    ("decoration_preference", "ClientSide"),
+    // Qt apps (VLC, OBS Studio) leave it to the desktop: otherwise they draw
+    // buttons of their own kind, on the right in every style.
+    ("decoration_preference", "ServerSide"),
     ("mac_gestures", "false"),
 ];
 
@@ -1033,6 +1035,11 @@ mod tests {
             assert_eq!(side_by_side(Some(&new)), new, "already side by side: unchanged");
         }
         assert!(side_by_side(None).contains("workspace_layout: Horizontal"));
+    }
+
+    #[test]
+    fn apps_that_leave_their_title_bar_to_the_desktop_get_its_buttons() {
+        assert!(COMP_DEFAULTS.contains(&("decoration_preference", "ServerSide")));
     }
 
     /// From the system's own defaults, as every new computer has them.

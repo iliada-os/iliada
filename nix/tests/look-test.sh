@@ -16,6 +16,7 @@ echo true > "$work/system/com.system76.CosmicTheme.Mode/v1/is_dark"
 printf false > "$work/system/com.system76.CosmicComp/v1/mac_shortcuts"
 echo '(workspace_layout:Vertical)' > "$work/system/com.system76.CosmicComp/v1/workspaces"
 echo '[]' > "$work/system/com.system76.CosmicComp/v1/pinned_workspaces"
+printf ServerSide > "$work/system/com.system76.CosmicComp/v1/decoration_preference"
 
 # Count the programs a run starts.
 mkdir "$work/bin"
@@ -55,6 +56,17 @@ n=$(wc -l < "$work/count")
 ! grep '^cp ' "$work/count" | grep -v '/\.atomicwrite-iliada/$' || { echo "copied straight into place"; exit 1; }
 
 [ ! -e "$base/com.system76.CosmicTk/v1/icon_theme" ] || { echo "the Mac-like style got the Greek icons"; exit 1; }
+
+echo "someone from before 0.2.25 gets the desktop's window buttons in every app, once"
+person frames
+mkdir -p "$base/com.system76.CosmicComp/v1"
+printf ClientSide > "$base/com.system76.CosmicComp/v1/decoration_preference"
+sign_in
+is com.system76.CosmicComp/v1/decoration_preference ServerSide
+printf ClientSide > "$base/com.system76.CosmicComp/v1/decoration_preference"
+sign_in
+is com.system76.CosmicComp/v1/decoration_preference ClientSide
+nothing_left
 
 echo "someone with the Iliada style gets its icons, once"
 person greek

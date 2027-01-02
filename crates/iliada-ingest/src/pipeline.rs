@@ -92,6 +92,10 @@ pub struct IngestConfig {
     /// The start of file types and links the app says it opens but should not
     /// be offered for (ChatGPT would be one of the web browsers).
     pub not_offered_for: Vec<String>,
+    /// The package only fetches the app itself when it first runs (Discord):
+    /// nothing in it tells which libraries that one needs, so all the ones
+    /// the package names come along.
+    pub fetches_itself: bool,
     /// Iliada's build number for this package version (0: the first build).
     pub build: u32,
     pub max_download_bytes: u64,
@@ -129,6 +133,7 @@ impl Default for IngestConfig {
             permissions: vec![],
             not_needed: vec![],
             not_offered_for: vec![],
+            fetches_itself: false,
             build: 0,
             max_download_bytes: 1 << 30,
             max_unpacked_bytes: 4 << 30,
@@ -242,13 +247,18 @@ impl Ingestor {
         // An app from its maker that Iliada knows has its own settings.
         match source {
             Source::Url(url) if let Some(maker) = crate::maker::by_url(url) => {
-                self.ingest_as(source, &maker.settings(&self.cfg)).await
+                let cfg = maker.settings(&self.cfg);
+                let Some(name) = maker.listed_as else { return self.ingest_as(source, &cfg, None).await };
+                let list = self.fetcher.fetch(url).await?;
+                let newest = crate::maker::in_list(url, &String::from_utf8_lossy(&list.bytes), name)?;
+                // It stays known by the address that is followed.
+                self.ingest_as(&newest, &cfg, Some(url)).await
             }
-            _ => self.ingest_as(source, &self.cfg).await,
+            _ => self.ingest_as(source, &self.cfg, None).await,
         }
     }
 
-    async fn ingest_as(&self, source: &Source, cfg: &IngestConfig) -> Result<IngestReport> {
+    async fn ingest_as(&self, source: &Source, cfg: &IngestConfig, followed: Option<&str>) -> Result<IngestReport> {
         // 1. Fetch the primary package.
         let (url, expected_sha) = match source {
             Source::Url(u) => (u.clone(), None),
@@ -271,9 +281,13 @@ impl Ingestor {
         let layout = BundleLayout::new(staging.path().join("bundle.app"));
         layout.create_dirs()?;
         let limits = ExtractLimits { max_total_bytes: cfg.max_unpacked_bytes, ..Default::default() };
-        let (bytes, root, unpack_limit) = (primary.bytes, layout.fhs_root(), cfg.max_unpacked_bytes);
+        let (bytes, name, root, unpack_limit) =
+            (primary.bytes, primary.name, layout.fhs_root(), cfg.max_unpacked_bytes);
         let ((control, report), confinement) = run_confined(staging.path().to_owned(), move || {
-            let deb = open_deb(&bytes, unpack_limit)?;
+            let deb = match crate::telegram::version(&name) {
+                Some(version) => crate::telegram::open(&bytes, version, unpack_limit)?,
+                None => open_deb(&bytes, unpack_limit)?,
+            };
             let report = extract_tar(&deb.data_tar, &root, limits)?;
             Ok((deb.control, report))
         })
@@ -356,7 +370,8 @@ impl Ingestor {
 
         // 4. Resolve dependencies through the package index, then resolvers.
         let mut index = None;
-        let needs_more = roots.iter().any(|s| !provided.contains(s) && !self.runtime.provides_soname(s));
+        let needs_more =
+            cfg.fetches_itself || roots.iter().any(|s| !provided.contains(s) && !self.runtime.provides_soname(s));
         if needs_more && cfg.use_index {
             let idx = self.index(&arch).await?;
             self.walk_dependencies(&idx, dep_roots, None, false, staging.path(), &mut deps).await?;
@@ -364,6 +379,9 @@ impl Ingestor {
         }
         let mut roots = roots;
         roots.extend(loaded_while_running(&control.depends(), &deps.available));
+        if cfg.fetches_itself {
+            roots.extend(named_libraries(&control.depends(), &deps.available));
+        }
         let mut closure = compute_closure(&roots, &provided, &provided_needed, &self.runtime, &deps.available);
         if let Some(idx) = &index {
             // Second chance: some library packages are not named lib* (zlib1g).
@@ -536,7 +554,11 @@ impl Ingestor {
         let provenance = Provenance {
             generator: concat!("iliada-ingest ", env!("CARGO_PKG_VERSION")).into(),
             created_at: SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs(),
-            source: SourceRecord { url, sha256: primary.sha256, format: "deb".into() },
+            source: SourceRecord {
+                url: followed.map_or(url, str::to_owned),
+                sha256: primary.sha256,
+                format: "deb".into(),
+            },
             packages: packages.clone(),
             libraries: closure.records.clone(),
         };
@@ -709,12 +731,14 @@ impl Ingestor {
             }
             for o in objs.into_iter().filter(|o| o.is_shared_lib) {
                 if let Some(soname) = o.soname.clone() {
-                    st.available.entry(soname).or_insert(LibCandidate {
-                        package: entry.name.clone(),
-                        path: dest.join(&o.rel_path),
-                        needed: o.needed,
-                        suggested_by: suggested.clone(),
-                    });
+                    for name in [other_name(&soname).map(str::to_owned), Some(soname)].into_iter().flatten() {
+                        st.available.entry(name).or_insert(LibCandidate {
+                            package: entry.name.clone(),
+                            path: dest.join(&o.rel_path),
+                            needed: o.needed.clone(),
+                            suggested_by: suggested.clone(),
+                        });
+                    }
                 }
             }
             if data {
@@ -1036,14 +1060,36 @@ fn copy_resources(layout: &BundleLayout, root: &Path, desktop: Option<&DesktopEn
     let Some(icon) = d.icon.as_deref().and_then(|i| desktop::find_icon(root, i)) else { return Ok(None) };
     let rel = icon.strip_prefix(root).ok().and_then(|r| resolve_in_root(root, r));
     let Some(rel) = rel else { return Ok(None) };
+    let picture = fs::read(root.join(&rel))?;
     let ext = rel.extension().map(|e| e.to_string_lossy().into_owned()).unwrap_or_else(|| "png".into());
-    let name = format!("icon.{ext}");
-    fs::copy(root.join(rel), layout.resources().join(&name))?;
+    let name = format!("icon.{}", picture_kind(&picture).unwrap_or(&ext));
+    fs::write(layout.resources().join(&name), picture)?;
     Ok(Some(format!("Resources/{name}")))
+}
+
+/// What kind of picture this is, whatever its name says: Proton Mail's icon
+/// is an SVG called ".png", and its place in the dock stayed empty.
+fn picture_kind(bytes: &[u8]) -> Option<&'static str> {
+    if bytes.starts_with(b"\x89PNG") {
+        return Some("png");
+    }
+    let start = String::from_utf8_lossy(&bytes[..bytes.len().min(1024)]);
+    let start = start.trim_start_matches('\u{feff}').trim_start();
+    (start.starts_with("<svg") || (start.starts_with('<') && start.contains("<svg"))).then_some("svg")
 }
 
 #[cfg(test)]
 mod copy_within_tests {
+    #[test]
+    fn a_picture_is_known_by_what_is_in_it() {
+        use super::picture_kind;
+        assert_eq!(picture_kind(b"\x89PNG\r\n"), Some("png"));
+        assert_eq!(picture_kind(b"<svg width=\"512\">"), Some("svg"));
+        assert_eq!(picture_kind(b"<?xml version=\"1.0\"?>\n<!-- x -->\n<svg>"), Some("svg"));
+        assert_eq!(picture_kind(b"/* XPM */"), None);
+        assert_eq!(picture_kind(b""), None);
+    }
+
     #[test]
     fn copies_inside_the_tree_only() {
         let t = tempfile::tempdir().unwrap();
@@ -1105,6 +1151,12 @@ mod tests {
         let mut includes = Vec::new();
         add_companions(&mut includes, &deps(&["libqt6gui6"]));
         assert_eq!(includes, [("qt6-wayland".to_string(), false)]);
+        // OBS Studio runs scripts in Python: its modules are packages of their own.
+        let mut includes = Vec::new();
+        add_companions(&mut includes, &deps(&["libpython3.13", "libc6"]));
+        add_companions(&mut includes, &deps(&["libpython3.13", "libpython3.13-minimal", "media-types"]));
+        let names: Vec<_> = includes.iter().map(|(n, _)| n.as_str()).collect();
+        assert_eq!(names, ["libpython3.13-minimal", "libpython3.13-stdlib"]);
     }
 
     #[test]
@@ -1221,7 +1273,8 @@ mod write_tests {
 
 /// What Debian would also have installed on a desktop, though nothing says
 /// it is needed: the SVG picture loader for GTK apps (icons, game tiles,
-/// artwork) and the Wayland plugin for Qt apps. Added to `includes` once,
+/// artwork), the Wayland plugin for Qt apps, and Python's own modules for
+/// apps with Python inside (OBS Studio quits without them). Added to `includes` once,
 /// and skipped when the index has no such package.
 fn add_companions(includes: &mut Vec<(String, bool)>, depends: &[Vec<String>]) {
     for (library, companion) in [
@@ -1234,6 +1287,14 @@ fn add_companions(includes: &mut Vec<(String, bool)>, depends: &[Vec<String>]) {
         let uses = depends.iter().flatten().any(|d| d.starts_with(library));
         if uses && !includes.iter().any(|(n, _)| n == companion) {
             includes.push((companion.into(), false));
+        }
+    }
+    let python = |d: &&String| d.strip_prefix("libpython3.").is_some_and(|v| v.bytes().all(|b| b.is_ascii_digit()));
+    for library in depends.iter().flatten().filter(python) {
+        for companion in ["minimal", "stdlib"].map(|part| format!("{library}-{part}")) {
+            if !includes.iter().any(|(n, _)| *n == companion) {
+                includes.push((companion, false));
+            }
         }
     }
 }
@@ -1250,9 +1311,51 @@ fn loaded_while_running(depends: &[Vec<String>], available: &BTreeMap<String, Li
         .collect()
 }
 
+/// What other systems call a library of Debian's: an app built on one of them
+/// (Viber) asks for it by that name.
+fn other_name(soname: &str) -> Option<&'static str> {
+    (soname == "libbz2.so.1.0").then_some("libbz2.so.1")
+}
+
+/// The libraries of every package in `depends`. Debian renamed many when time
+/// became 64 bits wide: "libgtk-3-0" is found as "libgtk-3-0t64".
+fn named_libraries(depends: &[Vec<String>], available: &BTreeMap<String, LibCandidate>) -> BTreeSet<String> {
+    let named = |package: &str| {
+        let plain = package.strip_suffix("t64").unwrap_or(package);
+        depends.iter().flatten().any(|d| d == package || d == plain)
+    };
+    available.iter().filter(|(_, lib)| named(&lib.package)).map(|(name, _)| name.clone()).collect()
+}
+
 #[cfg(test)]
 mod toolkit_tests {
     use super::*;
+
+    #[test]
+    fn a_library_is_found_by_the_name_other_systems_give_it() {
+        assert_eq!(other_name("libbz2.so.1.0"), Some("libbz2.so.1"));
+        assert_eq!(other_name("libz.so.1"), None);
+        assert_eq!(crate::resolvers::NamingRules::candidates("libbz2.so.1"), ["libbz2-1.0"]);
+    }
+
+    #[test]
+    fn an_app_that_fetches_itself_brings_all_its_package_names() {
+        let lib = |package: &str| LibCandidate {
+            package: package.into(),
+            path: PathBuf::from("/x"),
+            needed: vec![],
+            suggested_by: None,
+        };
+        let available = BTreeMap::from([
+            ("libnspr4.so".to_owned(), lib("libnspr4")),
+            ("libgtk-3.so.0".to_owned(), lib("libgtk-3-0t64")),
+            ("libepoxy.so.0".to_owned(), lib("libepoxy0")),
+        ]);
+        // Discord's.
+        let depends: Vec<Vec<String>> = ["libc6", "libgtk-3-0", "libnspr4"].map(|d| vec![d.to_owned()]).into();
+        let all = named_libraries(&depends, &available);
+        assert_eq!(all, ["libgtk-3.so.0".to_owned(), "libnspr4.so".to_owned()].into());
+    }
 
     #[test]
     fn chrome_brings_the_toolkit_its_package_names() {

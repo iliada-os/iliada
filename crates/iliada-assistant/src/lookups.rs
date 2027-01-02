@@ -498,7 +498,7 @@ const WHICH_ALARMS: [&str; 19] = [
     "τι ώρα είναι το ξυπνητήρι",
     "ξυπνητήρια",
 ];
-const WHICH_TIMERS: [&str; 18] = [
+const WHICH_TIMERS: [&str; 21] = [
     "how long is left on the timer",
     "how long is left on my timer",
     "how much time is left on the timer",
@@ -510,6 +510,9 @@ const WHICH_TIMERS: [&str; 18] = [
     "when does the timer ring",
     "when does the timer end",
     "what timers do i have",
+    "what timers are set",
+    "which timers are set",
+    "what timers are running",
     "do i have a timer",
     "is there a timer",
     "timers",
@@ -823,6 +826,9 @@ pub fn parse(text: &str) -> Option<Quick> {
     if is(text, &TIME) {
         return quick(CLOCK, json!({}));
     }
+    if let Some(there) = crate::world::asked(text) {
+        return quick(CLOCK, there);
+    }
     if let Some((what, when)) = reminder(text).or_else(|| timer(text)).or_else(|| alarm(text)) {
         return quick(REMIND, json!({ "what": what, "when": when }));
     }
@@ -893,6 +899,7 @@ pub fn parse(text: &str) -> Option<Quick> {
 pub async fn run(tool: &str, input: &Value) -> Result<String> {
     let of = |key: &str| input[key].as_str().unwrap_or_default().to_owned();
     match tool {
+        CLOCK if !input["zone"].is_null() => Ok(crate::world::look(&of("zone")).to_string()),
         CLOCK => Ok(json!(iliada_bundle::day_and_time()).to_string()),
         CALENDAR => ask("org.iliada.Calendar", &["calendar", "json", &of("day")]).await,
         REMIND => ask("org.iliada.Calendar", &["calendar", "json-remind", "--", &of("what"), &of("when")]).await,
@@ -1289,6 +1296,9 @@ fn playing(el: bool, now: &Value) -> String {
 pub fn answer(el: bool, q: &Quick, result: &Value) -> String {
     let list = result.as_array().map(Vec::as_slice).unwrap_or_default();
     match q.tool {
+        CLOCK if !q.input["zone"].is_null() => {
+            crate::world::answer(Hours::chosen(el), q.input["place"].as_str().unwrap_or_default(), result)
+        }
         CLOCK => {
             let now = result.as_str().unwrap_or_default();
             clock(Hours::chosen(el), now).unwrap_or_else(|| now.to_owned())
@@ -1440,7 +1450,7 @@ mod tests {
         for said in ["What alarms do I have?", "do I have an alarm", "τι ξυπνητηρια εχω"] {
             assert_eq!(asked(said), Some((RINGING, json!({ "alarm": true }))), "{said}");
         }
-        for said in ["how long is left on the timer?", "πόση ώρα μένει;"] {
+        for said in ["what timers are set?", "how long is left on the timer?", "πόση ώρα μένει;"] {
             assert_eq!(asked(said), Some((RINGING, json!({}))), "{said}");
         }
         assert_eq!(asked("cancel all my alarms"), Some((STOP_TIMER, json!({ "alarm": true, "all": true }))));
@@ -1751,7 +1761,7 @@ mod tests {
             "what is the number of the bus to town",
             "what is the number?",
             "what is the plural of phone",
-            "what time is it in Tokyo?",
+            "what time is it in the meeting room?",
             "what is the meaning of the number",
             "what's today's number",
             "email",

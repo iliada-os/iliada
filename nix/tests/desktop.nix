@@ -142,8 +142,21 @@
         assert running("^(/[^ ]*/)?iliada-contacts") == 1, "Tab and Enter closed Contacts"
         stop("^(/[^ ]*/)?iliada-contacts")
 
+    with subtest("the sign-in screen does not wait for the rest to start"):
+        kind = machine.succeed("systemctl show -P Type greetd.service").strip()
+        assert kind == "simple", f"greetd is {kind}: idle waits up to 5 seconds"
+
     with subtest("printers are in Settings, and the person can change them"):
         machine.succeed("grep -qx NoDisplay=true /run/current-system/sw/share/applications/cups.desktop")
+        # CUPS only starts helpers that belong to root. Where the store belongs
+        # to the person building (a Nix without its daemon) it would refuse
+        # its notifier and try again without end, so it gets root's own copy.
+        machine.succeed(
+            "bin=$(awk '$1 == \"ServerBin\" { print $2 }' /etc/cups/cups-files.conf) && "
+            "dir=$(readlink -f \"$bin/notifier\") && test -d \"$dir\" && "
+            "cp -rL \"$dir\" /run/cups-notifier && chown -R root:root /run/cups-notifier && "
+            "mount --bind /run/cups-notifier \"$dir\""
+        )
         # What the page runs, without a password.
         session("lpadmin -p Test_Printer -D 'Test Printer' -v file:/dev/null -E </dev/null")
         session("lpadmin -d Test_Printer </dev/null")
@@ -165,6 +178,17 @@
             machine.wait_until_succeeds(f"grep -qx {value} {dark}", timeout=30)
             machine.sleep(3)
         stop("^(/[^ ]*/)?iliada-assistant-app")
+
+    with subtest("a window has a title before anything is open in it"):
+        for app, title in [("cosmic-viewer", "Photos"), ("cosmic-player", "Media Player"), ("cosmic-reader", "Document Reader")]:
+            session(f"setsid {app} >/tmp/{app}.log 2>&1 &")
+            wait_running(f"^(/[^ ]*/)?{app}", 120)
+            machine.wait_until_succeeds(
+                "runuser -u iliada -- env XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY=wayland-1 "
+                f"DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus iliada see | grep -qF '\"title\": \"{title}\"'",
+                timeout=60,
+            )
+            stop(f"^(/[^ ]*/)?{app}")
 
     with subtest("everyday files have an app that opens them"):
         kinds = "image/jpeg image/png text/plain application/pdf video/mp4 inode/directory"

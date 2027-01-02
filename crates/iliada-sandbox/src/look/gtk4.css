@@ -1,6 +1,6 @@
 /* Iliada: the red, yellow and green window buttons of the Mac-like style. */
 windowcontrols > button { min-width: 14px; min-height: 14px; padding: 0; margin: 0 4px; border: none; background: none; box-shadow: none; outline: none; }
-windowcontrols > button > image { min-width: 14px; min-height: 14px; padding: 0; border-radius: 50%; background-image: none; background-color: alpha(currentColor, 0.22); box-shadow: none; color: transparent; -gtk-icon-size: 10px; -gtk-icon-shadow: none; }
+windowcontrols > button > image { min-width: 14px; min-height: 14px; padding: 0; border-radius: 50%; background-image: none; background-color: alpha(#808080, 0.45); box-shadow: none; color: transparent; -gtk-icon-size: 10px; -gtk-icon-shadow: none; }
 window:not(:backdrop) windowcontrols > button.close > image, windowcontrols:hover > button.close > image { background-color: #ff5f57; }
 window:not(:backdrop) windowcontrols > button.minimize > image, windowcontrols:hover > button.minimize > image { background-color: #febc2e; }
 window:not(:backdrop) windowcontrols > button.maximize > image, windowcontrols:hover > button.maximize > image { background-color: #28c840; }

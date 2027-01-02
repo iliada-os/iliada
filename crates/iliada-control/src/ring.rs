@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use chrono::NaiveDateTime;
 
-/// Nobody is there: the banner stays, the noise does not.
+/// Nobody is there: the noise ends, and an ordinary notice says what rang.
 pub(crate) const LONGEST: Duration = Duration::from_secs(10 * 60);
 const PAUSE: Duration = Duration::from_millis(700);
 const STEP: Duration = Duration::from_millis(100);
@@ -54,8 +54,6 @@ fn until_closed(
             break if began.elapsed() < SEEN { Ended::NotShown } else { Ended::Closed };
         }
         if stopped() {
-            // Told so, notify-send takes its banner off the screen.
-            let _ = quiet(Command::new("kill").args(["-INT", &banner.id().to_string()])).and_then(|mut k| k.wait());
             break Ended::Stopped;
         }
         if began.elapsed() >= longest {
@@ -74,7 +72,10 @@ fn until_closed(
     if let Some(p) = playing {
         end(p);
     }
-    if ended == Ended::Stopped {
+    if matches!(ended, Ended::Stopped | Ended::TooLong) {
+        // Told so, notify-send takes its banner off the screen: there is
+        // nothing to stop any more.
+        let _ = quiet(Command::new("kill").args(["-INT", &banner.id().to_string()])).and_then(|mut k| k.wait());
         std::thread::sleep(STEP * 5);
     }
     end(banner);
@@ -158,6 +159,16 @@ mod tests {
         let short = Duration::from_secs(1);
         assert_eq!(until_closed(&mut long(), &mut long(), &|| false, short).unwrap(), Ended::TooLong);
         assert!(began.elapsed() < Duration::from_secs(15), "the sound ends too");
+    }
+
+    #[test]
+    fn a_banner_that_says_how_to_stop_it_goes_when_the_noise_does() {
+        let t = tempfile::tempdir().unwrap();
+        let gone = t.path().join("gone");
+        let mut banner = sh(&format!("trap 'touch \"{}\"; exit' INT; while :; do sleep 0.1; done", gone.display()));
+        let ended = until_closed(&mut banner, &mut sh("true"), &|| false, Duration::from_secs(1)).unwrap();
+        assert_eq!(ended, Ended::TooLong);
+        assert!(gone.exists(), "it was not told to go");
     }
 
     #[test]

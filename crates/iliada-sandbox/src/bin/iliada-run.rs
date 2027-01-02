@@ -133,8 +133,8 @@ fn ask(bundle: &Bundle, key: Key, purpose: &str) -> Option<bool> {
     }
     let mut cmd = std::process::Command::new("iliada-prompt");
     cmd.args(["--app", &bundle.info.name, "--wants", &wants(key), "--purpose", purpose]);
-    if let Some(icon) = &bundle.info.icon {
-        cmd.arg("--icon").arg(bundle.layout.contents().join(icon));
+    if let Some(icon) = iliada_bundle::desktop_icon(bundle, Path::new(iliada_bundle::DESKTOP_EXPORT)) {
+        cmd.arg("--icon").arg(icon);
     }
     let mut window = cmd.spawn().ok()?;
     let Some(answer) = answer_while(&mut window, || bundle.layout.root().exists()) else {
@@ -182,10 +182,13 @@ fn tier_for(bundle: &Bundle, host: &HostIsolationConfig) -> IsolationTier {
     }
 }
 
+/// An app that fails sooner than this, without a window, never opened.
+const AT_ONCE: std::time::Duration = std::time::Duration::from_secs(10);
+
 /// Whether an app that ended never really opened. Not if it was told to end
 /// (128 and the signal).
 fn failed_at_once(code: Option<i32>, after: std::time::Duration) -> bool {
-    after < std::time::Duration::from_secs(10) && code.is_some_and(|c| ![0, 128 + 2, 128 + 9, 128 + 15].contains(&c))
+    after < AT_ONCE && code.is_some_and(|c| ![0, 128 + 2, 128 + 9, 128 + 15].contains(&c))
 }
 
 /// From the dock or agora there is no terminal: without a window, a click
@@ -198,8 +201,8 @@ fn say_it_closed(bundle: &Bundle) {
     }
     let mut cmd = std::process::Command::new("iliada-prompt");
     cmd.args(["--app", &bundle.info.name, "--notice", iliada_bundle::CLOSED_AT_ONCE]);
-    if let Some(icon) = &bundle.info.icon {
-        cmd.arg("--icon").arg(bundle.layout.contents().join(icon));
+    if let Some(icon) = iliada_bundle::desktop_icon(bundle, Path::new(iliada_bundle::DESKTOP_EXPORT)) {
+        cmd.arg("--icon").arg(icon);
     }
     let _ = cmd.spawn();
 }
@@ -351,7 +354,7 @@ async fn run_search_extension(host: &HostIsolationConfig, target: &str) -> Resul
     let mut spec = SandboxSpec::from_bundle(&bundle, host, network, cache)?;
     spec.broker = false;
     spec.args = bundle.info.args.clone();
-    spec.env.extend(bundle.info.env.iter().map(|(k, v)| (k.clone(), v.clone())));
+    spec.env.extend(own_env(&bundle.info.env));
     let backend = backend_for(IsolationTier::Namespace, host);
     let mut handle = backend.launch(&spec).await?;
     let code = handle.wait().await?.unwrap_or(1);
@@ -432,8 +435,8 @@ async fn main() -> Result<()> {
         if wayland_socket().is_some() {
             let mut cmd = std::process::Command::new("iliada-prompt");
             cmd.args(["--app", &bundle.info.name, "--notice", &why]);
-            if let Some(icon) = &bundle.info.icon {
-                cmd.arg("--icon").arg(bundle.layout.contents().join(icon));
+            if let Some(icon) = iliada_bundle::desktop_icon(&bundle, Path::new(iliada_bundle::DESKTOP_EXPORT)) {
+                cmd.arg("--icon").arg(icon);
             }
             let _ = cmd.status();
         }
@@ -514,9 +517,12 @@ async fn main() -> Result<()> {
     spec.grants.links = links.as_ref().map(|l| l.folder().to_owned());
     // Readable by screen readers and Homer, unless the person said no to
     // Homer using it (kept running until the app ends).
+    let switch = bundle.info.env.get(iliada_sandbox::a11y::SWITCH).map(String::as_str);
     let _a11y = match (&spec.display, std::env::var_os("XDG_RUNTIME_DIR")) {
         (Some(_), Some(run))
-            if tier == IsolationTier::Namespace && iliada_sandbox::a11y::wanted(bundle.info.id.as_str()) =>
+            if tier == IsolationTier::Namespace
+                && iliada_sandbox::a11y::wanted(bundle.info.id.as_str())
+                && iliada_sandbox::a11y::is_for(switch, iliada_sandbox::a11y::screen_reader) =>
         {
             iliada_sandbox::a11y::start(std::path::Path::new(&run), bundle.info.id.as_str(), &bundle.info.name)
         }
@@ -539,7 +545,7 @@ async fn main() -> Result<()> {
             Err(e) => eprintln!("iliada-run: Homer cannot reach {id}: {e}"),
         }
     }
-    spec.env.extend(bundle.info.env.iter().map(|(k, v)| (k.clone(), v.clone())));
+    spec.env.extend(own_env(&bundle.info.env));
     // Search (and anyone else who started this app) may have asked the
     // compositor to bring the new window forward. The sandbox starts empty,
     // so the token has to be copied in.
@@ -548,6 +554,9 @@ async fn main() -> Result<()> {
     }
 
     let backend = backend_for(tier, &host);
+    let shown = wayland_socket()
+        .filter(|_| bundle.has_windows())
+        .map(|display| iliada_sandbox::shown::watch(&display, bundle.window_names(), AT_ONCE));
     let started = std::time::Instant::now();
     let mut handle = match backend.launch(&spec).await {
         Ok(h) => h,
@@ -557,7 +566,7 @@ async fn main() -> Result<()> {
         }
     };
     let code = handle.wait().await?;
-    if failed_at_once(code, started.elapsed()) {
+    if failed_at_once(code, started.elapsed()) && !shown.is_some_and(|s| s.any()) {
         say_it_closed(&bundle);
     }
     let code = code.unwrap_or(1);
@@ -569,9 +578,21 @@ async fn main() -> Result<()> {
     std::process::exit(code);
 }
 
+/// What the app's `Info.toml` sets for it. Not the accessibility switch: Qt only
+/// looks whether it is there, so "0" would turn it on too.
+fn own_env(env: &std::collections::BTreeMap<String, String>) -> Vec<(String, String)> {
+    env.iter().filter(|(k, _)| *k != iliada_sandbox::a11y::SWITCH).map(|(k, v)| (k.clone(), v.clone())).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_accessibility_switch_does_not_reach_the_app_as_it_is() {
+        let env = [(iliada_sandbox::a11y::SWITCH, "0"), ("LANG", "C")].map(|(k, v)| (k.to_owned(), v.to_owned()));
+        assert_eq!(own_env(&env.into()), [("LANG".to_owned(), "C".to_owned())]);
+    }
 
     #[test]
     fn a_question_goes_away_with_its_app() {

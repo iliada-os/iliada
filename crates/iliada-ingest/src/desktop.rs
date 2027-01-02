@@ -18,8 +18,21 @@ pub struct DesktopEntry {
     pub no_display: bool,
 }
 
-/// Find the most relevant desktop entry under `<root>/usr/share/applications`.
+/// Find the most relevant desktop entry under `<root>/usr/share/applications`,
+/// or else the one in the app's own folder.
 pub fn find(root: &Path, package: &str) -> Option<DesktopEntry> {
+    among_applications(root, package).or_else(|| in_own_folder(root, package))
+}
+
+/// Spotify's package has its launcher in `usr/share/spotify/spotify.desktop`,
+/// and a script, which a translation never runs, puts it in its place.
+fn in_own_folder(root: &Path, package: &str) -> Option<DesktopEntry> {
+    let app = package.split('-').next().filter(|a| !a.is_empty())?;
+    let file = root.join("usr/share").join(app).join(format!("{app}.desktop"));
+    parse(&file).filter(|d| d.exec.is_some() && !d.no_display)
+}
+
+fn among_applications(root: &Path, package: &str) -> Option<DesktopEntry> {
     let dir = root.join("usr/share/applications");
     let (mut entries, hidden): (Vec<DesktopEntry>, Vec<DesktopEntry>) = fs::read_dir(&dir)
         .ok()?
@@ -111,6 +124,21 @@ pub fn find_icon(root: &Path, icon: &str) -> Option<PathBuf> {
         .map(|ext| root.join(format!("usr/share/pixmaps/{icon}.{ext}")))
         .find(|p| p.is_file())
         .or_else(|| opt_icon(root, icon))
+        .or_else(|| own_folder_icon(root, icon))
+}
+
+/// Spotify keeps its icons in a folder of its own, under names of their own:
+/// `usr/share/spotify/icons/spotify-linux-512.png` for "spotify-client".
+fn own_folder_icon(root: &Path, icon: &str) -> Option<PathBuf> {
+    let app = icon.split('-').next().filter(|a| !a.is_empty())?;
+    let mut found = Vec::new();
+    collect_files(&root.join("usr/share").join(app).join("icons"), 2, &mut found);
+    ["512.png", "256.png", "128.png"].iter().find_map(|size| {
+        let is_it = |p: &&PathBuf| {
+            p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with(app) && n.ends_with(size))
+        };
+        found.iter().find(is_it).cloned()
+    })
 }
 
 /// Vendor packages (Google Chrome, Brave, Edge…) keep their icon under /opt
@@ -182,6 +210,27 @@ mod tests {
     }
 
     #[test]
+    fn finds_a_launcher_in_the_apps_own_folder() {
+        // Spotify's.
+        let dir = tempfile::tempdir().unwrap();
+        let own = dir.path().join("usr/share/spotify");
+        fs::create_dir_all(&own).unwrap();
+        let text =
+            "[Desktop Entry]\nName=Spotify\nIcon=spotify-client\nExec=spotify %U\nMimeType=x-scheme-handler/spotify;\n";
+        fs::write(own.join("spotify.desktop"), text).unwrap();
+        let d = find(dir.path(), "spotify-client").unwrap();
+        assert_eq!(d.icon.as_deref(), Some("spotify-client"));
+        assert_eq!(d.exec.as_deref(), Some("spotify"));
+        assert_eq!(d.mime_types, ["x-scheme-handler/spotify"]);
+        // One in the usual folder comes first.
+        let apps = dir.path().join("usr/share/applications");
+        fs::create_dir_all(&apps).unwrap();
+        assert!(find(dir.path(), "spotify-client").is_some(), "the usual folder is empty");
+        fs::write(apps.join("a.desktop"), "[Desktop Entry]\nName=Usual\nExec=spotify\n").unwrap();
+        assert_eq!(find(dir.path(), "spotify-client").unwrap().name.as_deref(), Some("Usual"));
+    }
+
+    #[test]
     fn parses_exec_and_lists() {
         let dir = tempfile::tempdir().unwrap();
         let p = dir.path().join("x.desktop");
@@ -210,5 +259,13 @@ mod tests {
         assert_eq!(find_icon(root.path(), "google-chrome"), Some(chrome.join("product_logo_256.png")));
         let empty = tempfile::tempdir().unwrap();
         assert_eq!(find_icon(empty.path(), "google-chrome"), None);
+        // Spotify's.
+        let own = empty.path().join("usr/share/spotify/icons");
+        fs::create_dir_all(&own).unwrap();
+        for file in ["spotify-linux-16.png", "spotify-linux-256.png", "spotify-linux-512.png", "spotify_icon.ico"] {
+            fs::write(own.join(file), "x").unwrap();
+        }
+        assert_eq!(find_icon(empty.path(), "spotify-client"), Some(own.join("spotify-linux-512.png")));
+        assert_eq!(find_icon(empty.path(), "other"), None);
     }
 }

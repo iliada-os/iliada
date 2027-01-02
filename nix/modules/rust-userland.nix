@@ -75,6 +75,9 @@ in
     # handler needs a channel database Iliada doesn't have).
     programs.command-not-found.enable = false;
     programs.fish.interactiveShellInit = ''
+      # No "Welcome to fish": most people never chose a shell. A greeting of
+      # the person's own stays.
+      set -q fish_greeting; or set -g fish_greeting
       function fish_command_not_found
           printf "%s isn't installed.\n" $argv[1] >&2
           printf "Add command-line software in agora (Software), or with: iliada tool add <name>\n" >&2

@@ -22,6 +22,7 @@ use futures_util::{Stream, StreamExt};
 use iliada_bundle::policy::{AppFacts, Policy};
 use iliada_catalog::{AppEntry, Catalog, words};
 use iliada_settings::Progress;
+use iliada_settings::app_icon::{AppIcon, keep_tiles};
 use iliada_store::translate::{self, DebianApp};
 use iliada_store::{Installed, Store, StoreConfig};
 use iliada_system::protocol::{Request, Status as SystemStatus};
@@ -181,7 +182,7 @@ struct App {
     catalog: Option<Result<Catalog, String>>,
     installed: BTreeMap<String, Installed>,
     apps_dir: PathBuf,
-    icons: BTreeMap<String, widget::icon::Handle>,
+    icons: BTreeMap<String, AppIcon>,
     status: BTreeMap<String, Status>,
     /// Apps on their way to opening.
     opening: std::collections::HashSet<String>,
@@ -243,8 +244,9 @@ impl App {
     fn row<'a>(&'a self, app: &'a AppEntry) -> Element<'a, Message> {
         let spacing = cosmic::theme::spacing();
         let icon: Element<_> = match self.icons.get(&app.id) {
-            Some(h) => widget::icon::icon(h.clone()).size(56).into(),
-            None => icon_placeholder(),
+            Some(h) => widget::icon::icon(h.handle()).size(56).into(),
+            None if icon_on_its_way(app, self.installed.contains_key(&app.id)) => icon_placeholder(),
+            None => picture(self.installed.get(&app.id), "package-x-generic"),
         };
         let size = format!("{:.0}", app.local_archive().map_or(0, |a| a.size) as f64 / 1e6);
         let mut meta = fl!("size-mb", size = size);
@@ -371,6 +373,16 @@ fn popularity(id: &str) -> usize {
     POPULAR.iter().position(|p| *p == id).unwrap_or(POPULAR.len())
 }
 
+/// Apps from their makers that most people look for. The others would push
+/// Firefox and VLC out of sight.
+const POPULAR_MAKERS: &[&str] = &["Google Chrome", "Spotify", "Discord", "Telegram", "Viber"];
+
+/// Whether an app's row waits for its icon. An installed app has one here, and
+/// one the catalog has no icon for gets a plain one rather than an empty tile.
+fn icon_on_its_way(app: &AppEntry, installed: bool) -> bool {
+    app.icon.is_some() && !installed
+}
+
 /// A calm empty tile where an app's icon goes while it loads (not a generic
 /// icon, which reads as something else, like a settings gear).
 fn icon_placeholder<'a>() -> Element<'a, Message> {
@@ -395,15 +407,28 @@ fn cached_icon(dir: &Path, id: &str, svg: bool) -> PathBuf {
     dir.join(format!("{id}.{}", if svg { "svg" } else { "png" }))
 }
 
-fn icon_handle(bytes: Vec<u8>, svg: bool) -> widget::icon::Handle {
-    if svg { widget::icon::from_svg_bytes(bytes) } else { widget::icon::from_raster_bytes(bytes) }
+/// An app's icon as the dock shows it once it is on this computer; until
+/// then, the one of the icon theme called `name`.
+fn picture<'a>(installed: Option<&Installed>, name: &'static str) -> Element<'a, Message> {
+    let export = Path::new(iliada_bundle::DESKTOP_EXPORT);
+    let icon = installed
+        .and_then(|i| iliada_bundle::Bundle::open(&i.path).ok())
+        .and_then(|bundle| iliada_bundle::desktop_icon(&bundle, export));
+    match icon {
+        Some(path) if path.starts_with('/') => {
+            widget::icon::icon(widget::icon::from_path(PathBuf::from(path))).size(56).into()
+        }
+        Some(tile) => widget::icon::from_name(tile).size(56).icon().into(),
+        None => widget::icon::from_name(name).size(56).icon().into(),
+    }
 }
 
-/// The icon inside an installed bundle.
-fn bundle_icon(path: &Path) -> Option<PathBuf> {
-    let bundle = iliada_bundle::Bundle::open(path).ok()?;
-    let icon = bundle.layout.contents().join(bundle.info.icon.as_ref()?);
-    icon.is_file().then_some(icon)
+/// A version as its maker writes it, without Debian's "1:" in front.
+fn plain_version(version: &str) -> &str {
+    match version.split_once(':') {
+        Some((epoch, rest)) if epoch.bytes().all(|b| b.is_ascii_digit()) => rest,
+        _ => version,
+    }
 }
 
 impl App {
@@ -412,12 +437,10 @@ impl App {
     fn maker_row<'a>(&'a self, m: &'static translate::FromMaker) -> Element<'a, Message> {
         let spacing = cosmic::theme::spacing();
         let installed = self.installed.values().find(|i| i.name == m.name);
-        // Its own icon once it is on this computer; until then, Iliada's copy.
-        let icon: Element<_> = match installed.and_then(|i| bundle_icon(&i.path)) {
-            Some(path) => widget::icon::icon(widget::icon::from_path(path)).size(56).into(),
-            None => widget::icon::from_name(m.icon).size(56).icon().into(),
-        };
+        // Iliada has an icon for each of these, before and after.
+        let icon = picture(None, m.icon);
         let installed = installed.map(|i| i.id.clone());
+        let here = installed.is_some();
         let open_failed = installed.as_ref().and_then(|id| self.status.get(id));
         let working = match self.status.get(m.url) {
             Some(Status::Working(what)) => Some(what.clone()),
@@ -434,20 +457,28 @@ impl App {
             (_, Some(id)) => self.open_buttons(&id),
             _ => widget::button::suggested(fl!("get")).on_press(Message::FromMaker(m.url)).into(),
         };
-        let text = widget::column::with_capacity(3)
-            .push(widget::text::title4(m.name))
-            .push(widget::text::body(match m.kind {
+        let mut text = widget::column::with_capacity(4).push(widget::text::title4(m.name)).push(widget::text::body(
+            match m.kind {
                 translate::Kind::Browser => fl!("browse-the-web"),
                 translate::Kind::Developer => fl!("write-code"),
-            }))
-            .push(widget::text::caption(format!(
-                "{}  ·  {}",
-                fl!("maker-size", download = m.download, room = format!("{:.1}", f64::from(m.room) / 1000.0)),
-                fl!("uses-internet")
-            )))
-            .push(widget::text::caption(fl!("from-maker")))
-            .spacing(spacing.space_xxxs)
-            .width(Length::Fill);
+                translate::Kind::Music => fl!("play-music"),
+                translate::Kind::Chat => fl!("send-messages"),
+                translate::Kind::Mail => fl!("read-mail"),
+                translate::Kind::Passwords => fl!("keep-passwords"),
+            },
+        ));
+        // What to know before getting it. Once it is here it only took room
+        // from its name, next to Move to Trash.
+        if !here {
+            text = text
+                .push(widget::text::caption(format!(
+                    "{}  ·  {}",
+                    fl!("maker-size", download = m.download, room = format!("{:.1}", f64::from(m.room) / 1000.0)),
+                    fl!("uses-internet")
+                )))
+                .push(widget::text::caption(fl!("from-maker")));
+        }
+        let text = text.spacing(spacing.space_xxxs).width(Length::Fill);
         let mut col = widget::column::with_capacity(2).push(
             widget::row::with_capacity(3)
                 .push(icon)
@@ -499,13 +530,10 @@ impl App {
     /// dragged in): on the Installed page, so it can be opened or removed.
     fn installed_row<'a>(&'a self, app: &'a Installed) -> Element<'a, Message> {
         let spacing = cosmic::theme::spacing();
-        let icon: Element<_> = match bundle_icon(&app.path) {
-            Some(path) => widget::icon::icon(widget::icon::from_path(path)).size(56).into(),
-            None => icon_placeholder(),
-        };
+        let icon = picture(Some(app), "application-x-executable");
         let text = widget::column::with_capacity(2)
             .push(widget::text::title4(app_name(&app.name)))
-            .push(widget::text::caption(fl!("version", version = app.version.as_str())))
+            .push(widget::text::caption(fl!("version", version = plain_version(&app.version))))
             .spacing(spacing.space_xxxs)
             .width(Length::Fill);
         let mut col = widget::column::with_capacity(2).push(
@@ -536,11 +564,10 @@ impl App {
     fn debian_row<'a>(&'a self, d: &'a DebianApp) -> Element<'a, Message> {
         let spacing = cosmic::theme::spacing();
         let suffix = format!(".{}", d.package);
-        let installed = self
-            .installed
-            .values()
-            .find(|i| i.id.ends_with(&suffix) || i.name.eq_ignore_ascii_case(&d.name))
-            .map(|i| i.id.clone());
+        let installed =
+            self.installed.values().find(|i| i.id.ends_with(&suffix) || i.name.eq_ignore_ascii_case(&d.name));
+        let icon = picture(installed, "package-x-generic");
+        let installed = installed.map(|i| i.id.clone());
         let open_failed = installed.as_ref().and_then(|id| self.status.get(id));
         let action: Element<_> = match (self.status.get(&d.package), installed) {
             (Some(Status::Working(what)), _) => widget::row::with_capacity(2)
@@ -560,7 +587,7 @@ impl App {
             .width(Length::Fill);
         let mut col = widget::column::with_capacity(2).push(
             widget::row::with_capacity(3)
-                .push(widget::icon::from_name("package-x-generic").size(56).icon())
+                .push(icon)
                 .push(text)
                 .push(action)
                 .spacing(spacing.space_m)
@@ -648,11 +675,12 @@ impl App {
         if !s.admin {
             list = list.push(widget::text::caption(fl!("admin-only")));
         }
-        for item in SOFTWARE
-            .iter()
-            .filter(|i| i.kind == kind)
-            .filter(|i| needle.is_empty() || plain(i.name).contains(&needle) || plain(i.summary).contains(&needle))
-        {
+        for item in SOFTWARE.iter().filter(|i| i.kind == kind).filter(|i| {
+            needle.is_empty()
+                || plain(i.name).contains(&needle)
+                || plain(&i18n::name(i)).contains(&needle)
+                || plain(i.summary).contains(&needle)
+        }) {
             list = list.push(self.system_row(item, s));
         }
         widget::scrollable(list.padding([0, SCROLLBAR_ROOM, 0, 0])).height(Length::Fill).into()
@@ -688,7 +716,7 @@ impl App {
             _ => widget::button::standard(label).on_press_maybe(msg).into(),
         };
         let text = widget::column::with_capacity(3)
-            .push(widget::text::title4(item.name))
+            .push(widget::text::title4(i18n::name(item)))
             .push(widget::text::body(i18n::summary(item)))
             .push(widget::text::caption(format!("{badge} · {}", i18n::category(item.category))))
             .spacing(spacing.space_xxxs)
@@ -847,7 +875,7 @@ impl cosmic::Application for App {
                         if !self.icons.contains_key(&id)
                             && let Some(bytes) = file.as_deref().and_then(|f| std::fs::read(f).ok())
                         {
-                            self.icons.insert(id.clone(), icon_handle(bytes, svg));
+                            self.icons.insert(id.clone(), AppIcon::new(bytes, svg));
                         }
                         // Then the current one, kept for next time.
                         tasks.push(cosmic::task::future(async move {
@@ -862,6 +890,9 @@ impl cosmic::Application for App {
                                     let _ = std::fs::rename(&tmp, file);
                                 }
                             }
+                            if let (Some(bytes), Some(file)) = (&bytes, &file) {
+                                keep_tiles(file, bytes, svg);
+                            }
                             Message::Icon(id, bytes, svg)
                         }));
                     }
@@ -870,7 +901,7 @@ impl cosmic::Application for App {
                 return Task::batch(tasks);
             }
             Message::Icon(id, Some(bytes), svg) => {
-                self.icons.insert(id, icon_handle(bytes, svg));
+                self.icons.insert(id, AppIcon::new(bytes, svg));
             }
             Message::Icon(_, None, _) => {}
             Message::Search(s) => self.search_for(s),
@@ -1059,8 +1090,10 @@ impl cosmic::Application for App {
                         Page::Discover => true,
                         Page::Category(c) => {
                             *c == match m.kind {
-                                translate::Kind::Browser => "Internet",
+                                translate::Kind::Browser | translate::Kind::Chat | translate::Kind::Mail => "Internet",
+                                translate::Kind::Passwords => "Utilities",
                                 translate::Kind::Developer => "Development",
+                                translate::Kind::Music => "Media",
                             }
                         }
                         Page::Installed => self.installed.values().any(|i| i.name == m.name),
@@ -1089,16 +1122,15 @@ impl cosmic::Application for App {
                 } else {
                     let mut list =
                         widget::column::with_capacity(apps.len() + others.len() + 3).spacing(spacing.space_s);
-                    if let Some(name) = trashed {
-                        list = list.push(widget::text::body(fl!("moved-to-trash", name = app_name(name))));
-                    }
                     if apps.iter().any(|a| a.permissions.is_none()) {
                         list = list.push(widget::text::caption(fl!("apps-ask-first")));
                     }
                     if discover {
                         list = list.push(widget::text::title4(fl!("popular")));
                     }
-                    for m in from_makers {
+                    let (first, mut later): (Vec<_>, Vec<_>) =
+                        from_makers.into_iter().partition(|m| !discover || POPULAR_MAKERS.contains(&m.name));
+                    for m in first {
                         list = list.push(self.maker_row(m));
                     }
                     let mut more = false;
@@ -1106,13 +1138,27 @@ impl cosmic::Application for App {
                         if discover && !more && popularity(&app.id) == POPULAR.len() {
                             more = true;
                             list = list.push(widget::text::title4(fl!("more-apps")));
+                            for m in later.drain(..) {
+                                list = list.push(self.maker_row(m));
+                            }
                         }
                         list = list.push(self.row(app));
+                    }
+                    // Without agora's own list there was no such heading.
+                    for m in later {
+                        list = list.push(self.maker_row(m));
                     }
                     for app in others {
                         list = list.push(self.installed_row(app));
                     }
-                    widget::scrollable(list.padding([0, SCROLLBAR_ROOM, 0, 0])).height(Length::Fill).into()
+                    let list = widget::scrollable(list.padding([0, SCROLLBAR_ROOM, 0, 0])).height(Length::Fill);
+                    // Above the list, not in it: seen however far down the
+                    // removed app was.
+                    let said =
+                        trashed.map(|name| widget::text::body(fl!("moved-to-trash", name = app_name(name))).into());
+                    widget::column::with_children(said.into_iter().chain([list.into()]).collect::<Vec<_>>())
+                        .spacing(spacing.space_s)
+                        .into()
                 }
             }
         };
@@ -1128,6 +1174,41 @@ impl cosmic::Application for App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn popular_apps_from_makers_exist() {
+        for name in POPULAR_MAKERS {
+            assert!(translate::FROM_MAKER.iter().any(|m| m.name == *name), "{name}");
+        }
+    }
+
+    #[test]
+    fn no_app_is_left_without_an_icon() {
+        let app = |icon: Option<&str>| AppEntry {
+            id: "org.x.player".into(),
+            name: "Player".into(),
+            summary: String::new(),
+            category: "Media".into(),
+            version: "1".into(),
+            network: false,
+            archive: None,
+            archives: Default::default(),
+            icon: icon.map(Into::into),
+            permissions: None,
+            search: None,
+        };
+        assert!(icon_on_its_way(&app(Some("https://x/icon.png")), false));
+        assert!(!icon_on_its_way(&app(Some("https://x/icon.png")), true), "its own is on this computer");
+        assert!(!icon_on_its_way(&app(None), false), "none will come");
+        assert!(!icon_on_its_way(&app(None), true));
+    }
+
+    #[test]
+    fn versions_are_shown_as_their_makers_write_them() {
+        assert_eq!(plain_version("1:1.3.4.258"), "1.3.4.258");
+        assert_eq!(plain_version("8.39.3"), "8.39.3");
+        assert_eq!(plain_version("v:2"), "v:2");
+    }
 
     #[test]
     fn opening_ends_with_a_window_or_a_reason() {

@@ -10,6 +10,7 @@ edition = "2024"
 license = "MIT OR Apache-2.0"
 
 [workspace.dependencies]
+iliada-appd = { path = "../crates/iliada-appd" }
 iliada-store = { path = "../crates/iliada-store" }
 iliada-catalog = { path = "../crates/iliada-catalog" }
 iliada-system = { path = "../crates/iliada-system" }

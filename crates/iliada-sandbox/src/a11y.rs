@@ -38,11 +38,35 @@ pub fn env() -> Vec<(String, String)> {
     [
         ("AT_SPI_BUS_ADDRESS", format!("unix:path={GUEST_SOCKET}")),
         ("ACCESSIBILITY_ENABLED", "1".into()),
-        ("QT_LINUX_ACCESSIBILITY_ALWAYS_ON", "1".into()),
+        (SWITCH, "1".into()),
     ]
     .into_iter()
     .map(|(k, v)| (k.to_owned(), v))
     .collect()
+}
+
+/// Qt's switch for accessibility. An app that changes how it works for a
+/// screen reader as soon as this is on (Telegram, with a banner that says so)
+/// has it as "0" in its `Info.toml`, and gets it only while one is running.
+/// Homer cannot read such an app's controls meanwhile.
+pub const SWITCH: &str = "QT_LINUX_ACCESSIBILITY_ALWAYS_ON";
+
+pub fn is_for(switch: Option<&str>, screen_reader: impl FnOnce() -> bool) -> bool {
+    switch != Some("0") || screen_reader()
+}
+
+/// Whether a screen reader (Orca) is running.
+pub fn screen_reader() -> bool {
+    let Ok(all) = std::fs::read_dir("/proc") else { return false };
+    all.flatten()
+        .filter(|p| p.file_name().to_string_lossy().starts_with(|c: char| c.is_ascii_digit()))
+        .filter_map(|p| std::fs::read_to_string(p.path().join("comm")).ok())
+        .any(|name| is_screen_reader(&name))
+}
+
+/// Nix names a wrapped program ".orca-wrapped".
+fn is_screen_reader(name: &str) -> bool {
+    matches!(name.trim(), "orca" | ".orca-wrapped")
 }
 
 /// A running proxy; stops (and its files go) when dropped, or when this
@@ -141,6 +165,15 @@ pub fn start(runtime: &Path, app_id: &str, app_name: &str) -> Option<Proxy> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn telegram_is_for_screen_readers_only_while_one_runs() {
+        assert!(is_for(None, || false), "every other app");
+        assert!(!is_for(Some("0"), || false));
+        assert!(is_for(Some("0"), || true));
+        assert!(is_screen_reader("orca\n") && is_screen_reader(".orca-wrapped\n"));
+        assert!(!is_screen_reader("orca-slicer\n"));
+    }
 
     #[test]
     fn the_bus_address_is_read_from_busctl() {
