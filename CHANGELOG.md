@@ -9,7 +9,7 @@
   folder called Downloads; what is in it stays there.
 - Homer says what went wrong in the language you asked in, not in the
   computer's. Ask him also which windows are open, to empty the Trash or to
-  make the text bigger.
+  make the text bigger or smaller.
 - A timer that rang for ten minutes with nobody there leaves an ordinary notice,
   not one that still says "Click to stop".
 - VLC, OBS Studio and other Qt apps have the same window buttons as the rest, on

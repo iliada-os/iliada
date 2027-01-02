@@ -319,8 +319,9 @@ they belong; keep each one short enough to act on.
 - Renaming the computer: COSMIC's own field did nothing on Iliada and is
   gone. Add one to Settings, About that changes Iliada's configuration.
 
-- In the Mac-like style, VS Code, Cursor and other apps made with Electron draw
-  their own window buttons, on the right and grey.
+- In the Mac-like style, some apps draw their own window buttons, on the right
+  and grey: VS Code, Cursor, Discord, Telegram, Brave, Microsoft Edge, Opera and
+  Vivaldi.
 
 - Chromium, and so probably Google Chrome, opens a little smaller each time it
   is started (about 12 points narrower and 22 shorter): it saves its size
