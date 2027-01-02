@@ -17,6 +17,8 @@ pub struct Fetcher {
 pub struct Fetched {
     pub bytes: Vec<u8>,
     pub sha256: String,
+    /// The name of the file the address led to.
+    pub name: String,
 }
 
 impl Fetcher {
@@ -41,7 +43,7 @@ impl Fetcher {
             }
             let bytes = tokio::fs::read(&path).await?;
             let sha256 = hex::encode(Sha256::digest(&bytes));
-            return Ok(Fetched { bytes, sha256 });
+            return Ok(Fetched { bytes, sha256, name: file_name(&path) });
         }
         self.check_scheme(src)?;
         let resp = self.client.get(src).send().await?.error_for_status().with_context(|| format!("GET {src}"))?;
@@ -50,6 +52,7 @@ impl Fetcher {
         {
             bail!("{src} is {len} bytes, over the {} byte limit", self.max_bytes);
         }
+        let name = file_name(resp.url().path());
         let mut hasher = Sha256::new();
         let mut bytes = Vec::new();
         let mut stream = resp.bytes_stream();
@@ -61,7 +64,7 @@ impl Fetcher {
             hasher.update(&chunk);
             bytes.extend_from_slice(&chunk);
         }
-        Ok(Fetched { bytes, sha256: hex::encode(hasher.finalize()) })
+        Ok(Fetched { bytes, sha256: hex::encode(hasher.finalize()), name })
     }
 
     /// A cheap change detector for watch mode: the `ETag` or `Last-Modified`
@@ -89,6 +92,10 @@ impl Fetcher {
             bail!("refusing to fetch {url:?}: only https:// (or --allow-http) and local files are allowed")
         }
     }
+}
+
+fn file_name(path: &str) -> String {
+    path.rsplit('/').next().unwrap_or_default().to_owned()
 }
 
 fn local_path(src: &str) -> Option<String> {

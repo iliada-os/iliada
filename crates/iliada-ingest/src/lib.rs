@@ -40,5 +40,6 @@ pub mod resolvers;
 pub mod runtime;
 pub mod sandbox;
 pub mod serve;
+mod telegram;
 
 pub use pipeline::{IngestConfig, IngestReport, Ingestor, Source};

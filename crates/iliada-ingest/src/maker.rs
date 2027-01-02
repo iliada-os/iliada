@@ -25,6 +25,21 @@ pub enum Kind {
     Chat,
 }
 
+/// What an app is built on, which decides how it is started.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Made {
+    /// A browser made from Chromium.
+    Chromium,
+    /// A web page with a browser of its own.
+    Electron,
+    /// The same, and the package only fetches the app when it first opens.
+    Fetched,
+    /// Made from VS Code's own code.
+    VsCode,
+    /// Telegram's one program.
+    Telegram,
+}
+
 #[derive(Debug)]
 pub struct FromMaker {
     pub name: &'static str,
@@ -41,8 +56,7 @@ pub struct FromMaker {
     /// About how much it is to download, and how much room it takes, in MB.
     pub download: u32,
     pub room: u32,
-    /// Made from VS Code's own code: started the same way.
-    vscode: bool,
+    made: Made,
 }
 
 pub const FROM_MAKER: &[FromMaker] = &[
@@ -57,7 +71,7 @@ pub const FROM_MAKER: &[FromMaker] = &[
         icon: "google-chrome",
         download: 152,
         room: 600,
-        vscode: false,
+        made: Made::Chromium,
     },
     FromMaker {
         name: "Visual Studio Code",
@@ -69,7 +83,7 @@ pub const FROM_MAKER: &[FromMaker] = &[
         icon: "vscode",
         download: 263,
         room: 1600,
-        vscode: true,
+        made: Made::VsCode,
     },
     FromMaker {
         name: "Cursor",
@@ -81,7 +95,7 @@ pub const FROM_MAKER: &[FromMaker] = &[
         icon: "cursor-editor",
         download: 193,
         room: 900,
-        vscode: true,
+        made: Made::VsCode,
     },
     FromMaker {
         name: "ChatGPT",
@@ -93,7 +107,7 @@ pub const FROM_MAKER: &[FromMaker] = &[
         icon: "chatgpt",
         download: 541,
         room: 1800,
-        vscode: false,
+        made: Made::Electron,
     },
     FromMaker {
         name: "Spotify",
@@ -105,7 +119,7 @@ pub const FROM_MAKER: &[FromMaker] = &[
         icon: "spotify",
         download: 190,
         room: 540,
-        vscode: false,
+        made: Made::Electron,
     },
     FromMaker {
         name: "Signal",
@@ -117,7 +131,7 @@ pub const FROM_MAKER: &[FromMaker] = &[
         icon: "signal-desktop",
         download: 135,
         room: 510,
-        vscode: false,
+        made: Made::Electron,
     },
     FromMaker {
         name: "Discord",
@@ -130,7 +144,20 @@ pub const FROM_MAKER: &[FromMaker] = &[
         // The app itself, which it fetches when it first opens, is most of it.
         download: 150,
         room: 500,
-        vscode: false,
+        made: Made::Fetched,
+    },
+    FromMaker {
+        name: "Telegram",
+        names: &["telegram", "telegram-desktop"],
+        // No package: an archive with the program in it (`telegram.rs`).
+        url: "https://telegram.org/dl/desktop/linux",
+        listed_as: None,
+        vendor: "org.telegram",
+        kind: Kind::Chat,
+        icon: "telegram",
+        download: 93,
+        room: 320,
+        made: Made::Telegram,
     },
 ];
 
@@ -154,18 +181,23 @@ impl FromMaker {
             vendor_prefix: self.vendor.into(),
             display_name: Some(self.name.into()),
             network: true,
-            fetches_itself: self.icon == "discord",
+            fetches_itself: self.made == Made::Fetched,
             ..usual.clone()
         };
-        if self.kind != Kind::Browser {
-            cfg.args.push("--ozone-platform=wayland".into());
-            // There is no keyring in a sandbox; the app's folder is its own.
-            cfg.args.push("--password-store=basic".into());
-            // Nobody speaks to an editor or a music player. (Sound brings
-            // the microphone with it for now, and Settings says so.)
-            if self.kind != Kind::Chat {
-                cfg.not_needed.push(Capability::Microphone);
+        match self.made {
+            Made::Chromium => {}
+            // Iliada updates it.
+            Made::Telegram => cfg.args.push("-noupdate".into()),
+            Made::Electron | Made::Fetched | Made::VsCode => {
+                cfg.args.push("--ozone-platform=wayland".into());
+                // There is no keyring in a sandbox; the app's folder is its own.
+                cfg.args.push("--password-store=basic".into());
             }
+        }
+        // Nobody speaks to an editor or a music player. (Sound brings the
+        // microphone with it for now, and Settings says so.)
+        if matches!(self.kind, Kind::Developer | Kind::Music) {
+            cfg.not_needed.push(Capability::Microphone);
         }
         if self.kind == Kind::Developer {
             cfg.permissions.push(PermissionRequest {
@@ -176,7 +208,7 @@ impl FromMaker {
             // opened must not go to it unless the person sends it there.
             cfg.not_offered_for = ["x-scheme-handler/http", "text/", "application/vnd."].map(String::from).into();
         }
-        if self.vscode {
+        if self.made == Made::VsCode {
             // Iliada updates it.
             cfg.args.push("--disable-updates".into());
             // It starts itself in a shell to learn what the shell sets. There
@@ -216,7 +248,7 @@ mod tests {
             assert_eq!(cfg.not_needed.contains(&Capability::Microphone), quiet, "asks one thing: {}", m.name);
             assert_eq!(
                 cfg.args.iter().any(|a| a == "--ozone-platform=wayland"),
-                m.kind != Kind::Browser,
+                !matches!(m.made, Made::Chromium | Made::Telegram),
                 "it would not open: {}",
                 m.name
             );
@@ -225,7 +257,7 @@ mod tests {
             assert_eq!(offered("x-scheme-handler/https"), !asks, "{}", m.name);
             assert!(!asks || !offered("application/vnd.ms-excel"), "{}", m.name);
             let alone = cfg.args.iter().any(|a| a == "--force-disable-user-env");
-            assert_eq!(alone, m.vscode, "it says the shell does not work: {}", m.name);
+            assert_eq!(alone, m.made == Made::VsCode, "it says the shell does not work: {}", m.name);
             assert!(offered("x-scheme-handler/codex") && offered("application/x-code-workspace"));
         }
         let chrome = FROM_MAKER[0].settings(&IngestConfig::default());

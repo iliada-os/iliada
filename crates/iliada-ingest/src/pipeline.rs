@@ -281,9 +281,13 @@ impl Ingestor {
         let layout = BundleLayout::new(staging.path().join("bundle.app"));
         layout.create_dirs()?;
         let limits = ExtractLimits { max_total_bytes: cfg.max_unpacked_bytes, ..Default::default() };
-        let (bytes, root, unpack_limit) = (primary.bytes, layout.fhs_root(), cfg.max_unpacked_bytes);
+        let (bytes, name, root, unpack_limit) =
+            (primary.bytes, primary.name, layout.fhs_root(), cfg.max_unpacked_bytes);
         let ((control, report), confinement) = run_confined(staging.path().to_owned(), move || {
-            let deb = open_deb(&bytes, unpack_limit)?;
+            let deb = match crate::telegram::version(&name) {
+                Some(version) => crate::telegram::open(&bytes, version, unpack_limit)?,
+                None => open_deb(&bytes, unpack_limit)?,
+            };
             let report = extract_tar(&deb.data_tar, &root, limits)?;
             Ok((deb.control, report))
         })

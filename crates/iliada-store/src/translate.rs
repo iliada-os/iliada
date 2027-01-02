@@ -434,7 +434,7 @@ mod tests {
         assert_eq!(found("programming"), 3);
         assert_eq!(found("browser"), 1);
         assert_eq!((found("music"), found("μουσικη")), (1, 1));
-        assert_eq!((found("messenger"), found("μηνυματα")), (2, 2));
+        assert_eq!((found("messenger"), found("μηνυματα")), (3, 3));
         assert_eq!(from_maker("Spotify").map(|m| m.name), Some("Spotify"));
     }
 
