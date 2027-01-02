@@ -731,12 +731,14 @@ impl Ingestor {
             }
             for o in objs.into_iter().filter(|o| o.is_shared_lib) {
                 if let Some(soname) = o.soname.clone() {
-                    st.available.entry(soname).or_insert(LibCandidate {
-                        package: entry.name.clone(),
-                        path: dest.join(&o.rel_path),
-                        needed: o.needed,
-                        suggested_by: suggested.clone(),
-                    });
+                    for name in [other_name(&soname).map(str::to_owned), Some(soname)].into_iter().flatten() {
+                        st.available.entry(name).or_insert(LibCandidate {
+                            package: entry.name.clone(),
+                            path: dest.join(&o.rel_path),
+                            needed: o.needed.clone(),
+                            suggested_by: suggested.clone(),
+                        });
+                    }
                 }
             }
             if data {
@@ -1287,6 +1289,12 @@ fn loaded_while_running(depends: &[Vec<String>], available: &BTreeMap<String, Li
         .collect()
 }
 
+/// What other systems call a library of Debian's: an app built on one of them
+/// (Viber) asks for it by that name.
+fn other_name(soname: &str) -> Option<&'static str> {
+    (soname == "libbz2.so.1.0").then_some("libbz2.so.1")
+}
+
 /// The libraries of every package in `depends`. Debian renamed many when time
 /// became 64 bits wide: "libgtk-3-0" is found as "libgtk-3-0t64".
 fn named_libraries(depends: &[Vec<String>], available: &BTreeMap<String, LibCandidate>) -> BTreeSet<String> {
@@ -1300,6 +1308,13 @@ fn named_libraries(depends: &[Vec<String>], available: &BTreeMap<String, LibCand
 #[cfg(test)]
 mod toolkit_tests {
     use super::*;
+
+    #[test]
+    fn a_library_is_found_by_the_name_other_systems_give_it() {
+        assert_eq!(other_name("libbz2.so.1.0"), Some("libbz2.so.1"));
+        assert_eq!(other_name("libz.so.1"), None);
+        assert_eq!(crate::resolvers::NamingRules::candidates("libbz2.so.1"), ["libbz2-1.0"]);
+    }
 
     #[test]
     fn an_app_that_fetches_itself_brings_all_its_package_names() {

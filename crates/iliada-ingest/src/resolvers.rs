@@ -47,6 +47,7 @@ const EXCEPTIONS: &[(&str, &[&str])] = &[
     ("libcrypto.so.3", &["libssl3t64", "libssl3"]),
     ("libssl.so.3", &["libssl3t64", "libssl3"]),
     ("libbz2.so.1.0", &["libbz2-1.0"]),
+    ("libbz2.so.1", &["libbz2-1.0"]),
     ("libgnutls.so.30", &["libgnutls30t64", "libgnutls30"]),
     ("libGLU.so.1", &["libglu1-mesa"]),
     ("libX11.so.6", &["libx11-6"]),
