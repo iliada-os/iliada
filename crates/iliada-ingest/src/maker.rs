@@ -8,8 +8,8 @@
 //! newest one and its checksum.
 
 use anyhow::{Context, Result};
-use iliada_bundle::PermissionRequest;
-use iliada_types::Capability;
+use iliada_bundle::{INFERRED_PURPOSE, PermissionRequest};
+use iliada_types::{Capability, ClipboardAccess, FileScope};
 
 use crate::index::PackageIndex;
 use crate::pipeline::{IngestConfig, Source};
@@ -181,7 +181,7 @@ impl FromMaker {
             vendor_prefix: self.vendor.into(),
             display_name: Some(self.name.into()),
             network: true,
-            fetches_itself: self.made == Made::Fetched,
+            fetches_itself: matches!(self.made, Made::Fetched | Made::Telegram),
             ..usual.clone()
         };
         match self.made {
@@ -198,6 +198,26 @@ impl FromMaker {
         // microphone with it for now, and Settings says so.)
         if matches!(self.kind, Kind::Developer | Kind::Music) {
             cfg.not_needed.push(Capability::Microphone);
+        }
+        // Calls: what these apps load for them is not seen from outside.
+        let mut ask = |capability, purpose: &str| {
+            cfg.permissions.push(PermissionRequest { capability, purpose: purpose.into() });
+        };
+        if self.kind == Kind::Chat {
+            ask(Capability::Sound, "To play sound.");
+            ask(Capability::Microphone, "To record sound.");
+            ask(Capability::Camera, "To make video calls.");
+            ask(Capability::ScreenCapture, INFERRED_PURPOSE);
+        }
+        if self.made == Made::Telegram {
+            for capability in [
+                Capability::Notifications,
+                Capability::Files(FileScope::UserPicked),
+                Capability::Clipboard(ClipboardAccess::Read),
+                Capability::Clipboard(ClipboardAccess::Write),
+            ] {
+                ask(capability, INFERRED_PURPOSE);
+            }
         }
         if self.kind == Kind::Developer {
             cfg.permissions.push(PermissionRequest {
@@ -244,6 +264,8 @@ mod tests {
             assert_eq!(cfg.display_name.as_deref(), Some(m.name));
             let asks = cfg.permissions.iter().any(|p| p.capability == Capability::Developer);
             assert_eq!(asks, m.kind == Kind::Developer, "{}", m.name);
+            let calls = cfg.permissions.iter().any(|p| p.capability == Capability::Camera);
+            assert_eq!(calls, m.kind == Kind::Chat, "{}", m.name);
             let quiet = !matches!(m.kind, Kind::Browser | Kind::Chat);
             assert_eq!(cfg.not_needed.contains(&Capability::Microphone), quiet, "asks one thing: {}", m.name);
             assert_eq!(

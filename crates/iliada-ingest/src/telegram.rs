@@ -18,6 +18,9 @@ Categories=Network;InstantMessaging;
 MimeType=x-scheme-handler/tg;x-scheme-handler/tonsite;
 ";
 const ICON: &[u8] = include_bytes!("../assets/telegram.png");
+/// What it loads while it runs, as far as it is there.
+const DEPENDS: &str = "zlib1g, libasound2t64, libpulse0, libwayland-client0, libwayland-cursor0, libwayland-egl1, \
+    libva2, libva-drm2, libva-x11-2, libx11-xcb1, libxcb-keysyms1, libxcb-record0";
 const BLOCK: usize = 512;
 
 /// The version in the name of Telegram's archive, and nothing for other files:
@@ -56,7 +59,7 @@ pub fn open(bytes: &[u8], version: &str, limit: u64) -> Result<DebArchive> {
     ] {
         rest.append(&header(path, file.len(), 0o644)?, file)?;
     }
-    let control = format!("Package: telegram-desktop\nVersion: {version}\nArchitecture: amd64\n");
+    let control = format!("Package: telegram-desktop\nVersion: {version}\nArchitecture: amd64\nDepends: {DEPENDS}\n");
     Ok(DebArchive { control: Control::parse(&control), data_tar: rest.into_inner()? })
 }
 
@@ -99,6 +102,7 @@ mod tests {
 
         let deb = open(&xz, "7.6.0", 1 << 20).unwrap();
         assert_eq!((deb.control.package(), deb.control.version()), (Some("telegram-desktop"), Some("7.6.0")));
+        assert!(deb.control.depends().iter().flatten().any(|d| d == "zlib1g"), "it did not open without it");
         let mut files = vec![];
         for entry in tar::Archive::new(deb.data_tar.as_slice()).entries().unwrap() {
             let mut entry = entry.unwrap();
