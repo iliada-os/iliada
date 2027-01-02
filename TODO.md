@@ -146,18 +146,12 @@ they belong; keep each one short enough to act on.
   a picture with it yet (needs a computer with a camera). OBS Studio
   opens, but it would need the desktop portal to record the screen, and its
   launcher doesn't say it uses the internet, so it gets none and can't stream.
-- Before the next release: open Discord from agora in a test computer. It is
-  in the list of apps from their makers, but nobody has seen it open there.
-- More of the apps people use most, from their makers: Brave, Microsoft Edge,
-  Vivaldi, Opera, ONLYOFFICE, Viber, Element, 1Password, Proton Mail. All have
-  an address or a list that can be followed for updates; each needs a try in
-  its sandbox. Telegram comes as a `.tar.xz`, which iliada-ingest cannot read.
+- ONLYOFFICE from its maker: it can be packaged, but only knows the older kind
+  of screen (X11), which apps in their sandbox do not get.
 - Slack from its maker: it builds, but never shows a window in its sandbox
   (with and without the graphics card; it stops after "Starting Sentry").
-- Discord and Zoom from their makers, as agora offers Google Chrome. Both
-  can be packaged, but neither opens: Discord downloads its real app on the
-  first start, and that one misses libraries (`libnspr4.so`); Zoom quits
-  with no message. They work in the browser meanwhile.
+- Zoom from its maker, as agora offers Google Chrome. It can be packaged, but
+  quits with no message. It works in the browser meanwhile.
 
 - LibreOffice stays light in dark mode: it picks its dark icons only when
   the desktop portal says it is dark, and apps cannot reach the portal. A

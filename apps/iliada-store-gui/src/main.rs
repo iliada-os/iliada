@@ -371,6 +371,10 @@ fn popularity(id: &str) -> usize {
     POPULAR.iter().position(|p| *p == id).unwrap_or(POPULAR.len())
 }
 
+/// Apps from their makers that most people look for. The others would push
+/// Firefox and VLC out of sight.
+const POPULAR_MAKERS: &[&str] = &["Google Chrome", "Spotify", "Discord", "Telegram", "Viber"];
+
 /// A calm empty tile where an app's icon goes while it loads (not a generic
 /// icon, which reads as something else, like a settings gear).
 fn icon_placeholder<'a>() -> Element<'a, Message> {
@@ -1116,7 +1120,9 @@ impl cosmic::Application for App {
                     if discover {
                         list = list.push(widget::text::title4(fl!("popular")));
                     }
-                    for m in from_makers {
+                    let (first, mut later): (Vec<_>, Vec<_>) =
+                        from_makers.into_iter().partition(|m| !discover || POPULAR_MAKERS.contains(&m.name));
+                    for m in first {
                         list = list.push(self.maker_row(m));
                     }
                     let mut more = false;
@@ -1124,8 +1130,15 @@ impl cosmic::Application for App {
                         if discover && !more && popularity(&app.id) == POPULAR.len() {
                             more = true;
                             list = list.push(widget::text::title4(fl!("more-apps")));
+                            for m in later.drain(..) {
+                                list = list.push(self.maker_row(m));
+                            }
                         }
                         list = list.push(self.row(app));
+                    }
+                    // Without agora's own list there was no such heading.
+                    for m in later {
+                        list = list.push(self.maker_row(m));
                     }
                     for app in others {
                         list = list.push(self.installed_row(app));
@@ -1153,6 +1166,13 @@ impl cosmic::Application for App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn popular_apps_from_makers_exist() {
+        for name in POPULAR_MAKERS {
+            assert!(translate::FROM_MAKER.iter().any(|m| m.name == *name), "{name}");
+        }
+    }
 
     #[test]
     fn versions_are_shown_as_their_makers_write_them() {

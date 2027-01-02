@@ -20,8 +20,11 @@
 - Homer says what time it is elsewhere ("what time is it in Tokyo?").
 - Homer answers at once when a browser first has to ask for a permission.
 - Homer knows an open app by part of its name ("close obs").
-- agora has Spotify and Signal. They come from their makers and update by
-  themselves, like Google Chrome.
+- agora has Spotify, Discord, Telegram, Viber, Signal, Element, Brave,
+  Microsoft Edge, Opera, Vivaldi, Proton Mail and 1Password. They come from
+  their makers and update by themselves, like Google Chrome.
+- An app whose icon is not the kind of picture its name says (Proton Mail's)
+  has its icon in the dock.
 - agora's Services have Greek names on a Greek computer, and its list of
   installed apps is easier to read.
 - Settings, Bluetooth says when the computer has no Bluetooth. Its button to
