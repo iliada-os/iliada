@@ -148,6 +148,9 @@ they belong; keep each one short enough to act on.
   launcher doesn't say it uses the internet, so it gets none and can't stream.
 - ONLYOFFICE from its maker: it can be packaged, but only knows the older kind
   of screen (X11), which apps in their sandbox do not get.
+- Window buttons in the Mac style: Telegram, VS Code, Cursor and ChatGPT draw
+  their own, grey and on the right. They would follow the desktop if they
+  could ask it (the desktop portal's settings, as for LibreOffice's dark mode).
 - Element from its maker: it needs `--storage-mode=allow-plaintext`, then runs
   and says "Opening main window", but never shows one in its sandbox.
 - Slack from its maker: it builds, but never shows a window in its sandbox
