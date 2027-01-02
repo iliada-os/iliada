@@ -245,7 +245,8 @@ impl App {
         let spacing = cosmic::theme::spacing();
         let icon: Element<_> = match self.icons.get(&app.id) {
             Some(h) => widget::icon::icon(h.handle()).size(56).into(),
-            None => icon_placeholder(),
+            None if icon_on_its_way(app, self.installed.contains_key(&app.id)) => icon_placeholder(),
+            None => picture(self.installed.get(&app.id), "package-x-generic"),
         };
         let size = format!("{:.0}", app.local_archive().map_or(0, |a| a.size) as f64 / 1e6);
         let mut meta = fl!("size-mb", size = size);
@@ -375,6 +376,12 @@ fn popularity(id: &str) -> usize {
 /// Apps from their makers that most people look for. The others would push
 /// Firefox and VLC out of sight.
 const POPULAR_MAKERS: &[&str] = &["Google Chrome", "Spotify", "Discord", "Telegram", "Viber"];
+
+/// Whether an app's row waits for its icon. An installed app has one here, and
+/// one the catalog has no icon for gets a plain one rather than an empty tile.
+fn icon_on_its_way(app: &AppEntry, installed: bool) -> bool {
+    app.icon.is_some() && !installed
+}
 
 /// A calm empty tile where an app's icon goes while it loads (not a generic
 /// icon, which reads as something else, like a settings gear).
@@ -1173,6 +1180,27 @@ mod tests {
         for name in POPULAR_MAKERS {
             assert!(translate::FROM_MAKER.iter().any(|m| m.name == *name), "{name}");
         }
+    }
+
+    #[test]
+    fn no_app_is_left_without_an_icon() {
+        let app = |icon: Option<&str>| AppEntry {
+            id: "org.x.player".into(),
+            name: "Player".into(),
+            summary: String::new(),
+            category: "Media".into(),
+            version: "1".into(),
+            network: false,
+            archive: None,
+            archives: Default::default(),
+            icon: icon.map(Into::into),
+            permissions: None,
+            search: None,
+        };
+        assert!(icon_on_its_way(&app(Some("https://x/icon.png")), false));
+        assert!(!icon_on_its_way(&app(Some("https://x/icon.png")), true), "its own is on this computer");
+        assert!(!icon_on_its_way(&app(None), false), "none will come");
+        assert!(!icon_on_its_way(&app(None), true));
     }
 
     #[test]

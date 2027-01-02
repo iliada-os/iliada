@@ -43,10 +43,10 @@ jobs:
         run: nix develop --command cargo fmt --all -- --check
 
       - name: cargo clippy
-        run: nix develop --command cargo clippy --workspace --all-targets -- -D warnings
+        run: nix develop --command cargo clippy --workspace --all-targets --features iliada-catalog/builder -- -D warnings
 
       - name: cargo test
-        run: nix develop --command cargo test --workspace
+        run: nix develop --command cargo test --workspace --features iliada-catalog/builder
 
   # The desktop apps (apps/, libcosmic): their own workspace and lock file.
   apps:
