@@ -26,6 +26,7 @@ name = "iliada-theme"
 path = "src/bin/iliada-theme.rs"
 
 [dependencies]
+iliada-appd.workspace = true
 iliada-system.workspace = true
 iliada-bundle.workspace = true
 iliada-types.workspace = true

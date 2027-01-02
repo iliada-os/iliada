@@ -53,8 +53,45 @@ pub fn desktop_entry_id(app_id: &str) -> String {
     format!("{DESKTOP_ENTRY_PREFIX}{app_id}")
 }
 
+/// Where iliada-appd puts what the desktop shows of the apps.
+pub const DESKTOP_EXPORT: &str = "/var/lib/iliada-desktop";
+
+/// The icon to show for an app, as the dock does: the name of its tile in the
+/// icon theme, or its own picture (a path) when it has no tile.
+pub fn desktop_icon(bundle: &Bundle, export: &std::path::Path) -> Option<String> {
+    let name = desktop_entry_id(bundle.info.id.as_str());
+    if export.join("icons/hicolor/scalable/apps").join(format!("{name}.svg")).is_file() {
+        return Some(name);
+    }
+    let own = bundle.layout.contents().join(bundle.info.icon.as_ref()?);
+    own.is_file().then(|| own.display().to_string())
+}
+
 #[cfg(test)]
 mod desktop_entry_tests {
+    use super::*;
+
+    #[test]
+    fn an_app_is_shown_by_its_tile_when_it_has_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let layout = BundleLayout::in_dir(dir.path(), "Chat");
+        layout.create_dirs().unwrap();
+        let info: Info = toml::from_str(
+            "id = \"com.chat.app\"\nname = \"Chat\"\nversion = \"1\"\nexecutable = \"chat\"\nicon = \"Resources/chat.png\"\nruntime = \"iliada-base-1\"\nisolation = \"namespace\"\n",
+        )
+        .unwrap();
+        std::fs::write(layout.executables().join("chat"), "").unwrap();
+        std::fs::write(layout.resources().join("chat.png"), "x").unwrap();
+        Bundle::write_manifests(&layout, &info, &Permissions::default(), None).unwrap();
+        let app = Bundle::open(layout.root()).unwrap();
+        let own = layout.resources().join("chat.png");
+        assert_eq!(desktop_icon(&app, dir.path()), Some(own.display().to_string()), "before the dock has it");
+        let tiles = dir.path().join("icons/hicolor/scalable/apps");
+        std::fs::create_dir_all(&tiles).unwrap();
+        std::fs::write(tiles.join("iliada-com.chat.app.svg"), "").unwrap();
+        assert_eq!(desktop_icon(&app, dir.path()).as_deref(), Some("iliada-com.chat.app"));
+    }
+
     #[test]
     fn desktop_entry_id_is_the_exported_file_name() {
         assert_eq!(

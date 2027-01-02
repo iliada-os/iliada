@@ -20,6 +20,7 @@ use cosmic::{ApplicationExt, Core, Element, executor};
 use futures_util::StreamExt;
 use iliada_catalog::AppEntry;
 use iliada_settings::account::{self, Account};
+use iliada_settings::app_icon::AppIcon;
 use iliada_settings::i18n::{LANGUAGE_NAMES, ago, is_greek, session_has_language};
 use iliada_settings::{Progress, fl, open_url, run, style};
 use iliada_store::{Store, StoreConfig};
@@ -122,7 +123,7 @@ struct App {
     picks: Option<Result<Vec<Pick>, String>>,
     /// Names of the ticked apps.
     picked: BTreeSet<String>,
-    icons: BTreeMap<String, widget::icon::Handle>,
+    icons: BTreeMap<String, AppIcon>,
     /// The chosen apps are on their way: that page is behind us.
     installing: bool,
 }
@@ -217,7 +218,7 @@ impl App {
         let spacing = cosmic::theme::spacing();
         let selected = self.picked.contains(&p.name) && !p.installed;
         let icon: Element<_> = match self.icons.get(&p.key) {
-            Some(h) => widget::icon::icon(h.clone()).size(40).into(),
+            Some(h) => widget::icon::icon(h.handle()).size(40).into(),
             None => {
                 // Chrome has no catalog icon: show Chrome's own logo, not a globe.
                 let name = if p.key == CHROME {
@@ -401,14 +402,7 @@ async fn load_picks() -> Result<Vec<Pick>, String> {
     let apps = store.installed();
     // Both ids and names: apps built on this computer (Chrome) have no Store id.
     let installed = apps.values().flat_map(|i| [i.id.clone(), i.name.clone()]).collect();
-    let mut list = picks(&catalog.apps, &installed, std::env::consts::ARCH);
-    // Chrome has no icon in the catalog: once on this computer, its own.
-    for p in list.iter_mut().filter(|p| p.icon.is_none() && p.installed) {
-        let bundle = apps.values().find(|i| i.name == p.name).and_then(|i| iliada_bundle::Bundle::open(&i.path).ok());
-        let icon = bundle.and_then(|b| Some(b.layout.contents().join(b.info.icon.as_ref()?)));
-        p.icon = icon.filter(|i| i.is_file()).map(|i| i.display().to_string());
-    }
-    Ok(list)
+    Ok(picks(&catalog.apps, &installed, std::env::consts::ARCH))
 }
 
 /// "About 850 MB", "About 1.2 GB".
@@ -657,11 +651,8 @@ impl cosmic::Application for App {
                         let Some(url) = pick.icon.clone() else { continue };
                         let (key, svg) = (pick.key.clone(), url.ends_with(".svg"));
                         tasks.push(cosmic::task::future(async move {
-                            let bytes = if url.starts_with('/') {
-                                std::fs::read(&url).ok()
-                            } else {
-                                async { reqwest::get(&url).await.ok()?.bytes().await.ok().map(|b| b.to_vec()) }.await
-                            };
+                            let bytes =
+                                async { reqwest::get(&url).await.ok()?.bytes().await.ok().map(|b| b.to_vec()) }.await;
                             Message::Icon(key, bytes, svg)
                         }));
                     }
@@ -670,9 +661,7 @@ impl cosmic::Application for App {
                 return Task::batch(tasks);
             }
             Message::Icon(key, Some(bytes), svg) => {
-                let handle =
-                    if svg { widget::icon::from_svg_bytes(bytes) } else { widget::icon::from_raster_bytes(bytes) };
-                self.icons.insert(key, handle);
+                self.icons.insert(key, AppIcon::new(bytes, svg));
             }
             Message::Icon(_, None, _) => {}
             Message::Toggle(name) => {

@@ -22,6 +22,7 @@ use futures_util::{Stream, StreamExt};
 use iliada_bundle::policy::{AppFacts, Policy};
 use iliada_catalog::{AppEntry, Catalog, words};
 use iliada_settings::Progress;
+use iliada_settings::app_icon::{AppIcon, keep_tiles};
 use iliada_store::translate::{self, DebianApp};
 use iliada_store::{Installed, Store, StoreConfig};
 use iliada_system::protocol::{Request, Status as SystemStatus};
@@ -181,7 +182,7 @@ struct App {
     catalog: Option<Result<Catalog, String>>,
     installed: BTreeMap<String, Installed>,
     apps_dir: PathBuf,
-    icons: BTreeMap<String, widget::icon::Handle>,
+    icons: BTreeMap<String, AppIcon>,
     status: BTreeMap<String, Status>,
     /// Apps on their way to opening.
     opening: std::collections::HashSet<String>,
@@ -243,7 +244,7 @@ impl App {
     fn row<'a>(&'a self, app: &'a AppEntry) -> Element<'a, Message> {
         let spacing = cosmic::theme::spacing();
         let icon: Element<_> = match self.icons.get(&app.id) {
-            Some(h) => widget::icon::icon(h.clone()).size(56).into(),
+            Some(h) => widget::icon::icon(h.handle()).size(56).into(),
             None => icon_placeholder(),
         };
         let size = format!("{:.0}", app.local_archive().map_or(0, |a| a.size) as f64 / 1e6);
@@ -399,16 +400,18 @@ fn cached_icon(dir: &Path, id: &str, svg: bool) -> PathBuf {
     dir.join(format!("{id}.{}", if svg { "svg" } else { "png" }))
 }
 
-fn icon_handle(bytes: Vec<u8>, svg: bool) -> widget::icon::Handle {
-    if svg { widget::icon::from_svg_bytes(bytes) } else { widget::icon::from_raster_bytes(bytes) }
-}
-
-/// The icon inside an installed bundle.
-/// An app's own icon once it is on this computer; until then, the one of the
-/// icon theme called `name`.
+/// An app's icon as the dock shows it once it is on this computer; until
+/// then, the one of the icon theme called `name`.
 fn picture<'a>(installed: Option<&Installed>, name: &'static str) -> Element<'a, Message> {
-    match installed.and_then(|i| bundle_icon(&i.path)) {
-        Some(path) => widget::icon::icon(widget::icon::from_path(path)).size(56).into(),
+    let export = Path::new(iliada_bundle::DESKTOP_EXPORT);
+    let icon = installed
+        .and_then(|i| iliada_bundle::Bundle::open(&i.path).ok())
+        .and_then(|bundle| iliada_bundle::desktop_icon(&bundle, export));
+    match icon {
+        Some(path) if path.starts_with('/') => {
+            widget::icon::icon(widget::icon::from_path(PathBuf::from(path))).size(56).into()
+        }
+        Some(tile) => widget::icon::from_name(tile).size(56).icon().into(),
         None => widget::icon::from_name(name).size(56).icon().into(),
     }
 }
@@ -421,19 +424,14 @@ fn plain_version(version: &str) -> &str {
     }
 }
 
-fn bundle_icon(path: &Path) -> Option<PathBuf> {
-    let bundle = iliada_bundle::Bundle::open(path).ok()?;
-    let icon = bundle.layout.contents().join(bundle.info.icon.as_ref()?);
-    icon.is_file().then_some(icon)
-}
-
 impl App {
     /// An app from its maker's own download (Google Chrome): Get builds it
     /// on this computer, then Open.
     fn maker_row<'a>(&'a self, m: &'static translate::FromMaker) -> Element<'a, Message> {
         let spacing = cosmic::theme::spacing();
         let installed = self.installed.values().find(|i| i.name == m.name);
-        let icon = picture(installed, m.icon);
+        // Iliada has an icon for each of these, before and after.
+        let icon = picture(None, m.icon);
         let installed = installed.map(|i| i.id.clone());
         let here = installed.is_some();
         let open_failed = installed.as_ref().and_then(|id| self.status.get(id));
@@ -870,7 +868,7 @@ impl cosmic::Application for App {
                         if !self.icons.contains_key(&id)
                             && let Some(bytes) = file.as_deref().and_then(|f| std::fs::read(f).ok())
                         {
-                            self.icons.insert(id.clone(), icon_handle(bytes, svg));
+                            self.icons.insert(id.clone(), AppIcon::new(bytes, svg));
                         }
                         // Then the current one, kept for next time.
                         tasks.push(cosmic::task::future(async move {
@@ -885,6 +883,9 @@ impl cosmic::Application for App {
                                     let _ = std::fs::rename(&tmp, file);
                                 }
                             }
+                            if let (Some(bytes), Some(file)) = (&bytes, &file) {
+                                keep_tiles(file, bytes, svg);
+                            }
                             Message::Icon(id, bytes, svg)
                         }));
                     }
@@ -893,7 +894,7 @@ impl cosmic::Application for App {
                 return Task::batch(tasks);
             }
             Message::Icon(id, Some(bytes), svg) => {
-                self.icons.insert(id, icon_handle(bytes, svg));
+                self.icons.insert(id, AppIcon::new(bytes, svg));
             }
             Message::Icon(_, None, _) => {}
             Message::Search(s) => self.search_for(s),

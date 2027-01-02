@@ -133,8 +133,8 @@ fn ask(bundle: &Bundle, key: Key, purpose: &str) -> Option<bool> {
     }
     let mut cmd = std::process::Command::new("iliada-prompt");
     cmd.args(["--app", &bundle.info.name, "--wants", &wants(key), "--purpose", purpose]);
-    if let Some(icon) = &bundle.info.icon {
-        cmd.arg("--icon").arg(bundle.layout.contents().join(icon));
+    if let Some(icon) = iliada_bundle::desktop_icon(&bundle, Path::new(iliada_bundle::DESKTOP_EXPORT)) {
+        cmd.arg("--icon").arg(icon);
     }
     let mut window = cmd.spawn().ok()?;
     let Some(answer) = answer_while(&mut window, || bundle.layout.root().exists()) else {
@@ -201,8 +201,8 @@ fn say_it_closed(bundle: &Bundle) {
     }
     let mut cmd = std::process::Command::new("iliada-prompt");
     cmd.args(["--app", &bundle.info.name, "--notice", iliada_bundle::CLOSED_AT_ONCE]);
-    if let Some(icon) = &bundle.info.icon {
-        cmd.arg("--icon").arg(bundle.layout.contents().join(icon));
+    if let Some(icon) = iliada_bundle::desktop_icon(&bundle, Path::new(iliada_bundle::DESKTOP_EXPORT)) {
+        cmd.arg("--icon").arg(icon);
     }
     let _ = cmd.spawn();
 }
@@ -435,8 +435,8 @@ async fn main() -> Result<()> {
         if wayland_socket().is_some() {
             let mut cmd = std::process::Command::new("iliada-prompt");
             cmd.args(["--app", &bundle.info.name, "--notice", &why]);
-            if let Some(icon) = &bundle.info.icon {
-                cmd.arg("--icon").arg(bundle.layout.contents().join(icon));
+            if let Some(icon) = iliada_bundle::desktop_icon(&bundle, Path::new(iliada_bundle::DESKTOP_EXPORT)) {
+                cmd.arg("--icon").arg(icon);
             }
             let _ = cmd.status();
         }

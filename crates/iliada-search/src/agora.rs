@@ -39,10 +39,27 @@ impl Offer {
     }
 }
 
+/// Does the icon theme called `theme` have black tiles (dark mode, or icons
+/// in one colour)?
+pub fn black_tiles(theme: &str) -> bool {
+    theme.starts_with("IliadaDark") || theme.starts_with("IliadaOne")
+}
+
+/// The picture that goes with an icon theme, when agora kept it beside this
+/// one: an app's tiles are `<id>.light.svg` and `<id>.dark.svg`.
+pub fn for_theme(path: &Path, theme: &str) -> PathBuf {
+    path.to_str()
+        .filter(|_| black_tiles(theme))
+        .and_then(|p| p.strip_suffix(".light.svg"))
+        .map(|p| PathBuf::from(format!("{p}.dark.svg")))
+        .filter(|p| p.is_file())
+        .unwrap_or_else(|| path.to_owned())
+}
+
 /// The app's own icon, once agora has downloaded it. Until then, agora's.
 fn offer_icon(id: &str) -> crate::Icon {
     if let Some(dir) = crate::cache_dir().map(|d| d.join("agora-icons")) {
-        for ext in ["svg", "png"] {
+        for ext in ["light.svg", "svg", "png"] {
             let path = dir.join(format!("{id}.{ext}"));
             if path.is_file() {
                 return crate::Icon::Path(path);

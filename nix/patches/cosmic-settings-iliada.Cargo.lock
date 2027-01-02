@@ -4381,6 +4381,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "iliada-appd"
+version = "0.2.24"
+dependencies = [
+ "anyhow",
+ "clap",
+ "flate2",
+ "iliada-applist",
+ "iliada-bundle",
+ "iliada-types",
+ "serde",
+ "serde_json",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
 name = "iliada-applist"
 version = "0.2.24"
 dependencies = [
@@ -4520,6 +4536,7 @@ dependencies = [
  "i18n-embed",
  "i18n-embed-fl",
  "iliada-account",
+ "iliada-appd",
  "iliada-assistant",
  "iliada-bundle",
  "iliada-catalog",

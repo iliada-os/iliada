@@ -25,6 +25,9 @@
   their makers and update by themselves, like Google Chrome.
 - An app whose icon is not the kind of picture its name says (Proton Mail's)
   has its icon in the dock.
+- Every app's icon is on the same tile in agora, Search, the welcome window and
+  questions like "may Discord use your camera", as in the dock. Apps from the
+  catalog, and any app once it was installed, had a bare one there.
 - agora's Services have Greek names on a Greek computer, and its list of
   installed apps is easier to read.
 - Settings, Bluetooth says when the computer has no Bluetooth. Its button to
