@@ -19,7 +19,7 @@ MimeType=x-scheme-handler/tg;x-scheme-handler/tonsite;
 ";
 const ICON: &[u8] = include_bytes!("../assets/telegram.png");
 /// What it loads while it runs, as far as it is there.
-const DEPENDS: &str = "zlib1g, libasound2t64, libpulse0, libwayland-client0, libwayland-cursor0, libwayland-egl1, \
+const DEPENDS: &str = "zlib1g, libgtk-3-0t64, libasound2t64, libpulse0, libwayland-client0, libwayland-cursor0, libwayland-egl1, \
     libva2, libva-drm2, libva-x11-2, libx11-xcb1, libxcb-keysyms1, libxcb-record0";
 const BLOCK: usize = 512;
 

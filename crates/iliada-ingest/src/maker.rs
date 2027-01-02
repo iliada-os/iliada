@@ -9,7 +9,7 @@
 
 use anyhow::{Context, Result};
 use iliada_bundle::{INFERRED_PURPOSE, PermissionRequest};
-use iliada_types::{Capability, ClipboardAccess, FileScope};
+use iliada_types::Capability;
 
 use crate::index::PackageIndex;
 use crate::pipeline::{IngestConfig, Source};
@@ -23,6 +23,8 @@ pub enum Kind {
     Developer,
     Music,
     Chat,
+    Mail,
+    Passwords,
 }
 
 /// What an app is built on, which decides how it is started.
@@ -36,8 +38,13 @@ enum Made {
     Fetched,
     /// Made from VS Code's own code.
     VsCode,
+    /// The same, but it stops at a question about encryption where there is
+    /// no keyring, unless it is told that this is fine.
+    Element,
     /// Telegram's one program.
     Telegram,
+    /// Another program made with Qt.
+    Qt,
 }
 
 #[derive(Debug)]
@@ -159,6 +166,102 @@ pub const FROM_MAKER: &[FromMaker] = &[
         room: 320,
         made: Made::Telegram,
     },
+    FromMaker {
+        name: "Brave",
+        names: &["brave", "brave-browser"],
+        url: "https://brave-browser-apt-release.s3.brave.com/dists/stable/main/binary-amd64/Packages",
+        listed_as: Some("brave-browser"),
+        vendor: "com.brave",
+        kind: Kind::Browser,
+        icon: "brave-browser",
+        download: 153,
+        room: 645,
+        made: Made::Chromium,
+    },
+    FromMaker {
+        name: "Microsoft Edge",
+        names: &["edge", "microsoft-edge", "microsoft-edge-stable"],
+        url: "https://packages.microsoft.com/repos/edge/dists/stable/main/binary-amd64/Packages",
+        listed_as: Some("microsoft-edge-stable"),
+        vendor: "com.microsoft",
+        kind: Kind::Browser,
+        icon: "microsoft-edge",
+        download: 198,
+        room: 845,
+        made: Made::Chromium,
+    },
+    FromMaker {
+        name: "Opera",
+        names: &["opera", "opera-stable"],
+        url: "https://deb.opera.com/opera-stable/dists/stable/non-free/binary-amd64/Packages",
+        listed_as: Some("opera-stable"),
+        vendor: "com.opera",
+        kind: Kind::Browser,
+        icon: "opera",
+        download: 146,
+        room: 620,
+        made: Made::Chromium,
+    },
+    FromMaker {
+        name: "Vivaldi",
+        names: &["vivaldi", "vivaldi-stable"],
+        url: "https://repo.vivaldi.com/archive/deb/dists/stable/main/binary-amd64/Packages",
+        listed_as: Some("vivaldi-stable"),
+        vendor: "com.vivaldi",
+        kind: Kind::Browser,
+        icon: "vivaldi",
+        download: 137,
+        room: 630,
+        made: Made::Chromium,
+    },
+    FromMaker {
+        name: "Element",
+        names: &["element", "element-desktop"],
+        url: "https://packages.element.io/debian/dists/default/main/binary-amd64/Packages",
+        listed_as: Some("element-desktop"),
+        vendor: "io.element",
+        kind: Kind::Chat,
+        icon: "element-desktop",
+        download: 139,
+        room: 635,
+        made: Made::Element,
+    },
+    FromMaker {
+        name: "Viber",
+        names: &["viber"],
+        url: "https://download.cdn.viber.com/cdn/desktop/Linux/viber.deb",
+        listed_as: None,
+        vendor: "com.viber",
+        kind: Kind::Chat,
+        icon: "viber",
+        download: 142,
+        room: 610,
+        made: Made::Qt,
+    },
+    FromMaker {
+        name: "Proton Mail",
+        names: &["proton mail", "proton-mail", "protonmail"],
+        url: "https://proton.me/download/mail/linux/ProtonMail-desktop-beta.deb",
+        listed_as: None,
+        vendor: "me.proton",
+        kind: Kind::Mail,
+        icon: "proton-mail",
+        download: 89,
+        room: 475,
+        made: Made::Electron,
+    },
+    FromMaker {
+        name: "1Password",
+        names: &["1password", "onepassword"],
+        url: "https://downloads.1password.com/linux/debian/amd64/dists/stable/main/binary-amd64/Packages",
+        listed_as: Some("1password"),
+        vendor: "com.1password",
+        kind: Kind::Passwords,
+        icon: "1password",
+        download: 178,
+        room: 780,
+        made: Made::Electron,
+    },
 ];
 
 pub fn by_url(url: &str) -> Option<&'static FromMaker> {
@@ -185,18 +288,27 @@ impl FromMaker {
             ..usual.clone()
         };
         match self.made {
-            Made::Chromium => {}
+            // Vivaldi does not look which of the two kinds of screen is there.
+            Made::Chromium => cfg.args.push("--ozone-platform=wayland".into()),
+            Made::Qt => {}
             // Iliada updates it.
-            Made::Telegram => cfg.args.push("-noupdate".into()),
-            Made::Electron | Made::Fetched | Made::VsCode => {
+            Made::Telegram => {
+                cfg.args.push("-noupdate".into());
+                // The program has its own Qt, which closes without these.
+                cfg.include.push("xkb-data".into());
+            }
+            Made::Electron | Made::Fetched | Made::Element | Made::VsCode => {
                 cfg.args.push("--ozone-platform=wayland".into());
                 // There is no keyring in a sandbox; the app's folder is its own.
                 cfg.args.push("--password-store=basic".into());
+                if self.made == Made::Element {
+                    cfg.args.push("--storage-mode=allow-plaintext".into());
+                }
             }
         }
         // Nobody speaks to an editor or a music player. (Sound brings the
         // microphone with it for now, and Settings says so.)
-        if matches!(self.kind, Kind::Developer | Kind::Music) {
+        if !matches!(self.kind, Kind::Browser | Kind::Chat) {
             cfg.not_needed.push(Capability::Microphone);
         }
         // Calls: what these apps load for them is not seen from outside.
@@ -210,14 +322,7 @@ impl FromMaker {
             ask(Capability::ScreenCapture, INFERRED_PURPOSE);
         }
         if self.made == Made::Telegram {
-            for capability in [
-                Capability::Notifications,
-                Capability::Files(FileScope::UserPicked),
-                Capability::Clipboard(ClipboardAccess::Read),
-                Capability::Clipboard(ClipboardAccess::Write),
-            ] {
-                ask(capability, INFERRED_PURPOSE);
-            }
+            ask(Capability::Notifications, INFERRED_PURPOSE);
         }
         if self.kind == Kind::Developer {
             cfg.permissions.push(PermissionRequest {
@@ -270,7 +375,7 @@ mod tests {
             assert_eq!(cfg.not_needed.contains(&Capability::Microphone), quiet, "asks one thing: {}", m.name);
             assert_eq!(
                 cfg.args.iter().any(|a| a == "--ozone-platform=wayland"),
-                !matches!(m.made, Made::Chromium | Made::Telegram),
+                !matches!(m.made, Made::Qt | Made::Telegram),
                 "it would not open: {}",
                 m.name
             );

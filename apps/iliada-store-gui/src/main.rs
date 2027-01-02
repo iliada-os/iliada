@@ -454,6 +454,8 @@ impl App {
                 translate::Kind::Developer => fl!("write-code"),
                 translate::Kind::Music => fl!("play-music"),
                 translate::Kind::Chat => fl!("send-messages"),
+                translate::Kind::Mail => fl!("read-mail"),
+                translate::Kind::Passwords => fl!("keep-passwords"),
             },
         ));
         // What to know before getting it. Once it is here it only took room
@@ -1076,7 +1078,8 @@ impl cosmic::Application for App {
                         Page::Discover => true,
                         Page::Category(c) => {
                             *c == match m.kind {
-                                translate::Kind::Browser | translate::Kind::Chat => "Internet",
+                                translate::Kind::Browser | translate::Kind::Chat | translate::Kind::Mail => "Internet",
+                                translate::Kind::Passwords => "Utilities",
                                 translate::Kind::Developer => "Development",
                                 translate::Kind::Music => "Media",
                             }

@@ -1060,14 +1060,36 @@ fn copy_resources(layout: &BundleLayout, root: &Path, desktop: Option<&DesktopEn
     let Some(icon) = d.icon.as_deref().and_then(|i| desktop::find_icon(root, i)) else { return Ok(None) };
     let rel = icon.strip_prefix(root).ok().and_then(|r| resolve_in_root(root, r));
     let Some(rel) = rel else { return Ok(None) };
+    let picture = fs::read(root.join(&rel))?;
     let ext = rel.extension().map(|e| e.to_string_lossy().into_owned()).unwrap_or_else(|| "png".into());
-    let name = format!("icon.{ext}");
-    fs::copy(root.join(rel), layout.resources().join(&name))?;
+    let name = format!("icon.{}", picture_kind(&picture).unwrap_or(&ext));
+    fs::write(layout.resources().join(&name), picture)?;
     Ok(Some(format!("Resources/{name}")))
+}
+
+/// What kind of picture this is, whatever its name says: Proton Mail's icon
+/// is an SVG called ".png", and its place in the dock stayed empty.
+fn picture_kind(bytes: &[u8]) -> Option<&'static str> {
+    if bytes.starts_with(b"\x89PNG") {
+        return Some("png");
+    }
+    let start = String::from_utf8_lossy(&bytes[..bytes.len().min(1024)]);
+    let start = start.trim_start_matches('\u{feff}').trim_start();
+    (start.starts_with("<svg") || (start.starts_with('<') && start.contains("<svg"))).then_some("svg")
 }
 
 #[cfg(test)]
 mod copy_within_tests {
+    #[test]
+    fn a_picture_is_known_by_what_is_in_it() {
+        use super::picture_kind;
+        assert_eq!(picture_kind(b"\x89PNG\r\n"), Some("png"));
+        assert_eq!(picture_kind(b"<svg width=\"512\">"), Some("svg"));
+        assert_eq!(picture_kind(b"<?xml version=\"1.0\"?>\n<!-- x -->\n<svg>"), Some("svg"));
+        assert_eq!(picture_kind(b"/* XPM */"), None);
+        assert_eq!(picture_kind(b""), None);
+    }
+
     #[test]
     fn copies_inside_the_tree_only() {
         let t = tempfile::tempdir().unwrap();
