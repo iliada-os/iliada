@@ -246,8 +246,7 @@ they belong; keep each one short enough to act on.
   media) built its Qt window without Wayland, so in the sandbox, which
   gives apps no X11, it falls back to its text mode and exits. The catalog
   keeps 3.0.23 until VLC can open again: that also holds back build 2
-  (its icon and name in Applications and the dock; the apps repo's recipe
-  already says build 2). Ways out: give one app X11 through its own
+  (its launcher; the apps repo's recipe already says build 2). Ways out: give one app X11 through its own
   Xwayland inside the sandbox, or a player that speaks Wayland. Welcome
   no longer offers VLC. Put a player back in Welcome's picks once one
   works. A Celluloid recipe (mpv, Wayland) is on the apps repo's
