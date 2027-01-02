@@ -1117,8 +1117,8 @@ pub fn answer(asked: &str, q: &Quick, result: &Value) -> String {
             "Ορίστε τα Απορρίμματα. Αδειάστε τα με το κουμπί επάνω: αυτό δεν αναιρείται.".into(),
         ),
         "open" if size_of_everything(asked) => say(
-            "Choose a larger scale here, and everything on the screen gets bigger.".into(),
-            "Επιλέξτε εδώ μεγαλύτερη κλίμακα και όλα στην οθόνη μεγαλώνουν.".into(),
+            "Choose the size of everything here: a larger scale makes it bigger, a smaller one smaller.".into(),
+            "Επιλέξτε εδώ το μέγεθος όλων: μεγαλύτερη κλίμακα τα μεγαλώνει, μικρότερη τα μικραίνει.".into(),
         ),
         "open" => {
             let x = text(&result["opened"]);
@@ -1443,6 +1443,11 @@ mod tests {
         for said in ["make the text normal", "Make everything smaller.", "the text is too big", "μίκρυνε τα γράμματα"]
         {
             assert_eq!(does(said), Some(("open", json!({ "what": "Displays" }))), "{said}");
+        }
+        for (said, way) in [("make the text smaller", "smaller"), ("μίκρυνε τα γράμματα", "μικρότερη")]
+        {
+            let told = answer(said, &parse(said).unwrap(), &json!({ "opened": "Displays" }));
+            assert!(told.contains(way), "{said}: {told}");
         }
     }
 
