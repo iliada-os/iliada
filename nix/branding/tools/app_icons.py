@@ -150,7 +150,7 @@ def chrome(dark=False):
 MAKERS = {"vscode": (15, 15, 241, 241, False), "cursor-editor": (0, 0, 256, 256, True), "chatgpt": (25, 25, 231, 231, True), "spotify": (21, 21, 235, 235, False),
           "signal-desktop": (0, 0, 256, 256, False), "discord": (0, 0, 256, 256, False), "telegram": (0, 0, 256, 256, False),
           "brave-browser": (0, 0, 256, 256, False), "microsoft-edge": (0, 0, 256, 256, False), "opera": (11, 11, 246, 246, False),
-          "vivaldi": (14, 14, 242, 242, True), "element-desktop": (0, 0, 256, 256, False), "viber": (0, 0, 256, 256, True),
+          "vivaldi": (14, 14, 242, 242, True), "viber": (0, 0, 256, 256, True),
           "proton-mail": (0, 0, 256, 256, True), "1password": (15, 15, 241, 241, False)}
 
 

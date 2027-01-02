@@ -436,7 +436,7 @@ mod tests {
         assert_eq!(found("programming"), 3);
         assert_eq!(found("browser"), 5);
         assert_eq!((found("music"), found("μουσικη")), (1, 1));
-        assert_eq!((found("messenger"), found("μηνυματα")), (5, 5));
+        assert_eq!((found("messenger"), found("μηνυματα")), (4, 4));
         assert_eq!((found("email"), found("passwords")), (1, 1));
         assert_eq!(from_maker("edge").map(|m| m.name), Some("Microsoft Edge"));
         assert_eq!(from_maker("Spotify").map(|m| m.name), Some("Spotify"));

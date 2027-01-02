@@ -20,8 +20,8 @@
 - Homer says what time it is elsewhere ("what time is it in Tokyo?").
 - Homer answers at once when a browser first has to ask for a permission.
 - Homer knows an open app by part of its name ("close obs").
-- agora has Spotify, Discord, Telegram, Viber, Signal, Element, Brave,
-  Microsoft Edge, Opera, Vivaldi, Proton Mail and 1Password. They come from
+- agora has Spotify, Discord, Telegram, Viber, Signal, Brave, Microsoft
+  Edge, Opera, Vivaldi, Proton Mail and 1Password. They come from
   their makers and update by themselves, like Google Chrome.
 - An app whose icon is not the kind of picture its name says (Proton Mail's)
   has its icon in the dock.

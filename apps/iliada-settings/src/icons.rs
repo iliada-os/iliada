@@ -43,13 +43,12 @@ pub const COLOURS: [&str; 10] =
     ["accent", "blue", "indigo", "purple", "pink", "red", "orange", "yellow", "green", "graphite"];
 /// Other makers' logos that come with Iliada, shown before their apps are
 /// installed (nix/branding/maker-icons).
-const MAKERS: [&str; 16] = [
+const MAKERS: [&str; 15] = [
     "1password",
     "brave-browser",
     "chatgpt",
     "cursor-editor",
     "discord",
-    "element-desktop",
     "google-chrome",
     "microsoft-edge",
     "opera",

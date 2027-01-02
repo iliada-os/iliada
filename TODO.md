@@ -148,6 +148,8 @@ they belong; keep each one short enough to act on.
   launcher doesn't say it uses the internet, so it gets none and can't stream.
 - ONLYOFFICE from its maker: it can be packaged, but only knows the older kind
   of screen (X11), which apps in their sandbox do not get.
+- Element from its maker: it needs `--storage-mode=allow-plaintext`, then runs
+  and says "Opening main window", but never shows one in its sandbox.
 - Slack from its maker: it builds, but never shows a window in its sandbox
   (with and without the graphics card; it stops after "Starting Sentry").
 - Zoom from its maker, as agora offers Google Chrome. It can be packaged, but

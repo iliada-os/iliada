@@ -38,9 +38,6 @@ enum Made {
     Fetched,
     /// Made from VS Code's own code.
     VsCode,
-    /// The same, but it stops at a question about encryption where there is
-    /// no keyring, unless it is told that this is fine.
-    Element,
     /// Telegram's one program.
     Telegram,
     /// Another program made with Qt.
@@ -215,18 +212,6 @@ pub const FROM_MAKER: &[FromMaker] = &[
         made: Made::Chromium,
     },
     FromMaker {
-        name: "Element",
-        names: &["element", "element-desktop"],
-        url: "https://packages.element.io/debian/dists/default/main/binary-amd64/Packages",
-        listed_as: Some("element-desktop"),
-        vendor: "io.element",
-        kind: Kind::Chat,
-        icon: "element-desktop",
-        download: 139,
-        room: 635,
-        made: Made::Element,
-    },
-    FromMaker {
         name: "Viber",
         names: &["viber"],
         url: "https://download.cdn.viber.com/cdn/desktop/Linux/viber.deb",
@@ -296,14 +281,13 @@ impl FromMaker {
                 cfg.args.push("-noupdate".into());
                 // The program has its own Qt, which closes without these.
                 cfg.include.push("xkb-data".into());
+                // Else it says that it works in "Screen Reader mode" (iliada-run).
+                cfg.env.insert("QT_LINUX_ACCESSIBILITY_ALWAYS_ON".into(), "0".into());
             }
-            Made::Electron | Made::Fetched | Made::Element | Made::VsCode => {
+            Made::Electron | Made::Fetched | Made::VsCode => {
                 cfg.args.push("--ozone-platform=wayland".into());
                 // There is no keyring in a sandbox; the app's folder is its own.
                 cfg.args.push("--password-store=basic".into());
-                if self.made == Made::Element {
-                    cfg.args.push("--storage-mode=allow-plaintext".into());
-                }
             }
         }
         // Nobody speaks to an editor or a music player. (Sound brings the

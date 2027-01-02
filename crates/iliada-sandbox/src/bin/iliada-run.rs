@@ -354,7 +354,7 @@ async fn run_search_extension(host: &HostIsolationConfig, target: &str) -> Resul
     let mut spec = SandboxSpec::from_bundle(&bundle, host, network, cache)?;
     spec.broker = false;
     spec.args = bundle.info.args.clone();
-    spec.env.extend(bundle.info.env.iter().map(|(k, v)| (k.clone(), v.clone())));
+    spec.env.extend(own_env(&bundle.info.env));
     let backend = backend_for(IsolationTier::Namespace, host);
     let mut handle = backend.launch(&spec).await?;
     let code = handle.wait().await?.unwrap_or(1);
@@ -517,9 +517,12 @@ async fn main() -> Result<()> {
     spec.grants.links = links.as_ref().map(|l| l.folder().to_owned());
     // Readable by screen readers and Homer, unless the person said no to
     // Homer using it (kept running until the app ends).
+    let switch = bundle.info.env.get(iliada_sandbox::a11y::SWITCH).map(String::as_str);
     let _a11y = match (&spec.display, std::env::var_os("XDG_RUNTIME_DIR")) {
         (Some(_), Some(run))
-            if tier == IsolationTier::Namespace && iliada_sandbox::a11y::wanted(bundle.info.id.as_str()) =>
+            if tier == IsolationTier::Namespace
+                && iliada_sandbox::a11y::wanted(bundle.info.id.as_str())
+                && iliada_sandbox::a11y::is_for(switch, iliada_sandbox::a11y::screen_reader) =>
         {
             iliada_sandbox::a11y::start(std::path::Path::new(&run), bundle.info.id.as_str(), &bundle.info.name)
         }
@@ -542,7 +545,7 @@ async fn main() -> Result<()> {
             Err(e) => eprintln!("iliada-run: Homer cannot reach {id}: {e}"),
         }
     }
-    spec.env.extend(bundle.info.env.iter().map(|(k, v)| (k.clone(), v.clone())));
+    spec.env.extend(own_env(&bundle.info.env));
     // Search (and anyone else who started this app) may have asked the
     // compositor to bring the new window forward. The sandbox starts empty,
     // so the token has to be copied in.
@@ -575,9 +578,21 @@ async fn main() -> Result<()> {
     std::process::exit(code);
 }
 
+/// What the app's `Info.toml` sets for it. Not the accessibility switch: Qt only
+/// looks whether it is there, so "0" would turn it on too.
+fn own_env(env: &std::collections::BTreeMap<String, String>) -> Vec<(String, String)> {
+    env.iter().filter(|(k, _)| *k != iliada_sandbox::a11y::SWITCH).map(|(k, v)| (k.clone(), v.clone())).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_accessibility_switch_does_not_reach_the_app_as_it_is() {
+        let env = [(iliada_sandbox::a11y::SWITCH, "0"), ("LANG", "C")].map(|(k, v)| (k.to_owned(), v.to_owned()));
+        assert_eq!(own_env(&env.into()), [("LANG".to_owned(), "C".to_owned())]);
+    }
 
     #[test]
     fn a_question_goes_away_with_its_app() {
