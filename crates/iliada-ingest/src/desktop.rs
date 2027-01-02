@@ -18,8 +18,21 @@ pub struct DesktopEntry {
     pub no_display: bool,
 }
 
-/// Find the most relevant desktop entry under `<root>/usr/share/applications`.
+/// Find the most relevant desktop entry under `<root>/usr/share/applications`,
+/// or else the one in the app's own folder.
 pub fn find(root: &Path, package: &str) -> Option<DesktopEntry> {
+    among_applications(root, package).or_else(|| in_own_folder(root, package))
+}
+
+/// Spotify's package has its launcher in `usr/share/spotify/spotify.desktop`,
+/// and a script, which a translation never runs, puts it in its place.
+fn in_own_folder(root: &Path, package: &str) -> Option<DesktopEntry> {
+    let app = package.split('-').next().filter(|a| !a.is_empty())?;
+    let file = root.join("usr/share").join(app).join(format!("{app}.desktop"));
+    parse(&file).filter(|d| d.exec.is_some() && !d.no_display)
+}
+
+fn among_applications(root: &Path, package: &str) -> Option<DesktopEntry> {
     let dir = root.join("usr/share/applications");
     let (mut entries, hidden): (Vec<DesktopEntry>, Vec<DesktopEntry>) = fs::read_dir(&dir)
         .ok()?
@@ -194,6 +207,27 @@ mod tests {
         let d = find(dir.path(), "code").unwrap();
         assert_eq!(d.name.as_deref(), Some("Code"));
         assert_eq!(d.mime_types, ["text/plain", "x-scheme-handler/vscode"]);
+    }
+
+    #[test]
+    fn finds_a_launcher_in_the_apps_own_folder() {
+        // Spotify's.
+        let dir = tempfile::tempdir().unwrap();
+        let own = dir.path().join("usr/share/spotify");
+        fs::create_dir_all(&own).unwrap();
+        let text =
+            "[Desktop Entry]\nName=Spotify\nIcon=spotify-client\nExec=spotify %U\nMimeType=x-scheme-handler/spotify;\n";
+        fs::write(own.join("spotify.desktop"), text).unwrap();
+        let d = find(dir.path(), "spotify-client").unwrap();
+        assert_eq!(d.icon.as_deref(), Some("spotify-client"));
+        assert_eq!(d.exec.as_deref(), Some("spotify"));
+        assert_eq!(d.mime_types, ["x-scheme-handler/spotify"]);
+        // One in the usual folder comes first.
+        let apps = dir.path().join("usr/share/applications");
+        fs::create_dir_all(&apps).unwrap();
+        assert!(find(dir.path(), "spotify-client").is_some(), "the usual folder is empty");
+        fs::write(apps.join("a.desktop"), "[Desktop Entry]\nName=Usual\nExec=spotify\n").unwrap();
+        assert_eq!(find(dir.path(), "spotify-client").unwrap().name.as_deref(), Some("Usual"));
     }
 
     #[test]
